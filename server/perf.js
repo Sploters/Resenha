@@ -105,11 +105,38 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
     res.json({});
   }));
 
+  // transmissão travando (public/streamwatch.js): resumo do último minuto de quem transmite ou assiste. Só números do
+  // navegador; o que não é número vira texto curto. As últimas 40 em memória e todas em stream.log
+  const streams = [], streamLog = path.join(dataDir, 'stream.log'), lastStream = new Map();
+  const num = (v, max = 1e7) => (ok(v, max) ? Math.round(v * 10) / 10 : null);
+  const flat = (o, depth = 0) => { // objeto pequeno vindo do app: números e textos curtos, sem aninhar fundo
+    if (o == null || depth > 2) return null;
+    if (typeof o === 'number') return Number.isFinite(o) ? Math.round(o * 10) / 10 : null;
+    if (typeof o === 'boolean') return o;
+    if (typeof o === 'string') return o.slice(0, 120);
+    if (Array.isArray(o)) return o.slice(0, 12).map(x => flat(x, depth + 1));
+    if (typeof o === 'object') return Object.fromEntries(Object.entries(o).slice(0, 20).map(([k, v]) => [String(k).slice(0, 30), flat(v, depth + 1)]));
+    return null;
+  };
+  app.post('/api/rum/stream', auth, wrap((req, res) => {
+    const b = req.body || {}, now = Date.now();
+    if (now - (lastStream.get(req.uid) || 0) < 60e3) return res.json({}); // um por minuto por pessoa
+    lastStream.set(req.uid, now); if (lastStream.size > 500) lastStream.delete(lastStream.keys().next().value);
+    const role = b.role === 'assistindo' ? 'assistindo' : 'transmitindo';
+    const x = { em: new Date(now).toISOString(), user: req.uid, device: ['desktop', 'mobile', 'app'].includes(b.device) ? b.device : 'desktop', role, problema: str(b.problema, 80),
+      versao: str(b.version, 24), navegador: str(b.ua, 200), cpus: num(b.cpus, 1024), ...(role === 'assistindo' ? { streamer: str(b.streamer, 24) } : {}),
+      leituras: flat(Array.isArray(b.reads) ? b.reads.slice(-12) : []),
+      detalhes: flat(Object.fromEntries(['path', 'encoder', 'hw', 'via', 'rtt', 'asked', 'gov', 'layers', 'tunnel', 'decoder', 'layerPref'].filter(k => k in b).map(k => [k, b[k]]))) };
+    streams.push(x); if (streams.length > 40) streams.shift();
+    fs.appendFile(streamLog, JSON.stringify(x) + '\n', () => { });
+    res.json({});
+  }));
+
   // medidas de dentro do servidor que não são rotas HTTP (montar o READY, avisos para muita gente)
   mountPerf.time = (label, ms) => { routes.add(label, ms); if (ms > ALERT_MS) alert(label, `${label} levou ${fmt(ms)} (limite ${fmt(ALERT_MS)}).`); };
   app.get('/api/perf', auth, wrap((req, res) => {
     if (!isAdmin(req.uid)) return bad(res, 'Só o administrador da instalação', 403);
     let slow = ''; try { slow = fs.readFileSync(slowLog, 'utf8').trim().split('\n').slice(-50).join('\n'); } catch { }
-    res.json({ servidor_ms: routes.dump(), event_loop_ms: loopHist.dump(), alertas: alerts, alerta_ms: ALERT_MS, usuarios_ms: rum.dump(), travadas: freezes.slice(-30), lentas: slow, slow_ms: SLOW_MS, memoria_mb: Math.round(process.memoryUsage().rss / 2 ** 20), ligado_ha_min: Math.round(process.uptime() / 60) });
+    res.json({ servidor_ms: routes.dump(), event_loop_ms: loopHist.dump(), alertas: alerts, alerta_ms: ALERT_MS, usuarios_ms: rum.dump(), travadas: freezes.slice(-30), transmissoes: streams.slice(-20), lentas: slow, slow_ms: SLOW_MS, memoria_mb: Math.round(process.memoryUsage().rss / 2 ** 20), ligado_ha_min: Math.round(process.uptime() / 60) });
   }));
 }
