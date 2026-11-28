@@ -1,11 +1,12 @@
 // Busca rápida (Ctrl+K) com setas, filtros (# ! @ *), sem acento e não lidas primeiro; início do canal com e sem mensagens;
 // campo de mensagem: contador perto do limite e texto colado maior que 4000 caracteres vira anexo mensagem.txt
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = +(process.env.PORT || 3487), BASE = `http://localhost:${PORT}`, DATA = process.env.DATA_DIR || './.testdata-qs';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: process.env.RTC_PORT || '43487' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
@@ -65,5 +66,5 @@ try {
   ok(await page.$eval('#composer textarea', e => e.value) === 'curto', 'texto curto colado entra normal');
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

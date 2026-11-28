@@ -1,6 +1,7 @@
 // Segurança de contas e sessões (server/accounts.js): política de senha, token guardado com hash, migração de tokens
 // antigos, bloqueio de tentativas erradas, trocar a senha encerra as outras sessões (e a conexão aberta delas) e
 // expiração por falta de uso. Uso: node scripts/account-security-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -8,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 
 const PORT = 3297, BASE = `http://localhost:${PORT}`, DATA = './.testdata-acct';
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 let srv;

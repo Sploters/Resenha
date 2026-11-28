@@ -3,6 +3,7 @@
 // avisa na hora (GAME_DEAL) quem quer, com quem mais quer; "50% ou mais" e "Não avisar" respeitados; desconto que
 // aumenta 10+ pontos avisa de novo; mesmo desconto não repete; aba Promoções, selo da caixa de entrada e apagar aviso.
 // Uso: node scripts/deals-test.mjs  (prints em .testshots/deals)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
@@ -28,7 +29,7 @@ const mock = http.createServer((q, r) => {
   if (u.pathname.startsWith('/img/')) { const a = u.pathname.split('/')[2]; r.setHeader('content-type', 'image/svg+xml'); return r.end(svg(GAMES[a]?.color || '#555', GAMES[a]?.name || '')); }
   r.statusCode = 404; r.end('{}');
 }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 fs.writeFileSync(DATA + '/discover.json', JSON.stringify({ steamApi: M + '/sapi', steamAssets: M + '/', news: [], epic: false, tournaments: false }));
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS_MS: String(CYCLE), DEALS_FIRST_MS: '400' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }

@@ -1,6 +1,7 @@
 // Saúde do servidor (server/health.js + public/health.js): números do sistema, pessoas e chamadas, workers do SFU,
 // worker morto vira alerta e evento, /healthz público sem números, e o painel do administrador desenhando os gráficos.
 // Uso: node scripts/health-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ const PORT = 3331, BASE = `http://localhost:${PORT}`, DATA = './.testdata-health
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41240', RTC_IPS: '127.0.0.1', HEALTH_SAMPLE_MS: '1000', HEALTH_UPLINK_MBPS: '100' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = ''; srv.stdout.on('data', d => { out += d; }); srv.stderr.on('data', d => { out += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });

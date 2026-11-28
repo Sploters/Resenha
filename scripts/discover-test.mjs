@@ -1,6 +1,7 @@
 // Aba Descobrir: notícias (RSS), promoções (Steam/Epic) e lançamentos, com fontes FALSAS locais (jogos e notícias
 // fictícios), torneios (feed no formato do Challengermode), fonte fora do ar, "Para você" filtrando pelos interesses e interesses salvos na conta.
 // Uso: node scripts/discover-test.mjs  (prints em .testshots/discover)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
@@ -59,7 +60,7 @@ const mock = http.createServer((q, r) => {
   if (u.pathname.startsWith('/img/')) { r.setHeader('content-type', 'image/svg+xml'); return r.end(svg(u.searchParams.get('c') || '#555', '')); }
   r.statusCode = 404; r.end();
 }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 fs.writeFileSync(DATA + '/discover.json', JSON.stringify({ news: [{ name: 'Jogos Hoje', url: M + '/feed.xml', lang: 'pt' }, { name: 'Site Fora do Ar', url: M + '/broken.xml', lang: 'pt' }], steamBase: M + '/steam', epicUrl: M + '/epic', cmFeed: M + '/tours.xml', steamApi: M + '/sapi', steamStats: M + '/stats', hostRegions: { 'Clube Fictício': 'br' } }));
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -146,4 +147,4 @@ try {
   await P.setViewport({ width: 412, height: 860, isMobile: true, hasTouch: true }); await sleep(500);
   await P.screenshot({ path: OUT + '/disc-celular.png' });
 } catch (e) { console.log('ERRO', e.message); fails++; }
-finally { await browser.close(); srv.kill(); mock.close(); fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser.close(); srv.kill(); mock.close(); rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

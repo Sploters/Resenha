@@ -3,6 +3,7 @@
 // - cada módulo avisado na página (modulepreload) responde 200, sem a CSP de página (não é página);
 // - a API sem login responde 401, e um caminho de fora da pasta public não sai.
 // Uso: node scripts/smoke-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,7 +18,7 @@ const PORT = await freePort(), RTC = await freePort(), BASE = `http://127.0.0.1:
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'resenha-smoke-'));
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_IPS: '127.0.0.1', CSP: '' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let err = ''; srv.stderr.on('data', (d) => { err += d; });
-const end = (code) => { srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); process.exit(code); };
+const end = (code) => { srv.kill(); rmRetry(DATA); process.exit(code); };
 for (let i = 0; ; i++) {
   try { await fetch(BASE + '/'); break; } catch { if (i > 150 || srv.exitCode !== null) { console.log('servidor não subiu\n' + err.slice(-2000)); end(1); } await new Promise(r => setTimeout(r, 100)); }
 }

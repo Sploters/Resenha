@@ -1,4 +1,5 @@
 // Capturas de tela das telas novas (Fase 1 e 2) com dados de teste (Steam simulada). Saída: .testshots/visual/*.png
+import { rmRetry } from './rmretry.mjs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ const id = (n) => '7656119800000000' + n;
 const games = [['730', 'Counter-Strike 2'], ['570', 'Dota 2'], ['1091500', 'Cyberpunk 2077'], ['1245620', 'ELDEN RING']];
 const players = {}; games.forEach(([g, t], i) => { players[id(i + 1)] = { steamid: id(i + 1), personaname: 'Jogador' + (i + 1), avatarfull: '', profileurl: 'https://steamcommunity.com/id/p' + (i + 1), personastate: 1, communityvisibilitystate: 3, gameid: g, gameextrainfo: t }; });
 const mock = http.createServer((req, res) => { const u = new URL(req.url, 'http://x'); if (u.pathname === '/openid/login') return res.end('is_valid:true\n'); if (u.pathname.includes('GetPlayerSummaries')) { const ids = u.searchParams.get('steamids').split(','); return res.end(JSON.stringify({ response: { players: ids.map(i => players[i]).filter(Boolean) } })); } res.statusCode = 404; res.end(); }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, STEAM_OPENID_URL: `http://127.0.0.1:${MOCK}/openid/login`, STEAM_API_BASE: `http://127.0.0.1:${MOCK}`, STEAM_API_KEY: 'x', ACTIVITY_POLL_MS: '500' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (t, m, p, b) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(t ? { authorization: 'Bearer ' + t } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, d: await r.json().catch(() => ({})) }; };

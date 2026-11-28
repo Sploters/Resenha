@@ -5,6 +5,7 @@
 // vendo depois da troca (sem reiniciar sessão); nenhum método funciona -> Chromium sem laço de reinícios; Forçar Chromium;
 // Clássico (sem "capture", o caminho anterior); app antigo; troca de método durante a transmissão.
 // Uso: node scripts/captura-metodo-test.mjs   (SHOTS=pasta salva capturas)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 execFileSync('cargo', ['build', '--release', '--quiet'], { cwd: 'native/lc-stream', stdio: 'inherit' });
 const BIN = 'native/lc-stream/target/release/lc-stream';
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41070', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41071-41079' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -264,7 +265,7 @@ try {
 } catch (e) { console.log('  ERRO', e.stack); fails++; }
 finally {
   for (const h of helpers) try { h.proc.kill(); } catch { }
-  await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close(); srv.kill(); rmRetry(DATA);
 }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nTUDO OK');
 process.exit(fails ? 1 : 0);

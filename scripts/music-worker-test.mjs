@@ -2,6 +2,7 @@
 // bot. Antes o bot ficava na sala, mudo para sempre (o notify dele ignorava o SFU_RESET); agora ele entra de novo no
 // worker recriado e quem refaz a mídia volta a receber a música. yt-dlp falso (respostas na hora) e áudio de 30 s.
 // Uso: node scripts/music-worker-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import WebSocket from 'ws';
 const PORT = 3414, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musicworker', MEDIA = path.resolve('./.testmedia-musicworker');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
 for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)]);
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, path.basename(decodeURIComponent(req.url))); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'audio/webm' }); fs.createReadStream(f).pipe(res); });
 await new Promise(r => media.listen(0, '127.0.0.1', r));

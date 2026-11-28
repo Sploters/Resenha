@@ -9,6 +9,7 @@
 //   não usa a cifra
 // Uso: BROWSER=/caminho/do/chrome node scripts/e2ee-test.mjs   (SHOTS=1 salva capturas em .testshots/e2ee)
 //      RTC=0 testa a chamada pela malha P2P em vez do SFU
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,7 +18,7 @@ const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Applic
 const OUT = '.testshots/e2ee', shot = async (p, n) => { if (process.env.SHOTS) { fs.mkdirSync(OUT, { recursive: true }); await p.screenshot({ path: `${OUT}/${n}.png` }); } };
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: process.env.RTC ?? '1', TRANSLATE: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => { const j = await r.json().catch(() => ({})); return Array.isArray(j) ? Object.assign(j, { status: r.status }) : { status: r.status, ...j }; });
@@ -182,6 +183,6 @@ try {
 
   await A.evaluate(() => window.__lc.openSettings('privacy')); await A.waitForSelector('.e2-kid'); await A.evaluate(() => [...document.querySelectorAll('#settings h3, #settings .section, #settings h5')].find(x => /ponta a ponta/i.test(x.textContent))?.scrollIntoView()); await sleep(300); await shot(A, '5-privacidade'); await A.keyboard.press('Escape'); await sleep(300);
 } finally {
-  await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close(); srv.kill(); rmRetry(DATA);
 }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);

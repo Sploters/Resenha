@@ -1,6 +1,7 @@
 // Jogos onde se usa: anúncio de "procurando grupo" no topo dos canais do servidor e no Ativo agora (com Pedir/Entrar),
 // botão "Jogar juntos" na conversa direta (jogos em comum e anúncios da pessoa) e a barra com um botão principal só.
 // Uso: node scripts/play-context-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ const PORT = 3419, BASE = `http://localhost:${PORT}`, DATA = './.testdata-playct
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', HEALTH_DISK_PCT: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -48,6 +49,6 @@ try {
   ok(pt.games.includes('Valorant'), 'jogos em comum: Valorant (dos perfis de jogador)', pt);
   ok(pt.ads === 1, 'mostra o anúncio aberto da ana', pt);
   ok(pt.invite === true, 'fora de uma sala de voz, "Chamar" fica desligado (com a explicação)', pt);
-} finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); }
+} finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

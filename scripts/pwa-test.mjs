@@ -1,10 +1,11 @@
 // App instalável (PWA): manifesto, service worker, Chrome considerando instalável e abertura sem internet.
 // Uso: node scripts/pwa-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const PORT = 3301, BASE = `http://localhost:${PORT}`, DATA = './.testdata31';
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
@@ -36,4 +37,4 @@ try {
   ok(off.title === 'Resenha' && shell, 'sem internet, o app ainda abre (da cópia guardada)', { ...off, ms: Date.now() - t0 });
   await P.setOfflineMode(false);
 } catch (e) { console.log('ERRO', e.message); fails++; }
-finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser.close(); srv.kill(); rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

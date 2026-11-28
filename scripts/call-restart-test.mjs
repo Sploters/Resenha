@@ -2,6 +2,7 @@
 // cai e volta 3 s depois. Confere que as duas voltam sozinhas para a mesma sala, que a voz volta a chegar, que o mudo
 // continua e que ninguém fica duplicado ("fantasma") na lista da sala.
 // Uso: node scripts/call-restart-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ const PORT = 3328, BASE = `http://localhost:${PORT}`, DATA = './.testdata-callre
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 let srv;
 const up = async () => {
   srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41210', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });

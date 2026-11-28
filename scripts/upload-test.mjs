@@ -3,6 +3,7 @@
 // igual ao original, outro usuário não enxerga, acima do limite (413). Página: arquivo de 10 MB sobe em pedaços com a
 // internet caindo no meio (espera e continua); vídeo acima do limite é comprimido no aparelho e enviado.
 // Uso: node scripts/upload-test.mjs (BROWSER=<caminho do Chrome/Edge>; precisa do ffmpeg)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -12,7 +13,7 @@ const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata-upload
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA + '/in', { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA + '/in', { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', MAX_UPLOAD_MB: '12' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
@@ -99,5 +100,5 @@ try {
     const v = probe.streams.find(s => s.width), au = probe.streams.find(s => !s.width);
     ok(Math.abs(+probe.format.duration - 12) < 0.6 && v && au, 'resultado toca: duração, imagem e som', { dur: probe.format.duration, v: v && `${v.codec_name} ${v.width}x${v.height}`, a: au?.codec_name });
   }
-} finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); }
+} finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

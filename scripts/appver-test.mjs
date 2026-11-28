@@ -2,13 +2,14 @@
 // barrando a entrada na call, relatório com diagnóstico enviado por DM ao administrador. Uso: node scripts/appver-test.mjs
 // A versão mais nova publicada vem das releases do GitHub pelo servidor, que no CI (sem chave, repositório privado) responde
 // vazio: o teste responde /api/desktop/update no navegador com a versão do próprio app (desktop/package.json).
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', OUT = '.testshots/appver';
 const LATEST = JSON.parse(fs.readFileSync('desktop/package.json', 'utf8')).version;
 const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata29';
 fs.mkdirSync(OUT, { recursive: true });
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', NODE_USE_ENV_PROXY: '1', NODE_EXTRA_CA_CERTS: '/root/.ccr/ca-bundle.crt', NO_PROXY: 'localhost,127.0.0.1' }, stdio: 'ignore' });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
@@ -57,4 +58,4 @@ try {
   ok(file?.descricao === 'A tela da alice não aparece' && file?.desktop?.app === '1.0.10' && !JSON.stringify(file).includes(b.token), 'arquivo tem a descrição e o diagnóstico, sem o token', file && Object.keys(file));
   ok(fs.readdirSync(DATA + '/reports').length === 1, 'cópia guardada em <dados>/reports');
 } catch (e) { console.log('ERRO', e.message); fails++; }
-finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser.close(); srv.kill(); rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

@@ -2,6 +2,7 @@
 // conexão. Antes a faixa ficava parada para sempre com o ffmpeg vivo; agora, sem dados por MUSIC_STALL_MS, o ffmpeg é
 // encerrado (com o grupo de processos), a faixa é retomada do ponto (até 3 vezes) e depois segue a fila. Sem processo sobrando.
 // Uso: node scripts/music-stall-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ import WebSocket from 'ws';
 const PORT = 3416, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musicstall', MEDIA = path.resolve('./.testmedia-musicstall');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
 for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)]);
 // "trava": manda só o começo do arquivo e segura a conexão aberta, sem mandar mais nada
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, 'a.webm'); const all = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'audio/webm', 'content-length': all.length }); res.write(all.subarray(0, Math.floor(all.length * 0.15))); });

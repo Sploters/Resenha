@@ -6,13 +6,14 @@
 //   preparou (versões 480/960 geradas logo após o envio);
 // - o visualizador abre com a miniatura e troca pela original.
 // Uso: BROWSER=... node scripts/image-flow-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const PORT = 3298, BASE = `http://localhost:${PORT}`, DATA = './.testdata-imgflow';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().catch(() => ({})));
@@ -96,4 +97,4 @@ try {
   console.log('  arquivos de foto no servidor:', parts.join(', '), '(1 enviada; o envio cancelado não deve ficar)');
   ok(parts.length === 1, 'envio cancelado não deixa arquivo no servidor');
 } catch (e) { fails++; console.log('ERRO', e); }
-finally { await browser.close(); srv.kill(); if (!process.env.KEEP) fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser.close(); srv.kill(); if (!process.env.KEEP) rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

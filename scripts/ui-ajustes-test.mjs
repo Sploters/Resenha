@@ -2,13 +2,14 @@
 // Jogadores e Noites; topo do canal do servidor sem o botão de Arquivos (a DM continua com ele); e, numa conversa, só a
 // conversa em destaque (o botão "Amigos, conversas e jogos" não fica azul).
 // Uso: node scripts/ui-ajustes-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
 const PORT = 3462, BASE = `http://localhost:${PORT}`, DATA = './.testdata-uiajustes';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DISCOVER_OFF: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -55,6 +56,6 @@ try {
   const after = await P.evaluate(() => ({ top: document.querySelector('#wishview .cbody').scrollTop, cards: document.querySelectorAll('#wishview .wcard').length }));
   ok(before > 100 && after.cards === 24 && Math.abs(after.top - before) < 2, 'Wishlist: "Carregar mais" acrescenta 12 e mantém a rolagem', { before, ...after });
 } finally {
-  await browser.close(); srv.kill(); await sleep(300); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close(); srv.kill(); await sleep(300); rmRetry(DATA);
 }
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

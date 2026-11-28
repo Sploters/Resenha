@@ -5,6 +5,7 @@
 // - servidor silenciado com um canal reativado: só ele avisa e conta como não lido
 // - amigos neste servidor: linha no topo dos canais, janela com a lista e cartão de convite
 // Uso: BROWSER=/caminho/do/chrome node scripts/community2-test.mjs   (SHOTS=1 salva capturas em .testshots/community2)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ const PORT = 3293, BASE = `http://localhost:${PORT}`, DATA = './.testdata-comm2'
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41093', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => { const j = await r.json().catch(() => ({})); return Array.isArray(j) ? Object.assign(j, { status: r.status }) : { status: r.status, ...j }; });
@@ -103,5 +104,5 @@ try {
   ok(inv.friends?.map(u => u.username).join() === 'ana', 'cartão de convite para o Dani: mostra que a Ana (amiga dele) já está no servidor', inv.friends?.map(u => u.username));
   ok(!(await call('', 'GET', `/invites/${code}?peek=1`)).friends?.length, 'sem login: nenhum amigo listado');
 } catch (e) { console.log('ERRO', e); fails++; }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

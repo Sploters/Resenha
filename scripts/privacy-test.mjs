@@ -3,13 +3,14 @@
 //   mensagens) e nenhuma atividade; quem pode, recebe o status de verdade
 // - ligações: "todo mundo" desligado barra quem não é amigo (DM e convite para a sala), com o aviso "não está aceitando ligações"
 // Uso: node scripts/privacy-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import WebSocket from 'ws';
 const PORT = 3291, BASE = `http://localhost:${PORT}`, DATA = './.testdata-priv';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41091', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
@@ -92,5 +93,5 @@ try {
   ok(inv2.status !== 403, '"membros dos seus servidores" ligado: o convite do caio passa', inv2.status);
   for (const x of [A, B, C]) x.ws.close();
 } catch (e) { console.log('ERRO', e); fails++; }
-srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+srv.kill(); rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

@@ -2,6 +2,7 @@
 // ("A semana da galera": jogo da semana + 2º e 3º; "Clipes da semana": ranking ponderado de server/clipstats.js).
 // O histórico é gravado direto no banco (dias anteriores) com o servidor parado; depois o servidor sobe e o painel é conferido.
 // Uso: BROWSER=/caminho/do/chrome node scripts/activepanel-test.mjs   (SHOTS=1 salva capturas em .testshots/)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,7 +11,7 @@ const PORT = 3281, BASE = `http://localhost:${PORT}`, DATA = './.testdata-panel'
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
+rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
 let srv;
 const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', TZ: 'America/Sao_Paulo' }, stdio: 'ignore' }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(200); } } };
 const stop = () => new Promise(r => { srv.once('exit', r); srv.kill(); });

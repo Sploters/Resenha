@@ -17,6 +17,7 @@
 // Os movimentos são gravados pelo screencast do Chromium (quadro a cada pintura, com o tempo da pintura) e depois
 // reamostrados em grade fixa. Não é passo fixo de verdade (o relógio da página corre normal): serve para pegar salto
 // de layout, piscada, esqueleto sumindo de uma vez e animação engasgando, não para medir tempo de quadro.
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ function acharNavegador() {
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
 }
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 fs.rmSync(OUT, { recursive: true, force: true });
 for (const d of ['telas', 'movimento', 'critico/telas', 'critico/movimento']) fs.mkdirSync(path.join(OUT, d), { recursive: true });
 

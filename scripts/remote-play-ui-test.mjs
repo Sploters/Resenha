@@ -3,6 +3,7 @@
 // Controle por padrão, Aceitar, permissões alteráveis, mouse para um só, convite, Revogar tudo, Tirar), aviso do jogador,
 // isolamento (o que cada um manda só chega com a permissão), reconexão e a ponte do app atual (entrada 'pad' por vaga e
 // 'control' à parte para mouse/teclado). Uso: node scripts/remote-play-ui-test.mjs   (capturas em .testshots/play-*.png)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ const PORT = 3433, BASE = `http://localhost:${PORT}`, SHOTS = '.testshots', DATA
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.mkdirSync(SHOTS, { recursive: true }); fs.rmSync(DATA, { recursive: true, force: true });
+fs.mkdirSync(SHOTS, { recursive: true }); rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41433', RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }

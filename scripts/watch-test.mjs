@@ -6,6 +6,7 @@
 // automático, erro de incorporação com pulo automático, minimizar sem sair da chamada, recarregar a página
 // (reconexão), anfitrião que sai, convite para assistir junto, Netflix com sincronização assistida e a voz intacta.
 // Uso: BROWSER=/caminho/do/chrome node scripts/watch-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
@@ -19,7 +20,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 10000, step = 200) => { const t = Date.now(); let v; while (Date.now() - t < ms) { try { v = await fn(); if (v) return v; } catch { } await sleep(step); } return v; };
 
 // vídeos de teste (contador na imagem, tom no áudio)
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(path.join(MEDIA, 'v'), { recursive: true });
+rmRetry(DATA); fs.mkdirSync(path.join(MEDIA, 'v'), { recursive: true });
 const vid = (id, secs, hz) => { const f = path.join(MEDIA, 'v', id + '.webm'); if (fs.existsSync(f)) return; execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=25:duration=${secs}`, '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${secs}`, '-c:v', 'libvpx', '-b:v', '400k', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libvorbis', '-shortest', f]); };
 const IDS = { long: 'LONGvideo01', two: 'SECONDvid02', short: 'SHORTclip03', four: 'FOURTHvid04', rt: 'EMBEDOFFrt5' };
 vid(IDS.long, 120, 440); vid(IDS.two, 90, 660); vid(IDS.short, 4, 880); vid(IDS.four, 60, 550);

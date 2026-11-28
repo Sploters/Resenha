@@ -4,6 +4,7 @@
 // tapar buraco (concealed), buffer de oscilação (jitter buffer) e pacotes de correção (FEC) recebidos.
 // (Usado para medir o NACK de áudio — o SFU reenviando a voz perdida —, que foi descartado: ver docs/historico/PLANO-DESEMPENHO.md.)
 // Uso: node scripts/voice-network-test.mjs     (SECS=8 por cenário)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -33,7 +34,7 @@ front.on('message', (msg, from) => {
 });
 await new Promise(r => front.bind(RTC, '127.0.0.1', r));
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_ANNOUNCED_IP: '127.0.0.1', RTC_LISTEN_IP: '127.0.0.2' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }

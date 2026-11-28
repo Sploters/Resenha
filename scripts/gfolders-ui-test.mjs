@@ -1,5 +1,6 @@
 // Pastas de servidores: criar pela barra (clique direito → Mover para pasta → Nova pasta), pasta dentro de pasta, o
 // quadrado na barra, o painel à direita (grade, caminho, busca), mover e desfazer. Uso: BROWSER=... node scripts/gfolders-ui-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
@@ -7,7 +8,7 @@ const PORT = 3421, BASE = `http://localhost:${PORT}`, DATA = '.testdata-gfolders
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
+rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 100; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const r = await (await fetch(BASE + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'pastas', password: 'Teste.senha-12345' }) })).json();
@@ -147,6 +148,6 @@ try {
   ok(JSON.stringify(await prefs()) === saved && JSON.stringify(await railIds()) === savedRail, 'o que foi arrastado fica salvo depois de recarregar');
   ok(!errors.length, 'sem erros na página', errors);
 } catch (e) { console.log('  ERRO', e); fails++; }
-await browser.close(); srv.kill(); await sleep(500); try { fs.rmSync(DATA, { recursive: true, force: true }); } catch { }
+await browser.close(); srv.kill(); await sleep(500); try { rmRetry(DATA); } catch { }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

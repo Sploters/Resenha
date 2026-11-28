@@ -3,6 +3,7 @@
 // inalcançável); só o candidato do furo sobra. Ele tem de ficar na mídia direta (sem túnel), ouvir e ser ouvido e ver a
 // tela da Alice. STUN de mentira local, para não depender de internet.
 // Uso: node scripts/punch-test.mjs   (precisa de uma interface de rede com IPv4, além do loopback)
+import { rmRetry } from './rmretry.mjs';
 import dgram from 'node:dgram';
 import os from 'node:os';
 import puppeteer from 'puppeteer-core';
@@ -12,7 +13,7 @@ const PORT = 3396, BASE = `http://localhost:${PORT}`, DATA = './.testdata-punch'
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const LAN = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal && !/^(100\.|26\.|169\.254)/.test(i.address))?.address;
 if (!LAN) { console.log('  (pulado: sem rede além do loopback)'); process.exit(0); }
 // STUN de mentira. Para o navegador ele diz uma porta diferente (senão o srflx é igual ao endereço local e é descartado);

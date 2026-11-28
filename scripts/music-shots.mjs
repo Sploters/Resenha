@@ -1,6 +1,7 @@
 // Capturas do bot de música: sala com o bot, painel (Fila, Histórico, Playlists) e pausado.
 // Sem YouTube: músicas geradas pelo ffmpeg e servidas por HTTP local (MUSIC_ALLOW_ANY=1).
 // Uso: BROWSER=/caminho/do/chrome node scripts/music-shots.mjs  (saída em .testshots/music)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
@@ -9,7 +10,7 @@ import path from 'node:path';
 const PORT = 3296, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musicshots', MEDIA = './.testmedia-musicshots', OUT = '.testshots/music';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
 const songs = [['Noite de Verão', 440, 214], ['Céu de Neon', 523, 187], ['Estrada Longa', 659, 242], ['Café da Manhã', 392, 176], ['Último Trem', 587, 203]];
 for (const [n, hz, secs] of songs) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${secs}`, '-ac', '2', '-c:a', 'libopus', '-b:a', '32k', path.join(MEDIA, n + '.webm')]);
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, decodeURIComponent(req.url.slice(1))); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'audio/webm', 'content-length': fs.statSync(f).size }); fs.createReadStream(f).pipe(res); });

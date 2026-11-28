@@ -4,6 +4,7 @@
 // pausar/continuar no mesmo ponto, seek, repetir faixa e fila, embaralhar, mover, histórico, playlists salvas, 24/7,
 // dois bots em duas salas do mesmo servidor, o popup na tela e sair.
 // Uso: BROWSER=/caminho/do/chrome YTDLP_PATH=/caminho/do/yt-dlp node scripts/music-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
@@ -14,7 +15,7 @@ const PORT = 3295, BASE = `http://localhost:${PORT}`, DATA = './.testdata-music'
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
 const tone = (name, hz, secs) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${secs}`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, name)]);
 tone('Musica A.webm', 440, 40); tone('Musica B.webm', 880, 40); tone('Musica C.webm', 660, 25);
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, decodeURIComponent(req.url.slice(1))); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'audio/webm', 'content-length': fs.statSync(f).size }); fs.createReadStream(f).pipe(res); });
@@ -119,6 +120,6 @@ try {
 } catch (e) { console.log('ERRO', e); fails++; }
 await browser?.close(); srv.kill(); media.close();
 if (fails && srvErr) console.log(srvErr.split('\n').filter(l => /Error|error/.test(l)).slice(-5).join('\n'));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

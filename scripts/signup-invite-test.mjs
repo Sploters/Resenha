@@ -1,12 +1,13 @@
 // Cadastro por código de convite (server/signup.js): modos aberto / só com convite / fechado, código com limite de usos,
 // revogação, servidor em que a pessoa entra, permissões do painel e o link /convite/<código> na tela de criar conta.
 // Uso: BROWSER=... node scripts/signup-invite-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata-signup';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (tok, m, p, b) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
@@ -104,4 +105,4 @@ try {
   const made = await pa.waitForSelector('.au-pw code.au-link', { timeout: 5000 }).then(() => pa.$eval('.au-pw code.au-link', e => e.textContent), () => '');
   ok(/^https:\/\/resenha\.exemplo\.com\.br\/convite\/[A-Z2-9]{10}$/.test(made), 'o link do convite sai com o endereço oficial (não o da página)', made);
 } catch (e) { fails++; console.log('ERRO', e); }
-finally { await browser?.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser?.close(); srv.kill(); rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

@@ -6,6 +6,7 @@
 // - microfone salvo com id que mudou: reencontrado pelo nome
 // - telas de Privacidade (ligações / quem vê o status) e Notificações (volume e modo foco)
 // Uso: BROWSER=/caminho/do/chrome node scripts/community-test.mjs   (SHOTS=1 salva capturas em .testshots/community)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ const PORT = 3292, BASE = `http://localhost:${PORT}`, DATA = './.testdata-comm',
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 // alertas de saúde desligados: dependem da máquina (ex.: disco quase cheio no container) e viravam notificação no meio do modo foco
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41092', RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -127,5 +128,5 @@ try {
   ok(await p.evaluate(() => document.querySelectorAll('#settings .snd-gvol').length === 3), 'Sons: um volume para cada grupo (notificações, chamada, transmissão)');
   if (process.env.SHOTS) await p.screenshot({ path: OUT + '/sounds.png' });
 } catch (e) { console.log('ERRO', e); fails++; }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

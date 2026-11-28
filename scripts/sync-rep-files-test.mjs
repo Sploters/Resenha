@@ -7,6 +7,7 @@
 // 3) Reputação: 3 pessoas diferentes marcam mensagens de um troll em 10 min → soft-mute (1 mensagem a cada 2 min) até a
 //    moderação analisar; contas novas e o próprio autor não contam; moderador vê o caso e libera (falso alarme).
 // Uso: BROWSER=/caminho/do/chrome node scripts/sync-rep-files-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ const PORT = 3283, BASE = `http://localhost:${PORT}`, DATA = './.testdata-srf';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
+rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', MAX_UPLOAD_MB: '' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const raw = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined });
@@ -179,6 +180,6 @@ try {
   ok(!mem.softmute_until, 'votos de antes da liberação não voltam a limitar');
 } catch (e) { console.log('ERRO', e); fails++; }
 await browser?.close(); srv.kill();
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

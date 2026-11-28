@@ -3,6 +3,7 @@
 // depois o bot entrava na sala e só então o áudio da 1ª faixa era procurado (2 chamadas em sequência). Agora a lista,
 // o áudio da 1ª e a entrada do bot correm juntos.
 // Uso: node scripts/music-start-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -11,7 +12,7 @@ import WebSocket from 'ws';
 const PORT = 3412, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musicstart', MEDIA = path.resolve('./.testmedia-musicstart');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
 for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)]);
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, path.basename(decodeURIComponent(req.url))); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'audio/webm' }); fs.createReadStream(f).pipe(res); });
 await new Promise(r => media.listen(0, '127.0.0.1', r));

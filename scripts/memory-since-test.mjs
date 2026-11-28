@@ -5,6 +5,7 @@
 // (fora do servidor) não vê nada; /seen zera; cada um tira a própria participação; o dono apaga a sessão.
 // Sessões curtas para o teste: VOICE_SESSION_MIN_MS / VOICE_SESSION_GRACE_MS (em produção: 3 min e 60 s).
 // Uso: node scripts/memory-since-test.mjs   (PORT, RTC_PORT, DATA_DIR mudam as portas e a pasta)
+import { rmRetry } from './rmretry.mjs';
 import WebSocket from 'ws';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 const PORT = +(process.env.PORT || 3710), RTC_PORT = +(process.env.RTC_PORT || 41710), DATA = process.env.DATA_DIR || './.testdata-memsince', BASE = `http://localhost:${PORT}`;
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const MIN_MS = 2000, GRACE_MS = 1000;
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC_PORT), RTC_IPS: '127.0.0.1',
   HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101', VOICE_SESSION_MIN_MS: String(MIN_MS), VOICE_SESSION_GRACE_MS: String(GRACE_MS) }, stdio: 'ignore' });

@@ -1,13 +1,14 @@
 // Telemetria de UX (etapas 1 a 3): servidor aceita só os eventos conhecidos e guarda contagens sem quem fez; só o administrador
 // lê; o app conta Esc/ícone ao sair da conversa, abas de Jogos, ⓘ abertas e buscas sem resultado; desligar para de enviar.
 // Uso: node scripts/ux-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 const PORT = 3241, BASE = `http://localhost:${PORT}`, DATA = './.testdata-ux';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, LC_ADMIN: '' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))); if (!c) fails++; };
@@ -288,5 +289,5 @@ try {
     s3.kill(); await sleep(300); fs.rmSync(D3, { recursive: true, force: true });
     ok(post.disabled === true && acc.enabled === false && !g.eventos.games_open && g.pessoas.ativos.hoje === 0, 'UX_TELEMETRY=0 desliga tudo (eventos e contagem de pessoas)', { post, acc, ativos: g.pessoas?.ativos }); }
 } catch (e) { console.log('  FAIL', e.stack); fails++; }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

@@ -2,6 +2,7 @@
 // como quem está fora da VPN e não alcança a porta da voz. Com a credencial temporária do READY (TURN_SECRET), as duas
 // pessoas se ouvem passando pelo coturn; com segredo errado no coturn, não conecta.
 // Precisa do coturn (turnserver); sem ele o teste é pulado. Uso: node scripts/turn-voice-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ const PORT = 3393, BASE = `http://localhost:${PORT}`, DATA = './.testdata-turnvo
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const procs = [];
 process.on('exit', () => { for (const p of procs) try { p.kill('SIGKILL'); } catch { } });
 // coturn como no docs/TURN.md: só repassa para o IP do SFU (aqui 127.0.0.1); allow-loopback-peers só porque é tudo local

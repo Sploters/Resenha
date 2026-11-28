@@ -5,6 +5,7 @@
 //  - quem transmite mede o que limitou o envio e os quadros enviados/capturados;
 //  - "entrar na voz" é medido por etapa (microfone, servidor, mídia) e vai para a fila da telemetria.
 // Uso: node scripts/callqual-video-test.mjs     (SECS=20 por fase)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux6
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
@@ -81,7 +82,7 @@ try {
   const r = await api(tok, 'POST', '/ux', { version: 'test', device: 'app', events: [{ e: 'call_net', d: 'freeze_scr:2', n: 1 }, { e: 'call_net', d: 'scr_fps:1', n: 1 }, { e: 'call_net', d: 'slim:cpu', n: 1 }, { e: 'call_net', d: 'spath:chromium', n: 1 }, { e: 'call_net', d: 'snat:win10', n: 1 }, { e: 'call_net', d: 'senc:sw', n: 1 }, { e: 'call_net', d: 'send_res:1', n: 1 }, { e: 'call_net', d: 'sshrink:yes', n: 1 }, { e: 'call_net', d: 'snat:qualquer', n: 1 }, { e: 'call_net', d: 'scombo:chromium.win10.sw.yes', n: 1 }, { e: 'timing', d: 'voice_mic:3', n: 1 }, { e: 'slow_switch', d: 'espera:chamada+assistindo', n: 1 }, { e: 'menu_pick', d: 'chamada › Mais opções › desenhar', n: 1 }, { e: 'slow_switch', d: 'qualquer coisa', n: 1 }] });
   ok(r.kept === 12, 'servidor aceita as medidas novas e recusa detalhe fora do formato', r);
 } finally {
-  await browser.close().catch(() => { }); srv.kill('SIGKILL'); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close().catch(() => { }); srv.kill('SIGKILL'); rmRetry(DATA);
 }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

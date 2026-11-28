@@ -4,6 +4,7 @@
 // A perda saindo tem de ser a de quem envia: perda na descida de um ouvinte não pode aparecer como perda saindo de quem
 // fala (o RTCP do mediasoup traz a pior perda entre quem ouve), e perda na subida de quem fala tem de aparecer.
 // Uso: node scripts/call-quality-test.mjs     (SECS=24 por chamada)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -31,7 +32,7 @@ front.on('message', (msg, from) => {
 });
 await new Promise(r => front.bind(RTC, '127.0.0.1', r));
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_ANNOUNCED_IP: '127.0.0.1', RTC_LISTEN_IP: '127.0.0.2' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
@@ -82,4 +83,4 @@ try {
   ok(!fx(sobe.fala, 'loss_in'), 'perda na subida do ouvinte mutado: quem fala não tira porcentagem de perda dos poucos pacotes dele (antes chegou a dar 75%, buracos do enchimento)', sobe.fala);
   ok(/^loss_out:[3-4]$/.test(fx(sobe.fala, 'loss_out') || '') && /^loss_in:[2-4]$/.test(fx(sobe.q, 'loss_in') || ''), 'perda só na subida: aparece como "perda saindo" de quem fala (e chegando para quem ouve)', { fala: sobe.fala, ouve: sobe.q });
 } catch (e) { console.log('ERRO', e); fails++; }
-finally { await browser.close(); try { srv.kill('SIGKILL'); } catch { } front.close(); fs.rmSync(DATA, { recursive: true, force: true }); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { await browser.close(); try { srv.kill('SIGKILL'); } catch { } front.close(); rmRetry(DATA); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

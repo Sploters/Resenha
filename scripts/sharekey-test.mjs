@@ -5,6 +5,7 @@
 // - o atalho nunca abre o seletor: transmite o que está em primeiro plano (janela comum, ou a tela com a área de trabalho
 //   na frente), com as últimas configurações, e mostra o aviso rápido de que ligou/desligou
 // Uso: BROWSER=/caminho/do/chrome node scripts/sharekey-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +13,7 @@ const PORT = 3283, BASE = `http://localhost:${PORT}`, DATA = './.testdata-sk';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
+rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41083', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -90,5 +91,5 @@ try {
   ok(t4.screen && t4.sel === 'screen:0:0' && !t4.modal && t4.aud?.mode === 'exclude', 'área de trabalho na frente: transmite a tela, áudio do PC menos a Resenha', t4);
   await p.screenshot({ path: '.testshots/sharekey-front.png' });
 } catch (e) { console.log('ERRO', e); fails++; }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

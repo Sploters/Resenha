@@ -1,5 +1,6 @@
 // Testes do feed de atividade (Fase 1, etapas 2–4 no servidor): privacidade, tempo real, READY, feed, falhas — Steam SIMULADA, sem chave real.
 // Uso: node scripts/activity-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,7 +26,7 @@ const mock = http.createServer((req, res) => {
   res.statusCode = 404; res.end();
 }).listen(MOCK);
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, STEAM_OPENID_URL: `http://127.0.0.1:${MOCK}/openid/login`, STEAM_API_BASE: `http://127.0.0.1:${MOCK}`, STEAM_API_KEY: 'CHAVE-DE-TESTE', ACTIVITY_POLL_MS: String(POLL) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (tok, method, path, body) => { const r = await fetch(BASE + '/api' + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined, redirect: 'manual' }); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; };

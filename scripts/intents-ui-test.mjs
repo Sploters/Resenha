@@ -1,6 +1,7 @@
 // "A fim de jogar" — interface em 3 navegadores: seção no Ativo agora, janela com a prévia de quem será chamado,
 // aviso com Topo/Agora não, grupo formado → Entrar na sala, plano B no LFG, preferências, erros do servidor e queda de rede.
 // Uso: BROWSER=/caminho/do/chrome node scripts/intents-ui-test.mjs   (capturas em .testshots/intents/after-*.png)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,7 +13,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 async function openIntentFromCta(P) { await P.click('#active-now .play-cta'); await new Promise(r => setTimeout(r, 300)); await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(x => /quem tem o jogo/.test(x.textContent))?.click()); }
 async function ctaHasIntent(P) { if (!(await P.$('#active-now .play-cta'))) return false; await P.click('#active-now .play-cta'); await new Promise(r => setTimeout(r, 300)); const has = await P.evaluate(() => [...document.querySelectorAll('.menu .it')].some(x => /quem tem o jogo/.test(x.textContent))); await P.keyboard.press('Escape'); return has; }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const ENV = { PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS: '0', INTENT_SWEEP_MS: '300' };
 let srv;
 const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } };

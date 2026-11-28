@@ -1,11 +1,12 @@
 // Desenhar sobre a transmissão: o menu "Mais opções" (curto, com ícones), a barra compacta, o desenho transparente por cima
 // do vídeo, o zoom com a roda do mouse durante o desenho e quem transmite desenhando na própria tela (prévia pausada).
 // Uso: node scripts/annot-shots.mjs  (prints em .testshots/annot)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const OUT = '.testshots/annot', PORT = 3327, BASE = `http://localhost:${PORT}`, DATA = './.testdata-annot';
-fs.mkdirSync(OUT, { recursive: true }); fs.rmSync(DATA, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true }); rmRetry(DATA);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41207', RTC_IPS: '127.0.0.1', GAMES_SYNC: '0', DEALS: '0' }, stdio: 'ignore' });

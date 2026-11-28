@@ -1,6 +1,7 @@
 // Gerenciador de armazenamento: seus envios por conversa/tipo, apagar mídias antigas em massa (fixadas e clipes ficam),
 // expiração automática do servidor, permissões, órfãos do administrador, limpar o cache do aparelho sem sair da conta e
 // a mensagem com "arquivo expirado". Uso: node scripts/storage-test.mjs (BROWSER=<caminho do Chrome/Edge>)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,7 +10,7 @@ const PORT = 3293, BASE = `http://localhost:${PORT}`, DATA = './.testdata-storag
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
@@ -92,5 +93,5 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('#settings .btn.red')].find(b => /escolhido/.test(b.textContent)).click()); await sleep(300);
   await p.evaluate(() => [...document.querySelectorAll('.backdrop .btn')].find(b => b.textContent === 'Apagar').click()); await sleep(1200);
   ok(await p.$$eval('#settings .stg-file', els => els.length) === 1, 'apagar um arquivo escolhido pela lista');
-} finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); }
+} finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

@@ -7,13 +7,14 @@
 //   FIX=1.5,60,maintain-resolution   desliga o controle e fixa escala, fps e preferência de degradação
 //   LOWPREF=1  quem assiste pede a camada "Baixa"
 // Resultados de 2026-11-15 em docs/historico/FASE2-CAPTURA.md.
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = 3341, BASE = `http://localhost:${PORT}`, DATA = process.env.DATA || './.testdata-screenbench', SECS = +(process.env.SECS || 45);
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41340', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 const srvLog = []; srv.stdout.on('data', d => srvLog.push(String(d))); srv.stderr.on('data', d => srvLog.push(String(d)));
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
@@ -58,6 +59,6 @@ for (let t = 0; t <= SECS; t += 3) {
   const row = { t: t + 3, gov: gv, enc: (s || [])[0]?.enc, recv: r ? `${r.w}x${r.h}@${r.fps} ${r.kbps}kbps loss${r.loss} layer${r.layer}` : null, send: (s || []).map(l => `${l.rid}:${l.w}x${l.h}@${l.fps} ${l.kbps}k ${l.limit}`).join(' | ') };
   rows.push(row); console.log(JSON.stringify(row));
 }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry(DATA);
 const sfuLines = srvLog.join('').split('\n').filter(l => /bwe|SFU/i.test(l)).slice(-20); if (sfuLines.length) console.log(sfuLines.join('\n'));
 process.exit(0);

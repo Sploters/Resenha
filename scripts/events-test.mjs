@@ -3,6 +3,7 @@
 // não se edita, lembrete 30 min antes e na hora (com "Entrar na sala" que entra mesmo), editar, cancelar e permissões;
 // capa de jogos fora da Steam (link de página com og:image, catálogo, imagem enviada) e som próprio do lembrete.
 // Uso: node scripts/events-test.mjs  (prints em .testshots/events)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
@@ -26,7 +27,7 @@ const mock = http.createServer((q, r) => {
   if (u.pathname === '/redir') { r.statusCode = 302; r.setHeader('location', '/loja/jogo-x'); return r.end(); }
   r.statusCode = 404; r.end('{}');
 }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 fs.writeFileSync(DATA + '/discover.json', JSON.stringify({ steamApi: M + '/sapi', steamAssets: M + '/', news: [], epic: false, tournaments: false }));
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41099', RTC_IPS: '127.0.0.1', GAMES_SYNC: '0', DEALS: '0', EVENTS_TICK_MS: '700', EVENT_ART_PRIVATE: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }

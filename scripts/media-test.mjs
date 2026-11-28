@@ -2,6 +2,7 @@
 // TikTok/Instagram viram cartão; vídeo em pé ganha "Tela vertical"; toque duplo nos lados pula 10 s e soma; segurar = 2×;
 // o visualizador vertical abre, carrega só o vídeo da vez e fecha com Esc.
 // Uso: node scripts/media-test.mjs (BROWSER=<caminho do Chrome/Edge>; precisa do ffmpeg)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ const PORT = 3291, BASE = `http://localhost:${PORT}`, DATA = './.testdata-media'
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA + '/tmp', { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA + '/tmp', { recursive: true });
 const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a]);
 ff('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=30', '-f', 'lavfi', '-i', 'sine', '-t', '40', '-c:v', 'libx264', '-c:a', 'aac', DATA + '/tmp/deitado.mp4');
 ff('-f', 'lavfi', '-i', 'testsrc=size=240x426:rate=30', '-t', '3', '-c:v', 'libx264', DATA + '/tmp/empe.mov');
@@ -104,5 +105,5 @@ try {
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   await p.keyboard.press('Escape'); await sleep(200);
   ok(!await p.$('#shorts'), 'Esc fecha');
-} finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); }
+} finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

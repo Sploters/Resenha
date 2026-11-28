@@ -2,6 +2,7 @@
 // texto e imagem), votar (▲, na hora para a outra pessoa), ordem Em alta / Novos / Top, filtro por tag e busca, abrir o
 // post (o post no topo e os comentários embaixo), comentar (o cartão conta), link direto para o post, trancar (só a
 // moderação comenta), fixar, editar e apagar. Uso: BROWSER=/caminho/do/chrome node scripts/forum-test.mjs  (SHOTS=1: prints)
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -10,7 +11,7 @@ const PORT = 3423, BASE = `http://localhost:${PORT}`, DATA = '.testdata-forum', 
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); if (process.env.SHOTS) fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); if (process.env.SHOTS) fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: ['ignore', 'ignore', 'pipe'] });
 let srvErr = ''; srv.stderr.on('data', d => (srvErr += d));
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -167,6 +168,6 @@ try {
   ok(!errs.length, 'sem erros na página', errs);
   ok(!/Error|TypeError/.test(srvErr), 'sem erros no servidor', srvErr.slice(0, 400));
 } catch (e) { console.log('  ERRO', e); fails++; }
-await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(imgPath, { force: true });
+await browser.close(); srv.kill(); rmRetry(DATA); fs.rmSync(imgPath, { force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

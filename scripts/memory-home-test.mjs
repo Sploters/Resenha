@@ -7,6 +7,7 @@
 // (aparece), sumido 1 h (não aparece) e servidor antigo (404: nada aparece e nada quebra).
 // Uso: BROWSER=/caminho/do/chrome PORT=3720 RTC_PORT=41720 DATA_DIR=./.testdata-memhome node scripts/memory-home-test.mjs
 //      (SHOTS=pasta salva capturas em 2x da Home larga e estreita)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ const SHOTS = process.env.SHOTS || '';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const waitFor = async (fn, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(150); } return false; };
-fs.rmSync(DATA, { recursive: true, force: true }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+rmRetry(DATA); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT, RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -194,5 +195,5 @@ try {
   ok(V.errs.length === 0, 'nenhum erro de JavaScript na página do Vito', V.errs);
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

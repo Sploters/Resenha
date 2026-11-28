@@ -1,13 +1,14 @@
 // Capturas da evolução "A fim de jogar": as mesmas telas antes e depois (Ativo agora, Jogos → Procurar jogadores e
 // Configurações → Notificações). PREFIX=before|after escolhe o nome dos arquivos em .testshots/intents/.
 // Uso: BROWSER=/caminho/do/chrome PREFIX=before node scripts/intents-shots.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = 3291, BASE = `http://localhost:${PORT}`, DATA = './.testdata-intshots', OUT = '.testshots/intents', PREFIX = process.env.PREFIX || 'before';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().catch(() => ({})));

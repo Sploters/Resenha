@@ -1,11 +1,12 @@
 // Push-to-talk: tecla e botão do mouse na página, e o PTT global do app desktop (ponte lcDesktop simulada).
 // Sobe o próprio servidor. Uso: BROWSER=/caminho/do/chrome node scripts/ptt-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = 3237, BASE = `http://localhost:${PORT}`, DATA = './.testdata-ptt';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
@@ -106,5 +107,5 @@ try {
   ok((await calls()).at(-1) === null, 'sair da chamada desliga o PTT global');
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

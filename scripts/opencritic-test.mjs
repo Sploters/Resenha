@@ -2,6 +2,7 @@
 // FALSO local: sem chave fica desligado; com chave acha o jogo pelo nome, guarda no banco (o 2º pedido não vai ao
 // OpenCritic, nem depois de reiniciar), respeita a cota do dia, não confunde com outro jogo e o popup mostra a nota.
 // Uso: node scripts/opencritic-test.mjs  (print em .testshots/opencritic)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http';
 import { pickMatch, slimGame, nameKey } from '../server/opencritic.js';
@@ -28,7 +29,7 @@ const mock = http.createServer((q, r) => {
   const m = /^\/game\/(\d+)$/.exec(u.pathname); if (m && GAMES[m[1]]) return r.end(JSON.stringify(GAMES[m[1]]));
   r.statusCode = 404; r.end('{}');
 }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 let srv = null;
 async function start(extra) {
   srv?.kill(); if (srv) await sleep(500);
@@ -76,6 +77,6 @@ try {
   await sleep(1200);
   ok(await P.evaluate(() => !!document.querySelector('.gamemodal') && !document.querySelector('.gamemodal .gm-oc')), 'jogo sem nota: o popup abre sem o bloco');
 } finally {
-  await browser.close(); srv?.kill(); mock.close(); await sleep(300); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close(); srv?.kill(); mock.close(); await sleep(300); rmRetry(DATA);
 }
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

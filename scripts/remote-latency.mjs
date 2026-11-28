@@ -9,6 +9,7 @@
 // Rede: NET=lan (direto) ou NET=wan:<ms ida>:<variação ms>:<perda %> (ex.: wan:25:5:0.5) só para o bob: UDP da mídia por
 // um relé com atraso/variação/perda e o gateway (TCP) por um proxy com o mesmo atraso. O tc/netem não existe no container.
 // Uso: node scripts/remote-latency.mjs [rótulo]   (CLICKS=20, NET=lan|wan:..). Resultado em .testshots/remote-latency-<rótulo>.json
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
@@ -52,7 +53,7 @@ const proxy = net.createServer((c) => {
   pipe(c, s, 1); pipe(s, c, 0); const end = () => { c.destroy(); s.destroy(); }; c.on('error', end); s.on('error', end); c.on('close', end); s.on('close', end);
 }).listen(PROXY, '127.0.0.1');
 
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_ANNOUNCED_IP: '127.0.0.1', RTC_LISTEN_IP: '127.0.0.2', HEALTH_DISK_PCT: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }

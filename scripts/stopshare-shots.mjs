@@ -1,11 +1,12 @@
 // Prints da bola "Parar transmissão" (barra do palco, no lugar do Sair da chamada), da faixa "AO VIVO" do painel de voz
 // e do olho ao lado de quem está assistindo na lista da sala.
 // Uso: node scripts/stopshare-shots.mjs  (prints em .testshots/stopshare)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const OUT = '.testshots/stopshare', PORT = 3319, BASE = `http://localhost:${PORT}`, DATA = './.testdata-stopshare';
-fs.mkdirSync(OUT, { recursive: true }); fs.rmSync(DATA, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true }); rmRetry(DATA);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41199', RTC_IPS: '127.0.0.1', GAMES_SYNC: '0', DEALS: '0' }, stdio: 'ignore' });

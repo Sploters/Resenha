@@ -2,6 +2,7 @@
 // da biblioteca, jogo 100%, raridade e nomes em português, jogo sem conquistas, perfil privado, quem vê (mesma regra da
 // biblioteca), platinas informadas (PlayStation etc.), limite do "Sincronizar agora", desvincular e a aba na tela.
 // Uso: node scripts/achievements-test.mjs  (prints em .testshots/achievements)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
@@ -44,7 +45,7 @@ const mock = http.createServer((q, r) => {
   if (u.pathname.startsWith('/img/')) { r.setHeader('content-type', 'image/svg+xml'); return r.end('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="8" fill="#b8860b"/><path d="M20 18h24v8a12 12 0 0 1-24 0Z" fill="#fff"/></svg>'); }
   r.statusCode = 404; r.end('{}');
 }).listen(MOCK);
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(DATA, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 fs.writeFileSync(DATA + '/discover.json', JSON.stringify({ steamApi: M + '/sapi', steamAssets: M + '/', steamBase: M + '/store', news: [], epic: false, tournaments: false }));
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', STEAM_OPENID_URL: M + '/openid/login', STEAM_API_BASE: M, STEAM_API_KEY: 'CHAVE-DE-TESTE', GAMES_SYNC: '0', ACH_SYNC: '0', ACH_GAP_MS: '0', EPIC_CONTENT_BASE: M + '/epic/content', EPIC_ACH_BASE: M + '/epic/ach' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });

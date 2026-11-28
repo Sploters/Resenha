@@ -3,6 +3,7 @@
 // na gaveta da tela estreita (com o ponto no botão), sem "Tudo quieto por aqui…" junto, dispensar com 1 POST /seen e a
 // faixa não voltar ao recarregar. Pega a corrida em que o painel montado 2 vezes perdia a resposta de /activity/since.
 // Uso: node scripts/memory-real-test.mjs   (PORT, RTC_PORT, DATA_DIR mudam as portas e a pasta; SHOTS=pasta salva capturas)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,7 @@ const PORT = +(process.env.PORT || 3730), RTC_PORT = +(process.env.RTC_PORT || 4
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); if (OUT) fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); if (OUT) fs.mkdirSync(OUT, { recursive: true });
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC_PORT), RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101', VOICE_SESSION_MIN_MS: '2000', VOICE_SESSION_GRACE_MS: '1000' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -64,5 +65,5 @@ ok(!res.quiet_larga && !res.quiet_estreita, 'sem "Tudo quieto por aqui…" junto
 ok(res.dismiss?.posts.length === 1 && res.dismiss.gone, 'dispensar: 1 POST /activity/seen e a faixa some', res.dismiss);
 ok(res.afterReload === false, 'recarregar: a faixa não volta (visto vale no servidor)');
 ok(!res.errs_larga.length && !res.errs_estreita.length, 'nenhum erro de JS', [...res.errs_larga, ...res.errs_estreita]);
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} FALHA(S)` : '\nMEMÓRIA REAL OK'); process.exit(fails ? 1 : 0);

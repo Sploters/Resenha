@@ -3,6 +3,7 @@
 // - desligar à mão com o jogo aberto: não religa até o jogo fechar; ligado à mão: o automático não desliga
 // - chave "Ligar sozinho" desliga o automático; painel mostra CPU/memória por grupo e o que pesa agora
 // Uso: node scripts/autolite-test.mjs (BROWSER=<caminho do Chrome/Edge>)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ const PORT = 3295, BASE = `http://localhost:${PORT}`, DATA = './.testdata-autoli
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
@@ -90,5 +91,5 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('#settings .perm')].find(e => e.textContent.includes('Ligar sozinho')).querySelector('[role=switch]').click()); await sleep(200);
   ok((await prefs()).liteAuto === false, 'chave desliga o automático');
   await gc(G); ok(!(await prefs()).lightMode, 'com a chave desligada, jogo aberto não liga nada');
-} finally { await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true }); }
+} finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

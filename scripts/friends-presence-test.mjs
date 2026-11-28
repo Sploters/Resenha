@@ -5,6 +5,7 @@
 // 3) alice na sala; dani abre o VALORANT: aviso "dani começou a jogar VALORANT" com Chamar para a call (convite)
 // 4) o mesmo amigo no mesmo jogo não avisa de novo; "Não avisar" desliga (S.prefs.sameGameAlert = false)
 // Uso: BROWSER=/caminho/do/chrome node scripts/friends-presence-test.mjs   (SHOTS=pasta salva as capturas em 2x)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Applic
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const waitFor = async (fn, ms = 6000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(150); } return false; };
-fs.rmSync(DATA, { recursive: true, force: true }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+rmRetry(DATA); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -100,5 +101,5 @@ try {
   ok(!(await B.evaluate(() => /Alice/.test(document.getElementById('samegame-banner')?.innerText || ''))), 'o aviso do Bruno sobre a Alice some quando ela entra na sala dele');
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\nTudo certo'); process.exit(fails ? 1 : 0);

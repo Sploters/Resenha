@@ -2,6 +2,7 @@
 // segredos escondidos (senha, token, cookie, Authorization, JWT, ?token=, chave do GitHub, fim dos IPs), anel limitado,
 // console capturado, e o diagnóstico só para o administrador, com versões, saúde, SFU, log e sem o token de ninguém.
 // Uso: node scripts/log-diag-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { redact, redactText, log, captureConsole, recentLogs } from '../server/log.js';
@@ -46,7 +47,7 @@ ok(recentLogs().filter(x => x.msg === 'aviso json').length === 1, 'log do logger
 
 // ---- diagnóstico do administrador ----
 const PORT = 3377, BASE = `http://localhost:${PORT}`, DATA = './.testdata-logdiag';
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41262', RTC_IPS: '127.0.0.1', HEALTH_SAMPLE_MS: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let sout = ''; srv.stdout.on('data', d => { sout += d; }); srv.stderr.on('data', d => { sout += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
@@ -67,7 +68,7 @@ try {
   ok(!txt.includes(adm) && !txt.includes(usr) && !txt.includes('Teste.senha-123'), 'nenhum token nem senha no pacote');
   ok(Array.isArray(d?.variaveis) && d.variaveis.includes('HEALTH_SAMPLE_MS') && !txt.includes('41262"') , 'variáveis: só os nomes, nunca os valores', d?.variaveis);
 } catch (e) { console.log('  EXCEÇÃO', e.stack); fails++; }
-srv.kill('SIGKILL'); fs.rmSync(DATA, { recursive: true, force: true });
+srv.kill('SIGKILL'); rmRetry(DATA);
 if (fails) console.log(sout.split('\n').slice(-20).join('\n'));
 console.log(fails ? `\n${fails} FALHA(S)` : '\nLOG E DIAGNÓSTICO OK');
 process.exit(fails ? 1 : 0);

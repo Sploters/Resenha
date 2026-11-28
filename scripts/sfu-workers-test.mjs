@@ -1,6 +1,7 @@
 // Vários workers do mediasoup (server/sfu.js, SFU_WORKERS): duas salas de voz ao mesmo tempo vão para workers diferentes,
 // e a voz chega a quem está em cada sala (cada worker escuta na própria porta).
 // Uso: node scripts/sfu-workers-test.mjs (BROWSER=<caminho do Chrome>)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ const PORT = 3298, BASE = `http://localhost:${PORT}`, DATA = './.testdata-sfuwor
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41100', RTC_EXTRA_PORT: '41111', RTC_IPS: '127.0.0.1', SFU_WORKERS: '2' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = ''; srv.stdout.on('data', d => { out += d; }); srv.stderr.on('data', d => { out += d; });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -49,6 +50,6 @@ try {
   ok(per2.some(w => w.port === 41111 && w.rooms === 1 && w.peers === 1), 'sala reaberta vai para o worker com menos gente', per2.map(w => [w.port, w.rooms, w.peers]));
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.kill(); await sleep(300);
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

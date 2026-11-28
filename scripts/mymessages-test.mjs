@@ -4,6 +4,7 @@
 //   arquivos anexados saem do disco; janela no app (prévia, desmarcar conversa, apagar)
 // - GIFs com KLIPY e GIPHY: escolha da fonte e reserva quando uma cai
 // Uso: BROWSER=/caminho/do/chrome node scripts/mymessages-test.mjs   (SHOTS=1 salva capturas em .testshots/mymessages)
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -13,7 +14,7 @@ const PORT = 3297, MOCK = 3298, BASE = `http://localhost:${PORT}`, DATA = './.te
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 // serviços de GIF simulados: KLIPY pode "cair" (klipyDown), GIPHY sempre responde
 let klipyDown = false; const hits = [];
 const gif = (tag, i) => `http://127.0.0.1:${MOCK}/media/${tag}${i}.gif`;
@@ -127,5 +128,5 @@ try {
   ok(/giphy/.test(src2.title) && src2.pref === 'giphy', 'trocar para GIPHY recarrega e fica guardado', src2);
   if (process.env.SHOTS) await A.screenshot({ path: `${OUT}/03-gifs.png` });
 } catch (e) { console.log('  ERRO', e); fails++; }
-finally { await browser.close(); srv.kill(); mock.close(); fs.rmSync(DATA, { recursive: true, force: true }); }
+finally { await browser.close(); srv.kill(); mock.close(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);

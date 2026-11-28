@@ -4,6 +4,7 @@
 // concorrência (vagas, duas salas, duas intenções iguais); expiração (intenção e convite); offline/desconexão/retorno;
 // erros; reinício do servidor; métricas sociais.
 // Uso: node scripts/intents-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
@@ -12,7 +13,7 @@ const PORT = 3297, BASE = `http://localhost:${PORT}`, DATA = './.testdata-intent
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && !c ? '  ' + JSON.stringify(x).slice(0, 400) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ENV = { PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS: '0', INTENT_SWEEP_MS: '250', CALL_INVITE_TTL_MS: '2500', INTENT_TEMP_IDLE_MS: '1500', INTENT_TEMP_AFTER_MS: '800' };
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 let srv;
 const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } throw new Error('servidor não subiu'); };
 const stop = () => new Promise(r => { if (!srv || srv.exitCode != null) return r(); srv.once('exit', r); srv.kill(); });

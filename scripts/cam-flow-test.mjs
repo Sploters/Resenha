@@ -2,6 +2,7 @@
 // no quadro, e a câmera pausa no servidor quando o quadro sai de vista (outro canal, janela escondida, vídeo desativado).
 // Três pessoas na sala, duas com câmera (falsa do Chromium, 1280x720). Mede o vídeo que chega para a alice.
 // Uso: node scripts/cam-flow-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ const PORT = 3313, BASE = `http://localhost:${PORT}`, DATA = './.testdata-camflo
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-fs.rmSync(DATA, { recursive: true, force: true });
+rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41200', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
@@ -78,6 +79,6 @@ try {
   const fresh = await camIn(A);
   ok(fresh.kbps < 5, 'câmera religada enquanto a alice está em outro canal também fica pausada', fresh);
 } finally {
-  await browser.close(); srv.kill(); fs.rmSync(DATA, { recursive: true, force: true });
+  await browser.close(); srv.kill(); rmRetry(DATA);
 }
 console.log(fails ? fails + ' falha(s)' : 'tudo certo'); process.exit(fails ? 1 : 0);
