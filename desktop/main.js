@@ -22,7 +22,8 @@ const updReady = require('./updready');
 // de novo na próxima abertura.
 const OLD_ID = 'br.local.localcord';
 {
-  const base = app.getPath('appData'), dir = path.join(base, 'Resenha'), old = path.join(base, 'LocalCord');
+  // LC_TEST_APPDATA: testes e medições rodam ao lado do app instalado (pasta e trava de instância próprias)
+  const base = process.env.LC_TEST_APPDATA || app.getPath('appData'), dir = path.join(base, 'Resenha'), old = path.join(base, 'LocalCord');
   let use = dir;
   // uma pasta Resenha sem config.json nunca foi usada de verdade (o app guarda o servidor ali ao conectar): dá lugar à antiga
   if (fs.existsSync(old) && !fs.existsSync(path.join(dir, 'config.json'))) {

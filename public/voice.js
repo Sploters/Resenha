@@ -373,8 +373,12 @@ export class Voice {
     this.micGraph?.dispose(); this.micGraph = null; this.analysers.get(this.myId)?.src.disconnect(); this.analysers.delete(this.myId);
     // o id do microfone mudou (atualização, driver, outra porta USB): createMic acha o mesmo pelo nome só se o id salvo
     // não abrir; depois confere os nomes sem segurar a entrada
+    // aparelho ligado/desligado: só a partir da primeira chamada. Escutar isso desde a abertura (ou listar os aparelhos) faz
+    // o Chromium subir o serviço de câmera e o de áudio, ~200 MB no app desktop, mesmo para quem nunca entra numa chamada
+    if (!this._devWatch && this.resolveDevices) { this._devWatch = true; navigator.mediaDevices?.addEventListener?.('devicechange', () => this.resolveDevices?.()); }
     const g = await createMic(this.prefs, this.getCtx(), { resolve: this.resolveDevices });
-    if (gen === this._micGen) this.resolveDevices?.();
+    // fone com id novo: o áudio de quem já está na sala passa para ele (os sons do app leem o id a cada toque)
+    if (gen === this._micGen) Promise.resolve(this.resolveDevices?.()).then((ch) => { if (ch && this.prefs.outputId) for (const p of this.peers.values()) for (const el of [p.audioEl, p.screenAudioEl]) el?.setSinkId?.(this.prefs.outputId).catch(() => { }); }, () => { });
     // outra montagem começou enquanto esta carregava (ex.: trocar o filtro várias vezes): esta já nasce velha e é desligada
     // (antes ficava ligada, com a IA de ruído processando à toa, e o áudio ia acumulando atraso)
     if (gen !== this._micGen) { g.dispose(); return false; }

@@ -4,7 +4,8 @@
 // id da pessoa assinado (server/tunnelproxy.js). Aqui só entra conexão com a assinatura certa.
 //
 // Protocolo (tudo pequeno, para caber bem no túnel):
-//   app -> servidor  texto  {"t":"attach","cid":"..."}   entra na sala (a pessoa já entrou pelo gateway: VOICE_JOIN)
+//   app -> servidor  texto  {"t":"attach","cid":"...","batch":1}  entra na sala (a pessoa já entrou pelo gateway: VOICE_JOIN);
+//                                                     batch: o app entende o vídeo agrupado (tipo 6, abaixo)
 //                    texto  {"t":"off","on":true}         ensurdecido: as vozes param de chegar
 //                    texto  {"t":"ping","n":1}
 //                    texto  {"t":"vstart","source":"screen","codec":"vp8"|"h264","ssrc":123}  começa a mandar vídeo
@@ -20,7 +21,10 @@
 //                    texto  {"t":"add","slot","uid","source","kind","codec"} | {"t":"del","slot"}
 //                    texto  {"t":"vstarted","source","ok"} | {"t":"key","source"}  (quem assiste pediu quadro-chave)
 //                    binário [2][slot][seq uint16][carimbo uint32][Opus]
-//                    binário [3][slot][pacote RTP]         vídeo
+//                    binário [3][slot][pacote RTP]         vídeo (app antigo, sem "batch")
+//                    binário [6][slot]([tamanho uint16][pacote RTP])...  vídeo agrupado: os pacotes de um quadro numa
+//                                                     mensagem só. Uma tela 1080p60 são ~2 mil pacotes por segundo; um por
+//                                                     mensagem acordava o app (e o repasse do túnel) a cada um deles
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -47,12 +51,22 @@ export function startTunnelServer() {
 }
 
 const SRC = { 1: 'cam', 2: 'screen' };
+// vídeo agrupado: manda ao fim do quadro (bit de marca do RTP), ao passar de BATCH_BYTES ou depois de BATCH_MS
+const BATCH_BYTES = 60 * 1024, BATCH_MS = 8;
 function onConn(ws, uid, noVideo) {
-  let h = null, cid = null, busy = false;
+  let h = null, cid = null, busy = false, batch = false;
+  const pend = new Map(); // slot -> { parts: [Buffer], n: bytes, timer }
+  const flush = (slot) => {
+    const p = pend.get(slot); if (!p) return; pend.delete(slot); clearTimeout(p.timer);
+    if (ws.readyState !== 1) return;
+    const b = Buffer.allocUnsafe(p.n); b[0] = 6; b[1] = slot; let o = 2;
+    for (const x of p.parts) { b.writeUInt16BE(x.length, o); o += 2; x.copy(b, o); o += x.length; }
+    ws.send(b);
+  };
   const sendJ = (o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
   const out = {
     add: (slot, u, source, kind, codec) => sendJ({ t: 'add', slot, uid: u, source, kind, codec }),
-    del: (slot) => sendJ({ t: 'del', slot }),
+    del: (slot) => { const p = pend.get(slot); if (p) { clearTimeout(p.timer); pend.delete(slot); } sendJ({ t: 'del', slot }); },
     frame: (slot, seq, ts, payload) => {
       if (ws.readyState !== 1 || ws.bufferedAmount > SLOW) return;
       const b = Buffer.allocUnsafe(8 + payload.length);
@@ -61,6 +75,12 @@ function onConn(ws, uid, noVideo) {
     },
     rtp: (slot, pkt) => {
       if (ws.readyState !== 1 || ws.bufferedAmount > SLOW_V) return false; // sfu.js conta e baixa a camada
+      if (batch && pkt.length < 0xffff) {
+        let p = pend.get(slot); if (!p) { p = { parts: [], n: 2, timer: setTimeout(() => flush(slot), BATCH_MS) }; pend.set(slot, p); }
+        p.parts.push(Buffer.from(pkt)); p.n += 2 + pkt.length;
+        if ((pkt[1] & 0x80) || p.n > BATCH_BYTES) flush(slot);
+        return true;
+      }
       const b = Buffer.allocUnsafe(2 + pkt.length); b[0] = 3; b[1] = slot; pkt.copy(b, 2);
       ws.send(b);
       return true;
@@ -88,13 +108,13 @@ function onConn(ws, uid, noVideo) {
     if (m.t === 'stop') return h?.stop(String(m.source || ''));
     if (m.t === 'vstart') { const ok = h ? await h.vstart(String(m.source || ''), String(m.codec || ''), Number(m.ssrc)) : false; return sendJ({ t: 'vstarted', source: m.source, ok }); }
     if (m.t === 'attach' && !busy) {
-      busy = true; h?.close(); h = null; cid = String(m.cid || '');
+      busy = true; h?.close(); h = null; cid = String(m.cid || ''); batch = m.batch === 1;
       try { h = await sfuTunnelAttach(cid, uid, out, { noVideo }); if (m.off) h.setOff(true); sendJ({ t: 'ready' }); }
       catch (e) { sendJ({ t: 'error', msg: e.message }); }
       finally { busy = false; }
       if (ws.readyState !== 1) { h?.close(); h = null; }
     }
   });
-  ws.on('close', () => { h?.close(); h = null; });
+  ws.on('close', () => { h?.close(); h = null; for (const p of pend.values()) clearTimeout(p.timer); pend.clear(); });
   ws.on('error', () => { });
 }

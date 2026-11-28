@@ -47,7 +47,8 @@ export class VoiceTunnel {
       this.retryT = setTimeout(() => this.connect(), wait);
     };
   }
-  attach() { this.stopVideoSenders(); this.sendJ({ t: 'attach', cid: this.h.cid(), off: this.off }); }
+  // batch: o servidor manda os pacotes de vídeo de um quadro numa mensagem só (tipo 6)
+  attach() { this.stopVideoSenders(); this.sendJ({ t: 'attach', cid: this.h.cid(), off: this.off, batch: 1 }); }
   sendJ(o) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(o)); }
   ping() { this._pingAt = performance.now(); this.sendJ({ t: 'ping', n: ++this._pn || (this._pn = 1) }); }
   onMsg(m) {
@@ -124,6 +125,11 @@ export class VoiceTunnel {
   }
   dropAll() { for (const slot of [...this.slots.keys()]) this.delSlot(slot); }
   onFrame(dv) {
+    if (dv.byteLength > 4 && dv.getUint8(0) === 6) { // vídeo agrupado: ([tamanho uint16][pacote RTP])...
+      const s = this.slots.get(dv.getUint8(1)); if (!s?.rx) return;
+      for (let o = 2; o + 2 <= dv.byteLength;) { const n = dv.getUint16(o); o += 2; if (o + n > dv.byteLength) break; if (n > 12) s.rx.push(new Uint8Array(dv.buffer, dv.byteOffset + o, n)); o += n; }
+      this.stats.vframes = s.rx.frames; return;
+    }
     if (dv.byteLength > 14 && dv.getUint8(0) === 3) { const s = this.slots.get(dv.getUint8(1)); if (s?.rx) { s.rx.push(new Uint8Array(dv.buffer, dv.byteOffset + 2, dv.byteLength - 2)); this.stats.vframes = s.rx.frames; } return; }
     if (dv.byteLength < 9 || dv.getUint8(0) !== 2) return;
     const s = this.slots.get(dv.getUint8(1)); if (!s || !s.dec || s.dec.state !== 'configured') return;

@@ -271,7 +271,7 @@ export function onEvent(t, d) {
       if (!afterSnap) setTimeout(loadDeals, 1500); // promoções da wishlist (selo da caixa de entrada)
       if (!voice) { initBoard((t, d) => voice?.active && voice.send(t, d)); initCode((t, d) => voice?.active && voice.send(t, d)); }
       if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); }
-      if (!voice.resolveDevices) { voice.resolveDevices = resolveDevices; navigator.mediaDevices?.addEventListener?.('devicechange', () => resolveDevices()); } // aparelho religado/com id novo: volta o escolhido
+      voice.resolveDevices ||= resolveDevices; // aparelho religado/com id novo: volta o escolhido (o aviso de aparelho ligado só é ouvido a partir da 1ª chamada: voice.buildMic)
       // chamada numa conversa direta protegida: cifrada de ponta a ponta (cada quadro, public/e2ee-worker.js)
       voice.beforeJoin = async (cid) => {
         const ch = channelById(cid); if (ch?.type !== 1) return null;
@@ -322,7 +322,9 @@ export function onEvent(t, d) {
       if (S.uxAdmin === undefined) (window.requestIdleCallback || setTimeout)(() => { if (S.uxAdmin === undefined) api('GET', '/ux/access').then(r => { S.uxAdmin ??= !!r?.admin; }, () => { }); }, { timeout: 3000 });
       if (qrCode && !S.qrDone) { S.qrDone = true; approveQr(qrCode, S.me).then(ok => { if (ok) toast('Pronto! O outro aparelho entrou na sua conta.'); }); }
       if (!S.synced && !S.syncing) (S.syncing = Promise.all([api('GET', '/me/settings'), restoreDevicePrefs()])).then(([r]) => { // sincroniza preferências entre dispositivos
-        resolveDevices(); // microfone/fone/câmera salvos: reencontra pelo nome se o id mudou
+        // microfone/fone/câmera salvos com id novo: reencontrados ao entrar numa chamada (voice.buildMic) e quando um aparelho
+        // é ligado (devicechange), não aqui. Listar os aparelhos na abertura fazia o Chromium subir o serviço de câmera e o de
+        // áudio (~200 MB no app desktop), que ficavam abertos mesmo sem chamada nenhuma
         S.friendPolicy = r.friend_policy; S.privacy = r.privacy || {};
         // mudança feita aqui que não chegou à conta (o app fechou/atualizou antes de enviar): vale a daqui, e vai para a conta agora
         // migrações (migrateClipKey) antes do envio: senão sai o valor antigo, as outras abas o adotam e ele volta para esta
