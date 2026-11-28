@@ -5,7 +5,8 @@ import { S, api, toast } from './state.js';
 import { addLocalClip } from './cliplocal.js';
 import { createBuffer, createMixer, createNativeBuffer, createTapBuffer } from './clipbuf.js';
 import { openTrimmer } from './cliptrim.js';
-import { uploadFile } from './upload.js';
+import { uploadFile, upSpeed, noteSpeed } from './upload.js';
+import { shrinkClip } from './cliprecode.js';
 
 const bufs = new Map(); // chave da transmissão -> buffer
 export const clipping = (key) => bufs.has(key);
@@ -62,16 +63,57 @@ export const pruneBuffers = (live) => [...bufs.keys()].forEach(k => { if (!live.
 
 const p2 = (n) => String(n).padStart(2, '0');
 const stampTitle = (who) => { const d = new Date(); return `${who} — ${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+// Internet de envio lenta: o clipe copia a transmissão como ela veio (20 Mbps ou mais numa tela em 1080p60), e 15 s viram
+// ~40 MB: a 20 Mbps de envio, 16 s esperando. Quando o envio previsto passa de SHRINK_OVER_S, o clipe é recodificado
+// aqui (WebCodecs, na placa de vídeo; o mesmo WebM, áudio copiado) numa taxa que sobe em ~SHRINK_GOAL_S. Só vale se
+// ficar bem menor e se a compressão andar rápido; senão vai o original. A velocidade vem dos envios anteriores
+// (upload.js upSpeed); sem medida ainda, o próprio começo do envio mede e, se for demorar, troca pelo comprimido.
+export const SHRINK_OVER_S = 8, SHRINK_GOAL_S = 5, SHRINK_MIN_BPS = 2.5e6;
+const canShrink = () => typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
+export const shrinkBps = (bytes, secs, speed) => { // taxa de vídeo alvo, ou null quando não compensa
+  const src = bytes * 8 / Math.max(1, secs), want = Math.max(SHRINK_MIN_BPS, speed * SHRINK_GOAL_S * 8 / Math.max(1, secs) - 160e3);
+  return want < src * 0.65 ? Math.round(want) : null;
+};
+async function shrink(blob, secs, speed, sendSecs) {
+  const bps = shrinkBps(blob.size, secs, speed); if (!bps || !canShrink()) return null;
+  const ctl = new AbortController(), t0 = performance.now(); let shown = -1, frac = 0;
+  // compressão mais lenta que o próprio envio: desiste e manda o original
+  const guard = setInterval(() => { const el = (performance.now() - t0) / 1000; if (el > 2 && frac > 0 && el / frac > sendSecs * 0.75) ctl.abort(); }, 500);
+  try {
+    const r = await shrinkClip(new Uint8Array(await blob.arrayBuffer()), bps, (p) => { frac = p; const n = Math.floor(p * 4) * 25; if (n > shown && n < 100) { shown = n; toast(`Comprimindo clipe para enviar mais rápido… ${n}%`); } }, ctl.signal);
+    const out = new Blob([r.bytes], { type: 'video/webm' });
+    return out.size < blob.size * 0.8 ? out : null;
+  } catch (e) { if (!ctl.signal.aborted) console.warn('clipe: compressão falhou, vai o original', e); return null; }
+  finally { clearInterval(guard); }
+}
 // envia o vídeo e posta no canal (o servidor também guarda na galeria do servidor). Devolve true se deu certo.
 export async function postClip(blob, { channelId, secs, streamerId, hasAudio = true, title, who, quiet }) {
   const d = new Date(), name = `clipe-${secs}s-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.webm`;
-  const mb = Math.max(1, Math.round(blob.size / 1048576));
-  toast(`Enviando clipe (${mb} MB)…`);
   try {
+    const speed = upSpeed();
+    if (speed && blob.size / speed > SHRINK_OVER_S) blob = (await shrink(blob, secs, speed, blob.size / speed)) || blob;
     // em pedaços, com o andamento na tela, continuando de onde parou se a conexão oscilar (um clipe longo passa do limite
     // de 100 MB por pedido do Cloudflare)
-    let shown = 0;
-    const r = await uploadFile(new File([blob], name, { type: 'video/webm' }), { onProgress: (p) => { const n = Math.floor(p * 4) * 25; if (n > shown && n < 100) { shown = n; toast(`Enviando clipe (${mb} MB)… ${n}%`); } } });
+    let probeV = null; // velocidade que a medida do começo achou
+    const send = async (b, probe) => {
+      const mb = Math.max(1, Math.round(b.size / 1048576)), t0 = performance.now(); let shown = 0;
+      toast(`Enviando clipe (${mb} MB)…`);
+      return uploadFile(new File([b], name, { type: 'video/webm' }), { signal: probe?.signal,
+        onProgress: (p) => {
+          const n = Math.floor(p * 4) * 25; if (n > shown && n < 100) { shown = n; toast(`Enviando clipe (${mb} MB)… ${n}%`); }
+          // sem medida antes: os 2 primeiros segundos medem; se o resto ainda for demorar, para e manda comprimido
+          const ms = performance.now() - t0, sent = p * b.size;
+          if (probe && !probe.signal.aborted && ms > 2000 && sent > 0) { const v = sent / (ms / 1000);
+            if (b.size * (1 - p) / v > SHRINK_OVER_S + 2 && shrinkBps(b.size, secs, v)) { noteSpeed(sent, ms); probeV = v; probe.abort(); } else probe = null; }
+        } });
+    };
+    const probe = !speed && canShrink() && blob.size > 4 * 1048576 ? new AbortController() : null;
+    let r;
+    try { r = await send(blob, probe); } catch (e) {
+      if (!probe?.signal.aborted) throw e; // (a medida decidiu: probe abortado)
+      const v = probeV || upSpeed(); blob = (v && await shrink(blob, secs, v, blob.size / v)) || blob;
+      r = await send(blob, null);
+    }
     const t = title || stampTitle(who); // nome padrão distinto (dá para renomear na galeria)
     await api('POST', `/channels/${channelId}/clips`, { url: r.url, name: r.name, size: r.size, secs, streamer_id: streamerId, has_audio: hasAudio, title: t });
     if (!quiet) toast(hasAudio ? 'Clipe postado no chat' : 'Clipe postado, mas sem áudio: esta transmissão não está enviando som.', !hasAudio);

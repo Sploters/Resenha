@@ -7,6 +7,15 @@
 import { S, api, tabId } from './state.js';
 
 const SMALL = 8 * 1024 * 1024;
+// velocidade de envio deste aparelho (bytes/s), medida nos envios de verdade (média que puxa para o mais recente). O clipe
+// usa para decidir se vale comprimir antes de mandar (clips.js)
+const SPEED_KEY = 'lc_upBps';
+export function upSpeed() { try { const v = +localStorage.getItem(SPEED_KEY); return v > 0 ? v : null; } catch { return null; } }
+export function noteSpeed(bytes, ms) {
+  if (!(bytes >= 1048576) || !(ms > 50)) return; // pedaço pequeno não diz nada (vira só a ida e volta)
+  const v = bytes / (ms / 1000), old = upSpeed();
+  try { localStorage.setItem(SPEED_KEY, String(Math.round(old ? old * 0.4 + v * 0.6 : v))); } catch { }
+}
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const online = () => navigator.onLine !== false ? Promise.resolve() : new Promise(r => addEventListener('online', r, { once: true }));
 let limitP = null;
@@ -55,8 +64,9 @@ export async function uploadFile(file, opts = {}) {
   const onProgress = opts.onProgress || (() => { });
   if (file.size <= SMALL) {
     // sem XHR (ambiente de teste antigo): o envio de sempre
+    const t0 = performance.now();
     const r = typeof XMLHttpRequest === 'undefined' ? await api('POST', `/upload?name=${encodeURIComponent(file.name)}`, file) : await postSmall(file, onProgress, opts.signal);
-    onProgress(1); return r;
+    noteSpeed(file.size, performance.now() - t0); onProgress(1); return r;
   }
   const start = await api('POST', '/uploads', { name: file.name, size: file.size, type: file.type });
   const id = start.id, chunk = start.chunk || SMALL;
@@ -66,6 +76,7 @@ export async function uploadFile(file, opts = {}) {
       if (opts.signal?.aborted) throw new Error('Envio cancelado');
       let r;
       onProgress(off / file.size);
+      const t0 = performance.now(), len = Math.min(file.size, off + chunk) - off;
       try { const o = off; r = await put(`/uploads/${id}?offset=${off}`, file.slice(off, Math.min(file.size, off + chunk)), (n) => onProgress(Math.min(1, (o + n) / file.size)), opts.signal); }
       catch (e) { // sem conexão: espera voltar e pergunta quanto já chegou
         if (opts.signal?.aborted) throw e;
@@ -73,7 +84,7 @@ export async function uploadFile(file, opts = {}) {
         try { off = (await api('GET', `/uploads/${id}`)).received; } catch (e) { if (e.status === 404) throw new Error('O envio expirou. Tente de novo.'); }
         continue;
       }
-      if (r.status === 200) { off = r.received; wait = 1000; opts.onWait?.(false); onProgress(off / file.size); continue; }
+      if (r.status === 200) { noteSpeed(len, performance.now() - t0); opts.onSpeed?.(upSpeed()); off = r.received; wait = 1000; opts.onWait?.(false); onProgress(off / file.size); continue; }
       if (r.status === 409 && Number.isFinite(r.received)) { off = r.received; await sleep(300); continue; } // pedaço repetido/fora de ordem: segue do que o servidor tem
       if (r.status >= 500 || r.status === 0) { await sleep(wait); wait = Math.min(wait * 2, 15000); continue; }
       throw new Error(r.error || 'Falha no envio');

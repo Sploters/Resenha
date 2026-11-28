@@ -119,8 +119,9 @@ const below = (c, n) => (c.state !== 'configured' || (c.decodeQueueSize ?? c.enc
 
 /**
  * Corta bytes (WebM) entre startMs e endMs exatamente. onProgress(0..1). Devolve { bytes, startMs, endMs }.
+ * opts.bitrate: taxa do vídeo de saída (sem ela, a do original + 20%). opts.signal: cancela (lança 'cancelado').
  */
-export async function exactTrim(bytes, startMs, endMs, onProgress) {
+export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   if (!window.VideoDecoder || !window.VideoEncoder) throw new Error('este navegador não tem WebCodecs');
   const sp = splitWebm(bytes); if (!sp) throw new Error('arquivo ilegível');
   const tracks = tracksOf(sp.header), vt = tracks.find(t => t.type === 1), at = tracks.find(t => t.type === 2);
@@ -136,7 +137,7 @@ export async function exactTrim(bytes, startMs, endMs, onProgress) {
   const kept = todo.length - firstKeep; if (kept < 1) throw new Error('trecho sem vídeo');
   const span = Math.max(1, b - a);
   const srcBytes = todo.slice(firstKeep).reduce((n, f) => n + f.data.length, 0);
-  const bitrate = Math.round(Math.min(25e6, Math.max(2e6, (srcBytes * 8) / (span / 1000) * 1.2)));
+  const bitrate = opts.bitrate ? Math.round(opts.bitrate) : Math.round(Math.min(25e6, Math.max(2e6, (srcBytes * 8) / (span / 1000) * 1.2)));
   const framerate = Math.min(240, Math.max(1, Math.round(kept / (span / 1000))));
 
   let err = null, enc = null, vinfo = null, lastKey = -Infinity, done = 0;
@@ -181,12 +182,15 @@ export async function exactTrim(bytes, startMs, endMs, onProgress) {
   };
   try {
     for (const f of todo) {
+      if (opts.signal?.aborted) fail(new Error('cancelado'));
       if (err) break;
       dec.decode(new EncodedVideoChunk({ type: f.key ? 'key' : 'delta', timestamp: f.t * 1000, data: f.data }));
       await below(dec, 6);
       await pump();
     }
-    if (!err) await dec.flush().catch(fail);
+    // o decodificador só termina o flush quando os quadros que ele já entregou são liberados (a placa tem poucos): sem
+    // ir passando ao codificador enquanto espera, os últimos ficavam presos e o flush nunca acabava (clipe longo)
+    if (!err) { let fin = false; const fl = dec.flush().catch(fail).finally(() => { fin = true; }); while (!fin && !err) { await pump(); await Promise.race([fl, new Promise(r => setTimeout(r, 20))]); } }
     await pump();
     if (!err && enc) await enc.flush().catch(fail);
   } finally {
@@ -207,4 +211,16 @@ export async function exactTrim(bytes, startMs, endMs, onProgress) {
   const res = writeWebm(sp.header.subarray(0, seg), vinfo, at ? at.raw : null, span, frames);
   onProgress?.(1);
   return { bytes: res, startMs: a, endMs: b };
+}
+
+// o clipe inteiro de novo, com menos bits (para quem tem internet de envio lenta: server/clips aceita igual, é o mesmo
+// WebM com quadro-chave a cada ~1 s e o áudio copiado). Devolve { bytes, ms (duração) }.
+export async function shrinkClip(bytes, bitrate, onProgress, signal) {
+  const sp = splitWebm(bytes); if (!sp) throw new Error('arquivo ilegível');
+  const vt = tracksOf(sp.header).find(t => t.type === 1); if (!vt) throw new Error('sem vídeo');
+  const vid = framesOf(sp).filter(f => f.track === vt.num); if (vid.length < 2) throw new Error('trecho sem vídeo');
+  const first = vid.find(f => f.key)?.t ?? 0, step = (vid.at(-1).t - vid[0].t) / (vid.length - 1);
+  const end = vid.at(-1).t + Math.max(1, Math.round(step));
+  const r = await exactTrim(bytes, first, end, onProgress, { bitrate, signal });
+  return { bytes: r.bytes, ms: end - first };
 }
