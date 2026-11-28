@@ -85,6 +85,9 @@ try {
   const port = await B.evaluate(async () => { const t = window.__lc.voice.sfu?.send; if (!t) return null; const rep = await t.getStats(), by = new Map([...rep.values()].map(r => [r.id, r])); const pair = [...rep.values()].find(r => r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded'); return by.get(pair?.remoteCandidateId)?.port ?? null; });
   ok(!via.tunnel && via.send === 'connected', 'sem túnel: o Bruno está na mídia direta', via);
   ok(!!port && port !== 41396 && /\[furo\] ligação direta aberta/.test(out), 'a ligação passa pelo furo', { port });
+  // o ping é o do par em uso (o furo), não o de um par velho
+  const ping = await B.evaluate(async () => { const v = window.__lc.voice, rep = await v.sfu.send.getStats(), all = [...rep.values()]; const sel = all.find(r => r.type === 'transport')?.selectedCandidatePairId; return { ms: await v.ping(), sel: !!sel }; });
+  ok(Number.isInteger(ping.ms) && ping.ms >= 0 && ping.ms < 200 && ping.sel, 'o ping vem do caminho em uso', ping);
   await A.evaluate(() => window.__lc.voice.toggleScreen({ res: 720, fps: 30, audio: false, hint: 'motion' }));
   let frames = 0;
   for (let i = 0; i < 20 && !(frames > 20); i++) { await sleep(1000); frames = await B.evaluate(async (idA) => { const v = window.__lc.voice; v.openStream(idA); v.flowVideo(idA, false); const s = await v.streamStats(idA); return s?.fps || 0; }, idA); }

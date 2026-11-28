@@ -2472,7 +2472,15 @@ export class Voice {
   // latência (ms): até o servidor no SFU; pior par na malha; null se ainda não há medida
   async ping() {
     const rtts = [];
-    const read = async (src) => { try { for (const r of (await src.getStats()).values()) if (r.type === 'candidate-pair' && (r.nominated || r.state === 'succeeded') && r.currentRoundTripTime != null) rtts.push(Math.round(r.currentRoundTripTime * 1000)); } catch { } };
+    // o par em uso (selectedCandidatePairId): os outros pares que deram certo no começo (rede local, IPv6, furo) ficam com
+    // um tempo velho e mostravam um ping que não era o do caminho da voz
+    const read = async (src) => {
+      try {
+        const rep = await src.getStats(), all = [...rep.values()], sel = all.find(r => r.type === 'transport' && r.selectedCandidatePairId)?.selectedCandidatePairId;
+        const pairs = all.filter(r => r.type === 'candidate-pair' && r.currentRoundTripTime != null && (sel ? r.id === sel : r.nominated && r.state === 'succeeded'));
+        for (const r of pairs) rtts.push(Math.round(r.currentRoundTripTime * 1000));
+      } catch { }
+    };
     if (this.tunnel) return this.tunnel.rtt;
     if (this.sfu) { await read(this.sfu.send); if (!rtts.length && this.sfu.recv) await read(this.sfu.recv); return rtts.length ? Math.min(...rtts) : null; }
     for (const p of this.peers.values()) if (p.pc) await read(p.pc);
