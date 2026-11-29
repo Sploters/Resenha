@@ -1034,7 +1034,7 @@ function keysPage() {
       cur !== def && h('button.ibtn.key-def', { type: 'button', title: `Voltar ao padrão (${comboLabel(def)})`, 'aria-label': 'Voltar ao padrão', onclick: () => { set(k, def); draw(); } }, icon('refresh', 16)),
       cur && h('button.ibtn.key-rm', { type: 'button', title: 'Remover atalho', 'aria-label': 'Remover atalho', onclick: () => { set(k, ''); draw(); toast('Atalho removido'); } }, icon('x', 16)));
   };
-  const rows = [['Ctrl + K', 'Busca rápida'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha']];
+  const rows = [['Ctrl + K', 'Busca rápida'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha'], ['Alt + clique na mensagem', 'Marcar como não lida a partir dela']];
   const draw = () => {
     const changed = KEY_ROWS.some(k => hotkey(k) !== KEY_DEFAULTS[k]), any = KEY_ROWS.some(k => hotkey(k));
     const sbN = Object.keys(S.prefs.sbKeys || {}).length;

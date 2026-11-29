@@ -6,7 +6,7 @@ import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
 import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImageUrl, inviteCodes, callCodes, stripInvites, clipLinkIds, stripClipLinks, inviteText, skeleton, plainTs } from './util.js';
-import { S, isIgnored, tryApi, user, guild, channelById, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot } from './state.js';
+import { S, isIgnored, toast, tryApi, user, guild, channelById, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
 import { track, stopTimer } from './ux.js';
@@ -79,6 +79,14 @@ function resumeBar(cid, un) {
 }
 // "Marcar como não lida" com o canal aberto: a linha "Novas" vai para a mensagem escolhida
 export function showNewFrom(cid, id) { newFrom.set(cid, id); if (S.view.cid === cid) renderMessages(true); }
+// Alt + clique numa mensagem (como no Discord): marca como não lida a partir dela. Links e botões seguem normais
+document.addEventListener('click', (e) => {
+  if (!e.altKey || e.target.closest('a, button, input, textarea, video, audio')) return;
+  const el = e.target.closest('#msgs .msg[data-mid]'), cid = S.view.cid; if (!el || !cid) return;
+  const m = S.messages.get(cid)?.find(x => x.id === el.dataset.mid); if (!m || m.type === 1) return;
+  e.preventDefault(); e.stopPropagation();
+  import('./unread.js').then(u => u.markUnread(m)).then(d => showNewFrom(cid, d.first_id), (err) => toast(err.message, true));
+}, true);
 export async function loadChannel(cid) {
   const box = $('#msgs');
   releaseUnreadHold(cid); // trocou de canal: o "não lida" segurado no anterior acaba

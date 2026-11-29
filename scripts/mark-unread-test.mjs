@@ -57,6 +57,11 @@ try {
   await P.evaluate(() => { location.hash = '#/@me'; }); await sleep(600);
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
   ok(await P.evaluate((cid) => !window.__lc.S.unread[cid], text.id), 'ir para os Amigos e voltar também marca como lido');
+  // Alt + clique na terceira: não lida a partir dela
+  await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
+  const b3 = await P.evaluate((id) => { const r = document.querySelector(`[data-mid="${id}"]`).getBoundingClientRect(); return { x: r.x + 300, y: r.y + r.height / 2 }; }, ms[2].id);
+  await P.keyboard.down('Alt'); await P.mouse.click(b3.x, b3.y); await P.keyboard.up('Alt'); await sleep(700);
+  ok(await P.evaluate((cid, mid) => window.__lc.S.unread[cid]?.first_id === mid, text.id, ms[2].id), 'Alt + clique na mensagem: não lida a partir dela');
   ws.close();
 } finally { await browser.close(); }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nNÃO LIDA OK'); process.exit(fails ? 1 : 0);
