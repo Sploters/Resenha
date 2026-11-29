@@ -107,6 +107,7 @@ export const newsActions = {
   clipsettings: () => openSettings('clips', ctxSettings()),
   messages: () => openMessages(),
   notifications: () => openSettings('notifications', ctxSettings()),
+  fromdiscord: () => openSettings('fromdiscord', ctxSettings()),
   accessibility: () => openSettings('accessibility', ctxSettings()),
   requests: () => { setInboxTab('requests'); showInbox(); },
   servers: () => { const g = [...S.guilds.values()][0]; if (g) friendsInServer(g); else toast('Entre num servidor para ver quais amigos estão nele.'); },
