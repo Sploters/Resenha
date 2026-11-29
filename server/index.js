@@ -539,6 +539,19 @@ function refreshVoicePerms(gid) {
     }
   }
 }
+// moderação fechou a transmissão de alguém (PATCH /api/guilds/:id/voice/:uid { stop_stream }): o app da pessoa para
+// sozinho ao receber VOICE_MODERATED stop_stream. App que não obedece em 6 s (antigo ou modificado): o servidor fecha a
+// tela ele mesmo (o fecho de vídeo do SFU leva a câmera junto, e logo depois libera o vídeo de novo)
+function modStopStream(cid, uid) {
+  setTimeout(() => {
+    const st = voice.get(cid)?.get(uid); if (!st?.screen) return;
+    sfuDropVideo(cid, uid); if (!st.noVideo) sfuDropVideo(cid, uid, false);
+    if (natives.has(uid)) endNative(uid, 'moderated');
+    st.screen = false; st.video = false;
+    const ch = get('SELECT * FROM channels WHERE id=?', cid);
+    if (ch) dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(cid, uid, st), guild_id: ch.guild_id });
+  }, 6000).unref?.();
+}
 // o que as rotas de server/routes/* recebem (cada módulo pega só o que usa). Serviços criados mais abaixo (activity, forum,
 // intents, clips, thumbs) vão à parte, por getter, para serem lidos só na hora da requisição.
 // registro de mensagens editadas/excluídas nos servidores (server/msglog.js); vai às rotas em core.msglog
@@ -563,7 +576,7 @@ mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid }
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
 
 const { deleteAccount } = mountAccount(app, { ...core, cleanPos, cleanNameStyle, DEFAULT_AVATARS, broadcastPresence, userCache, dropViewers, sharedAudience, get activity() { return activity; } }); // a própria conta (server/routes/account.js)
-mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
+mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, modStopStream, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
 mountChannels(app, { ...core, get forum() { return forum; }, get intents() { return intents; } }); // canais e permissões (server/routes/channels.js)
 mountDiscordImport(app, core); // estrutura de um servidor do Discord por link de modelo (server/discordimport.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)

@@ -40,6 +40,15 @@ export function moveVoice(gid, uid, c) {
   const nm = nameOf(uid, gid);
   return tryApi('PATCH', `/guilds/${gid}/voice/${uid}`, { channel_id: c.id }).then(r => r && toast(`${nm} foi movido para ${c.name}`));
 }
+// dono e cargos com Moderar voz (acima da pessoa) encerram a transmissão de tela de alguém da sala do servidor; a pessoa
+// continua na chamada e pode transmitir de novo. Aparece no clique direito da pessoa e no "Mais opções" da transmissão
+export function stopStreamItem(uid) {
+  const vs = S.voice.get(uid), ch = vs && channelById(vs.channel_id), gid = ch?.guild_id;
+  if (!gid || !vs.screen || vs.bot || !can(gid, PERM.VOICE_MOD) || !outranks(gid, uid)) return null;
+  const nm = nameOf(uid, gid);
+  return { ux: 'encerrartransm', icon: 'screenoff', danger: true, label: 'Encerrar a transmissão', hint: 'Moderação: para a tela de ' + nm,
+    fn: () => tryApi('PATCH', `/guilds/${gid}/voice/${uid}`, { stop_stream: true }).then(r => r && toast(`A transmissão de ${nm} foi encerrada`)) };
+}
 export function voiceModItems(gid, uid) {
   const g = guild(gid), vs = S.voice.get(uid), ch = vs && channelById(vs.channel_id);
   if (!g || ch?.guild_id !== gid || vs.bot || !can(gid, PERM.VOICE_MOD) || !outranks(gid, uid)) return [];
@@ -48,6 +57,7 @@ export function voiceModItems(gid, uid) {
   return [
     { label: 'Mutar para o servidor', checked: !!vs.mod_mute, fn: () => set({ mute: !vs.mod_mute }, vs.mod_mute ? `${nm} pode falar de novo` : `${nm} foi mutado nas salas do servidor`) },
     { label: 'Ensurdecer para o servidor', checked: !!vs.mod_deaf, fn: () => set({ deaf: !vs.mod_deaf }, vs.mod_deaf ? `${nm} volta a ouvir as salas` : `${nm} não ouve mais as salas do servidor`) },
+    vs.screen && stopStreamItem(uid),
     rooms.length > 0 && { label: 'Mover para', sub: rooms.map(c => ({ label: c.name, fn: () => set({ channel_id: c.id }, `${nm} foi movido para ${c.name}`) })) },
     { label: 'Desconectar da chamada', danger: true, fn: () => set({ disconnect: true }, `${nm} foi desconectado da chamada`) },
   ].filter(Boolean);
@@ -68,7 +78,7 @@ export function bansPage(gid) {
 }
 
 const ACTIONS = {
-  voice_mute: 'mutou na voz', voice_unmute: 'desmutou na voz', voice_deaf: 'ensurdeceu na voz', voice_undeaf: 'tirou o ensurdecer de', voice_move: 'moveu de sala', voice_disconnect: 'desconectou da chamada',
+  voice_mute: 'mutou na voz', voice_unmute: 'desmutou na voz', voice_deaf: 'ensurdeceu na voz', voice_undeaf: 'tirou o ensurdecer de', voice_move: 'moveu de sala', voice_disconnect: 'desconectou da chamada', voice_stop_stream: 'encerrou a transmissão de',
   member_kick: 'expulsou', member_ban: 'baniu', member_unban: 'desbaniu', member_timeout: 'deu castigo a', member_timeout_remove: 'tirou o castigo de',
   member_roles: 'alterou os cargos de', message_delete: 'apagou uma mensagem de', msglog_settings: 'mudou a retenção do registro de mensagens para', message_spoiler: 'marcou como spoiler uma mensagem de', message_unspoiler: 'tirou o spoiler de uma mensagem de', role_create: 'criou o cargo', role_update: 'editou o cargo', role_delete: 'excluiu o cargo',
   channel_create: 'criou o canal', channel_update: 'editou o canal', channel_delete: 'excluiu o canal', guild_update: 'editou o servidor', guild_transfer: 'transferiu o servidor para', invite_delete: 'revogou o convite',

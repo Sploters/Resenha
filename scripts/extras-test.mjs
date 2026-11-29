@@ -170,16 +170,36 @@ try {
   ok(!!await A.$('.menu .mnode .volctl .vrange') && !!await A.$('.menu .mnode .volnum'), 'clique direito no quadro da chamada mostra o volume no próprio menu');
   await A.evaluate(() => { const n = document.querySelector('.menu .volnum'); n.value = '350'; n.dispatchEvent(new Event('change')); });
   await sleep(300);
-  const vol = await A.evaluate((id) => { const v = window.__lc.voice, p = v.peers.get(id), c = document.querySelector('.menu .volctl'); return { saved: window.__lc.S.prefs.userVolumes?.[id], gain: p.audioElBoost?.gain.gain.value, el: p.audioEl.volume, boost: c.classList.contains('boost'), tag: c.querySelector('.vtag').textContent, ls: JSON.parse(localStorage.lc_prefs).userVolumes?.[id], open: !!document.querySelector('.menu') }; }, bobId);
-  ok(vol.saved === 350 && vol.ls === 350 && Math.abs(vol.gain - 3.5) < 1e-6 && vol.el === 1 && vol.boost && vol.tag === 'amplificado' && vol.open, `350% salvo e amplificado (ganho ${vol.gain}), menu continua aberto`);
+  const vol = await A.evaluate((id) => { const v = window.__lc.voice, p = v.peers.get(id), c = document.querySelector('.menu .volctl'); return { saved: window.__lc.S.prefs.userVolumes?.[id], gain: p.audioElBoost?.gain.gain.value, el: p.audioEl.volume, boost: c.classList.contains('boost'), tag: c.querySelector('.vcap').textContent, w: c.getBoundingClientRect().width, mw: document.querySelector('.menu').getBoundingClientRect().width, ls: JSON.parse(localStorage.lc_prefs).userVolumes?.[id], open: !!document.querySelector('.menu') }; }, bobId);
+  ok(vol.saved === 350 && vol.ls === 350 && Math.abs(vol.gain - 3.5) < 1e-6 && vol.el === 1 && vol.boost && /^Amplificado/.test(vol.tag) && vol.open, `350% salvo e amplificado (ganho ${vol.gain}), menu continua aberto`);
+  // arrastar entre menos e mais de 100%: o controle e o menu não mudam de largura (antes o menu crescia e o valor ia e voltava)
+  const widths = await A.evaluate(() => { const r = document.querySelector('.menu .vrange'), out = []; for (const p of [40, 49, 51, 60, 45, 70]) { r.value = p; r.dispatchEvent(new Event('input')); out.push(Math.round(document.querySelector('.menu .volctl').getBoundingClientRect().width) + ':' + Math.round(document.querySelector('.menu').getBoundingClientRect().width)); } return out; });
+  ok(new Set(widths).size === 1 && widths[0].startsWith(String(Math.round(vol.w))), 'arrastar acima e abaixo de 100% não muda a largura do controle nem do menu', widths);
+  await A.evaluate(() => { const n = document.querySelector('.menu .volnum'); n.value = '350'; n.dispatchEvent(new Event('change')); });
   await A.screenshot({ path: `${SHOTS}/x4-volume.png` });
-  await A.evaluate(() => document.querySelector('.menu .vchips button[data-v="0"]').click());
-  ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 0 && document.querySelector('.menu .volctl').classList.contains('muted'), bobId), 'botão "Mudo" zera o volume');
+  // voz e som da transmissão lado a lado: cartões diferentes (cor, ícone, título), mesma largura, e a frase fica dentro do cartão
+  const two = await A.evaluate(async (id) => {
+    const { volumeControl } = await window.__lc.import('quick.js'), m = document.createElement('div');
+    m.className = 'menu'; m.id = 'voldemo'; m.style.cssText = 'left:20px;top:20px';
+    for (const k of ['mic', 'screen']) { const n = document.createElement('div'); n.className = 'mnode'; n.append(volumeControl(window.__lc.voice, id, k)); m.append(n); }
+    document.body.append(m);
+    const [a, b] = m.querySelectorAll('.volctl'), r = (e) => e.getBoundingClientRect(), cap = b.querySelector('.vcap');
+    return { kinds: [a.className, b.className], titles: [a.querySelector('.vlab b').textContent, b.querySelector('.vlab b').textContent], w: [Math.round(r(a).width), Math.round(r(b).width)], capInside: r(cap).bottom <= r(b).bottom + 1 && r(cap).top >= r(b).top, colors: [getComputedStyle(a.querySelector('.vico')).backgroundColor, getComputedStyle(b.querySelector('.vico')).backgroundColor] };
+  }, bobId);
+  ok(/k-mic/.test(two.kinds[0]) && /k-screen/.test(two.kinds[1]) && two.titles[0] === 'Voz' && two.titles[1] === 'Som da transmissão' && two.w[0] === two.w[1] && two.capInside && two.colors[0] !== two.colors[1], 'voz e som da transmissão: cartões com cor e título diferentes, mesma largura', two);
+  await A.screenshot({ path: `${SHOTS}/x4-volume-dois.png`, clip: { x: 0, y: 0, width: 420, height: 320 } });
+  await A.evaluate(() => document.getElementById('voldemo').remove());
+  await A.evaluate(() => document.querySelector('.menu .vmute').click());
+  ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 0 && document.querySelector('.menu .volctl').classList.contains('muted'), bobId), 'botão de mudo zera o volume');
+  await A.evaluate(() => document.querySelector('.menu .vmute').click());
+  ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 350, bobId), 'clicar no mudo de novo volta ao volume de antes (350%)');
+  const vcard = await A.evaluate(() => { const c = document.querySelector(".menu .volctl"); return { mic: c.classList.contains('k-mic'), title: c.querySelector('.vlab b').textContent, name: c.querySelector('.vlab span')?.textContent }; });
+  ok(vcard.mic && vcard.title === "Voz" && vcard.name === "bob", 'cartão da voz: título "Voz" e o nome da pessoa', vcard);
   await A.evaluate(() => { const r = document.querySelector('.menu .vrange'); r.value = 75; r.dispatchEvent(new Event('input')); });
   ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 250, bobId), 'controle deslizante vai além de 100% (75% da barra = 250%)');
   await A.evaluate(() => { const n = document.querySelector('.menu .volnum'); n.value = '99999'; n.dispatchEvent(new Event('change')); });
   ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 1000, bobId), 'valores acima de 1000% são limitados');
-  await A.evaluate(() => document.querySelector('.menu .vchips button[data-v="100"]').click());
+  await A.evaluate(() => document.querySelector('.menu .vmarks button[data-v="100"]').click());
   const back = await A.evaluate((id) => ({ saved: window.__lc.S.prefs.userVolumes[id], gain: window.__lc.voice.peers.get(id).audioElBoost?.gain.gain.value }), bobId);
   ok(back.saved === undefined && back.gain === 1, 'voltar para 100% apaga o valor salvo');
   await A.keyboard.press('Escape');
@@ -235,12 +255,13 @@ try {
 
   // ---------- chat da sala de voz: um botão só, abre e fecha ----------
   await A.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(500);
-  const top = await A.evaluate(() => [...document.querySelectorAll('#topbar .ibtn')].filter(b => getComputedStyle(b).display !== 'none' && b.id !== 'hide-side').map(b => b.id || b.title).concat(document.querySelector('#topbar .search') ? ['busca'] : []));
+  const top = await A.evaluate(() => [...document.querySelectorAll('#topbar .ibtn')].filter(b => getComputedStyle(b).display !== 'none' && b.id !== 'hide-side' && !b.classList.contains('help-btn')).map(b => b.id || b.title).concat(document.querySelector('#topbar .search') ? ['busca'] : []));
   // chat aberto: o topo da sala fica vazio e o X está no cabeçalho do próprio chat
-  ok(top.length === 0 && await A.evaluate(() => !!document.querySelector('#chat.side .vchead button[title="Fechar chat"]')), 'sala de voz: chat aberto fecha pelo X do próprio chat, topo sem botões: ' + top.join(', '));
+  ok(top.length === 0 && await A.evaluate(() => !!document.querySelector('#chat.side .vchead button[title="Fechar chat"]')), 'sala de voz: chat aberto fecha pelo X do próprio chat, topo sem botões (só a ajuda): ' + top.join(', '));
+  ok(await A.evaluate(() => !!document.querySelector('#topbar .help-btn')), 'sala de voz: botão de ajuda no topo');
   const wOpen = await A.evaluate(() => document.getElementById('stage').getBoundingClientRect().width);
   await A.click('#chat.side .vchead button[title="Fechar chat"]'); await sleep(400);
-  const top2 = await A.evaluate(() => [...document.querySelectorAll('#topbar .ibtn')].filter(b => getComputedStyle(b).display !== 'none' && b.id !== 'hide-side').map(b => b.id || b.title));
+  const top2 = await A.evaluate(() => [...document.querySelectorAll('#topbar .ibtn')].filter(b => getComputedStyle(b).display !== 'none' && b.id !== 'hide-side' && !b.classList.contains('help-btn')).map(b => b.id || b.title));
   ok(top2.length === 1 && top2[0] === 'vc-chat-btn', 'chat fechado: só o botão do chat no topo: ' + top2.join(', '));
   const closed = await A.evaluate(() => ({ chat: !!document.getElementById('chat'), w: document.getElementById('stage').getBoundingClientRect().width, sel: document.getElementById('vc-chat-btn').classList.contains('sel'), title: document.getElementById('vc-chat-btn').title, pref: window.__lc.S.prefs.vcChat }));
   ok(!closed.chat && closed.w > wOpen + 200 && !closed.sel && closed.title === 'Mostrar chat' && closed.pref === false, `ocultar o chat dá o espaço ao palco (${Math.round(wOpen)} → ${Math.round(closed.w)}px)`);

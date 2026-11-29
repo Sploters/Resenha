@@ -4,7 +4,7 @@
 import { sfuModerate } from '../sfuapi.js';
 
 export function mountGuilds(app, d) {
-  const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove } = d;
+  const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
   function createGuild(owner, name) {
     const gid = newId(), now = Date.now();
     run('INSERT INTO guilds(id,name,owner_id,created_at) VALUES(?,?,?,?)', gid, name, owner, now);
@@ -140,7 +140,7 @@ export function mountGuilds(app, d) {
     res.json({});
   }));
   // Moderação de voz (Moderar voz + hierarquia): mutar/ensurdecer para o servidor (vale em todas as salas e continua ao
-  // sair e voltar, até alguém tirar), mover para outra sala e desconectar da chamada
+  // sair e voltar, até alguém tirar), mover para outra sala, desconectar da chamada e fechar a transmissão de tela
   try { db.exec('ALTER TABLE members ADD COLUMN voice_mute INTEGER DEFAULT 0'); } catch { }
   try { db.exec('ALTER TABLE members ADD COLUMN voice_deaf INTEGER DEFAULT 0'); } catch { }
   app.patch('/api/guilds/:id/voice/:uid', auth, wrap((req, res) => {
@@ -160,6 +160,13 @@ export function mountGuilds(app, d) {
         st.modMute = mute; st.modDeaf = deaf; sfuModerate(c, target, { mute: mute || !!st.noSpeak, deaf });
         dispatch(channelAudience(here), 'VOICE_STATE', { ...vsObj(c, target, st), guild_id: gid });
       }
+    }
+    if (b.stop_stream === true) {
+      if (!st) return bad(res, 'A pessoa não está numa sala de voz deste servidor', 409);
+      if (!st.screen) return bad(res, 'A pessoa não está transmitindo', 409);
+      send(st.ws, 'VOICE_MODERATED', { action: 'stop_stream', channel_id: c, by: req.uid });
+      modStopStream(c, target);
+      audit(gid, req.uid, 'voice_stop_stream', target, here.name);
     }
     if (b.channel_id !== undefined || b.disconnect === true) {
       if (!st) return bad(res, 'A pessoa não está numa sala de voz deste servidor', 409);

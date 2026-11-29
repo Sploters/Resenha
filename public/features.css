@@ -154,33 +154,47 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 #chprev .ptyping { flex: none; min-height: 0; padding: 0 12px; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; } #chprev .ptyping:not(:empty) { padding: 6px 12px 8px; }
 
 /* ---------- volume por usuário ---------- */
-.volctl { --vc: var(--brand); display: flex; flex-direction: column; gap: 8px; min-width: 240px; }
+/* largura do menu, sem o texto de dentro poder alargá-lo (o menu em volta não pode crescer nem encolher enquanto o trilho é arrastado) e um cartão por tipo:
+   voz (azul, microfone) e som da transmissão (verde, tela), para não confundir um com o outro */
+.volctl { --kc: var(--brand); --vc: var(--kc); display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 240px; box-sizing: border-box; contain: inline-size;
+  padding: 8px 10px 8px; border-radius: 8px; background: color-mix(in srgb, var(--kc) 9%, transparent); box-shadow: inset 3px 0 0 var(--kc); }
+.volctl.k-screen { --kc: #23a55a; }
 .volctl.boost { --vc: #f0b232; } .volctl.muted { --vc: var(--red, #ed4245); }
-.vchead { display: flex; align-items: center; gap: 8px; }
-.vlab { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.vlab .icon { flex: none; color: var(--vc); }
-.vtag { font-size: 11px; font-weight: 700; color: var(--vc); text-transform: uppercase; margin-left: auto; white-space: nowrap; } .vtag:empty { display: none; }
-.volbox { display: flex; align-items: center; margin-left: auto; background: var(--bg-tert); border-radius: 6px; padding-right: 8px; box-shadow: inset 0 0 0 1px var(--divider); transition: box-shadow .15s; }
-.vtag:not(:empty) + .volbox { margin-left: 0; }
+.vchead { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vico { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 6px; color: #fff; background: var(--kc); }
+.vlab { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.2; }
+.vlab b { font-size: 13px; font-weight: 700; color: var(--header); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vlab span { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.volbox { flex: none; display: flex; align-items: center; background: var(--bg-tert); border-radius: 6px; padding-right: 8px; box-shadow: inset 0 0 0 1px var(--divider); transition: box-shadow .15s; }
 .volbox:focus-within { box-shadow: inset 0 0 0 2px var(--vc); }
-.volbox .volnum { width: 52px; border: 0; background: transparent; color: var(--header); padding: 5px 2px 5px 8px; text-align: right; outline: none; font: inherit; font-weight: 700; font-size: 14px; -moz-appearance: textfield; }
+.volbox .volnum { width: 40px; border: 0; background: transparent; color: var(--header); padding: 5px 2px 5px 6px; text-align: right; outline: none; font: inherit; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .volbox .volnum::-webkit-inner-spin-button, .volbox .volnum::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .volbox span { color: var(--text-muted); font-size: 13px; font-weight: 600; }
 .volctl.boost .volnum, .volctl.muted .volnum { color: var(--vc); }
-.vtrack { position: relative; height: 20px; display: flex; align-items: center; }
+.vrow { display: flex; align-items: center; gap: 8px; }
+.vmute { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; padding: 0; cursor: pointer; color: var(--text-normal, var(--header)); background: var(--bg-mod-hover, rgba(128,128,128,.15)); }
+.vmute:hover { background: var(--bg-mod-sel, rgba(128,128,128,.25)); color: var(--header); }
+.volctl.muted .vmute { color: #fff; background: var(--vc); }
+.vtrack { position: relative; flex: 1; min-width: 0; height: 20px; display: flex; align-items: center; }
+/* o preenchimento e as marcas seguem o centro da bolinha (9 px das pontas), não a borda do trilho */
 .volctl input.vrange { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 0; border-radius: 3px; cursor: pointer; outline: none;
-  background: linear-gradient(to right, var(--vc) var(--p), var(--bg-mod-sel, rgba(128,128,128,.3)) var(--p)); }
+  background: linear-gradient(to right, var(--vc) calc(9px + (100% - 18px) * var(--pf)), var(--bg-mod-sel, rgba(128,128,128,.3)) 0); }
 .vrange::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--vc); box-shadow: 0 1px 4px rgba(0,0,0,.4); position: relative; z-index: 2; transition: transform .1s; }
 .vrange:hover::-webkit-slider-thumb, .vrange:focus-visible::-webkit-slider-thumb { transform: scale(1.15); }
 .vrange::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--vc); }
-.vmark { position: absolute; left: 50%; top: 50%; width: 2px; height: 14px; margin: -7px 0 0 -1px; border-radius: 1px; background: var(--text-muted); opacity: .6; pointer-events: none; }
-.vchips { display: flex; gap: 4px; }
-.vchips button { flex: 1; border: 0; border-radius: 4px; padding: 4px 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted); background: var(--bg-mod-hover, rgba(128,128,128,.15)); cursor: pointer; }
-.vchips button:hover { color: var(--header); background: var(--bg-mod-sel, rgba(128,128,128,.25)); }
-.vchips button.on { color: #fff; background: var(--vc); }
-.menu .mnode { padding: 8px 8px 10px; cursor: default; } .menu .mnode + .mnode { border-top: 1px solid var(--divider); }
+.vmark { position: absolute; left: calc(9px + (100% - 18px) / 2); top: 50%; width: 2px; height: 12px; margin: -6px 0 0 -1px; border-radius: 1px; background: var(--text-muted); opacity: .5; pointer-events: none; }
+/* marcas embaixo do trilho, cada uma no ponto da escala (36 px = botão de mudo + espaço) */
+.vmarks { position: relative; height: 18px; margin-left: 36px; }
+.vmarks button { position: absolute; left: calc(9px + (100% - 18px) * var(--at) / 100); transform: translateX(-50%); border: 0; background: none; padding: 1px 4px; border-radius: 4px;
+  font: inherit; font-size: 11px; font-weight: 600; color: var(--text-muted); cursor: pointer; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vmarks button:last-child { transform: translateX(calc(-100% + 9px)); }
+.vmarks button:hover { color: var(--header); background: var(--bg-mod-hover, rgba(128,128,128,.15)); }
+.vmarks button.on { color: var(--vc); }
+.vcap { display: block; font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 15px; line-height: 15px; }
+.volctl.boost .vcap, .volctl.muted .vcap { color: var(--vc); }
+.menu .mnode { padding: 6px 8px; cursor: default; } .menu .mnode + .mnode { border-top: 0; }
 .menu:has(.mnode) { min-width: 272px; }
-.qpop .volctl + .volctl { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--divider); }
+.qpop .volctl + .volctl { margin-top: 8px; }
 #results[data-kind] { } .pins-btn.sel, .inbox-btn.sel { color: var(--header); }
 
 /* ---------- prévia de nomes de canais (configurações) ---------- */

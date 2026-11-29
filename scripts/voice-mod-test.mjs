@@ -1,5 +1,5 @@
 // Moderação de voz (PATCH /api/guilds/:id/voice/:uid): mutar/ensurdecer para o servidor (continua ao sair e voltar),
-// mover para outra sala e desconectar, sempre respeitando a hierarquia de cargos e a permissão "Moderar voz".
+// encerrar a transmissão de tela, mover para outra sala e desconectar, sempre respeitando a hierarquia de cargos e a permissão "Moderar voz".
 // Uso: node scripts/voice-mod-test.mjs (sobe um servidor próprio) ou BASE=http://localhost:3111 node scripts/voice-mod-test.mjs
 import { ownServer } from './test-server.mjs';
 import WebSocket from 'ws';
@@ -39,7 +39,7 @@ await call(own.tok, 'PUT', `/guilds/${g.id}/roles/order`, { ids: [rAdm, rMod] })
 await call(own.tok, 'PATCH', `/guilds/${g.id}/members/${mod.id}`, { roles: [rMod] });
 await call(own.tok, 'PATCH', `/guilds/${g.id}/members/${adm.id}`, { roles: [rAdm] });
 
-const vstate = (u, uid, f) => u.gw.wait('VOICE_STATE', d => d.user_id === uid && (!f || f(d)));
+const vstate = (u, uid, f, ms) => u.gw.wait('VOICE_STATE', d => d.user_id === uid && (!f || f(d)), ms);
 const join = async (u, cid) => { const w = vstate(u, u.id, d => d.channel_id === cid); u.gw.send('VOICE_JOIN', { channel_id: cid }); return w; };
 await join(mem, v1.id); await join(adm, v1.id);
 const vm = (tok, uid, body) => call(tok, 'PATCH', `/guilds/${g.id}/voice/${uid}`, body);
@@ -64,6 +64,19 @@ s = vstate(mem, mem.id, d => !d.mod_mute && !d.mod_deaf);
 await vm(mod.tok, mem.id, { mute: false, deaf: false });
 ok(!!(await s.catch(() => null)), 'mod tira o mudo e o ensurdecer');
 
+// encerrar a transmissão de tela
+ok((await vm(mod.tok, mem.id, { stop_stream: true })).status === 409, 'encerrar a transmissão de quem não transmite dá 409');
+s = vstate(adm, mem.id, d => d.screen === true); mem.gw.send('VOICE_STATE', { screen: true }); await s.catch(() => null);
+ok((await vm(mem.tok, adm.id, { stop_stream: true })).status === 403, 'membro sem "Moderar voz" não encerra a transmissão de ninguém');
+const ss = mem.gw.wait('VOICE_MODERATED', d => d.action === 'stop_stream');
+ok((await vm(mod.tok, mem.id, { stop_stream: true })).status === 200, 'mod encerra a transmissão do membro');
+const ssd = await ss.catch(() => null);
+ok(ssd?.channel_id === v1.id && ssd?.by === mod.id, 'membro recebe o pedido de parar a transmissão', ssd);
+// app que não obedece: em 6 s o servidor fecha a tela e avisa a sala
+const off = vstate(adm, mem.id, d => d.screen === false && d.channel_id === v1.id, 9000);
+ok(!!(await off.catch(() => null)), 'app que não parou: o servidor encerra a tela sozinho e a sala vê');
+ok((await vm(mod.tok, adm.id, { stop_stream: true })).status === 403, 'mod não encerra a transmissão do admin (cargo acima)');
+
 // mover
 const mv = mem.gw.wait('VOICE_MODERATED', d => d.action === 'move');
 ok((await vm(mod.tok, mem.id, { channel_id: v2.id })).status === 200, 'mod move membro para a Sala 2');
@@ -80,7 +93,7 @@ ok((await vm(mod.tok, mem.id, { disconnect: true })).status === 409, 'desconecta
 
 // auditoria
 const aud = (await call(own.tok, 'GET', `/guilds/${g.id}/audit`)).data.entries.map(e => e.action);
-ok(['voice_mute', 'voice_deaf', 'voice_unmute', 'voice_undeaf', 'voice_move', 'voice_disconnect'].every(a => aud.includes(a)), 'registro de auditoria: ' + [...new Set(aud.filter(a => a.startsWith('voice_')))].join(' '));
+ok(['voice_mute', 'voice_deaf', 'voice_unmute', 'voice_undeaf', 'voice_stop_stream', 'voice_move', 'voice_disconnect'].every(a => aud.includes(a)), 'registro de auditoria: ' + [...new Set(aud.filter(a => a.startsWith('voice_')))].join(' '));
 
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');
 for (const u of [own, mod, adm, mem]) u.gw.ws.close();

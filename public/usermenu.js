@@ -203,8 +203,8 @@ function callUserMenu(e, uid, gid) {
       ? { label: 'Assistir à transmissão', icon: 'eye', fn: () => { watchOnly(uid); renderVoiceUI(); } }
       : { label: 'Parar de assistir à transmissão', icon: 'eyeoff', fn: () => { voice.closeStream(uid); if (S.focus === 's:' + uid) S.focus = null; renderVoiceUI(); } }] : []),
     '-',
-    voice.peers.has(uid) && { node: volumeControl(voice, uid, 'mic', 'Volume do usuário') },
-    voice.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen', 'Áudio da transmissão') },
+    voice.peers.has(uid) && { node: volumeControl(voice, uid, 'mic') },
+    voice.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen') },
     '-',
     { label: 'Silenciar para mim', checked: isLocalMuted(uid), fn: () => toggleLocalMute(uid) }, // era "Mute": em inglês, ao lado de Ignorar e Bloquear, confundia (radar V23)
     { label: 'Silenciar Soundboard', checked: flag('sbMutedUsers'), fn: () => flip('sbMutedUsers') },
@@ -248,8 +248,8 @@ export function userMenu(e, uid, gid) {
     { label: muted ? 'Deixar de silenciar' : 'Silenciar para mim', fn: () => toggleLocalMute(uid) },
     dmWith(uid) && { label: 'Apagar minhas mensagens na conversa…', fn: () => openMyMessages({ places: [dmWith(uid).id], title: user(uid).display_name }) },
     voice?.peers.has(uid) && '-',
-    voice?.peers.has(uid) && { node: volumeControl(voice, uid, 'mic', 'Volume do usuário') },
-    voice?.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen', 'Áudio da transmissão') },
+    voice?.peers.has(uid) && { node: volumeControl(voice, uid, 'mic') },
+    voice?.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen') },
     g && '-',
     ...voiceModItems(gid, uid), voiceModItems(gid, uid).length > 0 && '-',
     g && can(gid, PERM.MANAGE_ROLES) && outranks(gid, uid) && { label: 'Apelido…', fn: async () => { const n = await promptBox('Alterar apelido', 'Apelido', member(gid, uid)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${gid}/members/${uid}`, { nickname: n }); } },

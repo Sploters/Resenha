@@ -3,7 +3,7 @@ import { pulse } from './motion.js';
 import { h, icon, avatar, framePos, imgUrl } from './util.js';
 import { openNews } from './changelog.js';
 import { styleName } from './themes.js';
-import { S, tryApi, toast, savePrefs, setDevice, popout, closeFloating, focusOn, setFocus } from './state.js';
+import { S, user, tryApi, toast, savePrefs, setDevice, popout, closeFloating, focusOn, setFocus } from './state.js';
 import { toggle, noiseCards } from './ui.js';
 
 const STATUS = [['online', 'Online', 's-online', ''], ['idle', 'Ausente', 's-idle', ''], ['dnd', 'Não perturbe', 's-dnd', 'Silencia notificações'], ['invisible', 'Invisível', 's-offline', 'Aparece offline']];
@@ -15,35 +15,53 @@ export function applyOutput(voice) {
   for (const p of voice.peers.values()) { p.audioEl?.setSinkId?.(S.prefs.outputId).catch(() => { }); p.screenAudioEl?.setSinkId?.(S.prefs.outputId).catch(() => { }); }
 }
 
-// ---------- volume por usuário: controle deslizante até 200% + campo numérico até 1000% ----------
+// ---------- volume por usuário: controle deslizante até 400% + campo numérico até 1000% ----------
+// Voz da pessoa e som da transmissão dela são dois controles diferentes à vista (ícone, cor, título e fundo): no mesmo
+// menu, gente mexia num achando que era o outro. Largura fixa: antes o "amplificado" que aparecia acima de 100% alargava o
+// menu, o trilho crescia embaixo do mouse, o valor voltava para menos de 100% e o menu encolhia de novo (vai e volta).
 export const MAX_VOL = 1000;
-const VOL_STEPS = [[0, 'Mudo'], [50, '50%'], [100, '100%'], [200, '200%'], [400, '400%']];
+const VOL_MARKS = [50, 100, 200, 400]; // marcas clicáveis embaixo do trilho, cada uma no seu lugar da escala (o mudo é o botão)
 export function volumeControl(voice, uid, kind = 'mic', label) {
-  const get = () => (kind === 'screen' ? voice.streamVolumes[uid] ?? 100 : voice.volOf(uid));
+  const scr = kind === 'screen', name = user(uid)?.display_name || user(uid)?.username || '';
+  const get = () => (scr ? voice.streamVolumes[uid] ?? 100 : voice.volOf(uid));
+  // volume de antes do mudo (o mesmo guardado pelo "Silenciar transmissão" do menu da tela, para os dois concordarem)
+  const prevKey = scr ? 'streamVolPrev' : 'userVolPrev';
   const set = (v) => {
     v = Math.round(Math.max(0, Math.min(MAX_VOL, Number.isFinite(v) ? v : 100)));
-    kind === 'screen' ? voice.setStreamVolume(uid, v) : voice.setVolume(uid, v); savePrefs(); sync();
+    scr ? voice.setStreamVolume(uid, v) : voice.setVolume(uid, v); savePrefs(); sync();
   };
   // escala do controle deslizante: 0–100% na primeira metade, 100–400% na segunda (mais precisão perto do normal)
   const toPos = (v) => (v <= 100 ? v / 2 : 50 + (Math.min(v, 400) - 100) / 6);
   const fromPos = (p) => (p <= 50 ? p * 2 : 100 + (p - 50) * 6);
   const snap = (v) => (Math.abs(v - 100) < 4 ? 100 : v > 100 ? Math.round(v / 10) * 10 : Math.round(v));
-  const rg = h('input.vrange', { type: 'range', min: 0, max: 100, step: .5, 'aria-label': label || 'Volume', oninput: () => set(snap(fromPos(+rg.value))) });
-  const num = h('input.volnum', { type: 'number', min: 0, max: MAX_VOL, step: 1, title: `0 a ${MAX_VOL}% (vazio = 100%)`,
+  const title = label || (scr ? 'Som da transmissão' : 'Voz');
+  const rg = h('input.vrange', { type: 'range', min: 0, max: 100, step: .5, 'aria-label': title + (name ? ' de ' + name : ''), oninput: () => set(snap(fromPos(+rg.value))) });
+  const num = h('input.volnum', { type: 'number', min: 0, max: MAX_VOL, step: 1, title: `0 a ${MAX_VOL}% (vazio = 100%)`, 'aria-label': 'Volume em %',
     onchange: () => set(num.value.trim() === '' ? 100 : +num.value), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') num.blur(); } });
-  const chips = h('div.vchips', VOL_STEPS.map(([v, l]) => h('button', { 'data-v': v, onclick: () => set(v) }, l)));
-  const tag = h('span.vtag');
-  const el = h('div.volctl',
-    h('div.vchead', h('span.vlab', icon(kind === 'screen' ? 'screen' : 'voice', 16), label || 'Volume'), tag, h('label.volbox', num, h('span', '%'))),
-    h('div.vtrack', rg, h('i.vmark', { title: '100%' })),
-    chips);
+  const mute = h('button.vmute', { type: 'button', onclick: () => {
+    const v = get();
+    if (v > 0) { (S.prefs[prevKey] ||= {})[uid] = v; set(0); } else set(S.prefs[prevKey]?.[uid] || 100);
+  } });
+  const marks = h('div.vmarks', VOL_MARKS.map(v => h('button', { type: 'button', 'data-v': v, style: { '--at': toPos(v) }, title: `Volume em ${v}%`, onclick: () => set(v) }, String(v))));
+  const hint = h('small.vcap');
+  const el = h('div.volctl.k-' + (scr ? 'screen' : 'mic'),
+    h('div.vchead',
+      h('span.vico', icon(scr ? 'screen' : 'mic', 16)),
+      h('span.vlab', h('b', title), name && !label ? h('span', name) : null),
+      h('label.volbox', num, h('span', '%'))),
+    h('div.vrow', mute, h('div.vtrack', rg, h('i.vmark'))),
+    marks, hint);
   const sync = () => {
     const v = get(), p = toPos(v);
     rg.value = p; num.value = v;
-    el.style.setProperty('--p', p + '%');
+    el.style.setProperty('--pf', p / 100);
     el.classList.toggle('boost', v > 100); el.classList.toggle('muted', v === 0);
-    tag.textContent = v === 0 ? 'mudo' : v > 100 ? 'amplificado' : '';
-    chips.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+    mute.replaceChildren(icon(v === 0 ? 'volmute' : 'vol', 18));
+    const mt = v === 0 ? `Ativar o som (volta a ${S.prefs[prevKey]?.[uid] || 100}%)` : scr ? 'Silenciar a transmissão' : 'Silenciar a voz';
+    mute.title = mt; mute.setAttribute('aria-label', mt); mute.setAttribute('aria-pressed', String(v === 0));
+    hint.textContent = v === 0 ? (scr ? 'Você não ouve o som da transmissão' : 'Você não ouve a voz dessa pessoa')
+      : v > 100 ? 'Amplificado: acima de 100% pode distorcer' : (scr ? 'O som do jogo ou do vídeo que ela mostra' : 'O microfone da pessoa') + ' · só para você';
+    marks.querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === v));
   };
   sync(); return el;
 }

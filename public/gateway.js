@@ -507,6 +507,8 @@ export function onEvent(t, d) {
       const by = d.by ? nameOf(d.by, channelById(d.channel_id)?.guild_id) : 'A moderação';
       if (d.action === 'move' && voice?.channelId === d.from) { const to = channelById(d.channel_id); movedNotice(by, to); joinVoice(d.channel_id, { moved: true }); }
       else if (d.action === 'disconnect') toast(`${by} desconectou você da chamada`, true);
+      // a moderação fechou a sua transmissão de tela: para aqui (o servidor fecha sozinho em 6 s se o app não parar)
+      else if (d.action === 'stop_stream' && voice?.channelId === d.channel_id) { if (voice.screen) voice.toggleScreen(); toast(`${by} encerrou a sua transmissão de tela`, true); }
       break;
     }
     case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;

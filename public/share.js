@@ -12,6 +12,7 @@ import { voice } from './gateway.js';
 import { openSettings, go, ctxSettings } from './nav.js';
 import { srcInfo, voiceAct } from './userbar.js';
 import { isLocalMuted, toggleLocalMute } from './usermenu.js';
+import { stopStreamItem } from './mod.js';
 import { fullscreenStream, pollQstats, renderVoiceUI, clipCtx, clipCaptured, clipFlash, clipMenu } from './stage.js';
 // mesmos nomes dos cartões de Configurações (Sem filtro / Leve / Forte / Máxima)
 const NOISE_OPTS = () => Object.entries(NOISE_INFO).map(([k, [n, d]]) => [k, `${n} — ${d}`]);
@@ -359,6 +360,7 @@ export function streamItems({ key, uid, mine, scr, inRoom, who }, e) {
       mine && inRoom && playersItem(),
       !mine && inRoom && !legacy && playItem(uid),
       legacy && { ux: 'controle', icon: 'pointer', label: 'Parar controle', fn: () => stopControl() },
+      !mine && inRoom && stopStreamItem(uid),
       inRoom && { ux: 'desempenho', icon: 'gauge', label: 'Desempenho', hint: 'Latência, FPS e rede (para testes)', fn: () => openPerf(mine ? S.me.id : uid) },
       !mine && { ux: 'qualidade', icon: 'wifi', label: S.qstats === key ? 'Esconder qualidade' : 'Ver qualidade', fn: () => { S.qstats = S.qstats === key ? null : key; renderVoiceUI(); pollQstats(); } },
       { ux: 'flutuante', icon: 'external', label: 'Janela flutuante', hint: 'Por cima de outros apps', fn: () => popOut(scr) },
