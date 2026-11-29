@@ -222,7 +222,20 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     if (isF && t.ini) expr += (t.ini > 0 ? '+' : '-') + Math.abs(t.ini);
     const r = roll(expr, { attrs, rnd }); e.init = r.total; return r;
   };
-  const save = (c, T) => run('INSERT INTO rpg_tables(channel_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at', c, JSON.stringify(T), now());
+  const write = (c, T) => run('INSERT INTO rpg_tables(channel_id, data, updated_at) VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at', c, JSON.stringify(T), now());
+  // gravar a mesa inteira a cada dado pesava (~100 KB por ação num combate cheio): junta as ações e grava 2 s depois da
+  // última (no máximo a cada 10 s num combate sem pausa). O desligamento do servidor chama flush() e não perde nada.
+  const dirty = new Map(); // channelId -> { T, first }
+  let flushTimer = null;
+  function flush() {
+    clearTimeout(flushTimer); flushTimer = null;
+    for (const [c, x] of dirty) { dirty.delete(c); try { write(c, x.T); } catch (e) { console.log('  [rpg] não gravou a mesa', c, e.message); } }
+  }
+  const save = (c, T) => {
+    const x = dirty.get(c) || { T, first: Date.now() }; x.T = T; dirty.set(c, x);
+    const wait = Math.max(0, Math.min(2000, x.first + 10000 - Date.now()));
+    clearTimeout(flushTimer); flushTimer = setTimeout(flush, wait); flushTimer.unref?.();
+  };
   const log = (T, uid, kind, text, extra = {}) => { T.log.push({ id: id(), at: now(), uid, kind, text: clip(text, 300), ...extra }); if (T.log.length > LIMITS.log) T.log.splice(0, T.log.length - LIMITS.log); };
   const charOf = (T, cid) => T.chars.find(x => x.id === cid);
   const foeOf = (T, fid) => T.foes.find(x => x.id === fid);
@@ -310,7 +323,11 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     // consequências dos testes antes de encerrar, reações oferecidas a outros
     const chars = gm ? T.chars : T.chars.map(ch => (ch.owner === uid ? ch : { ...ch, pnotes: undefined }));
     const openAsk = new Set(T.asks.filter(a => a.open && a.dcHidden).map(a => a.id));
-    const logv = T.log.filter(e => gm || (!e.gm && (!e.priv || e.uid === uid || (e.char && charOf(T, e.char)?.owner === uid)))).map(e => {
+    // o app mostra só as últimas 40 linhas (em "Tudo" e em "Rolagens"): vão as últimas 60 e as últimas 40 rolagens, não
+    // o histórico inteiro (era ~80% do que cada pessoa recebia a cada dado)
+    const vis = T.log.filter(e => gm || (!e.gm && (!e.priv || e.uid === uid || (e.char && charOf(T, e.char)?.owner === uid))));
+    const keep = new Set([...vis.slice(-60), ...vis.filter(e => e.kind === 'roll').slice(-40)]);
+    const logv = vis.filter(e => keep.has(e)).map(e => {
       let x = e; if (!gm && e.pub != null) x = { ...x, text: e.pub, pub: undefined };
       if (!gm && e.check?.hid && openAsk.has(e.check.ask)) x = { ...x, check: { ...e.check, dc: null } };
       return gm ? x : { ...x, src: undefined };
@@ -375,7 +392,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
           for (const k of LINK_KEYS) {
             if (!(k in (d.links || {}))) continue; const v = d.links[k];
             if (!v) { delete T.links[k]; continue; }
-            const ch = get('SELECT id,type FROM channels WHERE id=? AND guild_id=?', String(v), g); need(ch && ![1, 2, 4, 11].includes(ch.type), 'Canal inválido para a mesa');
+            const ch = get('SELECT id,type FROM channels WHERE id=? AND guild_id=?', String(v), g); need(ch && ![1, 2, 4, 11, 15].includes(ch.type) && (ch.type !== 17 || k === 'notas'), 'Esse canal não recebe postagens da mesa (fórum não serve; documento só para as anotações)');
             T.links[k] = ch.id;
           }
           break;
@@ -755,5 +772,5 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     const gone = t.conds.filter(x => x.turns != null && x.turns <= 0); t.conds = t.conds.filter(x => !gone.includes(x));
     for (const x of gone) log(T, uid, 'cond', `${t.name} não está mais ${x.name.toLowerCase()}`, e.kind === 'f' && !t.shown ? { gm: true } : {});
   }
-  return { open, view, op, canClose, has: (c) => !!load(c), DEF_SKILLS };
+  return { open, view, op, canClose, flush, has: (c) => !!load(c), DEF_SKILLS };
 }

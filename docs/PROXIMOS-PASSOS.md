@@ -1,32 +1,45 @@
-# Próximos passos: passagem para a próxima sessão (atualizado em 26/11/2026)
+# Próximos passos: passagem para a próxima sessão (atualizado em 29/11/2026)
 
-Guia para quem continuar (outra sessão do Claude ou uma pessoa). Resume o que a sessão de nov/2026 fez depois da
-auditoria de recursos ([AUDITORIA-RECURSOS.md](AUDITORIA-RECURSOS.md)), com os números medidos, como medir de novo,
-o que aprendeu e o que falta (roadmap em ordem). **Leia antes de começar.**
+Guia para quem continuar (outra sessão do Claude ou uma pessoa). Resume o que as sessões de nov/2026 fizeram, com os
+números medidos, como medir de novo, o que aprenderam e o que falta. **Leia antes de começar.** O que entrou depois de
+26/11 está na seção logo abaixo; as seções mais antigas continuam valendo como histórico.
 
-## Como o dono gosta de trabalhar
+## Como o dono gosta de trabalhar (desde 27/11)
 
-- **Medir antes e depois** de cada mudança, com a mesma ferramenta e na mesma máquina, e não exagerar números.
-  Separar o comprovado do estimado e dizer quando algo não pôde ser medido.
-- **Qualidade e estabilidade primeiro.** Nada de regressão em áudio, vídeo ou transmissão. Se uma otimização piorar
-  algo, ela não fica.
+- **Ao terminar cada mudança: commit só dos caminhos mexidos, push na `main` e deploy no Umbrel** (`sh deploy/umbrel.sh`,
+  skill `/deploy`). Nunca `FORCAR=1` sem ele pedir naquele pedido; atualização esperando chamada acabar não é erro.
+- **Medir antes e depois**, com a mesma ferramenta e na mesma máquina, e não exagerar números. Separar o comprovado do
+  estimado.
+- **Qualidade e estabilidade primeiro.** Nada de regressão em áudio, vídeo ou transmissão.
 - Preservar Electron, Rust, mediasoup e a arquitetura. Nada de reescrever tudo.
-- **Economizar tokens:** sem subagentes em paralelo, medições curtas e diretas.
-- Commits organizados por assunto. **Push só quando o dono pedir.** Nada de deploy.
+- Subagentes só quando ele pedir (o radar abaixo é o caso combinado).
+- Build do desktop (`npm run dist`) só quando ele pedir.
 - O que só dá para medir no Windows dele (app desktop, GPU, VRAM, bateria): dizer exatamente o que ele precisa rodar.
-  Não chutar.
 
-## Estado do repositório
+## Estado do repositório (29/11)
 
-- Branch de trabalho: `claude/hopeful-johnson-0xr9us`. Tudo abaixo já está nela.
-- Desde nov/2026 as sessões trabalham direto em `/home/user/Discord` (nesta branch). As alterações antigas de música do
-  dono, que não estavam em commit, estão guardadas no stash `wip-musica-antigo-local` (**não mexer sem pedir**). A
-  worktree `/home/user/audit` ficou num commit antigo (útil para comparar com o código de antes).
-- Testes de ponta a ponta usam portas fixas: **um por vez**, `flock /tmp/resenha-tests.lock node scripts/run-tests.mjs <nomes>`.
-- **Antes de analisar qualquer coisa: `git fetch origin` e confira se a branch local está atrás.** Em 26/11 a cópia local
-  estava 64 commits atrás do GitHub e a primeira análise saiu de uma versão velha.
+- Trabalho direto na `main`, na máquina Windows do dono (`E:DesktopPROJETOSDiscord`). Não há branch de sessão.
+- Testes de ponta a ponta: `node scripts/<nome>-test.mjs`, um por vez (portas fixas), com
+  `BROWSER="C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"` para os que abrem navegador.
+  Conferência geral: `node scripts/check.mjs`. Não há Python na máquina.
+- Endereço do servidor só em `deploy/servidor.conf` (fora do git). Nunca escrever em arquivo versionado.
+- **Antes de analisar: `git fetch origin`** e confira se a `main` local está em dia.
 
-## Situação em 26/11/2026 (leia primeiro)
+## Situação em 29/11/2026
+
+**27–29/11:**
+| Commit | O quê |
+|---|---|
+| `976a567` | Transmissão travando: relatório automático para o administrador (`stream.log`, `/api/rum/stream`) |
+| `de3d8fe` | Clipe comprimido antes de enviar para quem tem upload lento; corte exato não trava no fim de clipes longos |
+| `059becc` | App mais leve: aparelhos de áudio/vídeo só consultados na chamada (**−190 MB** no desktop parado, medido); vídeo do túnel agrupado por quadro |
+| `5b1304b` | Mesa de RPG: sistemas (D&D 5e, Ordem Paranormal, 2d6, do zero) e atributos editáveis; condições benéficas com efeito à vista; cenas e canais da campanha |
+| pastas | Categorias com cor, ícone e "canais nesta categoria" (`scripts/folders-test.mjs`) |
+| radar | Três especialistas (`.claude/agents/radar-*.md`) e o comando `/radar`; relatórios e decisões em `docs/radar/` |
+
+Antes de propor melhoria, ideia ou ajuste visual, veja `docs/radar/decisoes.md` (o que o dono aprovou, fez ou descartou).
+
+## Situação em 26/11/2026 (histórico)
 
 Este documento era de 21/11. Desde então entrou muita coisa que as seções abaixo não descrevem:
 

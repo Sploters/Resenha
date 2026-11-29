@@ -120,6 +120,9 @@ const roomIds = (c) => [...(voice.get(c)?.keys() || [])].filter(id => !isBotUser
 function rpgPost(voiceCid, p) {
   const vc = get('SELECT guild_id FROM channels WHERE id=?', voiceCid), ch = get('SELECT * FROM channels WHERE id=?', p.channel_id);
   if (!vc || !ch || ch.guild_id !== vc.guild_id || [1, 2, 4, 11, 15, 17].includes(ch.type) || !chp.chCan(ch, p.uid, CH.SEND)) return;
+  // as mesmas travas do chat (castigo, regras não aceitas, rápido demais, envio limitado pela reputação): barrado, a
+  // rolagem vale na mesa, só não vai para o canal
+  if (timedOut(ch.guild_id, p.uid) || onbSvc?.mustAccept(ch.guild_id, p.uid) || reputation.slowWait(ch.guild_id, p.uid) || !rateOk(p.uid)) return;
   const atts = [];
   if (p.img && isFileUrl(p.img) && chp.chCan(ch, p.uid, CH.ATTACH)) {
     const fname = path.basename(p.img.split('/')[2] || ''), fp = path.join(UPLOAD_DIR, fname), ext = (/\.(\w+)$/.exec(fname)?.[1] || '').toLowerCase();
@@ -1480,6 +1483,7 @@ function shutdown(sig) {
   try { musicStopAll(); } catch { }
   try { watch.stopAll(); } catch { }
   try { activity.stop(); } catch { }
+  try { rpg.flush(); } catch { } // mesas de RPG com ações ainda não gravadas (server/rpg.js grava com 2 s de atraso)
   try { voiceSessions.stop(); } catch { } // o tempo de quem está em chamada fica gravado (a sessão continua no app novo)
   // avisa antes de fechar: o app mostra "Servidor atualizando, volta em segundos" em vez de "Conexão perdida"
   // (código 1012 = reinício do serviço; o aviso vai junto para clientes que não leem o código)

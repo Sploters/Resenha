@@ -7,7 +7,7 @@ import { chName } from './chnames.js';
 import { ack } from './unread.js';
 import { go } from './nav.js';
 import { inviteModal } from './rail.js';
-import { renderSide } from './side.js';
+import { renderSide, moveChannelsTo } from './side.js';
 import { isFav, toggleFav, favGroupMenuItem } from './favs.js';
 import { joinVoice } from './userbar.js';
 import { roomSettingsFields } from './voicerooms.js';
@@ -42,9 +42,8 @@ function folderFields(g, c) {
     el, bindName: (inp) => { name = inp; inp.addEventListener('input', draw); draw(); },
     patch: () => ({ color, emoji }),
     applyKids: async (catId) => {
-      const moves = chans.filter(x => want.has(x.id) !== inside.has(x.id));
-      for (const x of moves) if (!await tryApi('PATCH', `/channels/${x.id}`, { parent_id: want.has(x.id) ? catId : null })) return false;
-      return true;
+      const moves = chans.filter(x => want.has(x.id) !== inside.has(x.id)); if (!moves.length) return true;
+      return moveChannelsTo(g, catId, moves.filter(x => want.has(x.id)).map(x => x.id), moves.filter(x => !want.has(x.id)).map(x => x.id));
     },
   };
 }

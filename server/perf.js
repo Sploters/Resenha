@@ -55,8 +55,23 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
     loopHist.add('event_loop_p99', p99); loopHist.add('event_loop_max', max);
     if (p99 > ALERT_MS) alert('event-loop', `o servidor está travando: atraso de ${Math.round(p99)} ms para responder qualquer coisa (event loop). Veja /api/perf.`);
   }, 10e3).unref();
+  // slow.log, freeze.log e stream.log: passando de 5 MB, o atual vira .1 (guarda um só) e recomeça (antes cresciam sem fim)
+  const LOG_MAX = +process.env.PERF_LOG_MAX || 5 * 1024 * 1024;
+  const appendLog = (file, text) => fs.stat(file, (e, st) => {
+    if (!e && st.size > LOG_MAX) { try { fs.renameSync(file, file + '.1'); } catch { /* outro já girou */ } }
+    fs.appendFile(file, text, () => { });
+  });
+  // fim de um arquivo (o painel mostra só as últimas linhas): lê no máximo os últimos 64 KB
+  const tailOf = (file, bytes = 65536) => {
+    let fd;
+    try {
+      fd = fs.openSync(file, 'r'); const size = fs.fstatSync(fd).size, n = Math.min(size, bytes), b = Buffer.alloc(n);
+      fs.readSync(fd, b, 0, n, size - n); const t = b.toString('utf8');
+      return n < size ? t.slice(t.indexOf('\n') + 1) : t; // começou no meio de uma linha: descarta o pedaço
+    } catch { return ''; } finally { if (fd != null) fs.closeSync(fd); }
+  };
   const slowLog = path.join(dataDir, 'slow.log');
-  const logSlow = (line) => fs.appendFile(slowLog, `${new Date().toISOString()} ${line}\n`, () => { });
+  const logSlow = (line) => appendLog(slowLog, `${new Date().toISOString()} ${line}\n`);
 
   app.use('/api', (req, res, next) => {
     const t0 = process.hrtime.bigint();
@@ -100,7 +115,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
         tela: str(f.view, 40), chamada: !!f.call, camera: !!f.cam, tela_compartilhada: !!f.screen, ruido: str(f.noise, 20), escondida: !!f.hidden, elementos: ok(f.dom, 1e7) ? f.dom : null,
         scripts: (Array.isArray(f.scripts) ? f.scripts.slice(0, 5) : []).map(s => ({ ms: ok(s?.ms, 600e3) ? Math.round(s.ms) : null, layout_ms: ok(s?.layout_ms, 600e3) ? Math.round(s.layout_ms) : null, invoker: str(s?.invoker, 120), fn: str(s?.fn, 80), src: str(s?.src, 80) })) };
       rum.add(`${dev} travada`, x.ms); freezes.push(x); if (freezes.length > 60) freezes.shift();
-      fs.appendFile(freezeLog, JSON.stringify(x) + '\n', () => { });
+      appendLog(freezeLog, JSON.stringify(x) + '\n');
     }
     res.json({});
   }));
@@ -128,7 +143,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
       leituras: flat(Array.isArray(b.reads) ? b.reads.slice(-12) : []),
       detalhes: flat(Object.fromEntries(['path', 'encoder', 'hw', 'via', 'rtt', 'asked', 'gov', 'layers', 'tunnel', 'decoder', 'layerPref'].filter(k => k in b).map(k => [k, b[k]]))) };
     streams.push(x); if (streams.length > 40) streams.shift();
-    fs.appendFile(streamLog, JSON.stringify(x) + '\n', () => { });
+    appendLog(streamLog, JSON.stringify(x) + '\n');
     res.json({});
   }));
 
@@ -136,7 +151,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
   mountPerf.time = (label, ms) => { routes.add(label, ms); if (ms > ALERT_MS) alert(label, `${label} levou ${fmt(ms)} (limite ${fmt(ALERT_MS)}).`); };
   app.get('/api/perf', auth, wrap((req, res) => {
     if (!isAdmin(req.uid)) return bad(res, 'Só o administrador da instalação', 403);
-    let slow = ''; try { slow = fs.readFileSync(slowLog, 'utf8').trim().split('\n').slice(-50).join('\n'); } catch { }
+    let slow = ''; try { slow = tailOf(slowLog).trim().split('\n').slice(-50).join('\n'); } catch { }
     res.json({ servidor_ms: routes.dump(), event_loop_ms: loopHist.dump(), alertas: alerts, alerta_ms: ALERT_MS, usuarios_ms: rum.dump(), travadas: freezes.slice(-30), transmissoes: streams.slice(-20), lentas: slow, slow_ms: SLOW_MS, memoria_mb: Math.round(process.memoryUsage().rss / 2 ** 20), ligado_ha_min: Math.round(process.uptime() / 60) });
   }));
 }

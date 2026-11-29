@@ -103,6 +103,11 @@ try {
   const tk = await pb.evaluate(() => [...document.querySelectorAll('.rpg-tk')].map(e => e.querySelector('.rpg-tk-init').textContent));
   ok(tk.length === 2 && tk.every(t => /^-?\d+$/.test(t)), 'faixa de turnos com a iniciativa de todos já rolada', tk);
   await click(pa, '.rpg-tk', /Dragão/); await sleep(200);
+  // radar M2: a mestra digita o dano e o jogador rola um dado no meio: o número e o foco continuam no campo
+  await pa.focus('.rpg-focus .rpg-amt'); await pa.keyboard.type('7');
+  await rpg(pb, { op: 'roll', expr: '1d20' }); await sleep(500);
+  const kept = await pa.evaluate(() => { const i = document.querySelector('.rpg-focus .rpg-amt'); return { v: i.value, f: document.activeElement === i }; });
+  ok(kept.v === '7' && kept.f, 'o dano digitado e o foco continuam quando alguém rola', kept);
   await pa.evaluate(() => { const i = document.querySelector('.rpg-focus .rpg-amt'); i.value = '45'; });
   await click(pa, '.rpg-focus .btn', /^Dano$/); await sleep(500);
   await click(pa, '.rpg-focus .rpg-chip.tog', /^Envenenado/); await sleep(500);
@@ -231,6 +236,12 @@ try {
   ok(mm.some(t => /Bruk.*Ataque com machado: \*\*\d+\*\*/.test(t)), 'a rolagem pública cai sozinha no #rolagens', mm);
   await rpg(pb, { op: 'roll', expr: '1d20', priv: true }); await sleep(500);
   ok(((await call(B.tok, 'GET', `/channels/${rolCh}/messages`)).length ?? 99) === mm.length, 'a privada não vai para o canal');
+  // radar M1: as travas do chat valem para o que a mesa posta (aqui, o "rápido demais"; o castigo derrubaria da chamada)
+  for (let i = 0; i < 15; i++) await rpg(pb, { op: 'roll', expr: '1d20', label: 'Rajada ' + i });
+  await sleep(800);
+  const burst = ((await call(A.tok, 'GET', `/channels/${rolCh}/messages`)).length ?? 99) - mm.length;
+  ok(burst >= 1 && burst <= 7, '15 rolagens em rajada: só umas poucas vão para o canal (limite do chat)', burst);
+  await sleep(4500); // o limite enche de novo
 
   // ---------- cenas ----------
   await click(pa, '.rpg-player-h .btn', /^Nova$/); await sleep(300);

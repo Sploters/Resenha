@@ -273,6 +273,22 @@ function tracker() {
         '-', { label: 'Encerrar combate', icon: 'x', danger: true, fn: () => send({ op: 'combat.end' }) }]);
     } }, icon('more', 18)));
 }
+// a mesa redesenha a cada dado de qualquer pessoa: o que estava digitado no dano e nos turnos do combate, e o campo com
+// foco, voltam no campo equivalente (mesma classe e mesma posição). Devolve a função que restaura.
+function keepTyped(root) {
+  const key = (el) => el.tagName + '.' + el.className;
+  const nth = (el) => [...root.querySelectorAll(el.tagName)].filter(x => key(x) === key(el)).indexOf(el);
+  const saved = [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea')]
+    .filter(el => el === document.activeElement || (el.matches('.rpg-amt, .rpg-turns') && el.value)) // os outros campos vêm preenchidos pelo estado novo
+    .map(el => ({ k: key(el), i: nth(el), v: el.value, focus: el === document.activeElement, s: el.selectionStart, e: el.selectionEnd }));
+  return () => {
+    for (const x of saved) {
+      const el = [...root.querySelectorAll(x.k.split('.')[0])].filter(n => key(n) === x.k)[x.i]; if (!el) continue;
+      el.value = x.v;
+      if (x.focus) { el.focus({ preventScroll: true }); try { if (x.s != null) el.setSelectionRange(x.s, x.e); } catch { /* number não tem seleção */ } }
+    }
+  };
+}
 function focusPanel() {
   const C = T.combat, e = C.order.find(x => x.id === sel) || C.order.find(x => x.id === C.cur); if (!e) return null;
   const t = ent(e.kind, e.ref); if (!t) return null;
@@ -632,8 +648,9 @@ function render() {
     links.length > 0 && h('button.rpg-chan', { title: 'Bot de música da sala', onclick: (e) => openMusic(e.currentTarget, voice) }, icon('musicbot', 14), h('span', 'Bot de música')),
     !links.length && gm && h('button.rpg-chan.add', { title: 'Canais para rolagens, cenas, personagens, anotações, música e memes', onclick: () => linksModal() }, icon('hash', 14), h('span', 'Criar canais da campanha'))].filter(Boolean));
   tabsEl.replaceChildren(...(tabs.length > 1 ? tabs.map(([k, l]) => h('button.rpg-tab' + (tab === k ? '.on' : ''), { onclick: () => { tab = k; render(); } }, l)) : []));
-  const top = bodyEl.scrollTop;
+  const top = bodyEl.scrollTop, typed = keepTyped(bodyEl);
   bodyEl.replaceChildren(...[prompts(), tab === 'mestre' && gm ? tabGM() : tab === 'diario' ? tabJournal() : tabMesa()].flat(2).filter(Boolean)); bodyEl.scrollTop = top;
+  typed();
   // rolando como: o mestre escolhe qualquer um; o jogador, uma das fichas dele
   const choices = gm ? [['', 'Mestre'], ...T.chars.map(c => ['c:' + c.id, c.name]), ...T.foes.map(f => ['f:' + f.id, `${f.name} (inimigo)`])] : myChars().map(c => ['c:' + c.id, c.name]);
   if (!gm && (!rollAs || !choices.some(([v]) => v === rollAs))) rollAs = T.active[me()] ? 'c:' + T.active[me()] : '';

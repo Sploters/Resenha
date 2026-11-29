@@ -342,11 +342,25 @@ ok(prof(1) === 2 && prof(4) === 2 && prof(5) === 3 && prof(13) === 5 && prof(20)
 }
 
 // ---------- persistência ----------
+R.flush(); // o desligamento do servidor grava o que estava esperando (server/index.js shutdown)
 const R2 = createRpg({ db, get, run });
 ok(R2.view(C, 'ana').chars.length === 4 && R2.view(C, 'ana').me_gm, 'mesa volta do banco (servidor reiniciou)');
 R2.open(C, 'beto', ['beto']);
 ok(R2.view(C, 'beto').me_gm, 'reabrir sem o mestre na chamada: quem abriu assume');
 ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'ana']), 'só o mestre fecha a mesa');
+
+// ---------- peso por dado (radar M4) ----------
+{
+  for (let i = 0; i < 250; i++) R2.op(C, 'beto', { op: 'roll', expr: '1d20', label: 'x' + i }, ['beto', 'ana']);
+  const v = R2.view(C, 'ana'), last = v.log.at(-1);
+  ok(v.log.length <= 100 && /x249/.test(JSON.stringify(last)), 'cada pessoa recebe só o fim do histórico (o que o app mostra)', v.log.length);
+  R2.flush();
+  const before = get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data;
+  R2.op(C, 'beto', { op: 'roll', expr: '1d20', label: 'depois' }, ['beto', 'ana']);
+  ok(get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data === before, 'o dado não regrava a mesa na hora (junta as ações)');
+  R2.flush();
+  ok(/depois/.test(JSON.stringify(JSON.parse(get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data).log.at(-1))), 'flush grava a última ação');
+}
 
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');
 process.exit(fails ? 1 : 0);

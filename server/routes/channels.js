@@ -38,10 +38,12 @@ export function mountChannels(app, d) {
     if (roomCfg) { const why = d.vrooms.configure(ch, { user_limit: req.body.user_limit, password: req.body.password }); if (why) return bad(res, why); }
     run('UPDATE channels SET name=?,topic=?,position=? WHERE id=?', clean(req.body.name, 100) || ch.name, req.body.topic !== undefined ? clean(req.body.topic, 1024) : ch.topic, Number.isFinite(+req.body.position) && req.body.position !== undefined ? +req.body.position : ch.position, ch.id);
     // mudar de categoria (null: sem categoria). Sincronizado continua sincronizado: passa a seguir a categoria nova
-    if (np !== undefined && np !== (ch.parent_id || null)) run('UPDATE channels SET parent_id=? WHERE id=?', np, ch.id);
+    const moved = np !== undefined && np !== (ch.parent_id || null);
+    if (moved) run('UPDATE channels SET parent_id=? WHERE id=?', np, ch.id);
     if (ch.type === 4 && req.body.color !== undefined) run('UPDATE channels SET color=? WHERE id=?', catColor(req.body.color), ch.id);
     if (ch.type === 4 && req.body.emoji !== undefined) run('UPDATE channels SET emoji=? WHERE id=?', catEmoji(req.body.emoji), ch.id);
     dispatch(guildMemberIds(ch.guild_id), 'CHANNEL_UPDATE', get('SELECT * FROM channels WHERE id=?', ch.id));
+    if (moved && ch.type === 2) refreshVoicePerms(ch.guild_id); // sala sincronizada passa a seguir a categoria nova: quem está nela é reconferido
     if (roomCfg) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · ${typeof req.body.password === 'string' ? (req.body.password.trim() ? 'senha da sala trocada' : 'senha da sala tirada') : 'limite da sala: ' + ((+req.body.user_limit | 0) || 'sem limite')}`);
     if (req.body.name !== undefined || req.body.topic !== undefined) audit(ch.guild_id, req.uid, 'channel_update', ch.id, get('SELECT name FROM channels WHERE id=?', ch.id).name);
     res.json({});

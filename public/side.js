@@ -354,6 +354,20 @@ async function dropChannel(g, id, t, spot) {
   try { await api('PUT', `/guilds/${g.id}/channels/order`, { order: order.map(({ id, parent_id }) => ({ id, parent_id })) }); }
   catch (err) { applyChannelOrder(g, undo); renderSide(); toast(err?.message || 'Não deu para mover o canal', true); }
 }
+// "Canais nesta categoria" (chmenu.js): os canais de `into` vão para o fim da categoria catId e os de `out` para fora das
+// categorias, tudo numa requisição só (a mesma do arrastar: um aviso para todos e as salas de voz reconferidas)
+export async function moveChannelsTo(g, catId, into, out) {
+  for (let i = 0; i < 30 && !g.channels.some(c => c.id === catId); i++) await new Promise(r => setTimeout(r, 100)); // categoria recém-criada: espera o aviso dela chegar
+  if (!g.channels.some(c => c.id === catId)) return false;
+  const moving = new Set([...into, ...out]), secs = chSections(g);
+  for (const x of secs) x.kids = x.kids.filter(c => !moving.has(c.id));
+  secs.find(x => x.cat?.id === catId).kids.push(...g.channels.filter(c => into.includes(c.id)));
+  secs[0].kids.push(...g.channels.filter(c => out.includes(c.id)));
+  const order = secs.flatMap(x => [...(x.cat ? [x.cat] : []), ...x.kids]).map((c, i) => ({ id: c.id, position: i, parent_id: c.type === 4 ? null : (secs.find(s => s.kids.includes(c)).cat?.id ?? null) }));
+  try { await api('PUT', `/guilds/${g.id}/channels/order`, { order: order.map(({ id, parent_id }) => ({ id, parent_id })) }); }
+  catch (err) { toast(err?.message || 'Não deu para mover os canais', true); return false; }
+  applyChannelOrder(g, order); renderSide(); return true;
+}
 // atributos de uma linha de canal ou do título de uma categoria para arrastar e receber canais
 function chDragHooks(g, c) {
   if (!can(g.id, PERM.MANAGE_CHANNELS)) return {};
