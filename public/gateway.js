@@ -56,7 +56,7 @@ import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
 import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl } from './chat.js';
 import { onImported, updateClipEmbeds } from './msgcards.js';
 import { seenLoss, noticeFriendLosses, refreshInboxRequests } from './inbox.js';
-import { ghostFor, renderTyping } from './composer.js';
+import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js';
 import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { voiceUpdate, renderVoiceUI, hasScreenOf } from './stage.js';
@@ -322,6 +322,7 @@ export function onEvent(t, d) {
         loadVoiceWatches(); // sino nas salas de voz: meus pedidos de aviso (public/voicewatch.js)
         loadReminders(); // "Me lembre disso": meus lembretes (public/reminders.js)
         loadScheduled(); // mensagens agendadas (public/scheduled.js)
+        loadDrafts(); // rascunhos escritos em outros aparelhos (public/composer.js)
         loadIntents(); // "A fim de jogar": minha intenção e os convites que chegaram enquanto estava fora (public/intents.js)
       }
       // administrador da instalação? As configurações mostram a seção "Administração" na hora (antes ela entrava depois de abrir)
@@ -475,6 +476,7 @@ export function onEvent(t, d) {
     case 'VOICE_WATCHES': case 'VOICE_WATCH_FIRE': onVoiceWatchEvent(t, d); break;
     case 'REMINDERS': case 'REMINDER_FIRE': onReminderEvent(t, d); break;
     case 'SCHEDULED': case 'SCHEDULED_FAILED': onScheduledEvent(t, d); break;
+    case 'DRAFT': onDraftEvent(d); break; // rascunho escrito em outro aparelho
     case 'INTENT_INVITE': case 'INTENT_UPDATE': case 'INTENT_RESPONSE': case 'INTENT_FORMED': case 'INTENT_EXPIRED': onIntentEvent(t, d); break;
     case 'ADMIN_DIGEST': { // resumo da semana (só o administrador recebe, server/ux.js)
       toast('Resumo da semana: ' + d.titulo + ' Veja em Configurações → Estatísticas de uso.');

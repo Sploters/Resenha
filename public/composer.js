@@ -4,7 +4,7 @@ import { gifPicker } from './gifs.js';
 import { mediaFavPicker } from './mediafavs.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
-import { S, api, savePrefs, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
+import { S, api, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions } from './plugins.js';
@@ -26,6 +26,33 @@ function saveDraft(cid, text) {
   if (text) d[cid] = { t: text.slice(0, 4000), at: Date.now() }; else delete d[cid];
   const ks = Object.keys(d); if (ks.length > 50) ks.sort((a, b) => d[a].at - d[b].at).slice(0, ks.length - 50).forEach(k => delete d[k]);
   try { localStorage.setItem(DRAFTS, JSON.stringify(d)); } catch { }
+  syncDraft(cid, text || '', d[cid]?.at || Date.now());
+}
+// ---- o mesmo rascunho nos outros aparelhos (server/drafts.js) ----
+// manda uma cópia 2,5 s depois de parar de digitar (vazio: na hora, para o outro aparelho limpar o campo). Conversa
+// protegida (E2EE) nunca manda. Desliga em Privacidade e segurança (prefs.syncDrafts === false)
+const syncT = new Map();
+const syncOn = () => S.prefs.syncDrafts !== false;
+function syncDraft(cid, t, at) {
+  if (!syncOn() || !S.me) return;
+  clearTimeout(syncT.get(cid));
+  syncT.set(cid, setTimeout(async () => { syncT.delete(cid); if (await protectFiles(cid).catch(() => true)) return; api('PUT', `/drafts/${cid}`, { t, at }).catch(() => { }); }, t ? 2500 : 0));
+}
+function applyDraft(x, d) {
+  if (x.t) d[x.channel_id] = { t: x.t, at: x.at }; else delete d[x.channel_id];
+  const ta = $('#composer textarea'); // o campo aberto nesse canal e sem ninguém digitando nele aqui: troca o texto
+  if (ta?.dataset.cid === x.channel_id && document.activeElement !== ta && ta.value !== (x.t || '')) { ta.value = x.t || ''; ta.style.height = '0'; ta.style.height = Math.min(ta.scrollHeight, 400) + 'px'; }
+}
+const writeDrafts = (d) => { try { localStorage.setItem(DRAFTS, JSON.stringify(d)); } catch { } };
+export async function loadDrafts() { // ao abrir o app: o mais novo de cada canal vale
+  if (!syncOn()) return;
+  const list = await api('GET', '/drafts').catch(() => null); if (!Array.isArray(list)) return;
+  const d = readDrafts(); for (const x of list) if (!d[x.channel_id] || d[x.channel_id].at < x.at) applyDraft(x, d); writeDrafts(d);
+}
+export function onDraftEvent(x) { // escrito em outro aparelho agora
+  if (!syncOn() || (x.tab && x.tab === tabId)) return;
+  const d = readDrafts(); if ((d[x.channel_id]?.at || 0) > x.at) return;
+  applyDraft(x, d); writeDrafts(d);
 }
 // o campo na tela agora: a aba pode ser congelada ou fechada a qualquer momento (pagehide/freeze), então grava já
 export const flushDraft = () => { const ta = $('#composer textarea'); if (ta?.dataset.cid) { clearTimeout(ta._dt); saveDraft(ta.dataset.cid, ta.value); } };

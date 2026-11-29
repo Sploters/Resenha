@@ -18,6 +18,7 @@ A Resenha roda no servidor de quem montou o grupo (um PC, um Umbrel, uma VPS). N
 | A Noite: GG e pérolas | **GG** que cada pessoa deu numa noite (quem e quando). **Pérolas**: qual mensagem de canal de servidor foi guardada, por quem e quando (o texto continua sendo o da mensagem; apagar a mensagem apaga a pérola). A página da noite junta, na hora de abrir, o que já é guardado: participantes, jogos, clipes da sala, pérolas e conquistas destravadas durante a noite. | Membros do servidor que podem ver a sala ou o canal, com as mesmas regras de nome das sessões de voz |
 | Resumo diário de jogos | Por pessoa, jogo e dia: segundos em call e quantas partidas, para sempre (o histórico detalhado some em 30 dias). Partidas no modo invisível ou em "Ninguém" e jogos escondidos não entram. | Ainda não aparece para ninguém; quando aparecer, segue as mesmas regras do "Jogando…" |
 | Estatísticas de uso | Contagens por dia, **sem identificar ninguém**, apagadas em 60 dias. Inclui o formato (codec) dos vídeos enviados e se os vídeos do chat tocaram no seu aparelho, nunca o conteúdo. Desliga em Privacidade e segurança. | Só o administrador da instalação |
+| Rascunhos, lembretes e agendadas | **Rascunho** que você ainda não enviou (para aparecer nos seus outros aparelhos; some ao enviar, depois de 30 dias parado ou ao desligar "Rascunhos em todos os aparelhos"; conversas protegidas nunca). **Lembretes e mensagens salvas** (qual mensagem e quando). **Mensagens agendadas** (o texto, até sair). **Sino das salas** (que sala ou pessoa você quer acompanhar, até avisar ou vencer). | Só você |
 | Qualidade das chamadas | Faixas (ex.: "atraso 100–200 ms") e a nota, sem conteúdo. | Só o administrador da instalação |
 
 **Endereço IP:** o servidor usa o IP só na memória, para limitar tentativas de login e de criação de contas; ele **não fica gravado** no banco e **não aparece para moderadores**.
@@ -42,6 +43,7 @@ Cada item só acontece quando o recurso é usado, e a maioria pode ser desligada
 ## Seus controles
 - **Apagar minhas mensagens** em massa (Privacidade e segurança → Suas mensagens), com cópia em JSON antes.
 - **Excluir a conta** (Conta).
+- **Rascunhos em todos os aparelhos** (Privacidade e segurança → Suas mensagens): desligado, o rascunho fica só no aparelho e os guardados no servidor são apagados.
 - **Criptografia de ponta a ponta** nas DMs.
 - **Modo invisível**, presença e atividade escondidas, quem pode ligar para você.
 - **Ver o que é enviado** nas estatísticas de uso, e desligá-las.

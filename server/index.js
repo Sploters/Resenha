@@ -46,6 +46,7 @@ import { mountBora } from './bora.js';
 import { mountVoiceWatch } from './voicewatch.js';
 import { mountReminders } from './reminders.js';
 import { mountScheduled } from './scheduled.js';
+import { mountDrafts } from './drafts.js';
 import { createLobby } from './lobby.js';
 import { createRpg } from './rpg.js';
 import { imageSize } from './imgsize.js';
@@ -701,6 +702,7 @@ const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, di
   shareGuildOrFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b) || !!get('SELECT 1 x FROM members m1 JOIN members m2 ON m1.guild_id=m2.guild_id WHERE m1.user_id=? AND m2.user_id=? LIMIT 1', a, b),
   roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
 mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, isE2ee, push }); // "Me lembre disso" (server/reminders.js)
+mountDrafts(app, { auth, wrap, bad, db, all, get, run, dispatch, canAccessChannel }); // rascunho entre aparelhos (server/drafts.js)
 mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body) }); // "Enviar mais tarde" (server/scheduled.js)
 const intents = mountIntents(app, {
   auth, wrap, bad, db, get, all, run, newId, dispatch, userPub, clean, log: console.log,

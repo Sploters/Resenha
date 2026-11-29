@@ -462,6 +462,9 @@ function privacyPage(reg) {
     section('Histórico do grupo'), memoryCard(),
     section('Criptografia de ponta a ponta'), e2eeCard(reg),
     section('Suas mensagens'), card(row('Apagar minhas mensagens', 'Apaga de uma vez as mensagens que você enviou.', h('button.btn.red', { onclick: () => openMyMessages() }, 'Abrir')),
+      // rascunhos (server/drafts.js): o servidor guarda o texto que você ainda não enviou, para ele aparecer nos outros aparelhos
+      row('Rascunhos em todos os aparelhos', 'O que você começou a escrever num aparelho aparece no campo dos outros. O servidor guarda o rascunho até você enviar (conversas protegidas nunca). Desligado, fica só neste aparelho e os guardados são apagados.',
+        toggle(S.prefs.syncDrafts !== false, (v) => { S.prefs.syncDrafts = v; savePrefs(); if (!v) tryApi('DELETE', '/drafts'); })),
       factChips([
         ['Onde', 'info', [['globe', 'Tudo'], ['dm', 'Conversas diretas'], ['hash', 'Um servidor'], ['logout', 'Servidores que saiu']]],
         ['Filtros', 'info', [['calendar', 'Período'], ['search', 'Texto'], ['clip', 'Com arquivos']]],
