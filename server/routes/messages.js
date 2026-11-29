@@ -197,6 +197,8 @@ export function mountMessages(app, d) {
     run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
     const row = get('SELECT * FROM messages WHERE id=?', id);
     const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
+    // resposta marca quem escreveu a original (como o "@ LIGADO" do Discord), a não ser que quem responde desligue (reply_ping: false)
+    if (row.reply_to && req.body.reply_ping !== false && !mn.everyone) { const ra = get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id)?.author_id; if (ra && ra !== req.uid && !mn.ids.includes(ra)) mn.ids.push(ra); }
     saveMentions(row, ch, mn);
     d.clips.recordClipShares(row, req.uid);
     const rep = row.reply_to && get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id);

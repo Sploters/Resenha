@@ -3142,3 +3142,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .sched-txt span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sched-btns { display: flex; gap: 2px; flex: none; }
 @media (max-width: 640px) { #sched-bar { margin: 0 8px 6px; } }
+/* "@ Ligado" na faixa "Respondendo a" (public/composer.js): a resposta avisa quem escreveu a original */
+#reply-bar .rp-sp { flex: 1; }
+#reply-bar .rp-ping { font-size: 12px; font-weight: 700; padding: 2px 8px; margin-right: 8px; border-radius: 4px; color: var(--text-muted); }
+#reply-bar .rp-ping.on { color: var(--brand); } #reply-bar .rp-ping:hover { background: var(--bg-mod-hover); }

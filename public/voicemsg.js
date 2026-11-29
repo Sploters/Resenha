@@ -95,7 +95,7 @@ export async function recordVoiceMessage(ch, host, { onSent } = {}) {
         const r = await api('POST', '/upload?name=' + encodeURIComponent('mensagem-de-voz.webm'), blob);
         att = { url: r.url, name: r.name, size: r.size, type: blob.type, voice: true, duration, waveform };
       }
-      await api('POST', `/channels/${ch.id}/messages`, { content: '', reply_to: S.replyTo?.id, attachments: [att] });
+      await api('POST', `/channels/${ch.id}/messages`, { content: '', reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: [att] });
       onSent?.(); close();
     } catch (e) { toast('Falha ao enviar o áudio: ' + e.message, true); sending = false; sendBtn.disabled = false; }
   };

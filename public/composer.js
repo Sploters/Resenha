@@ -4,7 +4,7 @@ import { gifPicker } from './gifs.js';
 import { mediaFavPicker } from './mediafavs.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
-import { S, api, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
+import { S, api, savePrefs, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions } from './plugins.js';
@@ -116,7 +116,10 @@ export function renderReplyBar() {
   const bar = $('#reply-bar'); if (!bar) return;
   document.querySelectorAll('#msgs .msg.qr-target').forEach(x => { if (x.dataset.mid !== S.replyTo?.id) x.classList.remove('qr-target'); });
   if (!S.replyTo) return bar.classList.add('hidden');
-  bar.classList.remove('hidden'); bar.replaceChildren(h('span', 'Respondendo a ', h('b', nameOf(S.replyTo.author_id, channelById(S.replyTo.channel_id)?.guild_id))), h('button.ibtn', { style: { width: '20px', height: '20px' }, onclick: () => { S.replyTo = null; renderReplyBar(); } }, icon('x', 14)));
+  const self = S.replyTo.author_id === S.me.id, ping = S.prefs.replyPing !== false;
+  // "@ Ligado": a resposta avisa quem escreveu a original (como no Discord); a escolha fica salva para as próximas
+  const pingBtn = !self && h('button.rp-ping' + (ping ? '.on' : ''), { type: 'button', title: ping ? 'Clique para não avisar quem escreveu a original' : 'Clique para avisar quem escreveu a original', 'aria-pressed': String(ping), onclick: () => { S.prefs.replyPing = !ping; savePrefs(); renderReplyBar(); } }, '@ ', ping ? 'Ligado' : 'Desligado');
+  bar.classList.remove('hidden'); bar.replaceChildren(h('span', 'Respondendo a ', h('b', nameOf(S.replyTo.author_id, channelById(S.replyTo.channel_id)?.guild_id))), h('span.rp-sp'), pingBtn, h('button.ibtn', { style: { width: '20px', height: '20px' }, onclick: () => { S.replyTo = null; renderReplyBar(); } }, icon('x', 14)));
 }
 // prévia das imagens anexadas é um blob: URL; precisa ser liberada quando o anexo sai da lista (senão o arquivo fica na memória)
 const freePending = (list) => { for (const p of list) if (p.preview) { URL.revokeObjectURL(p.preview); p.preview = null; p.imgEl = null; } };
@@ -205,13 +208,13 @@ export const renderPending = () => { };
 async function sendFavMedia(ch, it) {
   if (!it.url.startsWith('/files/')) return sendGif(ch, it.url);
   if (!chCan(ch, CH.ATTACH)) return toast('Você não tem permissão para enviar arquivos aqui', true);
-  const body = { content: '', reply_to: S.replyTo?.id, attachments: [{ url: it.url, name: it.name || 'arquivo', size: it.size || 0, type: it.type || '' }] };
+  const body = { content: '', reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: [{ url: it.url, name: it.name || 'arquivo', size: it.size || 0, type: it.type || '' }] };
   S.replyTo = null; renderReplyBar();
   try { await api('POST', `/channels/${ch.id}/messages`, body); } catch (e) { toast(e.message, true); }
 }
 // GIF escolhido no seletor: vai como o próprio link (respeita a resposta em andamento)
 async function sendGif(ch, url) {
-  const body = { content: url, reply_to: S.replyTo?.id };
+  const body = { content: url, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false };
   S.replyTo = null; renderReplyBar();
   try { await api('POST', `/channels/${ch.id}/messages`, body); } catch (e) { toast(e.message, true); }
 }
@@ -243,7 +246,7 @@ async function sendMsg(ta, ch) {
     try { const t = await translateOutgoing(content); if (t) content = t; } catch (e) { return toast('Não foi possível traduzir: ' + e.message, true); }
   }
   ta.value = ''; clearTimeout(ta._dt); saveDraft(ch.id, ''); $('.ac')?.remove();
-  const body = { content, reply_to: S.replyTo?.id, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
+  const body = { content, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
   const sent = S.pending; S.replyTo = null; S.pending = []; renderReplyBar(); renderPendingPrev();
   const ghost = optimistic(ch.id, body); // aparece na hora, "enviando"; a definitiva entra quando o servidor confirma
   try {
