@@ -10,7 +10,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, api, guild, channelById, member, nameOf, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS } from './state.js';
+import { S, isIgnored, api, guild, channelById, member, nameOf, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -581,7 +581,7 @@ function onMessage(m) {
   if (dmc) { dmc.last_message = { id: m.id, author_id: m.author_id, content: (m.content || '').slice(0, 140), created_at: m.created_at, attachment: !!m.attachments?.length }; if (inMessages()) renderSide(); }
   if (m.forum_id) { // comentário num post de fórum: conta no cartão; só avisa se me mencionaram
     onPostReply(m);
-    if (mine) return;
+    if (mine || isIgnored(m.author_id)) return;
     if (S.view.cid === m.channel_id && document.hasFocus()) return ack(m.channel_id);
     if ((m.mentions || []).includes(S.me.id) && !quietHere() && alertAllowed('server')) {
       const pc = channelById(m.channel_id); playSound('mention');
@@ -590,6 +590,7 @@ function onMessage(m) {
     return;
   }
   if (mine) return;
+  if (isIgnored(m.author_id)) { if (viewing) ack(m.channel_id); return; } // ignorada: sem som, aviso, menção nem não lida
   const ch = channelById(m.channel_id), isDM = ch?.type === 1, pol = notifPolicy(ch);
   const text = m.content || '', myRoles = ch?.guild_id ? guild(ch.guild_id)?.members.get(S.me.id)?.roles || [] : [], direct = text.includes(`<@${S.me.id}>`) || myRoles.some(r => text.includes(`<@&${r}>`)); // @cargo seu conta como menção direta
   const isMention = isDM ? !pol.muted && pol.level !== 'none' : ((m.mentions || []).includes(S.me.id) && (direct || !pol.noEveryone)); // DM silenciada ainda conta como não lida, mas sem som nem aviso

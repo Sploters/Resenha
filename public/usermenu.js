@@ -3,7 +3,7 @@ import { openMyMessages } from './mymessages.js';
 import { fxInfo } from './voicefx.js';
 import { userGamesModal } from './games.js';
 import { h, icon, avatar, framePos, initials, imgUrl, publicOrigin } from './util.js';
-import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn } from './state.js';
+import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored } from './state.js';
 import { volumeControl } from './quick.js';
 import { chName } from './chnames.js';
 import { canCallInvite, sendCallInvite } from './callinvite.js';
@@ -147,6 +147,17 @@ function inviteToServer(uid) {
 export const initialsOf = (s) => (s || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 3).toUpperCase();
 // mute: silencia a voz da pessoa só para você (nas chamadas)
 export const isLocalMuted = (uid) => !!S.prefs.mutedUsers?.[uid];
+// Ignorar (bloqueio leve, como o do Discord): a pessoa não fica sabendo; as mensagens dela aparecem recolhidas ("Mostrar")
+// e não tocam som, não avisam nem contam como não lidas. Fica na conta (S.prefs.ignored) e vale em todos os aparelhos
+export function ignoreItem(uid) {
+  const on = isIgnored(uid);
+  return { label: on ? 'Deixar de ignorar' : 'Ignorar', hint: on ? null : 'Recolhe as mensagens e corta os avisos, sem a pessoa saber', fn: () => {
+    const m = (S.prefs.ignored ||= {}); if (on) delete m[uid]; else m[uid] = Date.now(); savePrefs();
+    for (const list of S.messages.values()) for (const x of list) if (x.author_id === uid) delete x._show;
+    import('./chat.js').then(c => c.renderMessages(true));
+    toast(on ? `Você deixou de ignorar ${user(uid)?.display_name || 'essa pessoa'}` : `Você ignorou ${user(uid)?.display_name || 'essa pessoa'}: as mensagens ficam recolhidas`);
+  } };
+}
 // ícone de microfone cortado: cinza se a própria pessoa se silenciou, vermelho se fui eu que a silenciei (mesmo ícone, só muda a cor)
 export const muteIco = (v) => { const lm = isLocalMuted(v.user_id), mm = !!v.mod_mute, ns = !!v.no_speak; return (v.mute || lm || mm || ns) && h('span.mico' + (lm || mm || ns ? '.lmute' : ''), { title: mm ? 'Mutado pela moderação' : ns ? 'Sem permissão para falar nesta sala' : lm ? 'Silenciado por você' : null }, icon('micoff', 14)); };
 export function toggleLocalMute(uid) {
@@ -203,6 +214,7 @@ function callUserMenu(e, uid, gid) {
       : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido de Amizade', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
+    rt !== 2 && ignoreItem(uid),
     rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     ...(roomUserItems(uid).length ? ['-', ...roomUserItems(uid)] : []), // sussurrar, baixar a mão (public/voicerooms.js)
     // moderação continua disponível para quem tem permissão
@@ -230,6 +242,7 @@ export function userMenu(e, uid, gid) {
       : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido de Amizade', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
+    rt !== 2 && ignoreItem(uid),
     rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     { label: muted ? 'Desmutar' : 'Mute', fn: () => toggleLocalMute(uid) },
     dmWith(uid) && { label: 'Apagar minhas mensagens na conversa…', fn: () => openMyMessages({ places: [dmWith(uid).id], title: user(uid).display_name }) },

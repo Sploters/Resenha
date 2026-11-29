@@ -366,6 +366,7 @@ export function channelMuted(cid) { return muteOn((S.prefs.notifyCfg?.channels |
 // servidor silenciado, mas este canal (ou a categoria dele) reativado: avisa normalmente, o resto do servidor continua quieto
 export const channelUnmuted = (ch) => { const u = S.prefs.notifyCfg?.chUnmute || {}; return !!(ch && (u[ch.id] || (ch.parent_id && u[ch.parent_id]))); };
 export const serverMuted = (gid) => !!(gid && muteOn(S.prefs.notifyCfg?.[gid]?.muted));
+export const isIgnored = (uid) => !!(uid && S.prefs.ignored?.[uid]); // "Ignorar" (public/usermenu.js ignoreItem)
 export function setChannelUnmuted(cid, on) { const c = (S.prefs.notifyCfg ||= {}), u = (c.chUnmute ||= {}); if (on) u[cid] = true; else delete u[cid]; savePrefs(); }
 export function notifPolicy(ch) {
   const c = S.prefs.notifyCfg || {}, g = ch?.guild_id ? (c[ch.guild_id] || {}) : {};
