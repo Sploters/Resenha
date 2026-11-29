@@ -190,8 +190,8 @@ label.f input:focus, label.f textarea:focus { outline: 1px solid var(--brand); }
 .toolbar { position: absolute; right: 16px; top: -16px; background: var(--bg-pri); border: 1px solid var(--bg-tert); border-radius: 4px; display: none; box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 2px 4px rgba(0,0,0,.2); z-index: 5; } .msg:hover .toolbar { display: flex; }
 .toolbar button { width: 32px; height: 32px; color: var(--interactive); display: flex; align-items: center; justify-content: center; } .toolbar button:hover { background: var(--bg-mod-hover); color: var(--interactive-hover); }
 .mention { background: var(--mention-bg); color: var(--mention-text); border-radius: 3px; padding: 0 2px; font-weight: 500; cursor: pointer; } .mention:hover { background: var(--brand); color: #fff; }
-.md-code { background: #2b2d31; border: 1px solid #1e1f22; border-radius: 4px; padding: 0 4px; font-family: Consolas, "Courier New", monospace; font-size: 85%; }
-pre.md-pre { background: #2b2d31; border: 1px solid #1e1f22; border-radius: 4px; padding: 8px; margin: 4px 0; font-family: Consolas, "Courier New", monospace; font-size: 14px; white-space: pre-wrap; max-width: 90%; }
+.md-code { background: var(--bg-sec); border: 1px solid var(--bg-tert); color: var(--text-strong, var(--text)); border-radius: 4px; padding: 0 4px; font-family: Consolas, "Courier New", monospace; font-size: 85%; }
+pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color: var(--text); border-radius: 4px; padding: 8px; margin: 4px 0; font-family: Consolas, "Courier New", monospace; font-size: 14px; white-space: pre-wrap; max-width: 90%; }
 .md-quote { border-left: 4px solid #4e5058; padding-left: 12px; margin: 2px 0; display: block; }
 .spoiler { background: #1e1f22; color: transparent; border-radius: 3px; cursor: pointer; } .spoiler.shown { background: rgba(255,255,255,.1); color: inherit; }
 .msg h1.md, .msg h2.md, .msg h3.md { margin: 8px 0 4px; display: block; font-weight: 700; } h1.md { font-size: 1.5em; } h2.md { font-size: 1.25em; } h3.md { font-size: 1.1em; }

@@ -3100,3 +3100,6 @@ html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, fil
 :root[data-theme="light"] .pcard.tdark .ach-rar.r-r { color: #a78bfa; } :root[data-theme="light"] .pcard.tdark .ach-rar.r-u { color: #60a5fa; }
 /* sala de voz vazia: título e texto nas cores do tema (eram brancos fixos) */
 #stage .empty h2 { color: var(--header); }
+
+/* código no chat (`código` e blocos): no tema claro, cinza bem claro com borda e texto escuro (eram cores fixas do escuro) */
+:root[data-theme="light"] :is(.md-code, pre.md-pre) { background: #f2f3f5; border-color: var(--divider); color: #1f2328; }
