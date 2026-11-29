@@ -1,0 +1,24 @@
+// Reações rápidas na barra da mensagem (public/chat.js): só montam quando o mouse passa; 👍 😂 🔥 até ter recentes;
+// clicar reage. Uso: node scripts/quick-react-test.mjs  (captura em .testshots/reacoes-rapidas.png)
+import puppeteer from 'puppeteer-core';
+import { ownServer } from './test-server.mjs';
+let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
+const BASE = await ownServer('quickreact', 3446, 41760, { DISCOVER_OFF: '1' });
+const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
+const r = await call('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' });
+const g = await call(r.token, 'POST', '/guilds', { name: 'Turma' });
+const br = await puppeteer.launch({ executablePath: process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', headless: 'new', args: ['--no-sandbox'] });
+const P = await br.newPage(); await P.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2 });
+P.on('pageerror', e => console.log('PAGEERROR', e.message));
+await P.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, r.token);
+await P.goto(BASE); await P.waitForSelector('#rail .rail-wrap');
+const text = await P.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0), g.id);
+const m = await call(r.token, 'POST', `/channels/${text.id}/messages`, { content: 'testando reações rápidas' });
+await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await P.waitForSelector(`[data-mid="${m.id}"]`);
+ok(await P.evaluate((id) => document.querySelector(`[data-mid="${id}"] .tq`)?.childElementCount, m.id) === 0, 'antes do mouse: nenhum botão montado');
+await P.hover(`[data-mid="${m.id}"]`); await new Promise(r => setTimeout(r, 300));
+ok(await P.evaluate((id) => [...document.querySelectorAll(`[data-mid="${id}"] .tq-r`)].map(b => b.textContent).join(' '), m.id) === '👍 😂 🔥', 'com o mouse: 👍 😂 🔥');
+await P.screenshot({ path: '.testshots/reacoes-rapidas.png', clip: { x: 300, y: 500, width: 980, height: 300 } });
+await P.click(`[data-mid="${m.id}"] .tq-r`); await new Promise(r => setTimeout(r, 600));
+ok((await call(r.token, 'GET', `/channels/${text.id}/messages?limit=1`))[0].reactions?.[0]?.emoji === '👍', 'clicar em 👍 reage');
+await br.close(); console.log(fails ? `\n${fails} FALHA(S)` : '\nREAÇÕES RÁPIDAS OK'); process.exit(fails ? 1 : 0);

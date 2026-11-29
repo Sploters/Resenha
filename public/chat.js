@@ -350,7 +350,16 @@ export function msgEl(m, prev) {
     el.append(h(src ? 'button.fwd-from' : 'div.fwd-from', src ? { type: 'button', title: 'Ir para a mensagem original', onclick: () => { go(src.guild_id || '@me', src.id); setTimeout(() => jumpTo(f.message_id), 600); } } : null, f.from || 'Outra conversa', ' · ', shortWhen(f.created_at))); }
   if (S.editing !== m.id && spoiled(m) && !spoilShown.has(m.id)) coverSpoiler(el, spoilFrom, m);
   if (m.reactions?.length) el.append(h('div.reactions', m.reactions.map(r => h('div.react' + (r.users.includes(S.me.id) ? '.me' : ''), { title: r.users.map(u => nameOf(u, gid)).join(', '), onclick: () => react(m, r.emoji, !r.users.includes(S.me.id)) }, reactionFace(r.emoji), h('span', r.users.length)))));
+  // reações rápidas (os 3 emojis que você mais usou; 👍 😂 🔥 até ter): montadas só quando o mouse passa na mensagem, para
+  // não somar centenas de botões no chat. Desligam em Aparência (prefs.quickReacts === false)
+  const quick = S.prefs.quickReacts !== false && m.type !== 1 && h('span.tq');
+  if (quick) el.addEventListener('pointerenter', () => {
+    if (quick.childElementCount) return;
+    const rec = (Array.isArray(S.prefs.emojiRecent) ? S.prefs.emojiRecent : []).slice(0, 3), list = [...rec, ...['👍', '😂', '🔥'].filter(x => !rec.includes(x))].slice(0, 3);
+    quick.replaceChildren(...list.map(em => h('button.tq-r', { title: 'Reagir com ' + em, onclick: () => { const r = m.reactions?.find(x => x.emoji === em); react(m, em, !r?.users.includes(S.me.id)); } }, reactionFace(em))));
+  });
   el.append(h('div.toolbar',
+    quick,
     h('button', { title: 'Reagir', onclick: (e) => emojiPicker(e.currentTarget, (em) => react(m, em, true)) }, icon('smile', 18)),
     h('button', { title: 'Responder', onclick: () => setReply(m) }, icon('reply', 18)),
     mine && !m.poll && !m.event && typeof m.e2ee !== 'string' && h('button', { title: 'Editar', onclick: () => { S.editing = m.id; renderMessages(true); } }, icon('edit', 18)),
