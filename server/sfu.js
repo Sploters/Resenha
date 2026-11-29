@@ -215,7 +215,7 @@ async function roomFor(cid) {
   if (r && r.w?.dead) { rooms.delete(cid); r = null; } // worker morreu: a sala recomeça noutro
   if (!r) {
     const w = pickWorker(); if (!w) throw new Error('SFU indisponível');
-    r = { router: null, peers: new Map(), ready: null, w };
+    r = { router: null, peers: new Map(), ready: null, w, cid };
     rooms.set(cid, r);
     // falhou ao criar o roteador: a sala sai do mapa (senão toda entrada seguinte esperava a mesma falha até reiniciar)
     r.ready = w.worker.createRouter({ mediaCodecs: MEDIA_CODECS }).then(router => (r.router = router), (e) => { if (rooms.get(cid) === r) rooms.delete(cid); throw e; });
@@ -245,23 +245,39 @@ export function sfuLeave(cid, uid) {
 // recebe as vozes dos outros (os consumers de microfone ficam pausados e não voltam a pedido do app)
 // Sussurro: a voz de quem sussurra só chega a alguns da sala. O consumer do microfone dela fica pausado no servidor para os
 // outros (wBlocked); não volta a pedido do app enquanto o sussurro durar. whisper: lista de uids, ou null para acabar.
-const blockedFor = (r, listenerUid, fromUid) => { const w = r?.peers.get(fromUid)?.whisperTo; return !!w && !w.has(listenerUid); };
+// Times da sala ("Separar por times", server/index.js VOICE_TEAM): quem está num time não recebe nada de quem está no
+// outro (voz, câmera, transmissão e o áudio dela); quem está sem time recebe todos e é recebido por todos. Fica fora da
+// sala do mediasoup (sobrevive a um worker recriado); server/index.js limpa quando a sala esvazia.
+const teamsOf = new Map(); // cid -> Map(uid -> 'blue' | 'red')
+const otherTeam = (cid, a, b) => { const t = teamsOf.get(cid), x = t?.get(a), y = t?.get(b); return !!x && !!y && x !== y; };
+const blockedFor = (r, listenerUid, fromUid, source = 'mic') => {
+  if (r?.cid && otherTeam(r.cid, listenerUid, fromUid)) return true;
+  const w = source === 'mic' && r?.peers.get(fromUid)?.whisperTo; return !!w && !w.has(listenerUid);
+};
 const micMayPlay = (listener, c) => !c.appData.wBlocked && !(listener.modDeaf && c.appData.source === 'mic');
+// recalcula o bloqueio (time/sussurro) de cada consumer da sala: pausa o que passou a ser bloqueado e devolve o que o app
+// queria tocar (clientPaused === false: pediu resume) quando o bloqueio acaba
+function refreshBlocks(r) {
+  for (const x of r.peers.values()) for (const c of x.consumers.values()) {
+    if (c.closed || !c.appData.from) continue;
+    const block = blockedFor(r, x.uid, c.appData.from, c.appData.source);
+    if (block === !!c.appData.wBlocked) continue;
+    c.appData.wBlocked = block;
+    if (block) c.pause().catch(() => { });
+    else if (micMayPlay(x, c) && c.appData.clientPaused === false && !(c.appData.tunnel && c.appData.source === 'mic' && x.tunnel?.off)) c.resume().catch(() => { });
+  }
+}
+// teams: { uid: 'blue' | 'red' } (quem não está nele fica sem time); null acaba com os times
+export function sfuSetTeams(cid, teams) {
+  const m = new Map(Object.entries(teams || {}).filter(([, t]) => t === 'blue' || t === 'red'));
+  if (m.size) teamsOf.set(cid, m); else teamsOf.delete(cid);
+  const r = rooms.get(cid); if (r) refreshBlocks(r);
+}
 export function sfuModerate(cid, uid, { mute, deaf, whisper }) {
   const r = rooms.get(cid), peer = r?.peers.get(uid); if (!peer) return;
   if (whisper !== undefined) {
     peer.whisperTo = Array.isArray(whisper) && whisper.length ? new Set(whisper.map(String)) : null;
-    for (const x of r.peers.values()) {
-      if (x === peer) continue;
-      for (const c of x.consumers.values()) {
-        if (c.closed || c.appData.source !== 'mic' || c.appData.from !== uid) continue;
-        const block = blockedFor(r, x.uid, uid);
-        if (block === !!c.appData.wBlocked) continue;
-        c.appData.wBlocked = block;
-        if (block) c.pause().catch(() => { });
-        else if (micMayPlay(x, c) && !c.appData.clientPaused && !(c.appData.tunnel && x.tunnel?.off)) c.resume().catch(() => { });
-      }
-    }
+    refreshBlocks(r);
   }
   if (typeof mute === 'boolean' && peer.modMute !== mute) {
     peer.modMute = mute;
@@ -386,7 +402,7 @@ export async function sfuTunnelAttach(cid, uid, out, opts = {}) {
     try { c = await t.consume({ producerId: p.id, rtpCapabilities: r.router.rtpCapabilities, paused: true }); } catch { tun.used.delete(slot); return; }
     if (tun.closed) { c.close(); return; }
     const source = p.appData.source, video = c.kind === 'video';
-    c.appData.source = source; c.appData.tunnel = true; c.appData.from = ownerUid; if (source === 'mic' && blockedFor(r, uid, ownerUid)) c.appData.wBlocked = true;
+    c.appData.source = source; c.appData.tunnel = true; c.appData.from = ownerUid; if (blockedFor(r, uid, ownerUid, source)) c.appData.wBlocked = true;
     const x = { c, slot, p, source, want: 2, manual: -1, limit: 2, limitUntil: 0, drops: 0, cur: null, layers: 0 };
     tun.slots.set(c.id, x); peer.consumers.set(c.id, c);
     const gone = () => { if (!tun.slots.delete(c.id)) return; peer.consumers.delete(c.id); tun.used.delete(slot); if (!tun.closed) out.del(slot); };
@@ -410,7 +426,8 @@ export async function sfuTunnelAttach(cid, uid, out, opts = {}) {
     const codec = c.rtpParameters.codecs[0];
     out.add(slot, ownerUid, source, c.kind, codec ? { mime: codec.mimeType, profile: codec.parameters?.['profile-level-id'] || null } : null);
     // ensurdecido (no app ou pela moderação): a voz dos outros não chega. Vídeo espera o app pedir (tun.pause)
-    if (!video && !((tun.off || peer.modDeaf || c.appData.wBlocked) && source === 'mic')) await c.resume().catch(() => { });
+    // do outro time (wBlocked): fica pausado até os times mudarem (refreshBlocks devolve o que o app quer tocar)
+    if (!video) { c.appData.clientPaused = false; if (!c.appData.wBlocked && !((tun.off || peer.modDeaf) && source === 'mic')) await c.resume().catch(() => { }); }
   };
   // voz que o app manda (microfone ou áudio da transmissão): Opus de 20 ms com o carimbo em amostras de 48 kHz -> RTP
   const audioProducer = (source) => {
@@ -481,7 +498,8 @@ export async function sfuTunnelAttach(cid, uid, out, opts = {}) {
   // o app assiste (ou parou de assistir) um vídeo/áudio de transmissão; pedido de quadro-chave de um vídeo que chega
   tun.pause = (n, on) => {
     const x = slotOf(n); if (!x || x.c.closed) return;
-    if (x.c.appData.source === 'mic' && !on && (tun.off || peer.modDeaf || x.c.appData.wBlocked)) return;
+    x.c.appData.clientPaused = !!on;
+    if (!on && (x.c.appData.wBlocked || (x.c.appData.source === 'mic' && (tun.off || peer.modDeaf)))) return;
     (on ? x.c.pause() : x.c.resume()).catch(() => { });
   };
   // este navegador não abre o H.264 daquele vídeo (Linux sem o codec, Firefox): pede a quem transmite para trocar pelo
@@ -652,7 +670,7 @@ export async function sfuRequest(cid, uid, op, d) {
       c.on('score', (sc) => { if (sc.score < 7 && !t.appData.weak && MIN_OUT_KBPS > WEAK_KBPS) { t.appData.weak = true; clearTimeout(t.appData.floorTimer); t.setMinOutgoingBitrate(t.appData.floorOn ? WEAK_KBPS * 1000 : 0).catch(() => { }); } });
       c.appData.recvT = t;
       for (const o of r.peers.values()) for (const p of o.producers.values()) if (p.id === pid) { c.appData.source = p.appData.source; c.appData.from = o.uid; }
-      if (c.appData.source === 'mic' && blockedFor(r, uid, c.appData.from)) c.appData.wBlocked = true;
+      if (blockedFor(r, uid, c.appData.from, c.appData.source)) c.appData.wBlocked = true;
       const drop = () => { if (peer.consumers.delete(c.id)) peer.notify('SFU_CONSUMER_CLOSED', { consumer_id: c.id }); };
       c.on('producerclose', drop); c.on('transportclose', () => peer.consumers.delete(c.id));
       return { id: c.id, producer_id: pid, kind: c.kind, rtpParameters: c.rtpParameters, producerPaused: c.producerPaused };

@@ -183,6 +183,7 @@ function callUserMenu(e, uid, gid) {
       { label: 'Mute', checked: voice.muted, fn: () => voiceToggle('mute') },
       { label: 'Deafen', checked: voice.deafened, fn: () => voiceToggle('deaf') },
       { label: 'Em espera', checked: !!voice.hold, fn: () => voice.setHold(!voice.hold) },
+      ...roomUserItems(uid), // time (public/voicerooms.js)
       g && { label: 'Editar perfil do servidor', fn: async () => { const n = await promptBox('Apelido neste servidor', 'Apelido', member(g.id, S.me.id)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${g.id}/members/me`, { nickname: n }); } },
       others.length > 0 && '-',
       others.length > 0 && { label: 'Mover para', sub: others.map(c => ({ label: chName(c), fn: () => joinVoice(c.id) })) },
@@ -216,7 +217,7 @@ function callUserMenu(e, uid, gid) {
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
     rt !== 2 && ignoreItem(uid),
     rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
-    ...(roomUserItems(uid).length ? ['-', ...roomUserItems(uid)] : []), // sussurrar, baixar a mão (public/voicerooms.js)
+    ...(roomUserItems(uid).length ? ['-', ...roomUserItems(uid)] : []), // time, sussurrar, baixar a mão (public/voicerooms.js)
     // moderação continua disponível para quem tem permissão
     ...(voiceModItems(gid, uid).length ? ['-', ...voiceModItems(gid, uid)] : []),
     g && outranks(gid, uid) && (can(gid, PERM.MODERATE) || can(gid, PERM.BAN) || can(gid, PERM.KICK)) && '-',

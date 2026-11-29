@@ -132,11 +132,67 @@ export function drawWhisperBar() {
     ...inc.map(id => h('div.vr-win', icon('voice', 16), h('span', h('b', nameOf(id, gid)), ' está sussurrando para você'))));
 }
 export function clearWhisperState() { incoming.clear(); drawWhisperBar(); }
+
+// ---- times (clique direito na sala → Separar por times) ----
+// Todos na mesma call, divididos por cor: quem é do mesmo time se ouve; do outro time não se ouve, não vê a câmera nem a
+// transmissão e não ouve o soundboard. Quem está sem time (quem acabou de entrar, por exemplo) ouve e vê todos. Quem
+// separa os times precisa estar na sala; o servidor faz valer (server/index.js VOICE_TEAM, server/sfu.js sfuSetTeams).
+export const TEAMS = { blue: { name: 'Time azul', short: 'Azul', color: '#3b82f6' }, red: { name: 'Time vermelho', short: 'Vermelho', color: '#ef4444' } };
+export const teamOf = (uid) => S.voice.get(uid)?.team || null;
+export const roomHasTeams = (cid) => [...S.voice.values()].some(v => v.channel_id === cid && v.team);
+// eu e essa pessoa estamos em times diferentes (a voz, a câmera e a transmissão dela não chegam a mim)
+export const rivalOf = (uid) => { const a = teamOf(S.me.id), b = teamOf(uid); return !!a && !!b && a !== b; };
+export const setTeams = (set) => voiceRef?.channelId && voiceRef.send('VOICE_TEAM', { set });
+export const clearTeams = () => voiceRef?.channelId && voiceRef.send('VOICE_TEAM', { clear: true });
+export function teamBadge(v) {
+  const t = v?.team && TEAMS[v.team]; if (!t) return null;
+  return h('span.vr-team.t-' + v.team, { title: t.name, 'aria-label': t.name });
+}
+const teamItems = (uid) => {
+  const cur = teamOf(uid), me = uid === S.me.id;
+  return [
+    ...Object.entries(TEAMS).map(([k, t]) => ({ label: (me ? 'Entrar no ' : 'Pôr no ') + t.name.toLowerCase(), radio: cur === k, fn: () => cur !== k && setTeams({ [uid]: k }) })),
+    cur && { label: me ? 'Sair do time (ouvir todos)' : 'Tirar do time (ouve todos)', fn: () => setTeams({ [uid]: null }) },
+  ].filter(Boolean);
+};
+export function onTeamEvent(t, d) {
+  if (t === 'VOICE_TEAM_ERR') return toast(d.reason, true);
+  if (t !== 'VOICE_TEAM_SET') return;
+  const who = nameOf(d.by, guildOfRoom());
+  toast(d.team ? `${who} colocou você no ${TEAMS[d.team].name.toLowerCase()}: agora você só ouve o seu time e quem está sem time` : `${who} tirou você do time: você ouve todos da sala`);
+}
+// itens do clique direito numa sala de voz (só para quem está nela)
+export function roomTeamItems(c) {
+  if (!c?.guild_id || c.type !== 2 || voiceRef?.channelId !== c.id) return [];
+  return [{ label: 'Separar por times…', hint: roomHasTeams(c.id) ? 'Times separados agora' : 'Azul e vermelho: um time não ouve o outro', fn: () => teamPicker() },
+    roomHasTeams(c.id) && { label: 'Juntar todo mundo de novo', fn: clearTeams }].filter(Boolean);
+}
+// escolher o time de cada um da sala (com sorteio); só manda o que mudou
+export function teamPicker() {
+  const cid = voiceRef?.channelId; if (!cid) return;
+  const gid = guildOfRoom();
+  const people = [...S.voice.values()].filter(v => v.channel_id === cid && !v.bot);
+  const pick = new Map(people.map(v => [v.user_id, v.team || null]));
+  const list = h('div.vr-tlist');
+  const opts = [['blue', 'Azul'], ['red', 'Vermelho'], [null, 'Sem time']];
+  const draw = () => list.replaceChildren(...people.map(v => h('div.vr-trow', h('span.vr-tname', nameOf(v.user_id, gid), v.user_id === S.me.id && h('small.mut', ' (você)')),
+    h('div.vr-tseg', { role: 'radiogroup', 'aria-label': 'Time de ' + nameOf(v.user_id, gid) }, opts.map(([k, l]) => h('button.vr-tbtn' + (k ? '.t-' + k : '.t-none') + (pick.get(v.user_id) === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(pick.get(v.user_id) === k), onclick: () => { pick.set(v.user_id, k); draw(); } }, l))))));
+  draw();
+  const shuffle = () => { const ids = people.map(v => v.user_id).sort(() => Math.random() - 0.5); ids.forEach((id, i) => pick.set(id, i % 2 ? 'red' : 'blue')); draw(); };
+  const tools = h('div.vr-ttools', h('button.btn.grey.sm', { type: 'button', onclick: shuffle }, icon('dice', 14), 'Sortear'), h('button.btn.grey.sm', { type: 'button', onclick: () => { for (const v of people) pick.set(v.user_id, null); draw(); } }, 'Todos sem time'));
+  modal('Separar por times', 'Todos continuam na mesma sala. Quem é do mesmo time se ouve; um time não ouve, não vê a câmera nem a transmissão e não ouve o soundboard do outro. Quem está sem time (e quem entrar depois) ouve e vê todos.',
+    h('div', tools, list), [
+      { label: 'Cancelar', cls: 'link' },
+      { label: 'Aplicar', fn: () => { const set = {}; for (const v of people) if ((v.team || null) !== pick.get(v.user_id)) set[v.user_id] = pick.get(v.user_id); if (Object.keys(set).length) setTeams(set); } },
+    ]);
+}
 // itens do clique direito em alguém da minha sala
 export function roomUserItems(uid) {
   const vs = S.voice.get(uid), cid = voiceRef?.channelId;
-  if (!cid || !vs || vs.channel_id !== cid || vs.bot || uid === S.me.id) return [];
+  if (!cid || !vs || vs.channel_id !== cid || vs.bot) return [];
   const c = channelById(cid), out = [];
+  if (c?.guild_id) out.push({ label: 'Time', hint: teamOf(uid) ? TEAMS[teamOf(uid)].name : 'Sem time', sub: teamItems(uid) });
+  if (uid === S.me.id) return out;
   if (c?.guild_id) out.push({ label: voiceRef.whisperTo?.includes(uid) ? 'Parar de sussurrar' : 'Sussurrar para ' + nameOf(uid, c.guild_id), fn: () => voiceRef.whisperTo?.includes(uid) ? stopWhisper() : whisperTo([...(voiceRef.whisperTo || []), uid]) });
   if (vs.hand && c?.guild_id && can(c.guild_id, PERM.VOICE_MOD)) out.push({ label: 'Baixar a mão', fn: () => lowerHand(uid) });
   return out;

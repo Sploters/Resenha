@@ -24,7 +24,7 @@ import { activityOf, refreshFeedView, gameTitle } from './activity.js';
 import { swapIcon, animOn } from './motion.js';
 import { voice, $, gwSend, roomVoice } from './gateway.js';
 import { botTile } from './botmusic.js';
-import { handBadge, handsOf, toggleHand, whisperPicker, stopWhisper, togglePriority, canPriority, lowerHand } from './voicerooms.js';
+import { handBadge, handsOf, toggleHand, whisperPicker, stopWhisper, togglePriority, canPriority, lowerHand, teamBadge, rivalOf, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
 import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
@@ -301,9 +301,12 @@ export function renderVoiceUI(speakOnly) {
   for (const v of members) {
     if (v.bot) { tiles.push(botTile(v, gid)); continue; }
     const uid = v.user_id, mine = uid === S.me.id, p = voice.peers.get(uid);
-    const cam = mine ? voice.cam : (S.prefs.hiddenVideo?.[uid] ? null : p?.streams.cam), scr = mine ? voice.screen : p?.streams.screen;
+    const rival = inRoom && !mine && rivalOf(uid); // do outro time: nada da câmera nem da transmissão chega (server/sfu.js)
+    const cam = mine ? voice.cam : (S.prefs.hiddenVideo?.[uid] || rival ? null : p?.streams.cam), scr = mine ? voice.screen : p?.streams.screen;
     if (!v.screen) voice.closedStreams.delete(uid);
-    if (scr && v.screen && !mine && voice.closedStreams.has(uid)) {
+    if (rival && v.screen) {
+      tiles.push(h('div.tile.cstream.rivalstream', { 'data-key': 's:' + uid }, h('div.cs', icon('lock', 32), h('b', `${nm(uid)} está transmitindo`), h('span.cs-game', `${TEAMS[v.team].name}: a transmissão fica só para quem é desse time`))));
+    } else if (scr && v.screen && !mine && voice.closedStreams.has(uid)) {
       // multistream (como no Discord): "Assistir" fecha as outras e fica só com esta; o olho junta ao palco, mantendo as que
       // você já está assistindo (e o destaque)
       tiles.push(h('div.tile.cstream', { 'data-key': 's:' + uid }, h('div.cs', icon('screen', 36), h('b', `${nm(uid)} está transmitindo`), streamGameName(uid, v) && h('span.cs-game', streamGameName(uid, v)),
@@ -336,9 +339,9 @@ export function renderVoiceUI(speakOnly) {
     if (cam && v.video) live.add(ckey);
     const mirrored = cam && v.video && (mine ? !!S.prefs.camMirror : !!v.mirror); // "Inverter a imagem" de quem liga a câmera vale para todos
     const camVid = cam && v.video ? videoFor(ckey, cam) : null;
-    const t = h('div.tile.utile' + (v.hold ? '.onhold' : '') + (cam && v.video ? '.hasvid' : '') + (camVid?.classList.contains('nofr') ? '.waitvid' : '') + (mirrored ? '.mirrored' : '') + (voice.speaking.has(uid) ? '.speaking' : '') + (voice.sbActive.has(uid) ? '.sbplay' : ''), { 'data-uid': uid, 'data-key': ckey, oncontextmenu: (e) => userMenu(e, uid, gid), onclick: () => { S.focus = S.focus === ckey ? null : ckey; renderVoiceUI(); } },
+    const t = h('div.tile.utile' + (v.hold ? '.onhold' : '') + (inRoom && v.team ? '.t-' + v.team : '') + (rival ? '.rival' : '') + (cam && v.video ? '.hasvid' : '') + (camVid?.classList.contains('nofr') ? '.waitvid' : '') + (mirrored ? '.mirrored' : '') + (voice.speaking.has(uid) ? '.speaking' : '') + (voice.sbActive.has(uid) ? '.sbplay' : ''), { 'data-uid': uid, 'data-key': ckey, oncontextmenu: (e) => userMenu(e, uid, gid), onclick: () => { S.focus = S.focus === ckey ? null : ckey; renderVoiceUI(); } },
       ...(cam && v.video ? [camVid, camVid.classList.contains('nofr') && waitAvatar(user(uid))] : [avatar(user(uid), 96, { status: false })]),
-      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), fxBadge(v.fx), handBadge(v), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera')),
+      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), teamBadge(v), fxBadge(v.fx), handBadge(v), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera')),
       // opções do participante à vista (antes só no clique direito): volume, silenciar, desativar vídeo, parar de assistir
       inRoom && h('button.tmore', { title: 'Opções de ' + nm(uid), 'aria-label': 'Opções de ' + nm(uid), onclick: (e) => { e.stopPropagation(); userMenu(e, uid, gid); } }, icon('more', 16)));
     tiles.push(paintTile(t, user(uid)));
@@ -359,7 +362,7 @@ export function renderVoiceUI(speakOnly) {
   if (inRoom) pruneBuffers(live);
   syncAutoClip({ voice, clipCtx, clipFlash }); // clipes automáticos da sua transmissão (autoclip.js)
   { const rec = clipKeys().length > 0; if (voice.clipRec !== rec) { voice.clipRec = rec; voice.sendState(); } } // indicador "gravando clipes" para a sala
-  syncWatching(inRoom ? members.filter(v => v.screen && v.user_id !== S.me.id && !voice.closedStreams.has(v.user_id) && voice.peers.get(v.user_id)?.streams.screen).map(v => v.user_id) : null);
+  syncWatching(inRoom ? members.filter(v => v.screen && v.user_id !== S.me.id && !rivalOf(v.user_id) && !voice.closedStreams.has(v.user_id) && voice.peers.get(v.user_id)?.streams.screen).map(v => v.user_id) : null);
   const hasFocus = tiles.some(t => t.dataset.key === S.focus);
   const screens = tiles.filter(t => t.classList.contains('screen')); // várias transmissões e nenhuma em destaque: grade com todas, do mesmo tamanho
   // layouts nomeados (preferência sincronizada): auto = comportamento clássico (grade, ou destaque ao clicar)

@@ -915,20 +915,6 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 /* campos das configurações com borda à vista (antes: retângulo escuro sem borda sobre um cartão quase do mesmo tom) */
 #settings .pane label.f input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), #settings .pane label.f textarea, #settings .pane label.f select { border: 1px solid var(--divider); background: var(--bg-input, var(--bg-tert)); }
 #settings .pane label.f input:focus, #settings .pane label.f textarea:focus, #settings .pane label.f select:focus { outline: none; border-color: var(--brand); }
-/* status com prazo (public/quick.js): 30 min / 1 h / 8 h / 24 h embaixo de Ausente, Não perturbe e Invisível */
-.stat-times { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
-.stat-times button { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--divider); color: var(--text-muted); background: transparent; line-height: 1.5; }
-.stat-times button:hover { border-color: var(--brand); color: var(--text); background: color-mix(in srgb, var(--brand) 14%, transparent); }
-.mepop .mecs.edit .mecs-until { flex: none; max-width: 104px; background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 12px; padding: 3px 6px; font-size: 12px; }
-.mepop .mecs .mecs-t { flex: none; color: var(--text-muted); font-size: 11px; margin-left: auto; }
 /* horário de silêncio (Configurações → Notificações) */
 .np-quiet .qt-range { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; color: var(--text-muted); }
 .np-quiet .qt-time { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: light dark; }
-/* radar V12: status personalizado editando em duas linhas (o texto ocupa a linha toda; "Limpar depois de…" e Salvar embaixo) */
-.mepop .mecs.edit { flex-wrap: wrap; border-radius: 12px; row-gap: 4px; }
-.mepop .mecs.edit input { flex: 1 1 100%; }
-.mepop .mecs.edit .mecs-until { flex: 1 1 auto; max-width: none; }
-/* radar V21: "por 30 min · 1 h…" com rótulo e botões do tamanho de um toque */
-.stat-times { align-items: center; } .stat-times .st-por { color: var(--text-muted); font-size: 12px; margin-right: 2px; }
-.stat-times button { min-height: 26px; font-size: 12px; padding: 2px 10px; }
-@media (pointer: coarse) { .stat-times button { min-height: 32px; padding: 4px 12px; } }

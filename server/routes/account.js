@@ -35,35 +35,12 @@ export function mountAccount(app, d) {
     if (f.avatar !== u.avatar && isFileUrl(f.avatar)) uxFirst(req.uid, 'avatar'); // telemetria: pôs uma foto própria
     run('UPDATE users SET display_name=?,bio=?,avatar=?,color=?,banner_color=?,custom_status=?,status=?,pronouns=?,banner=?,avatar_pos=?,banner_pos=?,status_emoji=?,theme_primary=?,theme_accent=?,name_style=?,pinned_clip=? WHERE id=?',
       f.display_name, f.bio, f.avatar, f.color, f.banner_color, f.custom_status, f.status, f.pronouns, f.banner, f.avatar_pos, f.banner_pos, f.status_emoji, f.theme_primary, f.theme_accent, f.name_style, f.pinned_clip, req.uid);
-    // com prazo: status (ausente/não perturbe/invisível) volta a online e o status personalizado some sozinho na hora
-    // marcada (até 7 dias). Mudar o status sem prazo, ou para online, tira o prazo; idem para o personalizado.
-    const until = (v) => { const t = Math.round(+v); return t > Date.now() && t <= Date.now() + 7 * 864e5 ? t : null; };
-    if (b.status !== undefined || b.status_until !== undefined) run('UPDATE users SET status_until=? WHERE id=?', f.status !== 'online' ? until(b.status_until) : null, req.uid);
-    if (b.custom_status !== undefined || b.custom_status_until !== undefined) run('UPDATE users SET custom_status_until=? WHERE id=?', f.custom_status ? until(b.custom_status_until) : null, req.uid);
     broadcastPresence(req.uid);
     if ((f.status === 'invisible') !== (u.status === 'invisible')) d.activity.onInvisible(req.uid, f.status === 'invisible'); // atividade some/volta junto com o status
-    res.json({ ...userPub(req.uid), ...untilOf(req.uid) });
+    res.json(userPub(req.uid));
   }));
-  // prazo do próprio status (só para a própria pessoa: vai no READY e na resposta do PATCH /me)
-  const untilOf = (uid) => { const r = get('SELECT status_until, custom_status_until FROM users WHERE id=?', uid) || {}; return { status_until: r.status_until || null, custom_status_until: r.custom_status_until || null }; };
-  app.get('/api/me/status-until', auth, wrap((req, res) => res.json(untilOf(req.uid))));
-  function expireStatus() {
-    const t = Date.now();
-    for (const r of all('SELECT id, status FROM users WHERE status_until IS NOT NULL AND status_until<=?', t)) {
-      run("UPDATE users SET status='online', status_until=NULL WHERE id=?", r.id);
-      userCache?.delete?.(r.id); broadcastPresence(r.id);
-      if (r.status === 'invisible') d.activity.onInvisible(r.id, false);
-      dispatch([r.id], 'STATUS_UNTIL', untilOf(r.id));
-    }
-    for (const r of all('SELECT id FROM users WHERE custom_status_until IS NOT NULL AND custom_status_until<=?', t)) {
-      run("UPDATE users SET custom_status='', status_emoji='', custom_status_until=NULL WHERE id=?", r.id);
-      userCache?.delete?.(r.id); broadcastPresence(r.id);
-      dispatch([r.id], 'STATUS_UNTIL', untilOf(r.id));
-    }
-  }
-  // índices parciais: a busca dos prazos vencidos olha só quem tem prazo (antes lia a tabela de usuários inteira a cada 20 s)
-  try { d.db?.exec('CREATE INDEX IF NOT EXISTS users_status_until ON users(status_until) WHERE status_until IS NOT NULL; CREATE INDEX IF NOT EXISTS users_cs_until ON users(custom_status_until) WHERE custom_status_until IS NOT NULL;'); } catch { /* sem índice: funciona igual, só mais lento */ }
-  setInterval(() => { try { expireStatus(); } catch (e) { console.error(e); } }, +process.env.STATUS_TICK_MS || 20e3).unref();
+  // o "status com prazo" saiu: os prazos que ficaram no banco não valem mais (o status fica como está)
+  try { d.db?.exec('DROP INDEX IF EXISTS users_status_until; DROP INDEX IF EXISTS users_cs_until; UPDATE users SET status_until=NULL, custom_status_until=NULL WHERE status_until IS NOT NULL OR custom_status_until IS NOT NULL;'); } catch { /* colunas antigas: sem efeito */ }
   app.post('/api/me/password', auth, wrap((req, res) => {
     const u = getUser(req.uid);
     if (!pwMatches(u, String(req.body.old ?? ''))) return bad(res, 'Senha atual incorreta', 403);

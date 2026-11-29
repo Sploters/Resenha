@@ -11,10 +11,10 @@ import { streamHover } from './livepip.js';
 import { setLfgGuild, ensureLfgPosts, openPosts, lfgMini } from './lfg.js';
 import { styleName } from './themes.js';
 import { canMoveVoice, canMoveTo, moveVoice } from './mod.js';
-import { activityOf, sameGameAs, gameIcon, voiceGameIcon } from './activity.js';
+import { voiceGameIcon } from './activity.js';
 import { voice, $, syncView, deferRender, roomVoice } from './gateway.js';
 import { botRow } from './botmusic.js';
-import { roomBadge, handBadge } from './voicerooms.js';
+import { roomBadge, handBadge, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
 import { go } from './nav.js';
 import { callTimer, friendsIn, avStack, friendsInServer, guildMenu, inviteModal } from './rail.js';
@@ -264,8 +264,8 @@ function watchFromList(v) {
   if (v.user_id !== S.me.id) watchOnly(v.user_id);
   renderVoiceUI();
 }
-// quem está na sala de voz. Com "Separar por jogos" (clique direito na sala), em grupos: cada jogo com quem está jogando
-// (o mais jogado primeiro), depois quem só está conversando e, no fim, quem está "Em espera" (pausa na chamada)
+// quem está na sala de voz. Com os times separados (clique direito na sala → Separar por times), em grupos: Time azul,
+// Time vermelho e, no fim, quem está sem time (ouve todos)
 // Mesa de RPG aberta na sala: uma linha "bot" no fim da lista (não fala nada, só mostra que a turma está jogando)
 const rpgRow = () => h('div.vuser.vbot.vrpg', { title: 'Mesa de RPG aberta nesta sala' }, h('span.vrpg-av', icon('dice', 15)), h('span.nm', h('span.botnm', 'Mesa de RPG'), h('span.bottag', 'BOT')));
 export function vusersBlock(g, vs) {
@@ -274,20 +274,13 @@ export function vusersBlock(g, vs) {
   return el;
 }
 function vusersList(g, vs) {
-  if (!S.prefs.voiceByGame || vs.length < 2) return h('div.vusers', vs.map(v => vuserRow(g, v)));
-  const games = [], talk = [], hold = [];
-  for (const v of vs) {
-    if (v.hold) { hold.push(v); continue; }
-    const a = !v.bot && activityOf(v.user_id);
-    if (!a) { talk.push(v); continue; }
-    const grp = games.find(x => sameGameAs(x.a, a)); if (grp) grp.vs.push(v); else games.push({ a, vs: [v] });
-  }
-  games.sort((x, y) => y.vs.length - x.vs.length || x.a.game.title.localeCompare(y.a.game.title));
-  const head = (ic, label, n, cls = '') => h('div.vgroup' + cls, ic, h('span.vg-name', label), h('span.vg-n', String(n)));
-  return h('div.vusers.bygame',
-    ...games.flatMap(x => [head(gameIcon(x.a, 14), x.a.game.title, x.vs.length), ...x.vs.map(v => vuserRow(g, v))]),
-    ...(talk.length && (games.length || hold.length) ? [head(icon('voice', 14), 'Conversando', talk.length), ...talk.map(v => vuserRow(g, v))] : talk.map(v => vuserRow(g, v))),
-    ...(hold.length ? [head(icon('pause', 14), 'Em espera', hold.length, '.hold'), ...hold.map(v => vuserRow(g, v))] : []));
+  if (!vs.some(v => v.team)) return h('div.vusers', vs.map(v => vuserRow(g, v)));
+  const head = (cls, label, n, title) => h('div.vgroup.vteam' + cls, { title }, h('i.vg-dot'), h('span.vg-name', label), h('span.vg-n', String(n)));
+  const grp = (k) => vs.filter(v => (v.team || null) === k);
+  const none = grp(null);
+  return h('div.vusers.byteam',
+    ...Object.entries(TEAMS).flatMap(([k, t]) => { const l = grp(k); return l.length ? [head('.t-' + k, t.name, l.length, `Só ouvem o ${t.name.toLowerCase()} e quem está sem time`), ...l.map(v => vuserRow(g, v))] : []; }),
+    ...(none.length ? [head('.t-none', 'Sem time', none.length, 'Ouvem e veem todos da sala'), ...none.map(v => vuserRow(g, v))] : []));
 }
 // ---------- mover arrastando ----------
 // Quem pode Moderar voz (e o dono) arrasta alguém da lista de voz e solta em outra sala da barra lateral. Serve para

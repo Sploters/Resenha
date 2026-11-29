@@ -1,5 +1,4 @@
-// Sala de voz: "Em espera" (pausa na chamada: microfone e áudio desligados, os outros veem) e "Separar por jogos"
-// (quem está na sala em grupos pelo jogo, depois quem só conversa e, no fim, quem está em espera).
+// Sala de voz: "Em espera" (pausa na chamada: microfone e áudio desligados, os outros veem).
 // Servidor de verdade + navegador para a Ana; beto, caio e duda entram pelo WebSocket. Uso: node scripts/voice-hold-test.mjs
 import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
@@ -28,8 +27,6 @@ try {
   await sleep(500);
   send(beto, 'VOICE_STATE', { mute: true, deaf: true, hold: true });
   ok(await waitFor(() => caio.ev.some(m => m.t === 'VOICE_STATE' && m.d.user_id === beto.id && m.d.hold === true)), 'em espera: quem está na sala recebe hold=true');
-  send(caio, 'ACTIVITY_LOCAL', { game: { id: 'valorant.exe', title: 'VALORANT' } });
-  send(duda, 'ACTIVITY_LOCAL', { game: { id: 'valorant.exe', title: 'VALORANT' } });
 
   // ---- navegador da Ana ----
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage();
@@ -38,14 +35,7 @@ try {
   await p.goto(BASE); await p.evaluate((t) => localStorage.lc_token = t, ana.tok); await p.reload(); await p.waitForSelector('#rail .rail-wrap');
   await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(600);
   ok(await p.$eval(`.vuser[data-uid="${beto.id}"]`, el => el.classList.contains('hold') && !!el.querySelector('.vu-hold')).catch(() => false), 'na lista da sala, beto aparece "Em espera"');
-  ok(!(await p.$('.vgroup')), 'sem "Separar por jogos", a lista não tem grupos');
-  await p.evaluate(() => { window.__lc.S.prefs.voiceByGame = true; window.__lc.savePrefs(); });
-  await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id);
-  ok(await p.waitForFunction(() => document.querySelectorAll('.vgroup').length >= 2, { timeout: 5000 }).then(() => true, () => false), 'com "Separar por jogos", aparecem os grupos');
-  const groups = await p.$$eval('.vusers.bygame > *', els => els.map(e => e.classList.contains('vgroup') ? '#' + e.querySelector('.vg-name').textContent + ':' + e.querySelector('.vg-n').textContent : e.dataset.uid));
-  ok(groups[0] === '#VALORANT:2' && groups.slice(1, 3).sort().join() === [caio.id, duda.id].sort().join(), 'grupo do jogo primeiro, com caio e duda', groups);
-  fs.mkdirSync('.testshots', { recursive: true }); await p.screenshot({ path: '.testshots/voice-bygame.png', clip: { x: 60, y: 360, width: 300, height: 260 } });
-  ok(groups.at(-2) === '#Em espera:1' && groups.at(-1) === beto.id, '"Em espera" no fim, com beto', groups);
+  ok(!(await p.$('.vgroup')), 'sem times, a lista da sala não tem grupos (times: scripts/voice-teams-test.mjs)');
 
   // ---- a Ana entra e fica em espera pelo app ----
   await p.evaluate((cid) => window.__lc.joinVoice(cid), vch.id);

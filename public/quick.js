@@ -130,26 +130,17 @@ const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', min
 export const focusLabel = () => (S.prefs.focusUntil === true ? 'ligado até você desligar' : 'ligado até ' + hm(S.prefs.focusUntil));
 export const FOCUS_TIMES = [['1 hora', 60], ['3 horas', 180], ['8 horas', 480], ['24 horas', 1440], ['Até eu desligar', true]];
 export const focusUntilOf = (v) => (v === true ? true : Date.now() + v * 60000);
-const STATUS_TIMES = [['30 min', 30], ['1 h', 60], ['8 h', 480], ['24 h', 1440]];
-// status personalizado: "Limpar depois de…" (hoje = até a meia-noite)
-const CS_TIMES = [['Não limpar', 0], ['30 minutos', 30], ['1 hora', 60], ['4 horas', 240], ['Hoje', 'today']];
-const csUntil = (v) => { if (!v) return null; if (v === 'today') { const d = new Date(); d.setHours(23, 59, 0, 0); return +d; } return Date.now() + v * 60e3; };
-const FOCUS_TIP ='Só mensagens diretas e chamadas avisam. Servidores ficam em silêncio.';
+const FOCUS_TIP = 'Só mensagens diretas e chamadas avisam. Servidores ficam em silêncio.';
 export function openStatusPanel(anchor, { openSettings, openFullProfile, logout } = {}) {
   const body = h('div.mepop');
-  // prazos do status (só a própria pessoa sabe): busca ao abrir; o servidor avisa quando vencem (STATUS_UNTIL)
-  tryApi('GET', '/me/status-until').then(r => { if (r) { S.statusUntil = r; if (body.isConnected) draw(); } });
   let editing = false, fly = null, flyTimer = 0;
   const closeFly = () => { clearTimeout(flyTimer); fly?.remove(); fly = null; };
   const later = () => { clearTimeout(flyTimer); flyTimer = setTimeout(closeFly, 180); };
   // status e modo foco: popup ao lado que abre só de passar o mouse (o cartão continua aberto, como no status)
   let flyKind = null;
   // clicar no status/horário que já está: só fecha (sem ir ao servidor nem redesenhar tudo)
-  // ausente / não perturbe / invisível por um tempo: volta a online sozinho (servidor: status_until)
-  const setStatusFor = async (k, min) => { const r = await tryApi('PATCH', '/me', { status: k, status_until: Date.now() + min * 60e3 }); if (r) { S.me = { ...S.me, status: k }; S.statusUntil = { ...S.statusUntil, status_until: r.status_until }; closeFly(); draw(); } };
-  const statusRows = () => STATUS.map(([k, l, c, d]) => h('div.stat' + (S.me.status === k ? '.on' : '') + (k !== 'online' ? '.timed' : ''), { onclick: async () => { if (S.me.status === k && !S.statusUntil?.status_until) return closeFly(); if (S.me.status === k) { const r = await tryApi('PATCH', '/me', { status: k, status_until: null }); if (r) { S.statusUntil = { ...S.statusUntil, status_until: null }; closeFly(); draw(); } return; } const r = await tryApi('PATCH', '/me', { status: k }); if (r) { S.me = { ...S.me, status: k }; closeFly(); draw(); } } },
-    h('i.sdot.' + c), h('div', h('div', l), S.me.status === k && S.statusUntil?.status_until ? h('small', 'até ' + hm(S.statusUntil.status_until) + ' · clique para deixar sem prazo') : d && h('small', d),
-      k !== 'online' && h('div.stat-times', h('small.st-por', 'por'), ...STATUS_TIMES.map(([tl, m]) => h('button', { type: 'button', title: `${l} por ${tl}`, onclick: (e) => { e.stopPropagation(); setStatusFor(k, m); } }, tl))))));
+  const statusRows = () => STATUS.map(([k, l, c, d]) => h('div.stat' + (S.me.status === k ? '.on' : ''), { onclick: async () => { if (S.me.status === k) return closeFly(); const r = await tryApi('PATCH', '/me', { status: k }); if (r) { S.me = { ...S.me, status: k }; closeFly(); draw(); } } },
+    h('i.sdot.' + c), h('div', h('div', l), d && h('small', d))));
   const focusRows = () => {
     // sem aviso (toast): o cartão já mostra "Ligado"/o horário, e o aviso ficava por cima da lista e fechava o cartão no clique
     const pick = (v) => { if ((v || undefined) === S.prefs.focusUntil) return closeFly(); setFocus(v); closeFly(); draw(); }; // a opção atual: só fecha
@@ -179,13 +170,12 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
     if (me.banner) banner.append(framePos(h('img', { src: imgUrl(me.banner, 960), alt: '', draggable: false }), me.banner_pos));
     const cur = STATUS.find(x => x[0] === me.status) || STATUS[0];
     const csInput = h('input', { value: me.custom_status || '', maxLength: 100, placeholder: 'Qual é o seu status?' });
-    const csClear = h('select.mecs-until', { title: 'Limpar o status depois de…', 'aria-label': 'Limpar depois de' }, CS_TIMES.map(([l, v]) => h('option', { value: String(v) }, l)));
-    const saveCs = async () => { const r = await tryApi('PATCH', '/me', { custom_status: csInput.value.trim(), custom_status_until: csUntil(csClear.value === 'today' ? 'today' : +csClear.value) }); if (r) { S.statusUntil = { ...S.statusUntil, custom_status_until: r.custom_status_until }; editing = false; draw(); } };
+    const saveCs = async () => { if (await tryApi('PATCH', '/me', { custom_status: csInput.value.trim() })) { editing = false; draw(); } };
     csInput.onkeydown = (e) => { if (e.key === 'Enter') saveCs(); if (e.key === 'Escape') { editing = false; draw(); } };
     const csBox = editing
-      ? h('div.mecs.edit', csInput, csClear, h('button.btn', { onclick: saveCs }, 'Salvar'))
+      ? h('div.mecs.edit', csInput, h('button.btn', { onclick: saveCs }, 'Salvar'))
       : h('div.mecs', { title: 'Definir status personalizado', onclick: () => { editing = true; draw(); csInput.focus(); setTimeout(() => body.querySelector('.mecs input')?.focus()); } },
-        me.custom_status ? [h('span', (me.status_emoji && !/^<:/.test(me.status_emoji) ? me.status_emoji + ' ' : '') + me.custom_status), S.statusUntil?.custom_status_until && h('small.mecs-t', 'some às ' + hm(S.statusUntil.custom_status_until))] : [icon('plus', 16), h('span.ph', 'Adicionar status personalizado')]);
+        me.custom_status ? h('span', (me.status_emoji && !/^<:/.test(me.status_emoji) ? me.status_emoji + ' ' : '') + me.custom_status) : [icon('plus', 16), h('span.ph', 'Adicionar status personalizado')]);
     const item = (ic, label, fn, extra, hover) => h('div.meitem', { onclick: fn, onmouseenter: hover ? (e) => openFly(e.currentTarget, hover === true ? 'status' : hover) : closeFly, onmouseleave: hover ? later : null }, h('span.mei', ic), h('span.mel', label), extra);
     body.replaceChildren(
       h('div.mehead', banner, h('div.meav', { title: 'Ver perfil completo', onclick: () => { closeFly(); closeFloating(); openFullProfile?.(); } }, avatar(me, 80, { ring: 'var(--bg-float)' })), csBox),

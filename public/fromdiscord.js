@@ -12,7 +12,6 @@ const WHERE = [
   ['Ctrl+K (troca rápida)', 'Ctrl+K também. Ctrl+Shift+F abre a busca em tudo (aceita de:, tem: e em:).'],
   ['Lembrete e salvar mensagem (Nitro)', 'Clique direito na mensagem → Me lembre disso / Salvar mensagem. De graça.'],
   ['Silenciar canal ou servidor', 'Clique direito no canal ou no ícone do servidor → Silenciar (15 min a 24 h, ou até reativar).'],
-  ['Não perturbe por um tempo', 'Clique no seu avatar → Status: 30 min, 1 h, 8 h ou 24 h, e volta sozinho.'],
   ['Ignorar / Bloquear', 'Clique direito na pessoa. Ignorar recolhe as mensagens sem a pessoa saber.'],
   ['Soundboard', 'Na chamada, no painel de voz. Alt + teclado numérico toca os sons que você escolher.'],
   ['Atividades', 'Foguete na chamada: Watch Together, bot de música, lousa, Mesa de RPG, Chamar pra jogar.'],

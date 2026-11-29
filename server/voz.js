@@ -15,7 +15,7 @@ import { fork } from 'node:child_process';
 import './parentwatch.js'; // testes: encerra junto com quem abriu (EXIT_WITH_PARENT)
 import { fileURLToPath } from 'node:url';
 import { startTunnelServer } from './voztunnel.js';
-import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuRequest, sfuAttachRtp, sfuAttachNative, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuRooms, sfuLastVoices } from './sfu.js';
+import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuAttachNative, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuRooms, sfuLastVoices } from './sfu.js';
 
 const APP = fileURLToPath(new URL('./index.js', import.meta.url));
 const log = (...a) => console.log('  [voz]', ...a);
@@ -43,6 +43,7 @@ const calls = {
   leave: (cid, uid) => { sfuLeave(cid, uid); return {}; },
   moderate: (cid, uid, o) => { sfuModerate(cid, uid, o); return {}; },
   dropVideo: (cid, uid, on) => { sfuDropVideo(cid, uid, on); return {}; },
+  teams: (cid, t) => { sfuSetTeams(cid, t); return {}; },
   request: (cid, uid, op, d) => sfuRequest(cid, uid, op, d),
   load: () => sfuLoad(),
   attachRtp: async (cid, uid) => {

@@ -294,7 +294,7 @@
 #side-list .ch .ubadge { display: none; } /* contador de não lidas só no visual novo; o clássico mostra só a barrinha */
 :root:not(.classic) #side-list.srv-list .ch .ubadge { display: grid; }
 /* as pessoas na sala alinham com o nome do canal (círculo de 26 px + respiro) */
-:root:not(.classic) #side-list.srv-list .vusers:not(.bygame) { margin-left: 36px; }
+:root:not(.classic) #side-list.srv-list .vusers:not(.byteam) { margin-left: 36px; }
 
 /* ---------- menu do servidor (nome no topo / clique direito no ícone), como no Discord ----------
    ícone à esquerda, grupos separados por linha fina, "Convidar" na cor da marca e sair/excluir em vermelho */
