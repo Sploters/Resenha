@@ -23,36 +23,51 @@ const DRAFTS = 'lc_drafts';
 const readDrafts = () => { try { return JSON.parse(localStorage.getItem(DRAFTS) || '{}'); } catch { return {}; } };
 function saveDraft(cid, text) {
   const d = readDrafts(); if ((d[cid]?.t || '') === (text || '')) return;
-  if (text) d[cid] = { t: text.slice(0, 4000), at: Date.now() }; else delete d[cid];
+  if (text) d[cid] = { t: text.slice(0, 4000), at: Date.now() }; else delete d[cid]; // sem "synced": ainda não foi para o servidor
   const ks = Object.keys(d); if (ks.length > 50) ks.sort((a, b) => d[a].at - d[b].at).slice(0, ks.length - 50).forEach(k => delete d[k]);
-  try { localStorage.setItem(DRAFTS, JSON.stringify(d)); } catch { }
-  syncDraft(cid, text || '', d[cid]?.at || Date.now());
+  writeDrafts(d);
+  syncDraft(cid, text || '');
 }
 // ---- o mesmo rascunho nos outros aparelhos (server/drafts.js) ----
 // manda uma cópia 2,5 s depois de parar de digitar (vazio: na hora, para o outro aparelho limpar o campo). Conversa
-// protegida (E2EE) nunca manda. Desliga em Privacidade e segurança (prefs.syncDrafts === false)
+// protegida (E2EE) nunca manda. Desliga em Privacidade e segurança (prefs.syncDrafts === false).
+// Quem vale é a ordem em que o SERVIDOR recebeu (não o relógio de cada aparelho). Cada rascunho daqui guarda "synced"
+// quando o servidor confirmou; um que ainda não subiu (escrito sem internet, por exemplo) não é trocado pelo do servidor.
 const syncT = new Map();
 const syncOn = () => S.prefs.syncDrafts !== false;
-function syncDraft(cid, t, at) {
+const writeDrafts = (d) => { try { localStorage.setItem(DRAFTS, JSON.stringify(d)); } catch { } };
+function syncDraft(cid, t) {
   if (!syncOn() || !S.me) return;
   clearTimeout(syncT.get(cid));
-  syncT.set(cid, setTimeout(async () => { syncT.delete(cid); if (await protectFiles(cid).catch(() => true)) return; api('PUT', `/drafts/${cid}`, { t, at }).catch(() => { }); }, t ? 2500 : 0));
+  syncT.set(cid, setTimeout(async () => {
+    syncT.delete(cid); if (await protectFiles(cid).catch(() => true)) return;
+    const r = await api('PUT', `/drafts/${cid}`, { t }).catch(() => null); if (!r?.ok) return;
+    const d = readDrafts(); if (d[cid] && d[cid].t === t) { d[cid].synced = true; writeDrafts(d); } // o texto não mudou enquanto subia
+  }, t ? 2500 : 0));
 }
+// troca o texto do campo aberto nesse canal só se a pessoa não digitou nada desde o último rascunho salvo aqui (mesmo
+// com o cursor no campo: o "enviei no celular" tem de limpar o PC, senão o texto velho volta ao sair do campo)
 function applyDraft(x, d) {
-  if (x.t) d[x.channel_id] = { t: x.t, at: x.at }; else delete d[x.channel_id];
-  const ta = $('#composer textarea'); // o campo aberto nesse canal e sem ninguém digitando nele aqui: troca o texto
-  if (ta?.dataset.cid === x.channel_id && document.activeElement !== ta && ta.value !== (x.t || '')) { ta.value = x.t || ''; ta.style.height = '0'; ta.style.height = Math.min(ta.scrollHeight, 400) + 'px'; }
+  const before = d[x.channel_id]?.t || '';
+  if (x.t) d[x.channel_id] = { t: x.t, at: Date.now(), synced: true }; else delete d[x.channel_id];
+  const ta = $('#composer textarea');
+  if (ta?.dataset.cid === x.channel_id && ta.value === before && ta.value !== (x.t || '')) { clearTimeout(ta._dt); ta.value = x.t || ''; ta.style.height = '0'; ta.style.height = Math.min(ta.scrollHeight, 400) + 'px'; }
 }
-const writeDrafts = (d) => { try { localStorage.setItem(DRAFTS, JSON.stringify(d)); } catch { } };
-export async function loadDrafts() { // ao abrir o app: o mais novo de cada canal vale
+const typingHere = (cid) => { const ta = $('#composer textarea'), d = readDrafts(); return ta?.dataset.cid === cid && ta.value !== (d[cid]?.t || ''); };
+export async function loadDrafts() { // ao abrir o app: o servidor vale para o que já tinha subido; o que não subiu daqui sobe agora
   if (!syncOn()) return;
   const list = await api('GET', '/drafts').catch(() => null); if (!Array.isArray(list)) return;
-  const d = readDrafts(); for (const x of list) if (!d[x.channel_id] || d[x.channel_id].at < x.at) applyDraft(x, d); writeDrafts(d);
+  const d = readDrafts(), seen = new Set();
+  for (const x of list) { seen.add(x.channel_id); const l = d[x.channel_id]; if ((!l || l.synced) && !typingHere(x.channel_id)) applyDraft(x, d); }
+  for (const [cid, l] of Object.entries(d)) {
+    if (l.synced && !seen.has(cid) && !typingHere(cid)) applyDraft({ channel_id: cid, t: '' }, d); // enviado (ou apagado) em outro aparelho
+    else if (!l.synced) syncDraft(cid, l.t);
+  }
+  writeDrafts(d);
 }
 export function onDraftEvent(x) { // escrito em outro aparelho agora
-  if (!syncOn() || (x.tab && x.tab === tabId)) return;
-  const d = readDrafts(); if ((d[x.channel_id]?.at || 0) > x.at) return;
-  applyDraft(x, d); writeDrafts(d);
+  if (!syncOn() || (x.tab && x.tab === tabId) || typingHere(x.channel_id)) return;
+  const d = readDrafts(); applyDraft(x, d); writeDrafts(d);
 }
 // o campo na tela agora: a aba pode ser congelada ou fechada a qualquer momento (pagehide/freeze), então grava já
 export const flushDraft = () => { const ta = $('#composer textarea'); if (ta?.dataset.cid) { clearTimeout(ta._dt); saveDraft(ta.dataset.cid, ta.value); } };

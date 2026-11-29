@@ -30,6 +30,20 @@ try {
   await PC.focus('#composer textarea'); await PC.keyboard.press('Enter'); await sleep(1200);
   ok(await CEL.evaluate(() => document.querySelector('#composer textarea').value) === '', 'enviar limpa o campo do outro aparelho');
   ok((await call(r.token, 'GET', '/drafts')).length === 0, 'e apaga do servidor');
+  // radar M7: o PC com o cursor no campo (sem digitar) e o celular envia: o PC limpa e, ao sair do campo, nada volta
+  await CEL.focus('#composer textarea'); await CEL.type('#composer textarea', 'escrito no celular'); await sleep(3800);
+  ok(await PC.evaluate(() => document.querySelector('#composer textarea').value) === 'escrito no celular', 'o PC recebe o rascunho do celular');
+  await PC.focus('#composer textarea'); await sleep(200);
+  await CEL.keyboard.press('Enter'); await sleep(1500);
+  ok(await PC.evaluate(() => document.querySelector('#composer textarea').value) === '', 'enviado no celular: o PC limpa mesmo com o cursor no campo');
+  await PC.evaluate(() => document.activeElement?.blur()); await sleep(3500);
+  ok((await call(r.token, 'GET', '/drafts')).length === 0, 'ao sair do campo, o texto velho não volta para o servidor');
+  ok(await CEL.evaluate(() => document.querySelector('#composer textarea').value) === '', 'nem para o celular');
+  // digitando no PC: um rascunho que chega de outro aparelho não atropela o que está sendo escrito
+  await PC.focus('#composer textarea'); await PC.type('#composer textarea', 'meu texto'); 
+  await call(r.token, 'PUT', `/drafts/${text.id}`, { t: 'de outro lugar' }); await sleep(600);
+  ok(await PC.evaluate(() => document.querySelector('#composer textarea').value) === 'meu texto', 'quem está digitando não é atropelado');
+  await PC.evaluate(() => { const t = document.querySelector('#composer textarea'); t.value = ''; t.dispatchEvent(new Event('input')); }); await sleep(800);
   // desligar a opção apaga o que está guardado e para de mandar
   await PC.type('#composer textarea', 'outro rascunho'); await sleep(3800);
   ok((await call(r.token, 'GET', '/drafts')).length === 1, 'novo rascunho guardado');

@@ -23,9 +23,8 @@ export function mountDrafts(app, d) {
   app.put('/api/drafts/:cid', auth, wrap((req, res) => {
     const ch = get('SELECT * FROM channels WHERE id=?', String(req.params.cid));
     if (!ch || !canAccessChannel(req.uid, ch)) return bad(res, 'Canal não encontrado', 404);
-    const t = typeof req.body?.t === 'string' ? req.body.t.slice(0, MAX_LEN) : '', at = Math.min(now(), Math.round(+req.body?.at) || now());
-    const cur = get('SELECT at FROM drafts WHERE user_id=? AND channel_id=?', req.uid, ch.id);
-    if (cur && cur.at > at) return res.json({ stale: true }); // chegou fora de ordem: vale o mais novo
+    // a ordem é a de chegada aqui, pelo relógio do servidor (o relógio de cada aparelho pode estar errado)
+    const t = typeof req.body?.t === 'string' ? req.body.t.slice(0, MAX_LEN) : '', at = now();
     if (t.trim()) run('INSERT INTO drafts(user_id, channel_id, t, at) VALUES(?,?,?,?) ON CONFLICT(user_id, channel_id) DO UPDATE SET t=excluded.t, at=excluded.at', req.uid, ch.id, t, at);
     else run('DELETE FROM drafts WHERE user_id=? AND channel_id=?', req.uid, ch.id);
     const n = get('SELECT COUNT(*) n FROM drafts WHERE user_id=?', req.uid).n;
