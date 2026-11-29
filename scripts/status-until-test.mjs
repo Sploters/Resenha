@@ -50,6 +50,9 @@ try {
   const times = await P.evaluate(() => [...document.querySelectorAll('.mefly .stat')].map(s => [s.querySelector('div > div')?.textContent, [...s.querySelectorAll('.stat-times button')].map(b => b.textContent).join('|')]));
   ok(times.some(([l, t]) => /Não perturbe/.test(l) && t === '30 min|1 h|8 h|24 h') && times.some(([l, t]) => /Online/.test(l) && !t), 'Ausente/Não perturbe/Invisível com 30 min · 1 h · 8 h · 24 h (Online sem)', times);
   await P.screenshot({ path: `${SH}/status-prazo.png` });
+  // a lista pode ter fechado (o mouse "saiu" da linha durante a captura, no CI): reabre pelo clique na linha e clica no mesmo passo
+  await P.evaluate(() => { if (!document.querySelector('.mefly .stat-times')) [...document.querySelectorAll('.mepop .meitem')].find(i => /Status:/.test(i.textContent))?.click(); });
+  await P.waitForSelector('.mefly .stat-times', { timeout: 4000 });
   await P.evaluate(() => [...document.querySelectorAll('.mefly .stat')].find(s => /Não perturbe/.test(s.textContent)).querySelector('.stat-times button:nth-child(2)').click());
   await sleep(700);
   const me = (await call(ana.tok, 'GET', '/me/status-until')).data;

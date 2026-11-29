@@ -68,10 +68,11 @@ try {
   await A.evaluate(() => { window.__lc.S.prefs.mySounds = [{ id: 's1', name: 'Um', url: '/x1.ogg' }, { id: 's2', name: 'Dois', url: '/x2.ogg' }, { id: 's3', name: 'Tres', url: '/x3.ogg' }]; window.__lc.S.prefs.sbKeys = {}; delete window.__lc.S.prefs.sbSlots; });
   const keys = () => A.evaluate(async (f) => Object.fromEntries((await window.__lc.import(f)).soundKeys(null)), sb);
   let k = await keys();
-  ok(k['Alt+Numpad1'] === 's1' && k['Alt+Numpad2'] === 's2' && k['Alt+Numpad3'] === 's3', 'automático: Alt + Num 1–3 tocam os primeiros sons', k);
+  // desde 018baf2 ("soundboard como no Discord") nada é automático: sem escolher, o teclado numérico não toca nada
+  ok(!k['Alt+Numpad1'] && !k['Alt+Numpad2'] && !k['Alt+Numpad3'], 'sem escolher: Alt + Num não toca nada (nada automático)', k);
   await A.evaluate(async (f) => { const m = await window.__lc.import(f); m.setSlot(0, 's3'); m.setSlot(1, ''); }, sb);
   k = await keys();
-  ok(k['Alt+Numpad1'] === 's3' && !k['Alt+Numpad2'] && k['Alt+Numpad3'] === 's1', 'Num 1 escolhido (Tres), Num 2 vazio, o resto continua automático', k);
+  ok(k['Alt+Numpad1'] === 's3' && !k['Alt+Numpad2'] && !k['Alt+Numpad3'], 'Num 1 escolhido (Tres): só ele toca', k);
   await A.evaluate(async (f) => { const m = await window.__lc.import(f); m.setSoundKey('s2', 'F6'); m.setSoundKey('s1', 'Ctrl+KeyQ'); }, sb);
   k = await keys();
   ok(k.F6 === 's2' && k['Ctrl+KeyQ'] === 's1', 'atalhos com outras teclas (F6, Ctrl + Q)', k);

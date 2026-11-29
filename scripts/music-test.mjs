@@ -102,7 +102,7 @@ try {
   await A.evaluate(() => [...document.querySelectorAll('.act-tile')].find(x => /^Música/.test(x.getAttribute('aria-label') || '')).click()); await sleep(600);
   const pan = await A.evaluate(() => ({ now: document.querySelector('.mupanel .muhero .mutitle b')?.textContent, tabs: [...document.querySelectorAll('.mutab')].map(t => t.firstChild.textContent), q: document.querySelectorAll('.mulist .muitem').length,
     gone: !document.querySelector('.mupanel .mufx, .mupanel .mulyr') && !/Volume do bot para todos|Letra|Efeito/.test(document.querySelector('.mupanel').textContent),
-    lit: !!document.querySelector('button.on[title="Música: tocar no canal de voz"]') }));
+    lit: !!document.querySelector('[data-act-btn].on, [data-act-btn].active') })); // o foguete das Atividades acende com a música tocando
   ok(/Musica/.test(pan.now || '') && pan.tabs.join() === 'Fila,Histórico,Playlists' && pan.q === 2 && pan.gone && pan.lit, 'popup: tocando agora, abas Fila/Histórico/Playlists, sem volume para todos/efeitos/letra, botão aceso', pan);
   await A.screenshot({ path: '.testshots/music-panel.png' });
   // ---- volume do bot (só para você): salvo, e vale para qualquer bot de música (Música 2 era outro id e voltava a 100%) ----
