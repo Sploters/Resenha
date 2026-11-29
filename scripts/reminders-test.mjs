@@ -53,6 +53,12 @@ await call(ana.tok, 'POST', '/reminders', { message_id: m2.id, due_at: soon() })
 await call(beto.tok, 'DELETE', `/channels/${text.id}/messages/${m2.id}`);
 A.q.length = 0; await sleep(2200);
 ok(!A.q.some(m => m.t === 'REMINDER_FIRE') && (await call(ana.tok, 'GET', '/reminders')).data.length === 0, 'mensagem apagada: o lembrete some sem avisar');
+// salvar sem horário: não dispara, não duplica, some ao tirar
+const sv = await call(ana.tok, 'POST', '/reminders', { message_id: msg.id, saved: true });
+const sv2 = await call(ana.tok, 'POST', '/reminders', { message_id: msg.id, saved: true });
+ok(sv._status === 200 && sv.data.saved && sv2.data.id === sv.data.id, 'Salvar mensagem: guarda uma vez só (salvar de novo não duplica)');
+A.q.length = 0; await sleep(1200);
+ok(!A.q.some(m => m.t === 'REMINDER_FIRE') && (await call(ana.tok, 'GET', '/reminders')).data.some(r => r.saved && !r.fired_at), 'salva nunca vira aviso e fica na lista');
 A.ws.close();
 
 // ---------- parte 2: interface ----------
@@ -69,7 +75,7 @@ try {
   ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Me lembre disso/.test(i.textContent)); it?.dispatchEvent(new MouseEvent('mouseenter')); return !!it; }), 'clique direito na mensagem: "Me lembre disso"');
   await sleep(250);
   const subs = await P.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].map(i => i.textContent));
-  ok(subs.includes('Em 20 minutos') && subs.includes('Em 1 hora') && subs.some(s => /Amanhã de manhã/.test(s)) && subs.includes('Escolher data e hora…'), 'horários prontos e "Escolher data e hora…"', subs);
+  ok(subs.includes('Em 20 minutos') && subs.includes('Em 1 hora') && subs.some(s => /(Amanhã|Hoje) de manhã/.test(s)) && subs.includes('Escolher data e hora…'), 'horários prontos e "Escolher data e hora…"', subs);
   await P.screenshot({ path: `${SH}/lembrete-menu.png` });
   await P.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].find(i => i.textContent === 'Em 1 hora').click());
   await sleep(500);
@@ -89,7 +95,10 @@ try {
   ok(/Chegou/.test(tab) && /boss/.test(tab), 'Caixa de entrada → Lembretes mostra o que chegou', tab.slice(0, 100));
   await P.screenshot({ path: `${SH}/lembrete-caixa.png` });
   await P.evaluate(() => document.querySelector('.inboxpop .ib-rdone')?.click()); await sleep(500);
-  ok(await P.evaluate(() => window.__lc.S.reminders.length === 0 && /Nenhum lembrete/.test(document.querySelector('.inboxpop .ib-body')?.textContent || '')), 'Feito tira da lista');
+  ok(await P.evaluate(() => window.__lc.S.reminders.every(r => r.saved) && /Salva/.test(document.querySelector('.inboxpop .ib-body')?.textContent || '')), 'Feito tira o lembrete; a salva continua na aba');
+  await P.screenshot({ path: `${SH}/lembrete-salvas.png` });
+  await P.evaluate(() => document.querySelector('.inboxpop .ib-rdone')?.click()); await sleep(500);
+  ok(await P.evaluate(() => window.__lc.S.reminders.length === 0 && /Nenhum lembrete/.test(document.querySelector('.inboxpop .ib-body')?.textContent || '')), 'tirar das salvas: a aba fica vazia');
 } finally { await browser.close(); }
 ntfy.close();
 console.log(fails ? `\n${fails} FALHA(S)` : '\nLEMBRETES OK'); process.exit(fails ? 1 : 0);

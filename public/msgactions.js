@@ -15,7 +15,7 @@ import { chIcon } from './side.js';
 import { loadChannel, renderMessages, msgEl, showNewFrom } from './chat.js';
 import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
-import { reminderItem } from './reminders.js';
+import { reminderItem, saveItem } from './reminders.js';
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes
@@ -64,6 +64,7 @@ export function msgMenu(e, m) {
     { label: 'Copiar link da mensagem', hint: 'Quem abrir vai direto para ela', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${gid || '@me'}/${m.channel_id}/${m.id}`); toast('Link da mensagem copiado'); } },
     pearlMenuItem(m, gid),
     reminderItem(m),
+    saveItem(m),
     m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
     canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
     ...favMenuItems(m),

@@ -117,17 +117,17 @@ export async function showInbox(e) {
     if (inboxTab === 'requests') { body.replaceChildren(...friendRequests(() => { drawTabs(); draw(); }, empty)); return; }
     if (inboxTab === 'reminders') {
       // chegaram (mais novos primeiro) e depois os que vão chegar (o mais próximo primeiro)
-      const fired = S.reminders.filter(r => r.fired_at).sort((a, b) => b.fired_at - a.fired_at), next = S.reminders.filter(r => !r.fired_at).sort((a, b) => a.due_at - b.due_at);
+      const fired = S.reminders.filter(r => r.fired_at).sort((a, b) => b.fired_at - a.fired_at), next = S.reminders.filter(r => !r.fired_at && !r.saved).sort((a, b) => a.due_at - b.due_at), saved = S.reminders.filter(r => r.saved).sort((a, b) => b.created_at - a.created_at);
       const row = (r) => {
-        const head = h('div.ib-why' + (r.fired_at ? '.new' : ''), icon('clock', 14), h('b', r.fired_at ? ' Chegou ' + whenText(r.fired_at) : ' ' + whenText(r.due_at)), r.note && h('span', ' · ' + r.note),
+        const head = h('div.ib-why' + (r.fired_at ? '.new' : ''), icon(r.saved ? 'pin' : 'clock', 14), h('b', r.saved ? ' Salva ' + whenText(r.created_at) : r.fired_at ? ' Chegou ' + whenText(r.fired_at) : ' ' + whenText(r.due_at)), r.note && h('span', ' · ' + r.note),
           h('span', r.channel ? (r.channel.guild_id ? ` • #${r.channel.name} • ${r.channel.guild_name || ''}` : ' • Mensagem direta') : ''));
-        const done = h('button.ib-btn.ib-rdone', { title: r.fired_at ? 'Feito (tirar da lista)' : 'Cancelar lembrete', onclick: (ev) => { ev.stopPropagation(); dropReminder(r.id); } }, icon(r.fired_at ? 'check' : 'x', 16));
+        const done = h('button.ib-btn.ib-rdone', { title: r.saved ? 'Tirar das salvas' : r.fired_at ? 'Feito (tirar da lista)' : 'Cancelar lembrete', onclick: (ev) => { ev.stopPropagation(); dropReminder(r.id); } }, icon(r.fired_at || r.saved ? 'check' : 'x', 16));
         if (!r.message) return h('div.ib-rem', head, h('div.ib-rgone', 'A mensagem foi apagada.'), done);
         const e = msgEl(r.message, null); e.querySelector('.toolbar')?.remove();
-        return h('div.ib-rem', h('div.ib-msg', head, e, h('button.ib-jump', { onclick: (ev) => { ev.stopPropagation(); closeFloating(); dropReminder(r.id); openReminder(r); } }, 'Ir')), done);
+        return h('div.ib-rem', h('div.ib-msg', head, e, h('button.ib-jump', { onclick: (ev) => { ev.stopPropagation(); closeFloating(); if (!r.saved) dropReminder(r.id); openReminder(r); } }, 'Ir')), done);
       };
-      body.replaceChildren(...(fired.length || next.length ? [...fired.map(row), next.length > 0 && fired.length > 0 && h('div.ib-day', h('span', 'Vão chegar')), ...next.map(row)].filter(Boolean)
-        : [empty('Nenhum lembrete', 'Clique direito numa mensagem → Me lembre disso, e ela volta para você na hora certa.')]));
+      body.replaceChildren(...(fired.length || next.length || saved.length ? [...fired.map(row), next.length > 0 && fired.length > 0 && h('div.ib-day', h('span', 'Vão chegar')), ...next.map(row), saved.length > 0 && (fired.length || next.length) > 0 && h('div.ib-day', h('span', 'Salvas')), ...saved.map(row)].filter(Boolean)
+        : [empty('Nenhum lembrete', 'Clique direito numa mensagem → Me lembre disso (volta na hora certa) ou Salvar mensagem (fica aqui até você tirar).')]));
       return;
     }
     if (inboxTab === 'deals') { body.replaceChildren(...dealsList(empty)); setTimeout(() => { if (inboxTab === 'deals' && body.isConnected) { markDealsSeen(); drawTabs(); } }, 1500); return; }

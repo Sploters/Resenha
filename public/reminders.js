@@ -14,7 +14,8 @@ export async function loadReminders() {
   if (Array.isArray(r)) setList(r);
 }
 function setList(list) { S.reminders = list; ctx.inboxChanged?.(); }
-export const pendingFor = (mid) => S.reminders.find(r => r.message_id === mid && !r.fired_at);
+export const pendingFor = (mid) => S.reminders.find(r => r.message_id === mid && !r.fired_at && !r.saved);
+export const savedFor = (mid) => S.reminders.find(r => r.message_id === mid && r.saved);
 export const firedCount = () => S.reminders.filter(r => r.fired_at).length;
 
 const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -56,6 +57,16 @@ function customModal(m) {
       if (!Number.isFinite(t) || t < Date.now() + 55e3) { toast('Escolha um horário daqui a pelo menos 1 minuto', true); return false; }
       await setReminder(m, t, note.value.trim());
     } }]);
+}
+// "Salvar mensagem" (sem horário): fica na Caixa de entrada → Lembretes → Salvas, até tirar
+export function saveItem(m) {
+  if (!m?.id || m.type === 1) return null;
+  const cur = savedFor(m.id);
+  return { label: cur ? 'Tirar das salvas' : 'Salvar mensagem', hint: cur ? null : 'Fica na Caixa de entrada → Lembretes', fn: async () => {
+    if (cur) { dropReminder(cur.id); toast('Tirada das salvas'); return; }
+    try { const r = await api('POST', '/reminders', { message_id: m.id, saved: true }); S.reminders = [...S.reminders.filter(x => x.id !== r.id), r]; ctx.inboxChanged?.(); toast('Mensagem salva: está na Caixa de entrada → Lembretes'); }
+    catch (e) { toast(e.message, true); }
+  } };
 }
 // item do clique direito na mensagem (public/msgactions.js)
 export function reminderItem(m) {
