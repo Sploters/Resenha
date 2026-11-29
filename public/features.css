@@ -3162,3 +3162,9 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 /* abas da Caixa de entrada numa linha só: com "Lembretes" não cabiam no celular ("Não lidas" quebrava, "Promoções" sumia) */
 .ib-tabs { overflow-x: auto; scrollbar-width: none; } .ib-tabs::-webkit-scrollbar { display: none; }
 .ib-tabs button { white-space: nowrap; flex: none; }
+.evcard .ev-call { color: var(--yellow, #f0b232); } .evcard .ev-call svg { fill: currentColor; }
+/* celular bem estreito (320–360 px): 6 botões de 48 px não cabiam (microfone e sair cortados nas bordas) */
+@media (max-width: 360px) {
+  #stage .bar { gap: 6px; padding-left: 4px; padding-right: 4px; }
+  #stage .bar .roundbtn { width: 42px; height: 42px; min-width: 42px; }
+}

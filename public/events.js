@@ -89,6 +89,16 @@ function paint(el, ev0, compact) {
         h('button.ev-btn' + (mine === 'maybe' ? '.on.maybe' : ''), { type: 'button', 'aria-pressed': String(mine === 'maybe'), onclick: rsvp('maybe') }, 'Talvez'),
         h('button.ev-btn' + (mine === 'no' ? '.on.no' : ''), { type: 'button', 'aria-pressed': String(mine === 'no'), onclick: rsvp('no') }, 'Não vou')),
       ev.status === 'live' && room && h('button.btn.green.ev-join', { type: 'button', onclick: (e) => { e.stopPropagation(); ctx.joinVoice?.(room.id); } }, icon('voice', 16), 'Entrar na sala'),
+      // chamar quem falta (server/events.js call-missing): quem organiza, de 15 min antes até o fim, avisa quem disse Vou e não está na sala
+      (() => {
+        if (!manage || !room || !(ev.status === 'live' || (ev.status === 'scheduled' && ev.starts_at - Date.now() <= 15 * 60e3))) return null;
+        const missing = ev.yes.filter(u => u !== S.me.id && S.voice.get(u)?.channel_id !== room.id); if (!missing.length) return null;
+        return h('button.ev-btn.ev-call', { type: 'button', title: missing.map(u => user(u)?.display_name || '').filter(Boolean).join(', '), onclick: async (e) => {
+          e.stopPropagation(); const b = e.currentTarget; b.disabled = true;
+          try { const r = await api('POST', `/events/${ev.id}/call-missing`); toast(r.called ? `Chamei ${r.called === 1 ? '1 pessoa' : r.called + ' pessoas'} que ${r.called === 1 ? 'falta' : 'faltam'} na sala` : 'Todo mundo que disse Vou já está na sala'); }
+          catch (err) { toast(err.message, true); } finally { b.disabled = false; }
+        } }, icon('megaphone', 16), `Chamar quem falta (${missing.length})`);
+      })(),
       open && h('a.ev-btn.ev-ics', { href: `/api/events/${ev.id}.ics`, title: 'Baixar para a agenda (Google, Outlook, celular)', onclick: (e) => { e.preventDefault(); e.stopPropagation(); downloadIcs(ev); } }, icon('calendar', 16), 'Agenda'),
       manage && h('button.ev-btn.ev-more', { type: 'button', title: 'Editar ou cancelar', 'aria-label': 'Editar ou cancelar', onclick: (e) => { e.stopPropagation(); eventModal(ev.guild_id, ev); } }, icon('edit', 16))));
   const appid = ev.appid || null;
@@ -122,10 +132,11 @@ export function onEventReminder(d) {
   const mins = Math.max(1, Math.round((ev.starts_at - Date.now()) / 60000)), soon = mins >= 25 ? '30 min' : `${mins} min`;
   const txt = d.kind === 'soon' ? `${ev.title} começa em ${soon}${where}` : d.kind === 'start' ? `${ev.title} começou${where}`
     : d.kind === 'promoted' ? `Abriu uma vaga: você saiu da espera e está confirmado em ${ev.title}`
-    : d.kind === 'weekly' ? `${ev.title} da próxima semana foi marcado (${whenText(ev)}). Confirme se vai.` : `${ev.title} foi cancelado`;
+    : d.kind === 'weekly' ? `${ev.title} da próxima semana foi marcado (${whenText(ev)}). Confirme se vai.`
+    : d.kind === 'call' ? `${d.by?.display_name || 'Quem organiza'} está chamando: ${ev.title}${where}. Você disse que ia!` : `${ev.title} foi cancelado`;
   toast(txt + (g ? ` (${g.name})` : ''));
-  if (d.kind === 'soon' || d.kind === 'start' || d.kind === 'cancelled') ctx.playSound?.(d.kind === 'soon' ? 'event' : 'eventStart'); // som próprio dos eventos (dá para trocar/desligar em Configurações → Sons)
-  notify(d.kind === 'cancelled' ? 'Evento cancelado' : d.kind === 'promoted' ? 'Você entrou no evento' : d.kind === 'weekly' ? 'Evento da semana' : d.kind === 'soon' ? `Evento em ${soon}` : 'Evento começando', txt, () => { if (room && (d.kind === 'soon' || d.kind === 'start')) ctx.joinVoice?.(room.id); else if (g) ctx.go?.(g.id, 'events'); }, 'event-' + ev.id);
+  if (d.kind === 'soon' || d.kind === 'start' || d.kind === 'cancelled' || d.kind === 'call') ctx.playSound?.(d.kind === 'soon' ? 'event' : 'eventStart'); // som próprio dos eventos (dá para trocar/desligar em Configurações → Sons)
+  notify(d.kind === 'cancelled' ? 'Evento cancelado' : d.kind === 'promoted' ? 'Você entrou no evento' : d.kind === 'weekly' ? 'Evento da semana' : d.kind === 'soon' ? `Evento em ${soon}` : d.kind === 'call' ? 'Estão te chamando para o evento' : 'Evento começando', txt, () => { if (room && (d.kind === 'soon' || d.kind === 'start' || d.kind === 'call')) ctx.joinVoice?.(room.id); else if (g) ctx.go?.(g.id, 'events'); }, 'event-' + ev.id);
   onEventUpdate({ event: ev });
 }
 

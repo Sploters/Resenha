@@ -30,7 +30,8 @@ Ordem de trabalho das ideias aprovadas em `docs/historico/CONCORRENTES.md` (seç
 - [x] Lista de espera por função com promoção automática (também no evento sem funções) — `5415d73`.
 - [x] Modelos por jogo (WoW raid e Mítica+, Dota 2, Deadlock, LoL/Clash, Valorant, dois times, personalizado) — `5415d73`. Grand Line Adventures ficou de fora (sem funções fixas conhecidas: usar o personalizado).
 - [x] Evento semanal (raid fixa): o da semana seguinte é marcado ao terminar; cancelar pode parar a série — `5415d73`.
-- [ ] "Chamar quem falta" e uma sala de voz por time.
+- [x] "Chamar quem falta" — cartão do evento, de 15 min antes até o fim (`server/events.js` call-missing).
+- [ ] Uma sala de voz por time.
 
 ## 5. Voz para gamers
 - [x] Sala com limite de pessoas — `81329e3`, `server/voicerooms.js`.

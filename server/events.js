@@ -30,7 +30,7 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false }) {
+export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -200,6 +200,22 @@ export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, di
     const ev = changed(byId(e.id));
     if (!e.cancelled_at) dispatch([...ev.yes, ...ev.maybe].filter(u => u !== req.uid), 'EVENT_REMINDER', { event: ev, kind: 'cancelled' });
     res.json(ev);
+  }));
+  // "Chamar quem falta" (checklist de concorrentes, item 4): na hora do evento, quem organiza avisa de novo quem disse Vou
+  // e ainda não está na sala do evento (EVENT_REMINDER kind 'call', com som e "Entrar na sala"). De 15 min antes até o
+  // fim; no máximo uma vez a cada 3 min por evento (não vira spam).
+  const called = new Map(); // evento -> último chamado
+  app.post('/api/events/:id/call-missing', auth, wrap((req, res) => {
+    const e = byId(req.params.id); if (!e || !member(e.guild_id, req.uid)) return bad(res, 'Evento não encontrado', 404);
+    if (!canManage(e, req.uid)) return bad(res, 'Só quem criou (ou quem gerencia o servidor) pode chamar', 403);
+    if (!e.channel_id) return bad(res, 'Este evento não tem sala de voz');
+    const st = status(e); if (st === 'cancelled' || st === 'ended' || now() < e.starts_at - 15 * 60e3) return bad(res, 'Dá para chamar a partir de 15 min antes do começo');
+    const last = called.get(e.id) || 0; if (now() - last < 3 * 60e3) return bad(res, `Você já chamou há pouco. Tente de novo em ${Math.ceil((last + 3 * 60e3 - now()) / 60e3)} min`, 429);
+    const ev = eventObj(e), here = new Set(roomPeople(e.channel_id)), missing = ev.yes.filter(u => u !== req.uid && !here.has(u));
+    if (!missing.length) return res.json({ called: 0 });
+    called.set(e.id, now());
+    dispatch(missing, 'EVENT_REMINDER', { event: ev, kind: 'call', by: userPub(req.uid) });
+    res.json({ called: missing.length });
   }));
   app.put('/api/events/:id/rsvp', auth, wrap((req, res) => {
     const e = byId(req.params.id); if (!e || !member(e.guild_id, req.uid)) return bad(res, 'Evento não encontrado', 404);
