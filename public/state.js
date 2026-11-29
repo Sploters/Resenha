@@ -426,7 +426,9 @@ const EDGE = 12; // margem de segurança: menu nunca encosta nem sai da borda da
 function place(el, x, y) {
   el.style.maxHeight = `calc(100vh - ${EDGE * 2}px)`; el.style.maxWidth = `calc(100vw - ${EDGE * 2}px)`; el.style.overflowY = 'auto'; // menu maior que a tela rola por dentro
   layer().append(el);
-  const r = el.getBoundingClientRect();
+  // tamanho de layout, não o da tela: a animação de entrada começa encolhida (scale), e com getBoundingClientRect o menu
+  // parecia menor do que é — um menu comprido aberto embaixo passava da borda (no celular, "Apagar mensagem" sumia)
+  const r = { width: el.offsetWidth, height: el.offsetHeight };
   el.style.left = Math.max(EDGE, Math.min(x, innerWidth - r.width - EDGE)) + 'px';
   el.style.top = Math.max(EDGE, Math.min(y, innerHeight - r.height - EDGE)) + 'px';
   originAt(el, x, y); // cresce a partir do clique
@@ -446,7 +448,7 @@ export function menu(e, items, opts = {}) {
     const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : ''), i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', i.label), h('small', i.hint)) : i.icon ? h('span.mlab', i.label) : i.label, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')), i.sub && h('span', { style: { marginLeft: 'auto', opacity: .7 } }, '›'));
     const closeDeeper = () => layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); });
     if (i.sub) {
-      const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); place(sub, r.right + 2, r.top - 6); const w = sub.getBoundingClientRect(); if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
+      const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
       row.onmouseenter = open; row.onclick = open;
     } else { row.onmouseenter = closeDeeper; row.onclick = () => {
         picked = true;
@@ -466,7 +468,7 @@ export function menu(e, items, opts = {}) {
 export function popout(anchor, node, side = 'right') {
   closeFloating();
   const r = anchor.getBoundingClientRect(), el = h('div.popout', node);
-  layer().append(el); const w = el.getBoundingClientRect();
+  layer().append(el); const w = { width: el.offsetWidth, height: el.offsetHeight }; // tamanho de layout (a animação de entrada começa encolhida)
   const x = side === 'left' ? r.left - w.width - 8 : r.right + 8;
   el.style.left = Math.max(8, Math.min(x, innerWidth - w.width - 8)) + 'px';
   el.style.top = Math.max(8, Math.min(r.top, innerHeight - w.height - 8)) + 'px';
