@@ -17,6 +17,8 @@ mod sim;
 mod win;
 #[cfg(windows)]
 mod capture;
+#[cfg(windows)]
+mod cursor;
 #[cfg(all(windows, feature = "poc"))]
 mod poc;
 
@@ -43,6 +45,8 @@ pub struct Layer { pub ssrc: u32, pub height: u32, pub fps: u32, pub kbps: u32 }
 pub struct Opts { pub host: String, pub port: u16, pub pt: u8, pub key: Option<(String, String)>, pub secs: u64, pub layers: Vec<Layer>, pub source: Source, pub app: bool, pub cursor: bool, pub stop: Arc<AtomicBool>,
     /// método de captura pedido pelo app (auto | wgc | dxgi). None = caminho clássico (win::run, o da versão anterior)
     pub capture: Option<String>, pub os_build: u32,
+    /// a janela transmitida é de um jogo (o app avisa): no automático vai só pelo DXGI, com o cursor desenhado (select.rs)
+    pub game: bool,
     /// buffer dos clipes da própria transmissão (só no modo app; comandos clip/clipKeep pela entrada padrão)
     pub replay: Option<Arc<Mutex<replay::Replay>>> }
 impl Opts { pub fn top(&self) -> &Layer { self.layers.last().unwrap() } }
@@ -127,7 +131,7 @@ fn main() {
         Opts { host: v["host"].as_str().unwrap_or("").into(), port: v["port"].as_u64().unwrap_or(0) as u16, pt: v["pt"].as_u64().unwrap_or(102) as u8,
             key: match (v["key"].as_str(), v["serverKey"].as_str()) { (Some(a), Some(b)) => Some((a.into(), b.into())), _ => None },
             secs: v["secs"].as_u64().unwrap_or(0), layers, source: src, app: true, cursor: v["cursor"].as_bool().unwrap_or(true), stop,
-            capture: v["capture"].as_str().map(String::from), os_build: v["osBuild"].as_u64().unwrap_or(0) as u32, replay: Some(rp) }
+            capture: v["capture"].as_str().map(String::from), os_build: v["osBuild"].as_u64().unwrap_or(0) as u32, game: v["game"].as_bool().unwrap_or(false), replay: Some(rp) }
     } else {
         let Some((host, port, ssrc, pt, key)) = parse_code(&arg("--code", "")) else {
             eprintln!("Codigo invalido. Gere o codigo na Resenha (Configuracoes > Transmissao > Teste 120 FPS) e cole aqui.");
@@ -135,7 +139,7 @@ fn main() {
         };
         let top = Layer { ssrc, height: arg("--height", "1080").parse().unwrap_or(1080), fps: arg("--fps", "120").parse().unwrap_or(120), kbps: arg("--kbps", "16000").parse().unwrap_or(16000) };
         Opts { host, port, pt, key, secs: arg("--secs", "60").parse().unwrap_or(60), layers: vec![top], source: Source::Primary, app: false, cursor: true, stop,
-            capture: if std::env::args().any(|a| a == "--metodo") { Some(arg("--metodo", "auto")) } else { None }, os_build: arg("--os-build", "0").parse().unwrap_or(0), replay: None }
+            capture: if std::env::args().any(|a| a == "--metodo") { Some(arg("--metodo", "auto")) } else { None }, os_build: arg("--os-build", "0").parse().unwrap_or(0), game: flag("--jogo"), replay: None }
     };
     if !o.app { let t = o.top(); eprintln!("  enviando para {}:{} (ssrc {}), {} fps, {} p, {} kbps, {} s{}", o.host, o.port, t.ssrc, t.fps, t.height, t.kbps, o.secs, if o.key.is_some() { ", criptografado (SRTP)" } else { "" }); }
     if let Err(e) = run(&o) {

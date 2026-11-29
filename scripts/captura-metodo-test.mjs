@@ -223,7 +223,19 @@ try {
   ok(s.native && sel.at(-1) === 'screen:0:0' && helpers[0]?.srcId === 'window:4242:0', 'Chromium capturando a tela e o nativo a janela do jogo', { sel, srcId: helpers[0]?.srcId, s });
   const L = helpers[0]?.cfg.layers || [], topL = L.at(-1), lowL = L[0];
   ok(topL?.kbps === 5280 && topL?.fps === 60 && lowL?.fps === 30, 'jogo a 60 FPS: bitrate automático +50% (720p60 = 5,3 Mbps) e camada leve a 30 FPS', L.map(x => ({ h: x.height, fps: x.fps, kbps: x.kbps })));
+  ok(helpers[0]?.cfg.game === true, 'o programa nativo é avisado de que a janela é de um jogo (vai pelo DXGI, com o cursor desenhado)', helpers[0]?.cfg.game);
   await unshare(A);
+  // 11b) Windows 11, mesmo caso: a captura de janela do Chromium também é WGC (cursor sumia no Valorant): tela + nativo na janela
+  await A.evaluate(() => { window.__os = 26200; window.__lc.voice._natCap = null; window.__sel.length = 0; });
+  await share(A, '', 'auto', { fps: 60, srcInfo: valo });
+  sel = await A.evaluate(() => [...window.__sel]); s = await state(A);
+  ok(s.native && sel.at(-1) === 'screen:0:0' && helpers[0]?.srcId === 'window:4242:0' && helpers[0]?.cfg.game === true, 'Windows 11: Chromium na tela do jogo, nativo na janela (avisado que é jogo)', { sel, srcId: helpers[0]?.srcId, game: helpers[0]?.cfg.game, s });
+  await unshare(A);
+  // janela comum (não é jogo) no Windows 11: nada muda (o programa não recebe o aviso de jogo)
+  await share(A, '', 'auto', { fps: 60, srcInfo: { id: 'window:77:0', name: 'Bloco de Notas', type: 'window' } });
+  ok(!helpers[0]?.cfg.game, 'janela comum: sem o aviso de jogo', helpers[0]?.cfg.game);
+  await unshare(A);
+  await A.evaluate(() => { window.__os = 19045; window.__lc.voice._natCap = null; });
   await A.evaluate(() => { window.__sel.length = 0; window.__twoScreens = true; });
   await share(A, '', 'auto', { fps: 60, srcInfo: valo });
   sel = await A.evaluate(() => [...window.__sel]);

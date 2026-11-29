@@ -87,7 +87,7 @@ function stop() {
   setTimeout(() => { try { p.kill(); } catch { } }, 3000);
 }
 
-// o: { host, port, ssrc, pt, key, serverKey, fps, height, kbps, cursor, sourceId, capture }. Resolve com o evento "started" ou "error".
+// o: { host, port, ssrc, pt, key, serverKey, fps, height, kbps, cursor, sourceId, capture, game }. Resolve com o evento "started" ou "error".
 // capture ('auto' | 'wgc' | 'dxgi'): captura com escolha de método (native/lc-stream/src/capture.rs). Sem ele, o caminho clássico.
 async function start(o) {
   stop();
@@ -95,6 +95,9 @@ async function start(o) {
   const cfg = { host: String(o.host), port: o.port | 0, ssrc: o.ssrc >>> 0, pt: o.pt | 0, key: String(o.key), serverKey: String(o.serverKey),
     fps: Math.max(1, Math.min(240, o.fps | 0)), height: Math.max(144, Math.min(2160, o.height | 0)), kbps: Math.max(500, Math.min(100000, o.kbps | 0)), cursor: o.cursor !== false, ...(await sourceFor(o.sourceId)) };
   if (MODES.includes(o.capture)) { cfg.capture = o.capture; cfg.osBuild = winBuild; }
+  // janela de jogo: no automático o programa usa só o DXGI (o WGC na janela do jogo some com o cursor de quem joga) e
+  // desenha o cursor na transmissão (native/lc-stream/src/select.rs e cursor.rs)
+  if (o.game === true) cfg.game = true;
   if (keepMs > 0) cfg.clipKeepMs = keepMs;
   // camadas do simulcast (da leve para a cheia), cada uma com o próprio ssrc
   if (Array.isArray(o.layers)) cfg.layers = o.layers.slice(0, 3).map(l => ({ ssrc: l.ssrc >>> 0, height: Math.max(144, Math.min(2160, l.height | 0)), fps: Math.max(1, Math.min(240, l.fps | 0)), kbps: Math.max(300, Math.min(100000, l.kbps | 0)) }));

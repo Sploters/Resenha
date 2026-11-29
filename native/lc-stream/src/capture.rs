@@ -10,6 +10,7 @@
 //! novos, sonda assíncrona de tela preta e de imagem parada), recriar a duplicação do DXGI e reconstruir tudo se a placa
 //! de vídeo for perdida (TDR/driver), mantendo o RTP.
 //! Nada é injetado no jogo: WGC e DXGI são APIs do Windows para capturar a tela.
+use crate::cursor::Cursor;
 use crate::select::{Action, Health, Method, Mode, Selector};
 use crate::win::{e, make_layer, rebuild_layers, tune, usable_window_size, wants_bigger, WinLayer, R, NV12_RING};
 use crate::{emit, sender, summary, Meter, Opts, Source};
@@ -205,6 +206,8 @@ impl Src for Wgc {
 struct Dxgi { target: Target, hmon: HMONITOR, output: IDXGIOutput1, origin: (i32, i32), mw: u32, mh: u32, dup: Option<IDXGIOutputDuplication>, held: bool,
     lost_since: Option<f64>, retry_at: f64, tries: u32, recreates: Vec<f64>, lost_total: u32, invalid_call: u32, last_err: String, api: &'static str,
     copy: Option<ID3D11Texture2D>, direct: Option<bool>, frames: u32, ptr_only: u64, sysmem: bool, crop: Option<RECT>, hidden: bool,
+    /// cursor desenhado por cima (o DXGI entrega a tela sem ele; cursor.rs). None: opção do cursor desligada ou shader sem compilar
+    cur: Option<Cursor>, cur_err: String, ptr_frames: u64,
     /// quadros da tela que o Windows juntou (AccumulatedFrames) x os que pegamos: ~1 = a tela mudou só isso (jogo/DWM);
     /// bem acima de 1 = a tela mudou mais e o laço daqui demorou a buscar (perda nossa)
     accumulated: u64, presents: u64 }
@@ -214,11 +217,12 @@ fn find_output(adapter: &IDXGIAdapter, hmon: HMONITOR) -> Option<IDXGIOutput1> {
     None
 }
 impl Dxgi {
-    fn open(g: &Gpu, t: Target) -> R<Self> {
+    fn open(g: &Gpu, t: Target, cursor: bool) -> R<Self> {
         let hmon = match t { Target::Monitor(m) => m, Target::Window(h) => { if !unsafe { IsWindow(Some(h)) }.as_bool() { return Err(CLOSED.into()); } unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) } } };
         let (output, origin, mw, mh) = Self::output_for(g, hmon)?;
         let mut s = Self { target: t, hmon, output, origin, mw, mh, dup: None, held: false, lost_since: None, retry_at: 0.0, tries: 0, recreates: vec![], lost_total: 0, invalid_call: 0, last_err: String::new(), api: "",
-            copy: None, direct: None, frames: 0, ptr_only: 0, sysmem: false, crop: None, hidden: false, accumulated: 0, presents: 0 };
+            copy: None, direct: None, frames: 0, ptr_only: 0, sysmem: false, crop: None, hidden: false, accumulated: 0, presents: 0, cur: None, cur_err: String::new(), ptr_frames: 0 };
+        if cursor { match Cursor::new(&g.device) { Ok(c) => s.cur = Some(c), Err(x) => s.cur_err = x } }
         s.dup(g).map_err(|x| if x.starts_with("indisponivel") { x } else { format!("DXGI: {x}") })?;
         if let Target::Window(h) = t { s.crop = s.crop_of(h); }
         Ok(s)
@@ -310,7 +314,21 @@ impl Src for Dxgi {
             Err(x) => { if x.code() == DXGI_ERROR_INVALID_CALL { self.invalid_call += 1; } self.lost(now, format!("AcquireNextFrame: {} (0x{:08X})", x.message(), x.code().0 as u32)); return Ok(None); }
         }
         self.held = true;
-        if info.LastPresentTime == 0 { self.ptr_only += 1; return Ok(None); } // só o ponteiro do mouse mexeu
+        let moved = match &mut self.cur { Some(c) => c.update(&g.device, &d, &info), None => false };
+        if info.LastPresentTime == 0 {
+            self.ptr_only += 1; // só o ponteiro do mouse mexeu: a tela é a mesma
+            // com o cursor desenhado: um quadro novo com o cursor no lugar novo, sobre a última cópia limpa
+            if moved {
+                let src = match self.target {
+                    Target::Window(h) => { if self.hidden || unsafe { IsIconic(h) }.as_bool() { return Ok(None); } match self.crop { Some(c) => c, None => return Ok(None) } }
+                    Target::Monitor(_) => RECT { left: 0, top: 0, right: self.mw as i32, bottom: self.mh as i32 },
+                };
+                if let Some(c) = &mut self.cur {
+                    match c.compose(&g.device, &g.ctx, None) { Ok(Some(t)) => { self.frames += 1; self.ptr_frames += 1; return Ok(Some(Frame { tex: t, src })); } Ok(None) => {} Err(x) => { self.cur_err = x; self.cur = None; } }
+                }
+            }
+            return Ok(None);
+        }
         self.presents += 1; self.accumulated += info.AccumulatedFrames as u64;
         let tex: ID3D11Texture2D = match res.map(|r| r.cast::<ID3D11Texture2D>()) { Some(Ok(t)) => t, _ => return Ok(None) };
         let mut td = D3D11_TEXTURE2D_DESC::default(); unsafe { tex.GetDesc(&mut td) };
@@ -324,6 +342,14 @@ impl Src for Dxgi {
             Target::Monitor(_) => RECT { left: 0, top: 0, right: td.Width as i32, bottom: td.Height as i32 },
         };
         self.frames += 1;
+        // cursor por cima: copia o quadro (a cópia limpa fica para quando só o mouse mexer) e desenha o ponteiro
+        if let Some(c) = &mut self.cur {
+            match c.compose(&g.device, &g.ctx, Some(&tex)) {
+                Ok(Some(t)) => return Ok(Some(Frame { tex: t, src })),
+                Ok(None) => {}
+                Err(x) => { self.cur_err = x; self.cur = None; }
+            }
+        }
         // a textura do DXGI serve direto de entrada para o VideoProcessor? (bind RT ou SRV; senão copia no mesmo device)
         if self.direct.is_none() { self.direct = Some(td.BindFlags & (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32 != 0); }
         if self.direct == Some(false) {
@@ -343,7 +369,7 @@ impl Src for Dxgi {
     fn size(&self) -> (u32, u32) {
         match (self.target, self.crop) { (Target::Window(_), Some(c)) => ((c.right - c.left) as u32, (c.bottom - c.top) as u32), _ => (self.mw, self.mh) }
     }
-    fn info(&self) -> Value { json!({ "api": self.api, "accessLost": self.lost_total, "invalidCall": self.invalid_call, "lastError": self.last_err, "directInput": self.direct, "pointerOnly": self.ptr_only, "screenUpdatesPerFrame": if self.presents > 0 { (self.accumulated as f64 / self.presents as f64 * 100.0).round() / 100.0 } else { 0.0 }, "sysmem": self.sysmem, "window": matches!(self.target, Target::Window(_)), "hidden": self.hidden, "cursor": false }) }
+    fn info(&self) -> Value { json!({ "api": self.api, "accessLost": self.lost_total, "invalidCall": self.invalid_call, "lastError": self.last_err, "directInput": self.direct, "pointerOnly": self.ptr_only, "screenUpdatesPerFrame": if self.presents > 0 { (self.accumulated as f64 / self.presents as f64 * 100.0).round() / 100.0 } else { 0.0 }, "sysmem": self.sysmem, "window": matches!(self.target, Target::Window(_)), "hidden": self.hidden, "cursor": self.cur.is_some(), "cursorDrawn": self.cur.as_ref().map(|c| c.drawn).unwrap_or(0), "cursorFrames": self.ptr_frames, "cursorError": if self.cur_err.is_empty() { self.cur.as_ref().map(|c| c.err.clone()).unwrap_or_default() } else { self.cur_err.clone() } }) }
     fn overlap(&self) -> bool { matches!(self.target, Target::Window(_)) }
 }
 
@@ -448,7 +474,7 @@ fn build_pipe(o: &Opts, w: u32, h: u32) -> R<(Pipe, String)> {
 }
 
 fn open_src(g: &Gpu, m: Method, t: Target, cursor: bool, signal: &Arc<(Mutex<bool>, Condvar)>) -> R<Box<dyn Src>> {
-    Ok(match m { Method::Wgc => Box::new(Wgc::open(g, t, cursor, signal)?), Method::Dxgi => Box::new(Dxgi::open(g, t)?) })
+    Ok(match m { Method::Wgc => Box::new(Wgc::open(g, t, cursor, signal)?), Method::Dxgi => Box::new(Dxgi::open(g, t, cursor)?) })
 }
 /// tamanho inicial da imagem, para dimensionar o codificador (se a janela crescer bem além dele, as camadas são recriadas;
 /// encolher vira barras pretas). Janela minimizada (~160x28) usa o tamanho normal dela / o monitor: usable_window_size
@@ -481,7 +507,7 @@ fn run_inner(o: &Opts, mode: Mode, build_hint: u32) -> R<()> {
     let build = if build_hint > 0 { build_hint } else { os_build() };
     let t = target_of(&o.source);
     let window_src = matches!(t, Target::Window(_));
-    let mut sel = Selector::new(mode, build, window_src);
+    let mut sel = Selector::new_for(mode, build, window_src, o.game);
     let (w0, h0) = target_size(t);
     let (mut p, mut layer_err) = build_pipe(o, w0, h0)?;
     let signal = Arc::new((Mutex::new(false), Condvar::new()));

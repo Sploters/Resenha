@@ -170,7 +170,7 @@ try {
   ok(!!await A.$('.menu .mnode .volctl .vrange') && !!await A.$('.menu .mnode .volnum'), 'clique direito no quadro da chamada mostra o volume no próprio menu');
   await A.evaluate(() => { const n = document.querySelector('.menu .volnum'); n.value = '350'; n.dispatchEvent(new Event('change')); });
   await sleep(300);
-  const vol = await A.evaluate((id) => { const v = window.__lc.voice, p = v.peers.get(id), c = document.querySelector('.menu .volctl'); return { saved: window.__lc.S.prefs.userVolumes?.[id], gain: p.audioElBoost?.gain.gain.value, el: p.audioEl.volume, boost: c.classList.contains('boost'), tag: c.querySelector('.vcap').textContent, w: c.getBoundingClientRect().width, mw: document.querySelector('.menu').getBoundingClientRect().width, ls: JSON.parse(localStorage.lc_prefs).userVolumes?.[id], open: !!document.querySelector('.menu') }; }, bobId);
+  const vol = await A.evaluate((id) => { const v = window.__lc.voice, p = v.peers.get(id), c = document.querySelector('.menu .volctl'); return { saved: window.__lc.S.prefs.userVolumes?.[id], gain: p.audioElBoost?.gain.gain.value, el: p.audioEl.volume, boost: c.classList.contains('boost'), tag: c.querySelector('.volnum').title, w: c.getBoundingClientRect().width, mw: document.querySelector('.menu').getBoundingClientRect().width, ls: JSON.parse(localStorage.lc_prefs).userVolumes?.[id], open: !!document.querySelector('.menu') }; }, bobId);
   ok(vol.saved === 350 && vol.ls === 350 && Math.abs(vol.gain - 3.5) < 1e-6 && vol.el === 1 && vol.boost && /^Amplificado/.test(vol.tag) && vol.open, `350% salvo e amplificado (ganho ${vol.gain}), menu continua aberto`);
   // arrastar entre menos e mais de 100%: o controle e o menu não mudam de largura (antes o menu crescia e o valor ia e voltava)
   const widths = await A.evaluate(() => { const r = document.querySelector('.menu .vrange'), out = []; for (const p of [40, 49, 51, 60, 45, 70]) { r.value = p; r.dispatchEvent(new Event('input')); out.push(Math.round(document.querySelector('.menu .volctl').getBoundingClientRect().width) + ':' + Math.round(document.querySelector('.menu').getBoundingClientRect().width)); } return out; });
@@ -183,10 +183,10 @@ try {
     m.className = 'menu'; m.id = 'voldemo'; m.style.cssText = 'left:20px;top:20px';
     for (const k of ['mic', 'screen']) { const n = document.createElement('div'); n.className = 'mnode'; n.append(volumeControl(window.__lc.voice, id, k)); m.append(n); }
     document.body.append(m);
-    const [a, b] = m.querySelectorAll('.volctl'), r = (e) => e.getBoundingClientRect(), cap = b.querySelector('.vcap');
-    return { kinds: [a.className, b.className], titles: [a.querySelector('.vlab b').textContent, b.querySelector('.vlab b').textContent], w: [Math.round(r(a).width), Math.round(r(b).width)], capInside: r(cap).bottom <= r(b).bottom + 1 && r(cap).top >= r(b).top, colors: [getComputedStyle(a.querySelector('.vico')).backgroundColor, getComputedStyle(b.querySelector('.vico')).backgroundColor] };
+    const [a, b] = m.querySelectorAll('.volctl'), r = (e) => e.getBoundingClientRect();
+    return { kinds: [a.className, b.className], titles: [a.querySelector('.vlab b').textContent, b.querySelector('.vlab b').textContent], w: [Math.round(r(a).width), Math.round(r(b).width)], bg: getComputedStyle(a).backgroundColor, colors: [getComputedStyle(a.querySelector('.vmute')).color, getComputedStyle(b.querySelector('.vmute')).color] };
   }, bobId);
-  ok(/k-mic/.test(two.kinds[0]) && /k-screen/.test(two.kinds[1]) && two.titles[0] === 'Voz' && two.titles[1] === 'Som da transmissão' && two.w[0] === two.w[1] && two.capInside && two.colors[0] !== two.colors[1], 'voz e som da transmissão: cartões com cor e título diferentes, mesma largura', two);
+  ok(/k-mic/.test(two.kinds[0]) && /k-screen/.test(two.kinds[1]) && two.titles[0] === 'Voz' && two.titles[1] === 'Som da transmissão' && two.w[0] === two.w[1] && two.colors[0] !== two.colors[1] && (two.bg === 'rgba(0, 0, 0, 0)' || two.bg === 'transparent'), 'voz e som da transmissão: ícone, cor e título diferentes, mesma largura, sem fundo', two);
   await A.screenshot({ path: `${SHOTS}/x4-volume-dois.png`, clip: { x: 0, y: 0, width: 420, height: 320 } });
   await A.evaluate(() => document.getElementById('voldemo').remove());
   await A.evaluate(() => document.querySelector('.menu .vmute').click());
@@ -196,7 +196,10 @@ try {
   const vcard = await A.evaluate(() => { const c = document.querySelector(".menu .volctl"); return { mic: c.classList.contains('k-mic'), title: c.querySelector('.vlab b').textContent, name: c.querySelector('.vlab span')?.textContent }; });
   ok(vcard.mic && vcard.title === "Voz" && vcard.name === "bob", 'cartão da voz: título "Voz" e o nome da pessoa', vcard);
   await A.evaluate(() => { const r = document.querySelector('.menu .vrange'); r.value = 75; r.dispatchEvent(new Event('input')); });
-  ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 250, bobId), 'controle deslizante vai além de 100% (75% da barra = 250%)');
+  ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 200, bobId), 'controle deslizante vai além de 100% (75% da barra = 200%)');
+  // marcas igualmente espaçadas no trilho: 0, 50, 100, 200, 400
+  const gaps = await A.evaluate(() => { const xs = [...document.querySelectorAll('.menu .vmarks button')].map(b => { const r = b.getBoundingClientRect(); return r.left + r.width / 2; }); return xs.slice(1).map((x, i) => Math.round(x - xs[i])); });
+  ok(gaps.length === 4 && Math.max(...gaps) - Math.min(...gaps) <= 2, 'marcas 0, 50, 100, 200 e 400 igualmente espaçadas', gaps);
   await A.evaluate(() => { const n = document.querySelector('.menu .volnum'); n.value = '99999'; n.dispatchEvent(new Event('change')); });
   ok(await A.evaluate((id) => window.__lc.S.prefs.userVolumes[id] === 1000, bobId), 'valores acima de 1000% são limitados');
   await A.evaluate(() => document.querySelector('.menu .vmarks button[data-v="100"]').click());

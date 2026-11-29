@@ -114,10 +114,15 @@ pub struct Selector {
 }
 
 impl Selector {
-    pub fn new(mode: Mode, os_build: u32, window_src: bool) -> Self {
+    pub fn new(mode: Mode, os_build: u32, window_src: bool) -> Self { Self::new_for(mode, os_build, window_src, false) }
+    /// game: a janela é de um jogo (o app avisa). Janela de jogo vai só pelo DXGI também no Windows 11: o WGC aberto numa
+    /// janela de jogo faz o cursor sumir para quem joga (relato com Valorant: some na janela, aparece com a tela inteira).
+    /// O DXGI não mexe no jogo; o cursor que ele entrega à parte é desenhado por cima na transmissão (capture.rs).
+    pub fn new_for(mode: Mode, os_build: u32, window_src: bool, game: bool) -> Self {
         let win11 = is_win11(os_build);
         let (order, plan_why) = match mode {
             Mode::Force(m) => (vec![m], format!("forçado nas configurações: só {}", m.id().to_uppercase())),
+            Mode::Auto if window_src && game => (vec![Method::Dxgi], format!("janela de jogo (build {os_build}): só DXGI (o WGC numa janela de jogo faz o cursor sumir para quem joga)")),
             Mode::Auto if win11 => (vec![Method::Wgc, Method::Dxgi], format!("Windows 11 (build {os_build}): WGC primeiro (isola a janela, sem borda); DXGI de reserva")),
             Mode::Auto if window_src => (vec![Method::Dxgi], format!("Windows 10 (build {os_build}), janela: só DXGI (o WGC lá tem borda amarela e atrasa o jogo)")),
             Mode::Auto => (vec![Method::Dxgi, Method::Wgc], format!("Windows 10 (build {os_build}): DXGI primeiro (sem borda amarela e segue funcionando em tela cheia exclusiva); WGC só se o DXGI não funcionar")),
@@ -283,6 +288,12 @@ mod tests {
         assert_eq!(Selector::new(Mode::Auto, 26200, false).order(), vec![Method::Wgc, Method::Dxgi]);
         assert_eq!(Selector::new(Mode::Auto, 19045, false).order(), vec![Method::Dxgi, Method::Wgc]);
         assert_eq!(Selector::new(Mode::Force(Method::Wgc), 19045, false).order(), vec![Method::Wgc]);
+        // janela de jogo: só DXGI nos dois Windows; janela comum no 11 continua WGC primeiro; forçar continua valendo
+        assert_eq!(Selector::new_for(Mode::Auto, 26200, true, true).order(), vec![Method::Dxgi]);
+        assert_eq!(Selector::new_for(Mode::Auto, 19045, true, true).order(), vec![Method::Dxgi]);
+        assert_eq!(Selector::new_for(Mode::Auto, 26200, true, false).order(), vec![Method::Wgc, Method::Dxgi]);
+        assert_eq!(Selector::new_for(Mode::Auto, 26200, false, true).order(), vec![Method::Wgc, Method::Dxgi]);
+        assert_eq!(Selector::new_for(Mode::Force(Method::Wgc), 26200, true, true).order(), vec![Method::Wgc]);
     }
 
     #[test]

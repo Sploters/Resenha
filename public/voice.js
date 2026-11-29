@@ -2020,9 +2020,9 @@ export class Voice {
   }
 
   // Jogo: o Chromium (prévia, reserva ou a própria transmissão) captura a TELA do monitor do jogo, não a janela, em dois casos:
-  // - Windows 10 com a captura nativa: a captura de janela do Chromium lá é a WGC, que some com o cursor do jogo para quem
-  //   joga enquanto está aberta (confirmado: com a tela inteira o cursor aparece e volta ao parar). O nativo recebe a
-  //   janela pelo id (recorte da janela no DXGI).
+  // - captura nativa (Windows 10 ou 11): a captura de janela do Chromium é a WGC, que some com o cursor do jogo para quem
+  //   joga enquanto está aberta (confirmado no 10; no 11, relato com Valorant: some na janela, aparece com a tela inteira).
+  //   O nativo recebe a janela pelo id (recorte da janela no DXGI, com o cursor desenhado por ele: lc-stream cursor.rs).
   // - jogo cobrindo o monitor (tela cheia ou janela sem bordas, gameCoversMon), com ou sem o nativo, Windows 10 ou 11: a
   //   captura de janela do Chromium mostrava a janela de baixo do jogo. Sem o nativo é o Chromium que manda o vídeo, então
   //   só troca se o app avisa quando o jogo sai da frente (watchOver): no Alt+Tab o vídeo pausa em vez de mostrar a tela.
@@ -2041,9 +2041,8 @@ export class Voice {
       const cover = gameCoversMon(si);
       const c = await this.nativeCapable(captureMode(this.prefs)).catch(() => ({}));
       const nat = !!c.ok && await this.wantNative(o);
-      const win10nat = nat && +c.os > 0 && +c.os < 22000;
-      if (!win10nat) {
-        if (!cover) return why(!nat ? 'não vai pelo nativo: ' + (this._natWhy || c.code || c.reason || '?') : +c.os > 0 ? 'Windows 11, janela não cobre o monitor' : 'app não informa o Windows');
+      if (!nat) {
+        if (!cover) return why('não vai pelo nativo: ' + (this._natWhy || c.code || c.reason || '?'));
         // o Chromium vai mandar o monitor: sem o aviso de "jogo fora da tela", o Alt+Tab mostraria a tela para quem assiste
         if (!nat && !this.sfu?.ready) return why('sem SFU (na malha P2P o vídeo não pausa no Alt+Tab)');
         if (!nat && !(await d.watchSourceOver?.(si.id).catch(() => false))) return why('app sem o aviso de jogo fora da tela (atualize o app)');
@@ -2236,7 +2235,10 @@ export class Voice {
       // pelo furo no CGNAT só passa a mídia do próprio WebRTC: o programa nativo não alcança o servidor. Já vai pelo modo
       // normal, sem esperar o vídeo dele nunca chegar
       if (reached && reached === this._punchAddr) { Object.assign(my, { pending: false, producerId: r.producer_id }); return this.nativeFallback('esta ligação direta (sem VPN) não abre as portas UDP da transmissão pela placa'); }
-      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor !== false, ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}) });
+      // game: janela de jogo vai pelo DXGI no programa (o WGC na janela do jogo some com o cursor de quem joga; o programa
+      // desenha o cursor para quem assiste). App/programa antigos ignoram o campo
+      const si = o.srcInfo, game = !!(si && si.type === 'window' && (si.game || si.fullscreen));
+      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor !== false, ...(game ? { game: true } : {}), ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}) });
       if (this.native !== my) { if (!this.native) d.nativeStop(); this.sfuReq('native_stop', { producer_id: r.producer_id }).catch(() => { }); return; }
       if (!res?.ok) throw new Error(res?.error || 'falhou');
       Object.assign(my, { pending: false, encoder: res.encoder, w: res.w, h: res.h, producerId: r.producer_id, layers: res.layers || [], layerError: res.layerError || '', prio: res.prio || null, live: this._natLive.has(r.producer_id), capture: res.capture || null, method: my.method || res.capture?.method || (this._capMode ? null : 'wgc'), overlap: my.overlap ?? !!res.capture?.overlap });
