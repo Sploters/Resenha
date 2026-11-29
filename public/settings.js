@@ -1,6 +1,6 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
-import { S, api, tryApi, loadMembers, savePrefs, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
+import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
 import { profileCard } from './card.js';
 import { seg, toggle, row, section, factChips, slider, qualityPanel, captureKey, comboLabel, hotkey, KEY_DEFAULTS, desktopHotkeys, infoTip, choiceCards, vrow, toggleCards, NOISE_INFO, noisePrev } from './ui.js';
@@ -940,14 +940,14 @@ function notificationsPage() {
           levelCards(c.level, (v) => set(() => { c.level = v; })),
           h('div.nc-tiles.np-tiles',
             tile(!c.noEveryone, '.nt-every', h('span.nt-chips', h('i', '@everyone'), h('i', '@here')), null, null, () => set(() => { c.noEveryone = !c.noEveryone; }), c.noEveryone ? 'Avisos de @everyone e @here desligados' : 'Receber avisos de @everyone e @here'),
-            tile(!!c.muted, '.nt-mute', icon(c.muted ? 'volmute' : 'bell', 24), c.muted ? 'Servidor silenciado' : 'Silenciar servidor', null, () => set(() => { c.muted = !c.muted; }), 'Silenciar o servidor inteiro')),
-          c.muted && h('div.np-unmute', icon('bell', 14), h('span', 'Quer avisos só de alguns canais (anúncios, por exemplo)? Clique direito no canal ou na categoria → ', h('b', 'Reativar este canal'), '. O resto do servidor continua silenciado.'),
+            tile(muteOn(c.muted), '.nt-mute', icon(muteOn(c.muted) ? 'volmute' : 'bell', 24), muteOn(c.muted) ? (c.muted === true ? 'Servidor silenciado' : 'Silenciado até ' + new Date(c.muted).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })) : 'Silenciar servidor', null, () => set(() => { c.muted = !muteOn(c.muted); }), 'Silenciar o servidor inteiro (por um tempo: clique direito no servidor → Silenciar)')),
+          muteOn(c.muted) && h('div.np-unmute', icon('bell', 14), h('span', 'Quer avisos só de alguns canais (anúncios, por exemplo)? Clique direito no canal ou na categoria → ', h('b', 'Reativar este canal'), '. O resto do servidor continua silenciado.'),
             ...g.channels.filter(x => chUn[x.id]).map(x => h('span.np-unch', (x.type === 4 ? '' : '#') + x.name)))));
       }) : [note('Você ainda não está em nenhum servidor.')]),
       custom.length > 0 && section('Canais e conversas com ajuste próprio'),
       custom.length > 0 && card(h('div.np-chs', custom.map(ch => {
         const g = ch.guild_id && guild(ch.guild_id), u = until(ch.id), name = ch.type === 1 ? '@' + (user(ch.recipients?.find(r => r.id !== S.me.id)?.id)?.display_name || 'conversa') : '#' + ch.name;
-        return h('div.np-ch', h('div.np-ch-t', h('b', name), h('small', [g?.name, ch.type === 4 && 'categoria', chLv[ch.id] && LVL[chLv[ch.id]], u && 'silenciado ' + u, chUn[ch.id] && (cfgAll[ch.guild_id]?.muted ? 'reativado (servidor silenciado)' : 'reativado se o servidor for silenciado')].filter(Boolean).join(' · '))),
+        return h('div.np-ch', h('div.np-ch-t', h('b', name), h('small', [g?.name, ch.type === 4 && 'categoria', chLv[ch.id] && LVL[chLv[ch.id]], u && 'silenciado ' + u, chUn[ch.id] && (muteOn(cfgAll[ch.guild_id]?.muted) ? 'reativado (servidor silenciado)' : 'reativado se o servidor for silenciado')].filter(Boolean).join(' · '))),
           h('button.btn.grey', { onclick: () => { delete chLv[ch.id]; delete chMute[ch.id]; delete chUn[ch.id]; save(); draw(); } }, 'Voltar ao padrão'));
       }))));
   };

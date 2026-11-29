@@ -2,7 +2,7 @@
 import { openMyMessages } from './mymessages.js';
 import { importModal } from './importer.js';
 import { h, icon } from './util.js';
-import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
+import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, MUTE_TIMES, muteValue, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
 import { chName } from './chnames.js';
 import { ack } from './unread.js';
 import { go } from './nav.js';
@@ -14,6 +14,8 @@ import { roomSettingsFields } from './voicerooms.js';
 import { playInviteModal } from './callinvite.js';
 import { openInNewTab } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
+// "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
+export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
 // Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:
 // patch() vai junto no POST/PATCH da categoria; applyKids move para dentro/fora os canais marcados/desmarcados.
 const FOLDER_COLORS = ['', '#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22', '#95a5a6'];
@@ -85,7 +87,9 @@ export function channelMenu(e, g, c) {
     serverMuted(g.id) && !channelMuted(c.id) ? (S.prefs.notifyCfg?.chUnmute?.[c.id]
       ? { label: c.type === 4 ? 'Silenciar a categoria de novo' : 'Silenciar de novo (seguir o servidor)', fn: () => { setChannelUnmuted(c.id, false); renderSide(); toast(c.type === 4 ? 'A categoria voltou a seguir o servidor silenciado' : `#${chName(c)} voltou a seguir o servidor silenciado`); } }
       : { label: c.type === 4 ? 'Reativar esta categoria' : 'Reativar este canal', hint: 'O servidor continua silenciado', fn: () => { setChannelUnmuted(c.id, true); renderSide(); toast(c.type === 4 ? 'Categoria reativada: o resto do servidor continua silenciado' : `#${chName(c)} reativado: o resto do servidor continua silenciado`); } })
-      : c.type !== 4 && { label: channelMuted(c.id) ? 'Reativar canal' : 'Silenciar canal', fn: () => { const n = (S.prefs.notifyCfg ||= {}); const ch = (n.channels ||= {}); channelMuted(c.id) ? delete ch[c.id] : (ch[c.id] = true); savePrefs(); renderSide(); } },
+      : c.type !== 4 && (channelMuted(c.id)
+        ? { label: 'Reativar canal', hint: muteHint(S.prefs.notifyCfg?.channels?.[c.id]), fn: () => { delete S.prefs.notifyCfg.channels[c.id]; savePrefs(); renderSide(); } }
+        : { label: 'Silenciar canal', sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { ((S.prefs.notifyCfg ||= {}).channels ||= {})[c.id] = muteValue(m); savePrefs(); renderSide(); } })) }),
     can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Editar categoria' : 'Editar canal', hint: c.type === 4 ? 'Nome, cor, ícone, canais' + (can(g.id, PERM.MANAGE_ROLES) ? ' e permissões' : '') : can(g.id, PERM.MANAGE_ROLES) ? 'Nome, descrição e permissões' : null, fn: () => channelSettings(g, c) },
     can(g.id, PERM.MANAGE_CHANNELS) && c.type !== 4 && { label: 'Duplicar canal', hint: 'Mesma categoria, tópico e permissões', fn: () => duplicateChannel(g, c) },
     can(g.id, PERM.MANAGE_CHANNELS) && can(g.id, PERM.MANAGE_ROLES) && c.type === 4 && g.channels.some(k => k.parent_id === c.id && k.perm_sync === 0) && { label: 'Sincronizar canais com a categoria', hint: 'Os canais com permissões próprias voltam a seguir a categoria', fn: () => syncChildren(g, c) },

@@ -3,7 +3,7 @@
 import { discordStructureModal } from './discordimport.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
-import { S, api, tryApi, user, member, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible } from './state.js';
+import { S, api, tryApi, user, member, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
 import { chName } from './chnames.js';
 import { sortable, reordering } from './reorder.js';
 import { setLfgGuild } from './lfg.js';
@@ -15,7 +15,7 @@ import { openSettings, go } from './nav.js';
 import { toggleGlobalSearch, sideHidden, gFlyHide, gFlyCancel } from './gsearch.js';
 import { renderSide } from './side.js';
 import { favList, openFavs } from './favs.js';
-import { channelModal } from './chmenu.js';
+import { channelModal, muteHint } from './chmenu.js';
 import { profile, pinnedDMs, dmWith, ensureDM, initialsOf, openDM, userMenu } from './usermenu.js';
 import { jumpTo } from './msgactions.js';
 import { openBoraModal } from './bora.js';
@@ -184,6 +184,9 @@ export function guildMenu(e, g, opts = {}) {
     { icon: 'folder', label: 'Mover para pasta', sub: moveMenuItems('g:' + g.id) },
     '-',
     { icon: 'bell', label: 'Notificações', fn: () => notifCard({ currentTarget: $('#side-head') || document.body }, { g }) },
+    serverMuted(g.id)
+      ? { icon: 'volmute', label: 'Reativar servidor', hint: muteHint(S.prefs.notifyCfg[g.id].muted), fn: () => { S.prefs.notifyCfg[g.id].muted = false; savePrefs(); renderRail(); renderSide(); } }
+      : { icon: 'volmute', label: 'Silenciar servidor', sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { const n = (S.prefs.notifyCfg ||= {}); (n[g.id] ||= { level: 'all', muted: false, noEveryone: false }).muted = muteValue(m); savePrefs(); renderRail(); renderSide(); } })) },
     { icon: 'edit', label: 'Apelido neste servidor', fn: async () => { const n = await promptBox('Apelido neste servidor', 'Apelido', member(g.id, S.me.id)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${g.id}/members/me`, { nickname: n }); } },
     { icon: 'eraser', label: 'Apagar minhas mensagens', fn: () => openMyMessages({ guild_id: g.id, title: g.name }) },
     ...(admin.length ? ['-', ...admin] : []),

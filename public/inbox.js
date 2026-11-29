@@ -1,7 +1,7 @@
 // Painéis por cima do chat: fixadas, busca do canal, notificações do canal e caixa de entrada (menções e pedidos).
 import { dealsUnseen, dealsList, markDealsSeen } from './games.js';
 import { h, icon, avatar, clock, dayLabel, sameDay, busy, skeleton, imgUrl } from './util.js';
-import { S, tryApi, user, guild, channelById, nameOf, dmPeer, toast, menu, popout, closeFloating, channelMuted, channelUnmuted, setChannelUnmuted, savePrefs } from './state.js';
+import { S, tryApi, user, guild, channelById, nameOf, dmPeer, toast, menu, popout, closeFloating, channelMuted, channelUnmuted, setChannelUnmuted, savePrefs, muteOn, muteValue, MUTE_TIMES } from './state.js';
 import { chName } from './chnames.js';
 import { stagger } from './motion.js';
 import { $ } from './gateway.js';
@@ -31,8 +31,8 @@ export function notifCard(e, { ch, g: srv }) {
   const LV = [['all', 'Todas as mensagens'], ['mentions', h('span', 'Só ', h('b', '@menções'))], ['none', 'Nada']];
   const draw = () => {
     const cur = srv ? gc.level || 'all' : lv[ch.id] || gc?.level || 'all', inherited = !srv && !lv[ch.id] && !!gid;
-    const viaSrv = !srv && gid && gc?.muted && !channelMuted(ch.id), exc = viaSrv && !!cfg.chUnmute?.[ch.id]; // servidor silenciado: este canal segue ou é exceção
-    const muted = srv ? !!gc.muted : channelMuted(ch.id) || (viaSrv && !channelUnmuted(ch)), until = srv ? null : mutes[ch.id];
+    const viaSrv = !srv && gid && muteOn(gc?.muted) && !channelMuted(ch.id), exc = viaSrv && !!cfg.chUnmute?.[ch.id]; // servidor silenciado: este canal segue ou é exceção
+    const muted = srv ? muteOn(gc.muted) : channelMuted(ch.id) || (viaSrv && !channelUnmuted(ch)), until = srv ? gc.muted : mutes[ch.id];
     const setLv = (k) => { if (srv) gc.level = k; else lv[ch.id] = k; done(); };
     const tile = (on, cls, ic, label, sub, fn, title) => h('button.ntile' + cls + (on ? '.on' : ''), { type: 'button', 'aria-pressed': String(on), title, onclick: fn }, ic, h('span.nt-l', label), sub && h('small', sub));
     const muteTile = viaSrv && !mutes[ch.id]
@@ -40,10 +40,9 @@ export function notifCard(e, { ch, g: srv }) {
         muted ? 'O servidor está silenciado. Reative só este canal (o resto continua quieto).' : 'Voltar a seguir o servidor silenciado')
       : tile(muted, '.nt-mute', icon(muted ? 'volmute' : 'bell', 22), muted ? 'Silenciado' : 'Silenciar', muted && until && until !== true ? 'até ' + clock(until) : null, (ev) => {
       if (muted) { if (srv) gc.muted = false; else delete mutes[ch.id]; return done(); }
-      if (srv) { gc.muted = true; return done(); }
       const r = ev.currentTarget.getBoundingClientRect();
-      menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4 }, [[15, 'Por 15 minutos'], [60, 'Por 1 hora'], [180, 'Por 3 horas'], [480, 'Por 8 horas'], [1440, 'Por 24 horas'], [0, 'Até eu reativar']].map(([m, l]) => ({ label: l, fn: () => { mutes[ch.id] = m ? Date.now() + m * 60e3 : true; done(); } })));
-    }, srv ? 'Silenciar o servidor inteiro' : 'Silenciar este canal por um tempo');
+      menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4 }, MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { if (srv) gc.muted = muteValue(m); else mutes[ch.id] = muteValue(m); done(); } })));
+    }, srv ? 'Silenciar o servidor inteiro por um tempo' : 'Silenciar este canal por um tempo');
     box.replaceChildren(
       h('div.nc-title', srv ? 'Notificações de ' + srv.name : ch.type === 1 ? 'Notificações desta conversa' : 'Notificações de #' + chName(ch)),
       h('div.nc-radios', { role: 'radiogroup' }, LV.map(([k, l]) => h('button.nc-radio' + (cur === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(cur === k), onclick: () => setLv(k) }, h('span.nc-rl', l), h('i.nc-dot')))),
