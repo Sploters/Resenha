@@ -188,9 +188,12 @@ async function videoCall(cid) {
   voice.join(cid).then(() => { if (voice.error) { toast(voice.error, true); voice.error = null; return; } if (!voice.cam) voiceAct(() => voice.toggleCam()); });
 }
 // chat da sala de voz: aberto/fechado fica salvo; ao abrir marca como lido
-export const vcChatHidden = (ch) => ch?.type === 2 && S.prefs.vcChat === false;
-function toggleVcChat(ch) {
-  S.prefs.vcChat = S.prefs.vcChat === false; savePrefs(); renderMain();
+// No celular o padrão é fechado (aberto, ele comia 40% da tela e espremia os vídeos; radar V1) e a escolha fica à parte
+const narrowCall = () => !!window.matchMedia?.('(max-width: 640px)').matches;
+export const vcChatHidden = (ch) => ch?.type === 2 && (narrowCall() ? S.prefs.vcChatM !== true : S.prefs.vcChat === false);
+function toggleVcChat() {
+  if (narrowCall()) S.prefs.vcChatM = S.prefs.vcChatM !== true; else S.prefs.vcChat = S.prefs.vcChat === false;
+  savePrefs(); renderMain();
 }
 // imagens/vídeos carregam depois da rolagem: se estava no fim, continua no fim
 // (só rolagens da pessoa contam: o scroll anchoring do navegador também dispara 'scroll')

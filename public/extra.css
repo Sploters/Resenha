@@ -65,7 +65,7 @@ body { background: var(--bg-tert); }
 .savebar { position: sticky; bottom: 20px; z-index: 5; margin-top: 24px; background: var(--bg-float); border-radius: 8px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.4); z-index: 3; } .savebar div { display: flex; gap: 8px; }
 .pgrid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; } .pgrid .col { min-width: 0; } .pgrid > .col:last-child { position: sticky; top: 0; } /* a prévia acompanha a rolagem */
 @media (max-width: 1100px) { .pgrid { grid-template-columns: 1fr; } }
-#settings .pane { max-width: 900px; flex: 2; }
+
 .srv-banner { height: 130px; background-size: cover; background-position: center; background-color: var(--brand); }
 .emoji-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; } .emoji-item { background: var(--bg-sec); border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 10px; } .emoji-item img { width: 36px; height: 36px; object-fit: contain; } .emoji-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 kbd { background: var(--bg-tert); border: 1px solid var(--divider); border-bottom-width: 2px; border-radius: 4px; padding: 2px 8px; font-size: 13px; font-family: inherit; }

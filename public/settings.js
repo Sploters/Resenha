@@ -120,7 +120,7 @@ const USER_GROUPS = [
   ['Ajuda', [['news', 'Novidades', 'novidades atualização changelog o que mudou versão'], ['report', 'Relatar um problema', 'bug erro problema relatório suporte ajuda travou log diagnóstico']]],
 ];
 const NAV_ICONS = { onboarding: 'sparkle', users: 'users', signup: 'invite', servers: 'grid', uxstats: 'sliders', health: 'bolt', storage: 'file', account: 'user', profile: 'sparkle', privacy: 'shield', connections: 'link', appearance: 'palette', accessibility: 'eye', lite: 'bolt', voice: 'mic', stream: 'screen', clips: 'clip', sounds: 'vol', soundboard: 'soundboard', notifications: 'bell', keys: 'keyboard', extras: 'star', advanced: 'sliders', news: 'news', report: 'warn', app: 'layout',
-  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'shield', audit: 'clock', invites: 'invite' };
+  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite' };
 const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
 
 export function openSettings(kind, ctx) {
@@ -1232,10 +1232,13 @@ function rolesPage(gid) {
     const list = sorted();
     box.replaceChildren(...list.map((r, i) => {
       const ok = manage && roleBelow(gid, r);
-      return h('div.role-row', { onclick: () => edit(r), title: ok ? '' : 'Igual ou acima do seu cargo mais alto: só para ver' }, h('i.dot', { style: { background: r.color } }), h('span', { style: { flex: 1 } }, r.name, !ok && manage && h('small.mut', ' 🔒')),
-        h('small', { style: { color: 'var(--text-muted)' } }, `${[...g.members.values()].filter(m => m.roles.includes(r.id)).length} membros`),
-        ok && h('button.btn.grey.role-mv', { title: 'Subir', 'aria-label': 'Subir', disabled: !(list[i - 1] && roleBelow(gid, list[i - 1])), onclick: (e) => { e.stopPropagation(); move(r, -1); } }, icon('caret', 16)),
-        ok && h('button.btn.grey.role-mv.down', { title: 'Descer', 'aria-label': 'Descer', disabled: !list[i + 1], onclick: (e) => { e.stopPropagation(); move(r, 1); } }, icon('caret', 16)));
+      const n = [...g.members.values()].filter(m => m.roles.includes(r.id)).length;
+      // linha inteira clicável (hover, seta ">" no fim), contagem junto do nome, setas de ordem agrupadas (radar V4)
+      return h('div.role-row', { onclick: () => edit(r), title: ok ? '' : 'Igual ou acima do seu cargo mais alto: só para ver' }, h('i.dot', { style: { background: r.color } }),
+        h('span.role-nm', r.name, !ok && manage && h('small.mut', ' 🔒'), h('small.role-n', ` · ${n === 1 ? '1 membro' : n + ' membros'}`)),
+        ok && h('span.role-mvs', h('button.role-mv', { type: 'button', title: 'Subir', 'aria-label': 'Subir', disabled: !(list[i - 1] && roleBelow(gid, list[i - 1])), onclick: (e) => { e.stopPropagation(); move(r, -1); } }, icon('chevdown', 16)),
+          h('button.role-mv.down', { type: 'button', title: 'Descer', 'aria-label': 'Descer', disabled: !list[i + 1], onclick: (e) => { e.stopPropagation(); move(r, 1); } }, icon('chevdown', 16))),
+        h('span.role-go', icon('chevdown', 16)));
     }));
     if (!g.roles.length) box.append(note('Nenhum cargo ainda.'));
   };

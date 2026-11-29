@@ -318,7 +318,7 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .hintline .icon { fill: currentColor; vertical-align: -3px; } .hintline .hint-ic .icon { fill: var(--yellow, #f0b232); margin-right: 4px; }
 .newsitem .newse { display: flex; align-items: flex-start; justify-content: center; padding-top: 2px; } .newsitem .newse .icon { fill: var(--brand, #5865f2); }
 .pcrow b .icon { fill: var(--green, #23a55a); vertical-align: -2px; margin-left: 4px; }
-.role-row { display: flex; align-items: center; gap: 8px; } .role-row > .icon { fill: var(--text-muted); flex: none; }
+/* .role-row: regra única em style.css (radar V4) */
 #auth p.sub.invited { color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; } #auth p.sub.invited .icon { fill: currentColor; }
 .sbflash .e .icon, .srow2 .e .icon, .sbitem .e .icon, .sbtile .e .icon { fill: currentColor; }
 
@@ -900,3 +900,18 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 #active-now .an-pgt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #active-now .an-pgs { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 #active-now .an-pmore { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; color: var(--text-muted); background: var(--bg-mod-hover); }
+
+/* Configurações em tela larga (radar V5): o conjunto menu + conteúdo fica no centro (o fundo do menu continua até a
+   borda esquerda) e o X vem logo à direita do conteúdo, em vez de solto no canto da janela */
+@media (min-width: 1400px) {
+  #settings .nav { flex: 1 0 300px; width: auto; display: flex; justify-content: flex-end; }
+  #settings .nav .ninner { width: 300px; flex: none; }
+  #settings .content { flex: 0 1 900px; }
+  #settings .pane { flex-basis: 860px; max-width: 860px; }
+  #settings > .close { position: static; align-self: flex-start; flex: none; margin: 28px 0 0 8px; }
+  #settings::after { content: ''; flex: 1 0 0; min-width: 0; }
+  #settings .content:has(> .pane .pgrid, > .pane .profile-ed) { flex-basis: 1220px; } /* perfil: prévia ao lado (ux.css) */
+}
+/* campos das configurações com borda à vista (antes: retângulo escuro sem borda sobre um cartão quase do mesmo tom) */
+#settings .pane label.f input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), #settings .pane label.f textarea, #settings .pane label.f select { border: 1px solid var(--divider); background: var(--bg-input, var(--bg-tert)); }
+#settings .pane label.f input:focus, #settings .pane label.f textarea:focus, #settings .pane label.f select:focus { outline: none; border-color: var(--brand); }

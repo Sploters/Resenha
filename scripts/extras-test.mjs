@@ -250,6 +250,7 @@ try {
   ok(await A.evaluate((cid) => document.getElementById('vc-chat-btn').classList.contains('unread') && !!window.__lc.S.unread[cid], vch.id), 'mensagem com o chat fechado acende o botão e não marca como lida');
   await A.reload(); await A.waitForSelector('#rail .rail-wrap'); await A.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(800);
   ok(await A.evaluate(() => !document.getElementById('chat') && !!document.getElementById('vc-chat-btn')), 'chat fechado continua fechado depois de recarregar');
+  await A.hover('#stage'); await sleep(400); // a barra da sala some com o mouse fora do palco
   await A.click('#vc-chat-btn'); await sleep(800);
   const reopened = await A.evaluate((cid) => ({ chat: !!document.getElementById('chat'), msg: document.querySelector('#msgs')?.textContent.includes('oi na sala'), unread: !!window.__lc.S.unread[cid], btn: !!document.getElementById('vc-chat-btn') }), vch.id);
   ok(reopened.chat && reopened.msg && !reopened.unread && !reopened.btn, 'mostrar o chat traz as mensagens, marca como lido e o botão vira o X do chat');

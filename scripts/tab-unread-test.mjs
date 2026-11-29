@@ -22,7 +22,10 @@ try {
   const ch = await p.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0 && c.name === 'geral')?.id || window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0).id, g.id);
   // mensagem antes de abrir o canal: não lida; abrir marca como lida
   await api(b.tok, 'POST', `/channels/${ch}/messages`, { content: 'antes de abrir' }); await sleep(500);
-  await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch); await p.waitForSelector('#chtabs .ct-tab.active'); await sleep(800);
+  await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch); await sleep(300);
+  await p.evaluate((cid) => { const name = window.__lc.S.guilds.get(window.__lc.S.view.gid).channels.find(c => c.id === cid).name; const el = [...document.querySelectorAll('#side-list .ch')].find(r => r.querySelector('.name')?.textContent === name); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }, ch); await sleep(200);
+  await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400); // com uma aba só a faixa nem aparece
+  await p.waitForSelector('#chtabs .ct-tab.active'); await sleep(800);
   const tabBadges = () => p.evaluate(() => [...document.querySelectorAll('#chtabs .ct-tab')].map(t => ({ active: t.classList.contains('active'), title: t.title, badge: t.querySelector('.ct-pill, .ct-dot')?.className || null })));
   const t1 = await tabBadges();
   ok(t1.find(t => t.active) && !t1.find(t => t.active).badge, 'canal aberto: a aba não fica com o ponto da mensagem já lida', t1);

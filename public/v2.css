@@ -260,7 +260,14 @@
    de destaque: ícone num círculo a 10%, linha aberta com fundo leve, contador de não lidas sólido (menção segue vermelha). */
 #side-list .ch .chic { display: contents; }
 :root:not(.classic) #side-list.srv-list .catblk { border-top: 1px solid var(--divider); margin: var(--sp-2) calc(-1 * var(--sp-2)) 0; padding: 0 var(--sp-2); }
-:root:not(.classic) #side-list.srv-list .cat { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; padding: var(--sp-3) var(--sp-2) 6px; }
+/* rótulo de seção igual em todo o app (barra de canais, lista de membros, configurações): 11,5 px, 700, maiúsculas,
+   espaçamento .04em, cinza; a seta, quando há, fica à direita (radar V7) */
+:root:not(.classic) #side-list.srv-list .cat { text-transform: uppercase; letter-spacing: .04em; font-size: 11.5px; font-weight: 700; padding: var(--sp-3) var(--sp-2) 6px; }
+:root:not(.classic) button.mgroup, :root:not(.classic) #settings .nav h6 { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+:root:not(.classic) button.mgroup > .icon { order: 2; opacity: .75; }
+:root:not(.classic) button.mgroup > .mg-faces { order: 3; }
+/* canais sem categoria (no topo): um respiro antes da primeira categoria, para não parecerem um cabeçalho */
+:root:not(.classic) #side-list.srv-list > div:not([class]) + .catblk { margin-top: calc(var(--sp-2) + 8px); }
 /* categoria como no Discord: nome (cortado com "…"), a seta logo depois dele e o + na ponta, tudo na mesma linha */
 :root:not(.classic) #side-list.srv-list .catblk > .cat { gap: var(--sp-1); min-height: 24px; box-sizing: content-box; }
 :root:not(.classic) #side-list.srv-list .catblk > .cat > .cat-l { flex: 0 1 auto; min-width: 0; gap: 4px; }

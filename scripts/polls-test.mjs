@@ -21,7 +21,7 @@ async function page(tok) {
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap');
   return p;
 }
-const card = (P) => P.evaluate(() => { const c = [...document.querySelectorAll('.pollcard')].at(-1); if (!c) return null; return { q: c.querySelector('.pq').textContent, closed: c.classList.contains('closed'), foot: c.querySelector('.pfoot').textContent, opts: [...c.querySelectorAll('.popt')].map(o => ({ t: o.querySelector('.ptext').textContent, n: o.querySelector('.pnum').textContent.replace(/\s+/g, ' ').trim(), mine: o.classList.contains('mine'), win: o.classList.contains('win'), av: o.querySelectorAll('.pvoters .avatar').length })) }; });
+const card = (P) => P.evaluate(() => { const c = [...document.querySelectorAll('.pollcard')].at(-1); if (!c) return null; return { q: c.querySelector('.pq').textContent, closed: c.classList.contains('closed'), foot: c.querySelector('.pfoot').textContent, opts: [...c.querySelectorAll('.popt')].map(o => ({ t: o.querySelector('.ptext').textContent, n: (o.querySelector('.pnum')?.textContent || '').replace(/\s+/g, ' ').trim(), mine: o.classList.contains('mine'), win: o.classList.contains('win'), av: o.querySelectorAll('.pvoters .avatar').length })) }; });
 const clickOpt = (P, text) => P.evaluate((t) => [...[...document.querySelectorAll('.pollcard')].at(-1).querySelectorAll('.popt')].find(o => o.querySelector('.ptext').textContent.startsWith(t)).click(), text);
 const until = (P, fn, arg) => P.waitForFunction(fn, { timeout: 5000 }, arg).then(() => true, () => false);
 try {
@@ -79,13 +79,13 @@ try {
   ok(await until(A, () => [...document.querySelectorAll('.pollcard .popt')].some(o => o.textContent.includes('100%'))), 'voto do bruno aparece na hora para a alice');
   await clickOpt(C, 'CS2'); await sleep(600);
   cb = await card(B);
-  ok(cb.opts[0].n === '50% 1' && cb.opts[1].n === '50% 1' && cb.opts[1].mine && !cb.opts[0].mine && cb.opts[1].av === 1, 'porcentagens, minha escolha marcada e avatar de quem votou', cb.opts);
+  ok(cb.opts[0].n === '50% · 1 voto' && cb.opts[1].n === '50% · 1 voto' && cb.opts[1].mine && !cb.opts[0].mine && cb.opts[1].av === 1, 'porcentagens, minha escolha marcada e avatar de quem votou', cb.opts);
   await clickOpt(B, 'CS2'); await sleep(600);
   cb = await card(B);
-  ok(cb.opts[0].n === '100% 2' && cb.opts[0].mine && !cb.opts[1].mine, 'resposta única: clicar em outra opção troca o voto', cb.opts.map(o => o.n));
+  ok(cb.opts[0].n === '100% · 2 votos' && cb.opts[0].mine && !cb.opts[1].mine, 'resposta única: clicar em outra opção troca o voto', cb.opts.map(o => o.n));
   if (process.env.SHOTS) { await sleep(300); await B.screenshot({ path: `${OUT}/02-votando.png` }); }
   await B.evaluate(() => [...document.querySelectorAll('.pollcard .pacts .btn')].find(x => x.textContent === 'Tirar meu voto').click()); await sleep(600);
-  ok((await card(B)).opts[0].n === '100% 1' && !(await card(B)).opts.some(o => o.mine), '"Tirar meu voto" remove');
+  ok((await card(B)).opts[0].n === '100% · 1 voto' && !(await card(B)).opts.some(o => o.mine), '"Tirar meu voto" remove');
   ok(!(await C.evaluate(() => [...document.querySelectorAll('.pollcard .pacts .btn')].some(x => x.textContent === 'Encerrar'))), 'quem não criou nem modera não vê "Encerrar"');
   await clickOpt(B, 'Valorant'); await clickOpt(A, 'CS2'); await sleep(500);
   await A.evaluate(() => [...document.querySelectorAll('.pollcard .pacts .btn')].find(x => x.textContent === 'Encerrar').click());

@@ -2,6 +2,7 @@
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { rmRetry } from './rmretry.mjs';
 const PORT = 3241, BASE = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS || '.testshots';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 fs.rmSync('.testdata-ro', { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true });
@@ -51,7 +52,10 @@ try {
   await drag(P, '#rail .raildm .rail-item', 0, 400); // não passa para o grupo dos servidores
   ok((await order()).join() === 'Beta,Gama,Alfa' && (await P.$$eval('#rail .raildm', w => w.length)) === 2, 'grupos não se misturam');
   // abas
-  await P.evaluate(() => { document.querySelector('#chtabs .ct-add').click(); document.querySelector('#chtabs .ct-add').click(); }); await sleep(300);
+  await P.evaluate(() => window.__lc.go([...window.__lc.S.guilds.keys()][0])); await P.waitForSelector('#side-list .catblk .ch'); await sleep(300);
+  await P.evaluate(() => { const el = document.querySelector('#side-list .catblk .ch'); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }); await sleep(200);
+  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400); // com uma aba só a faixa nem aparece
+  await P.evaluate(() => document.querySelector('#chtabs .ct-add').click()); await sleep(300);
   await P.evaluate(() => window.__lc.go('@me')); await sleep(400);
   const tabs = () => P.$$eval('#chtabs .ct-tab', ts => ts.map(t => t.dataset.id));
   const t0 = await tabs(); ok(t0.length === 3, 'três abas', t0);
@@ -66,5 +70,5 @@ try {
   ok(f && f.border === '0px' && f.bg !== 'rgb(78, 80, 88)', 'rodapé sem linha e botão no tom do tema', f);
   await P.screenshot({ path: `${SHOTS}/ro-01.png` });
 } catch (e) { console.log('  ERRO', e); fails++; }
-await browser.close(); srv.kill(); fs.rmSync('.testdata-ro', { recursive: true, force: true });
+await browser.close(); srv.kill(); rmRetry('.testdata-ro');
 console.log(fails ? `${fails} falha(s)` : 'tudo ok'); process.exit(fails ? 1 : 0);

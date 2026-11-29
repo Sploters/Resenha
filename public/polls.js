@@ -57,7 +57,8 @@ export function pollCard(m) {
       h('span.pmark' + (p.multi ? '.sq' : ''), me && icon('check', 14)),
       h('span.ptext', o.text, win && h('span.pwin', { title: 'Vencedora' }, icon('trophy', 16))),
       h('span.pvoters', o.voters.slice(0, 4).map(id => avatar(user(id), 18, { status: false }))),
-      h('span.pnum', `${pct}%`, h('small', ` ${n}`)));
+      // sem nenhum voto não mostra números (era "0% 0" em todas); com votos, "57% · 4 votos" (radar V11)
+      total > 0 && h('span.pnum', `${pct}%`, h('small', ` · ${n === 1 ? '1 voto' : n + ' votos'}`)));
   };
   const state = p.closed ? 'Encerrada' : p.ends_at ? `Termina em ${left(p.ends_at)}` : 'Sem prazo';
   return h('div.pollcard' + (p.closed ? '.closed' : ''),

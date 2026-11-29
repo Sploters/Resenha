@@ -86,7 +86,7 @@ html.anim .btn:active, html.anim .roundbtn:active { transform: scale(.95); }
 /* ---- esconder lista de canais ---- */
 #hide-side.sel { color: #fff; }
 #app.hide-side #side { width: 0; } #app.hide-side #side > :not(#user-area) { display: none; } /* lista oculta: o avatar do perfil (pb-av) continua no pé da barra dos servidores (ux.css) */
-@media (max-width: 640px) { #app.hide-side #side { width: 200px; overflow: visible; } #app.hide-side #side > :not(#user-area) { display: revert; } #app.hide-side #user-area { display: block; } }
+@media (max-width: 640px) { #app.hide-side #side { width: calc(100vw - 72px - 24px); overflow: visible; } #app.hide-side #side > :not(#user-area) { display: revert; } #app.hide-side #user-area { display: block; } }
 
 /* ---- tempo de chamada no painel de voz ---- */
 
@@ -226,10 +226,15 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 #stage .empty p { font-size: 14px; }
 #stage .empty .bar { padding: 20px 0 0; }
 /* sala de voz: topo e palco formam um bloco só; a barra é transparente sobre o fundo do palco */
-#vcall { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #000; color: #fff; }
+/* palco de propósito escuro (cinema) nos dois temas, mas sem preto puro: no escuro um tom abaixo do fundo; no claro um
+   grafite com cantos arredondados, para ler como um painel de vídeo e não como um buraco (radar V3) */
+:root { --stage-bg: #0e0f12; }
+:root[data-theme="light"] { --stage-bg: #1d1f24; }
+#vcall { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--stage-bg); color: #fff; }
+:root[data-theme="light"] #vcall { border-radius: 14px; }
 #vcall > #topbar { background: transparent; box-shadow: none; color: #fff; }
 #vcall > #topbar .hash, #vcall > #topbar .ibtn { color: rgba(255,255,255,.75); } #vcall > #topbar .ibtn:hover, #vcall > #topbar .ibtn.sel { color: #fff; }
-#vcall #vc-chat-btn.unread::after { box-shadow: 0 0 0 2px #000; }
+#vcall #vc-chat-btn.unread::after { box-shadow: 0 0 0 2px var(--stage-bg); }
 /* sala de voz: com o cursor fora do #vcall, a barra do topo e os botões de baixo somem (fade + deslocamento para a borda de onde vieram);
    ficam à vista com foco de teclado dentro, com o painel de layout aberto e em telas sem hover (toque) */
 #vcall > #topbar, #vcall #stage > .bar { transition: opacity .25s ease, transform .25s ease; }
@@ -2549,15 +2554,16 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .atrim .trsel { border-color: var(--brand, #4b8bff); }
 .atrim .trhandle { background: var(--brand, #4b8bff); }
 /* "Retomar de onde parou" (chat.js): barra no topo do chat e a linha "Novas" antes da primeira não lida */
-#resume-bar { position: absolute; left: 50%; transform: translateX(-50%); top: 60px; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; max-width: calc(100% - 32px);
-  background: var(--brand); color: #fff; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.35); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
-#resume-bar > span { display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#resume-bar .icon { fill: currentColor; flex: none; }
-#resume-bar .btn { background: rgba(255,255,255,.18); color: #fff; min-height: 28px; padding: 4px 12px; border-radius: 999px; font-size: 13px; flex: none; }
-#resume-bar .btn:hover { background: rgba(255,255,255,.28); }
-#resume-bar .ibtn { width: 26px; height: 26px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-#resume-bar .ibtn:hover { background: rgba(255,255,255,.18); }
-@media (max-width: 560px) { #resume-bar > span { display: none; } }
+#resume-bar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 2px 6px 2px 16px; box-sizing: border-box;
+  background: color-mix(in srgb, var(--brand) 18%, var(--bg-pri)); color: var(--header); border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); font-size: 13px; font-weight: 500; white-space: nowrap; }
+#resume-bar > span { flex: 1; display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#resume-bar > span .icon { fill: var(--brand); flex: none; }
+#resume-bar .btn { background: var(--brand); color: #fff; min-height: 24px; padding: 2px 12px; border-radius: 999px; font-size: 12.5px; flex: none; }
+#resume-bar .btn:hover { filter: brightness(1.1); }
+#resume-bar .ibtn { width: 26px; height: 26px; border-radius: 50%; color: var(--interactive); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+#resume-bar .ibtn .icon { fill: currentColor; }
+#resume-bar .ibtn:hover { background: var(--bg-mod-hover); color: var(--header); }
+@media (max-width: 560px) { #resume-bar > span { font-size: 12px; } }
 .newsep { display: flex; align-items: center; gap: 8px; margin: 10px 16px 4px; color: var(--red, #f23f43); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .newsep::before { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .7; }
 /* "Times e fila" (lobby.js) */
@@ -2996,3 +3002,25 @@ body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
 .cf-row:hover { background: var(--bg-mod-hover, rgba(127,127,127,.12)); }
 .cf-row .cf-ic { display: grid; color: var(--text-muted); }
 .cf-row .cf-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* chat da sala de voz vazio: aviso compacto, centrado no espaço (radar V2) */
+.welcome.wl-room { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; margin: auto 0; padding: 24px 16px; min-height: 0; }
+.welcome.wl-room .big { width: 40px; height: 40px; margin: 0 0 10px; }
+.welcome.wl-room h1 { font-size: 16px; font-weight: 600; color: var(--header); margin: 0 0 4px; line-height: 1.3; }
+.welcome.wl-room p { font-size: 13px; color: var(--text-muted); margin: 0; }
+/* botão redondo de ir ao início: rótulo curto ao passar o mouse ou focar (radar V9) */
+#totop-btn::after { content: 'Ir ao início'; position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); padding: 4px 10px; border-radius: 6px; background: var(--bg-float, #111214); color: var(--header); font-size: 12.5px; font-weight: 500; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .12s; }
+#totop-btn:hover::after, #totop-btn:focus-visible::after { opacity: 1; }
+
+/* barra da chamada no celular (radar V1): uma linha com microfone, fone, câmera, tela, "Mais" e sair (sempre o último);
+   o "Mais" abre os outros (efeitos, atividades, mão, soundboard) numa linha acima */
+#stage .bar .only-narrow { display: none; }
+@media (max-width: 640px) {
+  #stage .bar { flex-wrap: nowrap; gap: 8px; justify-content: center; }
+  #stage .bar .roundbtn { width: 48px; height: 48px; min-width: 48px; flex: none; }
+  #stage .bar .only-narrow { display: inline-flex; }
+  #stage .bar:not(.more-open) > .more-narrow { display: none !important; }
+  #stage .bar.more-open { flex-wrap: wrap; row-gap: 10px; }
+  #stage .bar.more-open > .more-narrow { order: -1; }
+  #stage .bar .morebtn.on { background: var(--brand); color: #fff; }
+}

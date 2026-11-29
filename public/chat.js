@@ -72,7 +72,7 @@ function resumeBar(cid, un) {
     h('span', icon('totop', 16), `${n} ${un.count === 1 ? 'mensagem nova' : 'mensagens novas'}${un.first_at ? ' desde ' + sinceLabel(un.first_at) : ''}`),
     h('button.btn', { onclick: async () => { bar.remove(); await jumpTo(un.first_id); const sep = box.querySelector(':scope > .newsep'); if (sep) { box.stick = false; box.scrollTop += sep.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; } } }, 'Retomar de onde parou'), // a linha "Novas" no topo: dá para ler dali para baixo
     h('button.ibtn', { title: 'Fechar', 'aria-label': 'Fechar', onclick: () => bar.remove() }, icon('x', 16)));
-  $('#chat')?.append(bar);
+  box.before(bar); // faixa no topo do chat, no fluxo: não cobre o nome de ninguém (radar V9)
   // rolou até a linha "Novas": a barra não precisa mais
   const watch = () => { const sep = box.querySelector(':scope > .newsep'); if (!bar.isConnected || S.view.cid !== cid) return box.removeEventListener('scroll', watch); if (sep && inView(sep)) { bar.remove(); box.removeEventListener('scroll', watch); } };
   box.addEventListener('scroll', watch, { passive: true });
@@ -135,7 +135,7 @@ function welcomeBlock(ch) {
   if (ch.type === 11) return postHead(ch); // post de fórum: o post inteiro no topo dos comentários
   if (ch.type === 1) { const p = user(dmPeer(ch).id); return h('div.welcome', avatar(p, 80, { status: false }), h('h1', p.display_name), h('p', `Este é o início do seu histórico de mensagens diretas com ${p.display_name}.`)); }
   // texto próprio do Resenha (antes era a frase do Discord traduzida); sala de voz não leva '#'
-  if (ch.type === 2) return h('div.welcome', h('div.big', icon('voice', 40)), h('h1', `Chat da sala ${chName(ch)}`), h('p', 'Links e recados para quem está na call.'));
+  if (ch.type === 2) return h('div.welcome.wl-room', h('div.big', icon('voice', 22)), h('h1', `Chat da sala ${chName(ch)}`), h('p', 'Links e recados para quem está na call.')); // versão compacta: ao lado da chamada ela gritava mais que os vídeos (radar V2)
   // "Manda aí" só com o canal vazio; com mensagens (rolou até o topo) é o começo do canal, e a 1ª mensagem que chega troca o texto
   const empty = !(S.messages.get(ch.id) || []).length;
   return h('div.welcome', h('div.big', icon('hash', 40)), h('h1', `#${chName(ch)}`), h('p' + (empty ? '.wl-empty' : ''), empty ? 'Primeira mensagem do canal. Manda aí.' : chStart(ch)));

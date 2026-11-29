@@ -166,7 +166,7 @@ function srvCta(g) {
   if (best) {
     const mine = voice?.active && voice.channelId === best.id, canJoin = chCan(best, CH.CONNECT);
     return h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
-      icon('headset', 16), h('span.srv-cta-l', mine ? 'Você está na call' : canJoin ? 'Bora? Entrar na call' : 'Ver a call'), callTimer(bv));
+      icon('headset', 16), h('span.srv-cta-l', mine ? 'Você está na call' : canJoin ? [h('span.cta-bora', 'Bora? '), 'Entrar na call'] : 'Ver a call'), callTimer(bv));
   }
   return canInvite(g) && h('button.srv-cta.inv', { type: 'button', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar amigos'));
 }

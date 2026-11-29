@@ -131,6 +131,7 @@ function qstatsPanel(uid) {
     h('div.qs-layers', lb('auto', 'Auto'), lb(0, 'Baixa'), lb(1, 'Média'), lb(2, 'Alta')));
 }
 let qsTimer = null;
+let barMore = false; // celular: o "Mais" da barra da chamada está aberto
 export function pollQstats() {
   if (qsTimer) return;
   qsTimer = setInterval(async () => {
@@ -369,19 +370,23 @@ export function renderVoiceUI(speakOnly) {
   const btn = (ic, title, on, fn, cls = '') => swapIcon(h('button.roundbtn' + (on ? '.off' : '') + cls, { title, onclick: fn, oncontextmenu: cls.startsWith('.mic') ? noiseMenu : null }, icon(ic, 24)), 'bar-' + ic.replace(/(off|set)$/, ''), !!on); // ícone novo entra com fade + desfoque
   syncLive();
   // fora da sala o botão Entrar não some com o mouse fora do palco (.joinbar, features.css): era o único jeito de entrar
-  const bar = h('div.bar' + (inRoom ? '' : '.joinbar'), inRoom ? [
+  // celular: uma linha só com microfone, fone, câmera, tela e sair; efeitos, atividades, mão e soundboard vão para o "Mais"
+  // (antes os 9 botões quebravam em duas linhas e o de sair ficava sozinho embaixo; radar V1)
+  const more = (el) => { el?.classList?.add('more-narrow'); return el; };
+  const bar = h('div.bar' + (inRoom ? '' : '.joinbar') + (inRoom && barMore ? '.more-open' : ''), inRoom ? [
     // centro = sala e transmissão; microfone, fone, câmera, efeitos, soundboard e música ficam no painel da esquerda
     // (em tela estreita o painel some: aí eles voltam a aparecer aqui, .solo-narrow)
     btn(voice.muted ? 'micoff' : 'mic', voice.muted ? 'Ativar microfone (clique direito: redução de ruído)' : 'Silenciar (clique direito: redução de ruído)', voice.muted, () => voiceToggle('mute'), '.mic.solo-narrow'),
     btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.solo-narrow'),
     ctxOpts(btn('video', 'Câmera (clique direito: escolher a câmera)', !!voice.cam, () => voiceAct(() => voice.toggleCam()), '.solo-narrow'), async () => camOptItems(await mediaDevs())),
     ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
-    fxButton(24, true, '.solo-narrow'),
-    activityButton(24), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
-    handButton(ch), // pedir a vez; clique direito: sussurrar e falar com prioridade (public/voicerooms.js)
-    h('button.roundbtn.solo-narrow', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => openSoundboard(e.currentTarget, voice, { openSettings: (k) => openSettings(k, ctxSettings()) }) }, icon('soundboard', 24)),
+    more(fxButton(24, true, '.solo-narrow')),
+    more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
+    more(handButton(ch)), // pedir a vez; clique direito: sussurrar e falar com prioridade (public/voicerooms.js)
+    h('button.roundbtn.solo-narrow.more-narrow', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => openSoundboard(e.currentTarget, voice, { openSettings: (k) => openSettings(k, ctxSettings()) }) }, icon('soundboard', 24)),
     // transmitindo: a bola vermelha da ponta vira "Parar transmissão" (mesmo tamanho das outras) no lugar do "Sair da chamada";
     // para sair da chamada continua o botão do painel de voz (ou parar a transmissão e o Sair volta aqui)
+    h('button.roundbtn.only-narrow.morebtn' + (barMore ? '.on' : ''), { type: 'button', title: barMore ? 'Menos opções' : 'Mais opções', 'aria-label': 'Mais opções', 'aria-expanded': String(barMore), onclick: () => { barMore = !barMore; renderVoiceUI(); } }, icon('more', 24)),
     voice.screen ? btn('screenoff', 'Parar transmissão' + shareKeyHint() + ' — você continua na chamada', false, () => stopSharing(), '.red.stopshare')
       : btn('phoneoff', 'Sair da chamada', false, () => voice.leave(), '.red'),
   ] : !dm && !chCan(ch, CH.CONNECT) ? h('div.vc-noconnect', icon('lock', 16), 'Você não tem permissão para entrar nesta sala')

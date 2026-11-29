@@ -113,3 +113,14 @@ html, body { overscroll-behavior: none; }
   /* o campo de mensagem já não precisa do recuo da barra de gestos: a navegação fica embaixo dele */
   html.has-mnav #composer-wrap { padding-bottom: 8px; }
 }
+
+/* celular: texto que cortava onde havia espaço (radar V10) */
+@media (max-width: 640px) {
+  /* gaveta de canais com a largura que cabe (294 px num celular de 390), não os 200 px do computador estreito */
+  #side { width: calc(100vw - 72px - 24px); }
+  /* botão da call: "Entrar na call · 0:03", sem o "Bora?" */
+  .srv-cta .cta-bora { display: none; }
+  /* Amigos: "Entrar" vira só o ícone verde e o subtítulo ganha a linha */
+  .frow .f-join { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+  .frow .f-join .f-join-t { display: none; }
+}

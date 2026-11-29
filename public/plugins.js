@@ -98,8 +98,14 @@ function build() {
   return bar;
 }
 
+// a faixa só aparece quando serve para algo: no computador, com 2+ abas ou favoritos fixados nela; no celular nunca
+// (não cabe aba lado a lado e repetia o título logo abaixo). Abrir uma aba nova: clique direito no canal (radar V6)
+const narrow = () => window.matchMedia?.('(max-width: 640px)').matches;
+const showBar = () => !narrow() && (st.tabs.length > 1 || st.favs.some(alive));
+export function openInNewTab(gid, cid) { if (!st) return; addTab({ gid, cid }); open({ gid, cid }); draw(); }
 function draw() {
   const main = document.getElementById('main'); if (!main || reordering()) return; // arrastando uma aba: redesenha ao soltar
+  if (!showBar()) { document.getElementById('chtabs')?.remove(); markTabs(); return; }
   const bar = build();
   const old = document.getElementById('chtabs');
   if (old) old.replaceWith(bar); else main.prepend(bar);
@@ -163,17 +169,18 @@ export function initPlugins(deps) {
   let busy = false;
   const sync = () => {
     if (busy) return; busy = true;
-    try { follow(); if (document.getElementById('chtabs') !== main.firstElementChild) { document.getElementById('chtabs')?.remove(); main.prepend(build()); markTabs(); } else draw(); hideButton(); }
+    try { follow(); if (!showBar()) draw(); else if (document.getElementById('chtabs') !== main.firstElementChild) { document.getElementById('chtabs')?.remove(); main.prepend(build()); markTabs(); } else draw(); hideButton(); }
     finally { busy = false; }
   };
   // Procurar jogadores e Descobrir redesenham a própria barra de cima (#topbar) depois de carregar: por isso olha
   // também dentro do #main (subtree) e recoloca o botão de mostrar/ocultar canais se ele sumiu
   new MutationObserver(() => {
     if (busy) return;
-    if (document.getElementById('chtabs') !== main.firstElementChild) sync();
+    if (showBar() && document.getElementById('chtabs') !== main.firstElementChild) sync();
     else if (!document.getElementById('hide-side') && document.getElementById('topbar')) hideButton();
   }).observe(main, { childList: true, subtree: true });
   window.addEventListener('hashchange', () => setTimeout(sync, 0));
+  window.matchMedia?.('(max-width: 640px)').addEventListener?.('change', () => draw());
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key.toLowerCase() === 'b' && !e.shiftKey) { e.preventDefault(); applyHidden(!hidden()); }

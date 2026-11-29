@@ -71,10 +71,11 @@ export function renderMembers() {
     memJump = S.me.id; renderMembers(); // a lista é virtual: a sua linha pode nem estar montada; o redesenho rola até ela
   };
   const meCard = meX && h('div.mem-mecard', { title: 'Mostrar você na lista', onclick: jumpMe },
-    avatar(meX.u, 36, { ring: 'var(--bg-tert, var(--bg-sec))' }),
+    avatar(meX.u, 28, { ring: 'var(--bg-tert, var(--bg-sec))' }),
     h('div.mm-txt', h('div.mm-name', { style: { color: roleColor(g.id, S.me.id) || '' } }, nm(meX)),
       h('div.mm-role', g.owner_id === S.me.id ? [icon('crown', 12), 'Dono'] : r ? [h('i.mg-dot', { style: { background: r.color || 'var(--text-muted)' } }), r.name] : 'Sem cargo')),
-    h('div.mm-pos', { title: `Você é o ${myPos}º de ${ms.length} na hierarquia do servidor` }, h('b', myPos + 'º'), h('small', 'de ' + ms.length)));
+    // por extenso ("1º de 6" sozinho não dizia o quê) e sem a borda azul, para não parecer o painel do usuário repetido (radar V8)
+    h('div.mm-pos', { title: 'Sua posição na hierarquia de cargos do servidor' }, `Posição ${myPos} de ${ms.length}`, h('small', 'nos cargos')));
   if (!box._q) {
     box._q = h('input.mem-q', { type: 'search', placeholder: 'Buscar membros', 'aria-label': 'Buscar membros', oninput: debounce(() => { memQ.q = box._q.value; renderMembers(); }, 100), onkeydown: (e) => { if (e.key === 'Escape' && box._q.value) { e.stopPropagation(); box._q.value = ''; memQ.q = ''; renderMembers(); } } });
   }

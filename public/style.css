@@ -236,7 +236,7 @@ pre.md-pre { background: #2b2d31; border: 1px solid #1e1f22; border-radius: 4px;
 .empty { text-align: center; color: var(--text-muted); margin-top: 80px; }
 
 /* ---------- Voice stage ---------- */
-#stage { flex: 1; background: #000; display: flex; flex-direction: column; min-height: 0; }
+#stage { flex: 1; background: var(--stage-bg, #0e0f12); display: flex; flex-direction: column; min-height: 0; }
 #stage .grid { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; align-items: center; justify-content: center; overflow: auto; }
 .tile { position: relative; background: #1e1f22; border-radius: 8px; min-width: 240px; flex: 1 1 320px; max-width: 640px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 2px solid transparent; } .tile.speaking { border-color: var(--green); }
 .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; } .tile .label { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); padding: 2px 8px; border-radius: 4px; font-size: 14px; display: flex; gap: 6px; align-items: center; }
@@ -266,16 +266,22 @@ pre.md-pre { background: #2b2d31; border: 1px solid #1e1f22; border-radius: 4px;
 #settings { position: fixed; inset: 0; background: var(--bg-pri); z-index: 85; display: flex; }
 #settings .nav { flex: 1; background: var(--bg-sec); display: flex; justify-content: flex-end; padding: 60px 6px 60px 20px; overflow-y: auto; } #settings .nav > div { width: 190px; } #settings .nav h6 { margin: 8px 10px 4px; font-size: 12px; text-transform: uppercase; color: var(--text-muted); }
 #settings .ni { padding: 6px 10px; border-radius: 4px; color: var(--interactive); cursor: pointer; margin-bottom: 2px; font-weight: 500; } #settings .ni:hover { background: var(--bg-mod-hover); color: var(--interactive-hover); } #settings .ni.active { background: var(--bg-mod-sel); color: #fff; } #settings .ni.danger { color: var(--red); }
-#settings .pane { flex: 1.5; padding: 60px 40px 80px; overflow-y: auto; max-width: 740px; position: relative; } #settings .pane h2 { margin: 0 0 20px; color: var(--header); font-size: 20px; }
+#settings .pane { position: relative; } /* tamanho e espaçamento: regra única em extra2.css */ #settings .pane h2 { margin: 0 0 20px; color: var(--header); font-size: 20px; }
 #settings .close { position: fixed; top: 60px; right: 40px; width: 36px; height: 36px; border: 2px solid var(--interactive); border-radius: 50%; color: var(--interactive); display: flex; align-items: center; justify-content: center; } #settings .close:hover { background: var(--bg-mod-hover); color: #fff; }
 .card2 { background: var(--bg-sec); border-radius: 8px; padding: 16px; margin-bottom: 20px; } .row2 { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; } .prof-banner { height: 100px; border-radius: 8px 8px 0 0; } .swatches { display: flex; gap: 8px; flex-wrap: wrap; } .swatches i { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; } .swatches i.sel { border-color: #fff; }
-.role-row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 4px; cursor: pointer; }
-/* subir/descer cargo: botões pequenos e redondos com seta (antes quadrados de 46×38 com ▲▼ de texto); desativado bem apagado */
-.role-row .role-mv { width: 30px; height: 30px; min-width: 0; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+/* lista de cargos (uma regra só; radar V4): a linha inteira é clicável, setas de ordem num grupo, desligada só apagada */
+.role-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border-radius: 8px; cursor: pointer; transition: background .12s; }
+.role-row:hover { background: var(--bg-mod-hover); }
+.role-row > .icon { fill: var(--text-muted); flex: none; }
+.role-row .role-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--header); font-weight: 500; }
+.role-row .role-n { color: var(--text-muted); font-weight: 400; }
+.role-row .role-mvs { display: inline-flex; gap: 2px; flex: none; }
+.role-row .role-mv { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--interactive); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.role-row .role-mv:hover:not(:disabled) { background: var(--bg-mod-sel, var(--bg-tert)); color: var(--header); }
+.role-row .role-mv .icon { width: 16px; height: 16px; fill: currentColor; }
 .role-row .role-mv:not(.down) .icon { transform: rotate(180deg); }
-/* desativada: contorno com a seta à vista (antes opacity .3 no botão inteiro: quase sumia no fundo) */
-.role-row .role-mv:disabled { opacity: 1; background: transparent; color: var(--text-muted, #949ba4); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent); cursor: not-allowed; }
-.role-row .role-mv:disabled .icon { opacity: .55; }
+.role-row .role-mv:disabled { opacity: .3; cursor: default; }
+.role-row .role-go { display: inline-flex; color: var(--text-muted); flex: none; } .role-row .role-go .icon { transform: rotate(-90deg); fill: currentColor; }
  .role-row:hover { background: var(--bg-mod-hover); } .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .perm { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--divider); } .switch { width: 40px; height: 24px; border-radius: 12px; background: #80848e; position: relative; cursor: pointer; flex: none; transition: .15s; } .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .15s; } .switch.on { background: var(--green); } .switch.on::after { left: 19px; }
 .meter { height: 8px; background: #1e1f22; border-radius: 4px; overflow: hidden; margin-top: 8px; } .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .05s; }
