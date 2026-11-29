@@ -13,6 +13,7 @@ import { joinVoice } from './userbar.js';
 import { roomSettingsFields } from './voicerooms.js';
 import { playInviteModal } from './callinvite.js';
 import { openInNewTab } from './plugins.js';
+import { roomWatchItem } from './voicewatch.js';
 // Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:
 // patch() vai junto no POST/PATCH da categoria; applyKids move para dentro/fora os canais marcados/desmarcados.
 const FOLDER_COLORS = ['', '#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22', '#95a5a6'];
@@ -74,6 +75,7 @@ export function channelMenu(e, g, c) {
   menu(e, [
     c.type === 2 && { label: 'Entrar no canal de voz', fn: () => { go(g.id, c.id); joinVoice(c.id); } },
     c.type === 2 && { label: 'Chamar pra jogar', fn: () => playInviteModal(c.id) },
+    c.type === 2 && roomWatchItem(c),
     c.type === 2 && { label: 'Separar por jogos', checked: !!S.prefs.voiceByGame, fn: () => { S.prefs.voiceByGame = !S.prefs.voiceByGame; savePrefs(); renderSide(); } },
     c.type !== 4 && c.type !== 2 && !window.matchMedia?.('(max-width: 640px)').matches && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
     c.type !== 4 && { label: isFav(c.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', fn: () => toggleFav(c) },

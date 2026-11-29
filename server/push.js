@@ -24,12 +24,13 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
   }
   const clickUrl = (path) => { const u = publicUrl(); return u ? String(u).replace(/\/+$/, '') + (path || '/') : undefined; }; // endereço oficial (server/siteurl.js)
   return {
-    // kind: 'bora' | 'invite'. Devolve true se mandou.
+    // kind: 'bora' | 'invite' | 'watch'. Devolve true se mandou.
     send(uid, kind, msg) {
       const p = prefsOf(uid) || {}, topic = p.pushTopic;
       if (!topic || !TOPIC_RE.test(String(topic))) return false;
       if (kind === 'bora' && p.pushBora === false) return false;
       if (kind === 'invite' && p.pushInvites === false) return false;
+      if (kind === 'watch' && p.pushWatch === false) return false; // sino na sala de voz (server/voicewatch.js)
       if (isOnline(uid) || statusOf(uid) === 'dnd') return false;
       if (kind !== 'invite' && !budgetOk(uid)) return false;
       if (kind !== 'invite') sent.get(uid).push(now());

@@ -5,9 +5,9 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
-- I6 · Sino na sala de voz ("me avise quando tiver gente") — aprovado em 2026-11-29
 
 ## Feitos
+- I6 · Sino na sala de voz ("me avise quando tiver gente") — feito em 2026-11-29 (COMMIT_I6)
 - M1 · Postagens da mesa no canal respeitam as travas do chat — feito em 2026-11-29 (commit cdd7c35)
 - M2 · Combate não apaga o que o mestre está digitando — feito em 2026-11-29 (commit cdd7c35)
 - M3 · Pasta move canais de uma vez e reconfere a voz — feito em 2026-11-29 (commit cdd7c35)

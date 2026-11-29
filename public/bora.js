@@ -176,6 +176,7 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
       h('div.bora-topic', topicIn, copy, test), out,
       row('No celular: Bora', 'Chamaram a turma, formou e começou (até 8 avisos por dia).', toggle(S.prefs.pushBora !== false, (v) => { S.prefs.pushBora = v; savePrefs(); })),
-      row('No celular: convites para a call', 'Alguém chamou você para a sala ou para jogar.', toggle(S.prefs.pushInvites !== false, (v) => { S.prefs.pushInvites = v; savePrefs(); }))));
+      row('No celular: convites para a call', 'Alguém chamou você para a sala ou para jogar.', toggle(S.prefs.pushInvites !== false, (v) => { S.prefs.pushInvites = v; savePrefs(); })),
+      row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); }))));
   return [section('Bora? e celular'), box];
 }

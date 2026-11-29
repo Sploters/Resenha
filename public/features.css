@@ -1641,6 +1641,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .favlist .fav-drop { min-height: 4px; border-radius: 6px; font-size: 12px; color: var(--text-muted); text-align: center; }
 .favlist .fav-drop:not(:empty) { padding: 6px; border: 1px dashed var(--divider, rgba(127,127,127,.3)); margin-bottom: 6px; }
 .ch .favmark { display: inline-flex; margin-left: 4px; color: var(--yellow, #f0b232); opacity: .8; } .ch .favmark svg { fill: currentColor; }
+.ch .vwatchmark { display: inline-flex; margin-left: 4px; color: var(--brand, #5865f2); } .ch .vwatchmark svg { fill: currentColor; }
 .rail-item.fav-btn svg { fill: var(--yellow, #f0b232); }
 .gifpicker .gfoot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .gifpicker .gfoot .gwarn { color: var(--yellow, #f0b232); }
@@ -3103,3 +3104,16 @@ html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, fil
 
 /* código no chat (`código` e blocos): no tema claro, cinza bem claro com borda e texto escuro (eram cores fixas do escuro) */
 :root[data-theme="light"] :is(.md-code, pre.md-pre) { background: #f2f3f5; border-color: var(--divider); color: #1f2328; }
+/* avisos flutuantes do "Bora?" (public/bora.js) e do sino das salas (public/voicewatch.js): mesmo cartão do "a fim de jogar",
+   no canto de cima; com outro aviso aberto, descem para não ficar um em cima do outro */
+#bora-banner, #vwatch-banner { position: fixed; top: 16px; right: 16px; z-index: 250; width: 440px; max-width: calc(100vw - 32px); background: var(--bg-float); border: 1px solid var(--divider); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: pop .25s; }
+#bora-banner b, #vwatch-banner b { display: block; color: var(--header); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bora-banner .cbsub, #vwatch-banner .cbsub { font-size: 13px; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bora-banner .ib-btns, #vwatch-banner .ib-btns { display: flex; gap: 6px; flex: none; }
+#bora-banner .btn, #vwatch-banner .btn { min-height: 34px; padding: 2px 12px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+#bora-banner.formed { border-color: var(--green); }
+#vwatch-banner { border-color: color-mix(in srgb, var(--brand) 60%, var(--divider)); }
+body:has(#call-banner) #bora-banner, body:has(#intent-banner) #bora-banner { top: 112px; }
+body:has(#call-banner) #vwatch-banner, body:has(#intent-banner) #vwatch-banner, body:has(#bora-banner) #vwatch-banner { top: 112px; }
+@media (max-width: 640px) { #bora-banner, #vwatch-banner { left: 8px; right: 8px; width: auto; flex-wrap: wrap; top: calc(8px + env(safe-area-inset-top)); } #bora-banner .ib-btns, #vwatch-banner .ib-btns { width: 100%; justify-content: flex-end; } }
+#bora-banner { flex-wrap: wrap; } #bora-banner .ib-btns { width: 100%; justify-content: flex-end; flex-wrap: wrap; }

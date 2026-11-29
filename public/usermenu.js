@@ -7,6 +7,7 @@ import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, out
 import { volumeControl } from './quick.js';
 import { chName } from './chnames.js';
 import { canCallInvite, sendCallInvite } from './callinvite.js';
+import { userWatchItem } from './voicewatch.js';
 import { isLightPair, styleName } from './themes.js';
 import { profileCard, STATUS_TXT, topGames } from './card.js';
 import { timeoutDialog, removeTimeout, banDialog, timedOutUntil, voiceModItems } from './mod.js';
@@ -184,6 +185,7 @@ function callUserMenu(e, uid, gid) {
     { label: 'Mensagem', fn: async () => { const dm = await ensureDM(uid); if (dm) go('@me', dm.id); } },
     { label: 'Iniciar Ligação', fn: () => callUser(uid) },
     canCallInvite(uid) && { label: 'Convidar para a chamada', fn: () => sendCallInvite(uid) },
+    userWatchItem(uid),
     // transmissão desta pessoa na sala em que estou: assistir (em destaque) ou parar de assistir
     ...(S.voice.get(uid)?.screen && S.voice.get(uid).channel_id === voice.channelId ? ['-', voice.closedStreams.has(uid)
       ? { label: 'Assistir à transmissão', icon: 'eye', fn: () => { watchOnly(uid); renderVoiceUI(); } }
@@ -221,6 +223,7 @@ export function userMenu(e, uid, gid) {
     { label: isPinnedDM(uid) ? 'Desafixar' : 'Fixar', fn: () => togglePinDM(uid) },
     { label: 'Perfil', fn: () => profile(e.target, uid, gid) },
     { label: 'Iniciar Ligação', fn: () => callUser(uid) },
+    userWatchItem(uid),
     { label: 'Convidar para Servidor', fn: () => inviteToServer(uid) },
     { label: 'Jogos e wishlist', fn: () => userGamesModal(uid) },
     rt === 1 ? { label: 'Remover Amizade', danger: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }

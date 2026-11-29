@@ -43,6 +43,7 @@ import { mountRadar } from './radar.js';
 import { mountOpenCritic } from './opencritic.js';
 import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
+import { mountVoiceWatch } from './voicewatch.js';
 import { createLobby } from './lobby.js';
 import { createRpg } from './rpg.js';
 import { imageSize } from './imgsize.js';
@@ -689,6 +690,14 @@ onbSvc = mountOnboarding(app, { ...core, memberObj });
 // "Bora?": chamar a turma do servidor (server/bora.js)
 mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, userPub, clean, can, P, prefsOf: prefsOfUser, push,
   voiceChannelOf: (uid) => currentVoice(uid), canConnect: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid); return !!ch && !timedOut(ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT); } });
+// sino na sala de voz: "me avise quando tiver gente" / "quando Fulano entrar numa call" (server/voicewatch.js)
+const voiceSee = (uid, ch) => !!ch?.guild_id && !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT);
+const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, dispatch, userPub, push,
+  canConnect: (uid, ch) => voiceSee(uid, ch) && !timedOut(ch.guild_id, uid), canSeeChannel: voiceSee,
+  presenceVisible: (v, o) => privacy.presenceVisible(v, o), isInvisible: (u) => getUser(u)?.status === 'invisible',
+  blocked: (a, b) => !!get('SELECT 1 x FROM relationships WHERE ((user_id=? AND other_id=?) OR (user_id=? AND other_id=?)) AND type=2', a, b, b, a),
+  shareGuildOrFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b) || !!get('SELECT 1 x FROM members m1 JOIN members m2 ON m1.guild_id=m2.guild_id WHERE m1.user_id=? AND m2.user_id=? LIMIT 1', a, b),
+  roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
 const intents = mountIntents(app, {
   auth, wrap, bad, db, get, all, run, newId, dispatch, userPub, clean, log: console.log,
   audienceOf: lfgAudience, isFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b),
@@ -1125,7 +1134,7 @@ wss.on('connection', (ws) => {
           if (!sfuEnabled()) send(ws, 'VOICE_JOINED', { channel_id: ch.id, peers });
           dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(ch.id, uid, st), guild_id: ch.guild_id });
           uxFirst(uid, 'voice');
-          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid);
+          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid);
           activity.onVoice(uid); // horas de jogo só contam em call
           musicOnJoin(ch.id, ws);
           watch.onVoiceJoin(uid, ch.id);
