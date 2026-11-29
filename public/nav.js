@@ -1,5 +1,5 @@
 // Navegação entre telas (rotas #/servidor/canal), montagem da casca do app e abertura das Configurações.
-import { h } from './util.js';
+import { h, publicOrigin } from './util.js';
 import { S, user, guild, channelById, chVisible, loadMembers, dmPeer, toast, confirmBox, menu, closeFloating } from './state.js';
 import { hidePreview } from './chpreview.js';
 import { updatePip } from './livepip.js';
@@ -34,6 +34,15 @@ let lastChNames = chNameKey();
 document.addEventListener('settings-closed', () => { if (!ready || chNameKey() === lastChNames) return; lastChNames = chNameKey(); renderSide(); if (S.view.cid) renderMain(); });
 window.addEventListener('hashchange', () => { hidePreview(); if (ready) { S.staggerNext = true; S.inVT = true; viewTransition(() => { applyRoute(); S.inVT = false; }); S.inVT = false; if (voice) updatePip(pipCtx); } }); // troca de tela com as duas versões sobrepostas (motion.js)
 let routeBack = '#/@me'; // última tela "de verdade" (o link de clipe abre por cima dela)
+// link do próprio Resenha no chat (canal, mensagem, clipe: endereço/#/…): abre aqui, não numa aba nova
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  let u; try { u = new URL(a.href, location.href); } catch { return; }
+  const ours = u.origin === location.origin || u.origin === publicOrigin();
+  if (!ours || !u.hash.startsWith('#/') || (u.pathname !== '/' && u.pathname !== '')) return;
+  e.preventDefault(); closeFloating();
+  if (location.hash === u.hash) applyRoute(); else location.hash = u.hash;
+}, true);
 // telemetria: nome do tipo de tela (nunca o nome do canal ou da pessoa) e a chave para reconhecer "voltou para a mesma"
 const SCREEN = { home: 'Amigos', dm: 'Conversa direta', guild: 'Canal', lfg: 'Jogos', discover: 'Jogos (Descobrir)', radar: 'Jogos (Radar)', files: 'Arquivos', clips: 'Clipes', wishlist: 'Wishlist', events: 'Eventos' };
 export function applyRoute(first) {
@@ -41,6 +50,9 @@ export function applyRoute(first) {
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
   if (clipId) { history.replaceState(null, '', routeBack); openClip(clipId); if (!first && S.view.gid) return; }
+  // link de mensagem (#/servidor/canal/mensagem, "Copiar link da mensagem"): abre o canal e rola até ela
+  const ml = /^#\/([^/]+)\/(\d{6,24})\/(\d{6,24})$/.exec(location.hash);
+  if (ml) { history.replaceState(null, '', `#/${ml[1]}/${ml[2]}`); const mid = ml[3]; setTimeout(() => import('./msgactions.js').then(m => S.view.cid === ml[2] && m.jumpTo(mid)), 700); }
   routeBack = location.hash || '#/@me';
   let [, gid, cid] = location.hash.match(/^#\/([^/]+)(?:\/(.+))?$/) || [];
   gid ||= '@me';

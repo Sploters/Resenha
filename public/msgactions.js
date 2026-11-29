@@ -3,7 +3,7 @@ import { pearlMenuItem } from './nights.js';
 import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
 import { favMenuItems } from './mediafavs.js';
 import { undoImportModal } from './importer.js';
-import { h, icon, avatar, sameDay, imgUrl, cleanLinks } from './util.js';
+import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, flagMessage, unflagMessage } from './mod.js';
@@ -61,6 +61,7 @@ export function msgMenu(e, m) {
     { label: 'Responder', fn: () => setReply(m) },
     !mine && { label: 'Mencionar', fn: () => mentionUser(m.author_id) },
     m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
+    { label: 'Copiar link da mensagem', hint: 'Quem abrir vai direto para ela', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${gid || '@me'}/${m.channel_id}/${m.id}`); toast('Link da mensagem copiado'); } },
     pearlMenuItem(m, gid),
     reminderItem(m),
     m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
