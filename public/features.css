@@ -229,7 +229,7 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 /* palco de propósito escuro (cinema) nos dois temas, mas sem preto puro: no escuro um tom abaixo do fundo; no claro um
    grafite com cantos arredondados, para ler como um painel de vídeo e não como um buraco (radar V3) */
 :root { --stage-bg: #0e0f12; }
-:root[data-theme="light"] { --stage-bg: #1d1f24; }
+:root[data-theme="light"] { --stage-bg: #e4e6e9; } /* tema claro: palco claro (cores do resto do palco no bloco "tema claro" no fim do arquivo) */
 #vcall { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--stage-bg); color: #fff; }
 :root[data-theme="light"] #vcall { border-radius: 14px; }
 #vcall > #topbar { background: transparent; box-shadow: none; color: #fff; }
@@ -3024,3 +3024,55 @@ body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
   #stage .bar.more-open > .more-narrow { order: -1; }
   #stage .bar .morebtn.on { background: var(--brand); color: #fff; }
 }
+
+/* ======== tema claro: contraste e palco (29/11) ========
+   color-scheme diz ao navegador qual lado do light-dark() usar: as cores de nome e cargo (themes.js adaptColor) escurecem
+   sozinhas no claro, inclusive ao trocar de tema sem redesenhar. */
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; --bg-mod-selected: var(--bg-mod-sel); }
+/* botões marcados (lista de membros aberta etc.): no claro, ícone escuro (era branco sobre cinza-claro) */
+:root[data-theme="light"] .ibtn.sel { color: var(--header); }
+/* fechar das configurações: X escuro no hover (era branco) */
+:root[data-theme="light"] #settings .close:hover { color: var(--header); }
+:root[data-theme="light"] #settings .ni.active { color: var(--header); } /* item aberto do menu: texto escuro (era branco sobre cinza-claro) */
+:root[data-theme="light"] #settings .ni.active > .icon { color: color-mix(in srgb, var(--brand) 70%, black); }
+/* botões redondos da lista de amigos (mensagem, mais): ícone escuro no hover (era branco) */
+:root[data-theme="light"] .circle:not(.ok):not(.no):hover { color: var(--header); }
+/* chips de jogo marcados (Jogos): texto na cor do jogo, escurecida (era branco sobre quase branco) */
+:root[data-theme="light"] .lchip.on { color: color-mix(in srgb, var(--gc, var(--brand)) 70%, black); }
+/* ping bom: verde mais fechado no fundo claro */
+:root[data-theme="light"] #vp-ping.good { color: #1a7f45; }
+/* painel de voz: botões claros com ícone escuro (eram blocos #3a3c42 com ícone cinza) */
+:root[data-theme="light"] #voice-panel .row button { background: #fff; color: var(--interactive); box-shadow: inset 0 0 0 1px var(--divider); }
+:root[data-theme="light"] #voice-panel .row button:hover { background: var(--bg-mod-sel); color: var(--header); }
+:root[data-theme="light"] #voice-panel .row button.on { background: var(--header); color: #fff; box-shadow: none; }
+/* palco da chamada claro: topo e botões escuros sobre o cinza claro */
+:root[data-theme="light"] #vcall { color: var(--header); }
+:root[data-theme="light"] #vcall > #topbar { color: var(--header); }
+:root[data-theme="light"] #vcall > #topbar .hash, :root[data-theme="light"] #vcall > #topbar .ibtn { color: var(--interactive); }
+:root[data-theme="light"] #vcall > #topbar .ibtn:hover, :root[data-theme="light"] #vcall > #topbar .ibtn.sel { color: var(--header); background: rgba(6, 6, 7, .07); }
+:root[data-theme="light"] #stage .roundbtn { background: #fff; color: #2e3338; box-shadow: 0 1px 3px rgba(0, 0, 0, .14), inset 0 0 0 1px rgba(6, 6, 7, .08); }
+:root[data-theme="light"] #stage .roundbtn:hover { background: #ebedef; }
+:root[data-theme="light"] #stage .roundbtn.off { background: #2e3338; color: #fff; }
+:root[data-theme="light"] #stage .roundbtn.red { background: var(--red); color: #fff; box-shadow: none; }
+:root[data-theme="light"] #stage .roundbtn.red:hover { background: #a12828; }
+:root[data-theme="light"] #stage .bar .partbtn:hover, :root[data-theme="light"] #stage .bar .layoutbtn:hover { color: var(--header); }
+/* efeitos de nome que usavam branco por cima (neon, metal) e o arco-íris de cores fixas claras */
+:root[data-theme="light"] .ne-chrome { background-image: linear-gradient(180deg, color-mix(in srgb, var(--n1) 70%, #fff) 0%, var(--n1) 45%, color-mix(in srgb, var(--n2) 70%, black) 52%, var(--n2) 100%); }
+:root[data-theme="light"] .ne-rainbow { background-image: linear-gradient(90deg, #d7263d, #e07b00, #a68a00, #129a5a, #1f6fd1, #8a3fa0, #d7263d); }
+:root[data-theme="light"] .ne-hollow { -webkit-text-stroke-width: 1.4px; }
+/* brilho (neon, aura) no fundo claro borrava o nome: halo menor e mais fraco */
+:root[data-theme="light"] .ne-glow { text-shadow: 0 0 3px color-mix(in srgb, var(--n1) 45%, transparent); }
+:root[data-theme="light"] .ne-neon { text-shadow: 0 0 3px color-mix(in srgb, var(--n2) 55%, transparent); }
+/* etiquetas escuras por cima do vídeo: o nome usa a cor do tema escuro (light-dark escolhe pelo color-scheme do elemento) */
+.tile .label { color-scheme: dark; }
+/* tempo da call no botão "Você está na call" (fundo verde-claro no tema claro) */
+:root[data-theme="light"]:not(.classic) #side-head .srv-cta:is(.in, .inv) .vtimer { color: var(--text-strong); background: rgba(6, 6, 7, .08); }
+@keyframes ns-pulse-light { 0%, 100% { text-shadow: 0 0 3px var(--n2); } 50% { text-shadow: 0 0 6px var(--n2), 0 0 14px var(--n2); } }
+:root[data-theme="light"] .ne-pulse { animation-name: ns-pulse-light !important; }
+
+/* barra dos servidores: com foto (servidor com ícone, conversa fixada) o hover não trocava nada, só o sem foto ganhava
+   o fundo azul. Agora a foto ganha um anel na cor de destaque e sobe um pouco */
+.rail-item:has(img):hover { box-shadow: 0 0 0 2px var(--bg-tert, #1e1f22), 0 0 0 4px var(--brand); filter: brightness(1.06); }
+html.anim .rail-item:has(img):hover { transform: translateY(-1px); }
+html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, filter .15s; }

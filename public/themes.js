@@ -170,6 +170,29 @@ export function isLightPair(p, a) {
   return (lum(p) + lum(a)) / 2 > .4;
 }
 
+// ---------- cor legível nos dois temas ----------
+// Nomes e cargos costumam ter cores escolhidas no tema escuro (branco, amarelo-claro, pastel): no claro somem no fundo
+// branco. adaptColor devolve light-dark(<versão escurecida até ~3,6:1 contra o branco>, <cor original>), e o CSS
+// (color-scheme do tema, extra.css) escolhe na hora, inclusive ao trocar de tema sem redesenhar nada.
+const LIGHT_MIN = 3.6;
+const hexLum = (x) => { const [r, g, b] = [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255).map(v => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)); return .2126 * r + .7152 * g + .0722 * b; };
+const adaptCache = new Map();
+export function onLight(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
+  if (1.05 / (hexLum(hex) + .05) >= LIGHT_MIN) return hex;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  for (let k = .95; k > .05; k -= .05) { // escurece aos poucos (mantém o tom) até ler bem no branco
+    const c = '#' + [r, g, b].map(v => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+    if (1.05 / (hexLum(c) + .05) >= LIGHT_MIN) return c;
+  }
+  return '#3a3a3a';
+}
+export function adaptColor(c) {
+  if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  let v = adaptCache.get(c); if (!v) { const l = onLight(c.toLowerCase()); v = l === c.toLowerCase() ? c : `light-dark(${l}, ${c})`; adaptCache.set(c, v); }
+  return v;
+}
+
 // ---------- estilo do nome (fonte, efeito e cores) ----------
 // fontes do sistema (Windows primeiro, depois Mac/Linux): nada é baixado. "comic" é a Comic Sans.
 export const NAME_FONTS = { default: 'Padrão', comic: 'Comic Sans', serif: 'Clássica', mono: 'Código', rounded: 'Arredondada', script: 'Cursiva', hand: 'À mão', marker: 'Caneta', display: 'Impacto', heavy: 'Pesada', wide: 'Larga', thin: 'Fina', caps: 'Versalete', elegant: 'Elegante', type: 'Máquina' };
@@ -182,6 +205,6 @@ export function styleName(el, ns) {
   if (!ns || !el) return el;
   el.classList.add('ns', 'nf-' + (NAME_FONTS[ns.font] ? ns.font : 'default'), 'ne-' + (NAME_EFFECTS[ns.effect] ? ns.effect : 'solid'));
   el.style.color = '';
-  el.style.setProperty('--n1', ns.c1 || '#ffffff'); el.style.setProperty('--n2', ns.c2 || ns.c1 || '#ffffff');
+  el.style.setProperty('--n1', adaptColor(ns.c1 || '#ffffff')); el.style.setProperty('--n2', adaptColor(ns.c2 || ns.c1 || '#ffffff')); // no tema claro, cores claras escurecem
   return el;
 }

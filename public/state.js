@@ -1,7 +1,7 @@
 import { h, icon, EMOJIS, setHour12, plainTs, whenGone } from './util.js';
 import { originAt, originFrom, leave } from './motion.js';
 import { backCloses } from './backclose.js';
-import { themeDef, paintTheme, SOLID_THEMES } from './themes.js';
+import { themeDef, paintTheme, SOLID_THEMES, adaptColor } from './themes.js';
 import { openViewer } from './viewer.js';
 import { e2eeOutgoing, decryptDeep } from './e2ee.js';
 
@@ -291,7 +291,7 @@ export function topRole(gid, uid) {
   const g = guild(gid), m = g?.members.get(uid); if (!g || !m) return null;
   return g.roles.filter(r => m.roles.includes(r.id) && r.color && r.color !== '#99aab5').sort((a, b) => b.position - a.position)[0] || null;
 }
-export function roleColor(gid, uid) { return roleColorMode() === 'name' ? topRole(gid, uid)?.color || '' : ''; }
+export function roleColor(gid, uid) { return roleColorMode() === 'name' ? adaptColor(topRole(gid, uid)?.color || '') : ''; } // cor clara escurece no tema claro (themes.js)
 export function roleDot(gid, uid) {
   if (roleColorMode() !== 'dot') return null;
   const r = topRole(gid, uid); return r ? h('span.role-dot', { style: { background: r.color }, title: 'Cargo: ' + r.name }) : null;
