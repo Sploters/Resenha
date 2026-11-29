@@ -18,7 +18,7 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 - V20 · Lembretes: recado em destaque, ícone de marcador, cabeçalho sem bater no botão — feito em 2026-11-29 (commit 3b03542)
 - V21 · Status com prazo com "por" e botões maiores — feito em 2026-11-29 (commit 3b03542)
 - V22 · Menu da mensagem em grupos com reações rápidas no topo — feito em 2026-11-29 (commit c1fb222)
-- V23 · "@ Avisar: sim/não" e "até amanhã 04:00" — feito em 2026-11-29 (commit 3b03542); "Mute" em inglês no menu da pessoa ficou como estava (já existia)
+- V23 · "@ Avisar: sim/não" e "até amanhã 04:00" e "Silenciar para mim" no lugar de "Mute" — feito em 2026-11-29 (commits 3b03542, f6c0619)
 - M7 · Rascunho enviado num aparelho não volta pelo outro — feito em 2026-11-29 (commit 8a40f86)
 - M8 · Lembretes não mostram mensagem de canal sem acesso — feito em 2026-11-29 (commit d8ab7fb)
 - M9 · Aviso de lembrete no celular sem o texto da mensagem — feito em 2026-11-29 (commit d8ab7fb)
