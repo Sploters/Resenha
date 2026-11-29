@@ -89,6 +89,7 @@ try {
 
   // tema do perfil
   await A.evaluate(() => window.__lc.openSettings('profile')); await sleep(400);
+  await clickText(A, '.ptheme .pgtabs button', 'Da comunidade'); await sleep(150); // a galeria ganhou abas (o Yabba dabba fica em "Da comunidade")
   await clickText(A, '.ptheme .pgal button', 'Yabba dabba'); await sleep(200);
   await A.evaluate(() => document.querySelector('#settings .content').scrollTo(0, 0)); await sleep(200);
   ok(await A.evaluate(() => { const b = document.querySelector('.savebar'), r = b.getBoundingClientRect(); return !b.classList.contains('hidden') && r.bottom <= innerHeight && r.top > 0; }), 'barra de salvar visível sem rolar até o fim');

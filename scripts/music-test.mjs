@@ -97,7 +97,9 @@ try {
   ok(near(await hz(A), 440) || near(await hz(A), 880), 'a primeira sala continua com o bot 1 tocando');
   // ---- painel na tela ----
   await A.bringToFront();
-  await A.evaluate(() => { const b = [...document.querySelectorAll('button')].find(x => x.title === 'Música: tocar no canal de voz'); b.click(); }); await sleep(600);
+  // a Música fica no lançador de Atividades (foguete) desde 25/11 (commit ca49542)
+  await A.evaluate(() => document.querySelector('[data-act-btn]').click()); await sleep(400);
+  await A.evaluate(() => [...document.querySelectorAll('.act-tile')].find(x => /^Música/.test(x.getAttribute('aria-label') || '')).click()); await sleep(600);
   const pan = await A.evaluate(() => ({ now: document.querySelector('.mupanel .muhero .mutitle b')?.textContent, tabs: [...document.querySelectorAll('.mutab')].map(t => t.firstChild.textContent), q: document.querySelectorAll('.mulist .muitem').length,
     gone: !document.querySelector('.mupanel .mufx, .mupanel .mulyr') && !/Volume do bot para todos|Letra|Efeito/.test(document.querySelector('.mupanel').textContent),
     lit: !!document.querySelector('button.on[title="Música: tocar no canal de voz"]') }));

@@ -177,7 +177,7 @@ try {
   await p.waitForFunction(() => document.querySelector('#msgs .giftile.paused img')?.src?.startsWith('data:'), { timeout: 5000 }).catch(() => { });
   ok(await p.evaluate(() => !!document.querySelector('#msgs .giftile.paused img')?.src?.startsWith('data:')), 'GIFs parados: GIF enviado mostra o quadro parado');
   await p.hover('#msgs .giftile img'); await sleep(150);
-  ok(await p.evaluate(() => /\/files\//.test(document.querySelector('#msgs .giftile img').src)), 'com o mouse em cima o GIF anima');
+  ok(await p.evaluate(() => /\/(files|thumbs)\//.test(document.querySelector('#msgs .giftile img').src)), 'com o mouse em cima o GIF anima (a versão do tamanho da tela, /thumbs/, ou o original)');
   await shot(p, '5-gif-parado');
 
   // #1231 seletor de mídia favorita
