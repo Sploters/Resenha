@@ -60,7 +60,8 @@ export function adText(p) {
 // ---------- página ----------
 async function load() {
   await meta();
-  const r = await tryApi('GET', '/lfg/posts'); if (!r) return;
+  // resposta que não é lista (página de erro do túnel, cache velho no celular) não substitui a lista: quebrava o .filter
+  const r = await tryApi('GET', '/lfg/posts'); if (!Array.isArray(r)) return;
   st.posts = r; postsAt = Date.now(); draw(); changedPosts();
 }
 
@@ -72,7 +73,7 @@ export function ensureLfgPosts(maxAge = 60e3) {
   if (postsP) return postsP;
   if (Date.now() - postsAt < maxAge) return Promise.resolve();
   postsAt = Date.now();
-  postsP = (async () => { try { await meta(); st.posts = await api('GET', '/lfg/posts'); changedPosts(); } catch { /* fora do ar: tenta na próxima */ } finally { postsP = null; } })();
+  postsP = (async () => { try { await meta(); const r = await api('GET', '/lfg/posts'); if (Array.isArray(r)) { st.posts = r; changedPosts(); } } catch { /* fora do ar: tenta na próxima */ } finally { postsP = null; } })();
   return postsP;
 }
 // grupos abertos de outras pessoas (agora ou nas próximas 3 h); gid: só de quem está naquele servidor com você

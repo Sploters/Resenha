@@ -3,6 +3,7 @@
 // Capa: da Steam (link/appid), de jogos fora dela (catálogo Riot/Battle.net/Epic…, ou link de qualquer loja/site) ou imagem própria.
 // Horários no fuso e formato de quem lê (o servidor guarda em UTC).
 import { h, icon, avatar, skeleton, imgUrl } from './util.js';
+import { helpBtn } from './tips.js';
 import { S, api, tryApi, toast, modal, confirmBox, can, PERM, user, channelById, chVisible, guild, notify, menu } from './state.js';
 import { steamInfo, steamApp } from './steamcard.js';
 import { uploadFile } from './upload.js';
@@ -166,7 +167,7 @@ export function renderGuildEvents(main, gid) {
         h('div.ev-step', h('span.ev-stepn', '3'), h('div', h('b', 'Aviso na hora certa'), h('small', 'Com som, 30 min antes')))),
         h('button.btn.ev-cta', { onclick: () => eventModal(gid) }, icon('plus', 16), 'Marcar evento')]);
     root.replaceChildren(
-      h('div#topbar', h('span.hash', icon('calendar', 24)), h('span', 'Eventos'), h('span.topic', g?.name || '')),
+      h('div#topbar', h('span.hash', icon('calendar', 24)), h('span', 'Eventos'), h('span.topic', g?.name || ''), h('div.spacer'), helpBtn('events')),
       h('div.cbody', h('div.ev-wrap',
         h('header.ev-head',
           h('div.ev-headt', h('h1', 'Eventos'), h('p', data ? (upcoming ? `${now.length ? now.length + ' acontecendo agora · ' : ''}${next.length} ${next.length === 1 ? 'marcado' : 'marcados'} em ${g?.name || 'este servidor'}` : `Jogatinas marcadas em ${g?.name || 'este servidor'}`) : ' ')),

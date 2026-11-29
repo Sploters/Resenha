@@ -112,7 +112,7 @@ function postModal(ch) {
   const paint = () => prev.replaceChildren(...files.map((f, i) => h('div.gal-pv', f.type.startsWith('image/') ? h('img', { src: f._u ||= URL.createObjectURL(f), alt: '' }) : h('span.gal-vid', h('i', icon('play', 18)), h('small', f.name)),
     h('button.x', { type: 'button', title: 'Tirar', onclick: () => { URL.revokeObjectURL(f._u); files.splice(i, 1); paint(); } }, icon('x', 12)))),
     h('button.gal-pick', { type: 'button', onclick: () => inp.click() }, icon('plus', 22), h('small', files.length ? 'Mais' : 'Escolher fotos ou vídeos')));
-  inp.onchange = () => { files.push(...[...inp.files].filter(f => /^(image|video)\//.test(f.type))).slice(0, 10); files = files.slice(0, 10); inp.value = ''; paint(); };
+  inp.onchange = () => { files.push(...[...inp.files].filter(f => /^(image|video)\//.test(f.type))); files = files.slice(0, 10); inp.value = ''; paint(); };
   paint();
   modal('Postar na galeria', `#${ctx.chName(ch)}`, h('div.gal-new', inp, prev, h('label.f', 'Legenda', cap), h('label.chk', spoil, h('span', 'Marcar como spoiler (fica borrado até clicarem)')), status),
     [{ label: 'Cancelar', cls: 'link', fn: () => files.forEach(f => f._u && URL.revokeObjectURL(f._u)) }, { label: 'Postar', fn: async () => {

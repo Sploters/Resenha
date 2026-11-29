@@ -16,7 +16,7 @@ rmRetry(DATA);
 const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41399', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
-const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', protocolTimeout: 240000, args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', protocolTimeout: 240000, args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox', ...(process.env.EXTRA_ARGS ? process.env.EXTRA_ARGS.split(' ') : [])] });
 try {
   const ra = await api('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' });
   const g = await api(ra.token, 'POST', '/guilds', { name: 'Clipes' });
@@ -27,11 +27,13 @@ try {
   const cid = await p.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0).id, g.id);
   // clipe de ~14 s a ~20 Mbps (cena agitada), com um quadro-chave por segundo, como os do app
   const made = await p.evaluate(async () => {
-    // cena com muito movimento e detalhe (centenas de formas novas por quadro), que o codificador consegue apertar
+    // cena com muito movimento e detalhe (150 formas mexendo e texto rolando), que o codificador consegue apertar.
+    // Sem texto aleatório novo a cada quadro: isso é ruído puro, que o codificador por software (máquina do GitHub, sem
+    // placa) não aperta até a taxa pedida (só a placa de vídeo conseguia); um jogo de verdade não é assim
     const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d'); let n = 0;
     const tick = () => { n++; x.fillStyle = `hsl(${n % 360} 50% 30%)`; x.fillRect(0, 0, 1280, 720);
-      for (let i = 0; i < 600; i++) { x.fillStyle = `hsl(${(i * 37 + n * 11) % 360} 70% ${30 + (i * 13) % 50}%)`; x.fillRect((i * 97 + n * (3 + i % 7)) % 1280, (i * 53 + n * (2 + i % 5)) % 720, 8 + i % 50, 8 + (i * 7) % 40); }
-      x.fillStyle = '#fff'; x.font = '20px monospace'; for (let k = 0; k < 30; k++) x.fillText(Math.random().toString(36).repeat(4), 10, 24 * k + 20); };
+      for (let i = 0; i < 150; i++) { x.fillStyle = `hsl(${(i * 37 + n * 11) % 360} 70% ${30 + (i * 13) % 50}%)`; x.fillRect((i * 97 + n * (3 + i % 7)) % 1280, (i * 53 + n * (2 + i % 5)) % 720, 8 + i % 50, 8 + (i * 7) % 40); }
+      x.fillStyle = '#fff'; x.font = '20px monospace'; for (let k = 0; k < 30; k++) x.fillText(`linha ${k} quadro ${n}`.repeat(3), 10 + (n * (k % 5 + 1)) % 200, 24 * k + 20); };
     tick(); const iv = setInterval(tick, 33);
     const ac = new AudioContext(), osc = ac.createOscillator(), dst = ac.createMediaStreamDestination(); osc.connect(dst); osc.start();
     const st = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dst.stream.getAudioTracks()]);
@@ -55,6 +57,15 @@ try {
   await p.evaluate(() => { localStorage.lc_upBps = String(100 * 1048576); });
   const r1 = await post('rapida'), c1 = await lastClip(), s1 = await sizeOf(c1.url);
   ok(r1.ok && c1.title === 'rapida' && Math.abs(s1 - made.size) < 1024, 'internet rápida: vai o original', { s1, orig: made.size, ms: r1.ms });
+
+  // diagnóstico: quanto tempo a compressão leva nesta máquina, e com que codificador
+  const diag = await p.evaluate(async () => {
+    const { shrinkClip } = await window.__lc.import('cliprecode.js'), t0 = performance.now();
+    const hw = {}; for (const c of ['avc1.640033', 'vp8']) for (const h of ['prefer-hardware', 'no-preference']) hw[c + ':' + h] = (await VideoEncoder.isConfigSupported({ codec: c, width: 1280, height: 720, bitrate: 3e6, framerate: 30, hardwareAcceleration: h, ...(c.startsWith('avc') ? { avc: { format: 'avc' } } : {}) }).catch(() => ({}))).supported || false;
+    try { const r = await shrinkClip(new Uint8Array(await window.__clip.arrayBuffer()), 3e6); return { ms: Math.round(performance.now() - t0), size: r.bytes.length, hw }; }
+    catch (e) { return { erro: e.message, ms: Math.round(performance.now() - t0), hw }; }
+  });
+  console.log('  info compressão nesta máquina', JSON.stringify(diag));
 
   // 2. envio de 1 MB/s, velocidade conhecida
   const cdp = await p.createCDPSession(); await cdp.send('Network.enable');

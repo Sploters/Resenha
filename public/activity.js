@@ -911,6 +911,8 @@ function startSection(stage, redraw) {
 }
 // painel sem nada para mostrar: em vez de "tudo quieto", o caminho certo para cada um
 function emptyNow(stage, x) {
+  // com os Primeiros passos na tela, o "Adicione um amigo" já está lá em cima, e o subtítulo da seção já diz o que aparece aqui
+  if (!x.friends && !S.prefs.anStartOff && stage !== 'veterano') return null;
   if (!x.friends) return h('div.an-guide', icon('users', 28), h('b', 'Aqui aparece a sua turma'),
     h('p', 'Quando você tiver amigos no Resenha, aparece aqui quem está jogando, em chamada ou online, com atalho para entrar junto.'),
     h('div.act-btns', h('button.btn.sm', { type: 'button', onclick: () => { S.view.tab = 'add'; ctx.go('@me'); } }, icon('plus', 14), 'Adicionar amigo'),
@@ -1025,7 +1027,7 @@ export function activityPanel(box) {
     const recent = recentGames(), back = sinceStrip(); // com a faixa "Desde a última vez" não está "tudo quieto"
     const stage = anStage(), start = startSection(stage, draw);
     // sem amigos, o vazio vira o guia (mesmo com outras seções); com amigos, só quando o painel inteiro está vazio
-    if (!now.length && (!friends.length || (!forMe.length && !srv.length && !recent.length && !back))) now.push(emptyNow(stage, usageStats()));
+    if (!now.length && (!friends.length || (!forMe.length && !srv.length && !recent.length && !back))) { const e = emptyNow(stage, usageStats()); if (e) now.push(e); }
     // você também está jogando: linha discreta (dá para esconder o jogo daqui)
     if (mine) now.push(h('div.an-me', gameIcon(mine, 18), h('span', 'Você está jogando ', h('b', mine.game.title)),
       h('button.btn.link.sm', { title: 'Este jogo nunca aparece como atividade', onclick: async () => { if (await tryApi('PUT', `/activity/games/${mine.platform}/${encodeURIComponent(mine.game.id)}`, { hidden: true })) toast('Jogo escondido. Você pode reexibi-lo em Contas vinculadas.'); } }, 'Esconder jogo')));

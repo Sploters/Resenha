@@ -47,14 +47,17 @@ export function renderSide() {
       onkeydown: (e) => { if (e.key === 'Escape' && dmFind.q) { dmFind.q = ''; renderSide(); setTimeout(() => $('#dm-q')?.focus()); } } });
     const sortL = SORT_L[S.prefs.dmSort || 'recent'];
     head = h('div#side-head.sh-plain.dm-head', h('label.dm-q', icon('search', 14), findInput),
-      h('button.dm-sort', { type: 'button', title: 'Ordenar conversas: ' + sortL, 'aria-label': 'Ordenar conversas: ' + sortL, onclick: (e) => dmSortMenu(e) }, icon('sort', 18)));
+      h('button.dm-sort', { type: 'button', 'aria-label': 'Ordenar conversas: ' + sortL, 'data-tn': 'Ordenar conversas', 'data-td': `Agora: ${sortL}. Clique para trocar (recentes, não lidas ou por nome)`, onclick: (e) => dmSortMenu(e) }, icon('sort', 18)));
     const q = dmFind.q.trim().toLowerCase();
     const all = sortedDMs().filter(d => !q || (user(dmPeer(d).id).display_name + ' ' + user(dmPeer(d).id).username).toLowerCase().includes(q));
     const pins = pinnedDMs(), pinned = pins.map(id => all.find(d => dmPeer(d)?.id === id)).filter(Boolean), rest = all.filter(d => !pinned.includes(d));
     list = h('div#side-list.dmlist',
       pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Fixadas'), ...pinned.map(d => dmRow(d, true)),
       rest.length > 0 && pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Conversas'), ...dmRest(rest),
-      !all.length && h('div.dm-empty', q ? 'Nenhuma conversa com esse nome' : [h('p', 'Nenhuma conversa ainda'), h('button.btn', { onclick: () => newMessageModal() }, 'Nova mensagem')]));
+      // sem amigos, "Nova mensagem" não tinha para quem mandar e repetia o "adicione um amigo" do meio da tela
+      !all.length && h('div.dm-empty', q ? 'Nenhuma conversa com esse nome' : [...S.rels.values()].some(r => r.type === 1)
+        ? [h('p', 'Nenhuma conversa ainda'), h('button.btn', { onclick: () => newMessageModal() }, 'Nova mensagem')]
+        : h('p.dm-empty-hint', 'Suas conversas com os amigos aparecem aqui.')));
   } else {
     const g = guild(S.view.gid);
     const menuAt = (el) => { const r = el.getBoundingClientRect(); guildMenu({ preventDefault() { }, clientX: r.left + 8, clientY: r.bottom + 4 }, g); };

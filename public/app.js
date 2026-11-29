@@ -5,6 +5,8 @@ import './nativetest.js';
 import './streamwatch.js'; // transmissão travando: relatório automático para o administrador
 import './mymessages.js';
 import './changelog.js';
+import { initTips } from './tips.js';
+initTips(); // aviso dos botões de ícone no estilo do app (painel de voz, chamada, barra do usuário, atalhos do servidor)
 import './fxui.js';
 import './voicefx.js';
 import './fxicons.js';

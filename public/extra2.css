@@ -416,6 +416,15 @@ html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1
 /* "Primeira vez no Resenha? [Criar uma conta]": separado do Entrar por uma linha, para não parecer o mesmo passo */
 #auth .auth-new { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--divider); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text-muted); text-align: center; }
 #auth .auth-newbtn { min-height: 40px; font-size: 15px; font-weight: 600; }
+/* "Entrar com o celular (QR Code)": contorno discreto logo abaixo do Entrar; troca o cartão pela tela do QR */
+#auth .auth-qrbtn { margin-top: 8px; min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--text); background: transparent; box-shadow: inset 0 0 0 1px var(--divider); }
+#auth .auth-qrbtn:hover { background: var(--bg-mod-hover); }
+#auth .auth-qrbtn .icon { fill: currentColor; color: var(--text-muted); }
+#auth .auth-qrview { display: flex; flex-direction: column; align-items: center; }
+#auth .auth-qrview .auth-qr { width: 100%; max-width: 300px; padding: 4px 0 8px; }
+#auth .auth-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; margin: -8px 0 8px -6px; }
+#auth .auth-back .icon { fill: currentColor; }
+@media (max-width: 830px) { #auth .auth-qrbtn { display: none; } } /* no celular o QR não serve: é ele que lê o código */
 #auth .auth-sep { align-self: stretch; width: 1px; margin: 0 32px; background: var(--divider); }
 #auth .auth-qr { flex: none; width: 240px; text-align: center; }
 #auth .auth-qr h2 { margin: 26px 0 8px; font-size: 22px; color: var(--header); }

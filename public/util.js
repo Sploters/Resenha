@@ -236,6 +236,8 @@ const I = {
   copy: 'M16 1H4a2 2 0 0 0-2 2v14h2V3h12Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11Z',
   external: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2ZM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3Z',
   chevl: 'M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12Z',
+  qrcode: 'M3 11h8V3H3Zm2-6h4v4H5ZM3 21h8v-8H3Zm2-6h4v4H5Zm8-12v8h8V3Zm6 6h-4V5h4Zm0 10h2v2h-2Zm-6-6h2v2h-2Zm2 2h2v2h-2Zm-2 2h2v2h-2Zm2 2h2v2h-2Zm2-2h2v2h-2Zm0-4h2v2h-2Zm2 2h2v2h-2Z',
+  help: 'M11 18h2v-2h-2Zm1-16a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm0-14a4 4 0 0 0-4 4h2a2 2 0 1 1 4 0c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5a4 4 0 0 0-4-4Z',
   chevr: 'M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6Z',
   link: 'M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12ZM8 13h8v-2H8Zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10Z',
   // ícones que substituem emojis da interface (mesmo estilo sólido 24x24)

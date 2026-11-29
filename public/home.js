@@ -22,6 +22,20 @@ export function renderActiveNow() {
   activityPanel(box);
 }
 // lista de amigos única, separada como a lista de membros: Pedidos, Online e Offline, cada grupo recolhível (fica salvo)
+// o seu nome de usuário com "Copiar": é o que o amigo precisa digitar para te adicionar
+function myNameChip() {
+  const b = h('button.nf-copy', { type: 'button', onclick: () => { (navigator.clipboard?.writeText(S.me.username) || Promise.reject()).then(() => { b.textContent = 'Copiado'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copiar'; b.classList.remove('ok'); }, 1600); }, () => { }); } }, 'Copiar');
+  return h('span.nf-chip', h('span.nf-at', '@' + S.me.username), b);
+}
+// ninguém na lista ainda (nem pedido): um convite só, com os dois caminhos (procurar o amigo ou passar o seu nome)
+function noFriends(add) {
+  return h('div.nofriends',
+    h('div.nf-art', icon('users', 34)),
+    h('h2', 'Adicione seus amigos'),
+    h('p', 'No Resenha você adiciona alguém pelo nome de usuário. Procure o nome do seu amigo ou mande o seu para ele.'),
+    h('button.btn.nf-add', { type: 'button', onclick: add }, icon('plus', 16), 'Adicionar amigo'),
+    h('div.nf-mine', h('span', 'Seu nome de usuário'), myNameChip()));
+}
 const friendCol = (() => { try { return JSON.parse(localStorage.getItem('lc_fcol') || '{}'); } catch { return {}; } })();
 export function renderHome(main) {
   if (S.view.tab !== 'add') S.view.tab = 'list'; // Online e Todos viraram uma lista só; bloqueados: Privacidade e segurança; a atividade virou o painel "Ativo agora"
@@ -35,7 +49,8 @@ export function renderHome(main) {
     if (tab === 'add') {
       const inp = h('input', { placeholder: 'Digite o nome de usuário exato', onkeydown: (e) => e.key === 'Enter' && send() }), msg = h('div', { style: { marginTop: '8px', fontSize: '14px' } });
       const send = async () => { try { await api('POST', '/relationships', { username: inp.value }); msg.style.color = 'var(--green)'; msg.textContent = `Pedido de amizade enviado para ${inp.value}.`; inp.value = ''; } catch (e) { msg.style.color = 'var(--red)'; msg.textContent = e.message; } };
-      return pane.append(h('h2', { style: { margin: '0 0 4px', color: 'var(--header)', fontSize: '16px' } }, 'Adicionar amigo'), h('p', { style: { color: 'var(--text-muted)', margin: '0 0 16px' } }, 'Você pode adicionar amigos pelo nome de usuário.'), h('div.addf', inp, h('button.btn', { onclick: send }, 'Enviar pedido')), msg);
+      return pane.append(h('h2', { style: { margin: '0 0 4px', color: 'var(--header)', fontSize: '16px' } }, 'Adicionar amigo'), h('p', { style: { color: 'var(--text-muted)', margin: '0 0 16px' } }, 'Você pode adicionar amigos pelo nome de usuário.'), h('div.addf', inp, h('button.btn', { onclick: send }, 'Enviar pedido')), msg,
+        h('div.nf-mine.nf-inline', h('span', 'Ou passe o seu para eles:'), myNameChip()));
     }
     const t = q.value.trim().toLowerCase();
     const st = (r) => S.users.get(r.user.id)?.status || 'offline';
@@ -50,6 +65,8 @@ export function renderHome(main) {
     ].filter(([, , l]) => l.length);
     const isCol = (k) => !t && !!friendCol[k]; // buscando: tudo aberto
     const toggle = (k) => { friendCol[k] = !isCol(k); try { localStorage.setItem('lc_fcol', JSON.stringify(friendCol)); } catch { } draw(); };
+    // ninguém na lista ainda: o convite no lugar da busca (não há o que buscar)
+    if (!list.length && !t && !rels.some(r => r.type === 1 || r.type === 3 || r.type === 4)) return pane.append(noFriends(() => { S.view.tab = 'add'; viewTransition(() => renderHome(main)); }));
     pane.append(h('div.fctl', q));
     if (!list.length) return pane.append(h('div.empty', { style: { marginTop: '60px' } }, h('div.empty-ic', icon('moon', 48)), h('p', t ? 'Ninguém com esse nome.' : 'Ninguém por aqui ainda. Que tal adicionar um amigo?')));
     for (const [k, name, l] of groups) {

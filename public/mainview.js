@@ -4,6 +4,7 @@ import { renderGallery, renderDoc } from './chkinds.js';
 import { renderGuildEvents } from './events.js';
 import { renderGuildWishlist } from './games.js';
 import { h, icon, avatar, screenSkeleton } from './util.js';
+import { helpBtn } from './tips.js';
 import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan } from './state.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
@@ -87,6 +88,7 @@ export function renderMain() {
       h('div.spacer'),
       // sala de voz: só o botão que mostra o chat; aberto, ele vira o X no topo do próprio chat
       vc && h('div#vc-layout-slot'),
+      vc && helpBtn('voice'),
       vc ? !chatOpen && h('button#vc-chat-btn.ibtn' + (S.unread[ch.id] ? '.unread' : ''), { title: 'Mostrar chat', onclick: () => toggleVcChat(ch) }, icon('dm')) : [
         dm && peer && !user(peer.id).bot && playTogetherBtn(peer), // "Jogar juntos" (playtogether.js)
         dm && h('button#e2-btn.ibtn.e2-off', { title: 'Criptografia de ponta a ponta', 'aria-label': 'Criptografia de ponta a ponta', onclick: () => e2eeClick(ch) }, icon('lock')),

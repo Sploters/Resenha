@@ -73,7 +73,7 @@ function forgotHelp() {
   modal('Esqueceu sua senha?', null, h('div.auth-forgot',
     h('p', 'O Resenha roda no servidor de vocês, então não há e-mail de recuperação. Dá para voltar de dois jeitos:'),
     h('ol',
-      h('li', h('b', 'Entre com o QR Code'), ' (ao lado), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
+      h('li', h('b', 'Entre com o QR Code'), ' (botão "Entrar com o celular"), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
       h('li', h('b', 'Peça ao administrador do servidor'), ' para redefinir sua senha. Ele roda no servidor: ', h('code', 'node scripts/reset-password.mjs <usuário> <senha nova>'), '.'))),
   [{ label: 'Entendi' }]);
 }
@@ -121,10 +121,15 @@ export function renderAuth(root, mode, o) {
     !login && req('Confirmar senha', p2),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
     err, go,
+    // QR Code: um botão discreto que troca o cartão pela tela do QR (antes ele ocupava meia tela até para quem nem tem conta)
+    login && !o.qrPending && h('button.btn.block.auth-qrbtn', { type: 'button', onclick: () => showQr() }, icon('qrcode', 18), 'Entrar com o celular (QR Code)'),
     // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
     login ? h('div.auth-new', h('span', 'Primeira vez no Resenha?'), h('button.btn.block.grey.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
       : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar')));
-  const card = h('div.auth-card' + (login ? '.two' : ''), form, login && !o.qrPending && [h('div.auth-sep'), qrPanel(o.onToken)]);
+  const card = h('div.auth-card', form);
+  const showQr = () => card.replaceChildren(h('div.auth-qrview',
+    h('button.btn.link.auth-back', { type: 'button', onclick: () => renderAuth(root, 'login', o) }, icon('chevl', 18), 'Voltar'),
+    qrPanel(o.onToken)));
   root.replaceChildren(
     h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),
     card);

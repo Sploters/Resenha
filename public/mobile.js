@@ -6,10 +6,11 @@
 //    esquerda abre (arrastar para a esquerda fecha), como nos apps de celular.
 // 3) Barra do topo do canal: quando os botões não cabem (celular, janela estreita, tablet), os menos usados vão para um
 //    botão "Mais opções" no fim da barra, em vez de saírem da tela. Nenhum botão some: todos ficam no menu.
+// 5) Primeira vez no celular: tour de 4 passos pela barra de baixo, uma vez por conta (S.prefs.mobTour).
 // 4) Navegação inferior no celular (como nos apps): Servidores (abre a gaveta), Amigos, Jogos, Caixa de entrada (com o
 //    número de menções e pedidos) e Você. Some dentro de uma conversa (volta com a gaveta) e com o teclado aberto.
 import { h, icon } from './util.js';
-import { S, menu } from './state.js';
+import { S, menu, savePrefs } from './state.js';
 import { go } from './nav.js';
 import { showInbox, inboxBadge } from './inbox.js';
 
@@ -136,6 +137,45 @@ function syncNav() {
   for (const b of mnav.children) b.classList.toggle('on', b.dataset.tab === on);
   const ib = mnav.querySelector('[data-tab=inbox] .mn-ic'), badge = inboxBadge();
   ib.querySelector('.ibadge')?.remove(); if (badge) ib.append(badge);
+  maybeTour();
+}
+// ---------- 5) primeira vez no celular: tour curto pela barra de baixo (uma vez por conta, S.prefs.mobTour) ----------
+// cada passo acende uma aba (o resto escurece) e diz numa frase o que tem ali; "Pular" sempre à mão
+const TOUR = [
+  ['servers', 'Servidores', 'Seus servidores e os canais de cada um. Toque para abrir a lista.'],
+  ['home', 'Amigos', 'Seus amigos, as conversas e quem está jogando ou numa chamada agora.'],
+  ['inbox', 'Caixa de entrada', 'Menções, pedidos de amizade e convites que chegaram para você.'],
+  ['me', 'Você', 'Seu perfil e as configurações: conta, microfone, notificações e aparência.'],
+];
+let tourT = 0, touring = false;
+function maybeTour() {
+  if (touring || tourT || S.prefs?.mobTour || !S.me) return;
+  if (navigator.webdriver && !window.__forceTour) return; // testes automáticos no tamanho de celular não ganham o tour no meio
+  // espera as preferências da conta chegarem (num aparelho novo, quem já viu o tour não vê de novo)
+  tourT = setTimeout(() => { tourT = 0; if (!S.prefs?.mobTour && mnav && !mnav.hidden && narrow.matches && !document.querySelector('.backdrop')) runTour(); }, 2500);
+}
+function runTour() {
+  touring = true;
+  const spot = h('div.mt-spot'), card = h('div.mt-card', { role: 'dialog', 'aria-live': 'polite' }), wrap = h('div.mt-wrap', spot, card);
+  document.body.append(wrap);
+  let i = 0, place;
+  const onResize = () => place?.();
+  // não trava o app: o toque fora do cartão passa para o que está embaixo e encerra o tour (conta como visto)
+  const outside = (e) => { if (!(e.target instanceof Element && e.target.closest('.mt-card'))) end(); };
+  const end = () => { if (!touring) return; touring = false; wrap.remove(); removeEventListener('resize', onResize); document.removeEventListener('pointerdown', outside, true); S.prefs.mobTour = true; savePrefs(); };
+  document.addEventListener('pointerdown', outside, true);
+  const step = () => {
+    const [id, t, d] = TOUR[i], b = mnav.querySelector(`[data-tab=${id}]`);
+    if (!b) return end();
+    place = () => { const r = b.getBoundingClientRect(); Object.assign(spot.style, { left: `${r.left + 4}px`, top: `${r.top + 2}px`, width: `${r.width - 8}px`, height: `${r.height - 4}px` }); card.style.bottom = `${window.innerHeight - r.top + 14}px`; card.style.setProperty('--ax', `${Math.round(r.left + r.width / 2)}px`); };
+    const last = i === TOUR.length - 1;
+    card.replaceChildren(h('div.mt-n', `${i + 1} de ${TOUR.length}`), h('b', t), h('p', d),
+      h('div.mt-acts', h('button.btn.link.sm', { type: 'button', onclick: end }, 'Pular'),
+        h('button.btn.sm', { type: 'button', onclick: () => { if (last) return end(); i++; step(); } }, last ? 'Entendi' : 'Próximo')));
+    place();
+  };
+  addEventListener('resize', onResize);
+  step();
 }
 document.addEventListener('focusin', (e) => { if (!e.target.closest?.('#composer') && e.target.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]), [contenteditable=true]')) { typing = true; syncNav(); } });
 document.addEventListener('focusout', () => { typing = false; setTimeout(syncNav, 50); });

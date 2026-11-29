@@ -5,6 +5,7 @@
 // - Configurações → Contas vinculadas: quem vê, sincronizar a Steam e a sua wishlist
 // O servidor decide quem cada um pode ver; aqui só se mostra o que ele mandou.
 import { h, icon, avatar, skeleton } from './util.js';
+import { helpBtn } from './tips.js';
 import { S, tryApi, toast, modal, notify } from './state.js';
 import { steamInfo } from './steamcard.js';
 import { playingSteam } from './activity.js';
@@ -166,7 +167,7 @@ export function renderGuildWishlist(main, gid) {
     const d = gw.data;
     const tabs = [['wish', 'Mais desejados'], ['sale', 'Em promoção'], ['nobody', 'Ninguém tem']].map(([k, l]) => h('button.ctab' + (gw.sort === k ? '.on' : ''), { onclick: () => { gw.sort = k; gw.shown = WISH_PAGE; draw(); if (k === 'sale') loadPrices(); } }, l));
     root.replaceChildren(
-      h('div#topbar', h('span.hash', icon('gift', 24)), h('span', 'Wishlist'), h('span.topic', d ? (d.items.length ? `${d.items.length} ${d.items.length === 1 ? 'jogo desejado' : 'jogos desejados'} por ${d.wishers} ${d.wishers === 1 ? 'pessoa' : 'pessoas'} de ${g?.name || 'este servidor'}` : g?.name || '') : '')),
+      h('div#topbar', h('span.hash', icon('gift', 24)), h('span', 'Wishlist'), h('span.topic', d ? (d.items.length ? `${d.items.length} ${d.items.length === 1 ? 'jogo desejado' : 'jogos desejados'} por ${d.wishers} ${d.wishers === 1 ? 'pessoa' : 'pessoas'} de ${g?.name || 'este servidor'}` : g?.name || '') : ''), h('div.spacer'), helpBtn('wishlist')),
       h('div.cbody', h('div.ctool', h('div.ctabs', tabs), search, h('button.btn.grey.sm', { onclick: openMyGames }, icon('gear', 14), 'Minha wishlist')), listBox));
     drawList();
   };
