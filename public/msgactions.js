@@ -4,7 +4,7 @@ import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gi
 import { favMenuItems } from './mediafavs.js';
 import { undoImportModal } from './importer.js';
 import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
-import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh } from './state.js';
+import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
 import { mentionUser } from './plugins.js';
@@ -16,6 +16,7 @@ import { loadChannel, renderMessages, msgEl, showNewFrom } from './chat.js';
 import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
 import { reminderItem, saveItem } from './reminders.js';
+import { reactionFace } from './msgcards.js';
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes
@@ -56,32 +57,34 @@ function forwardModal(m) {
 }
 export function msgMenu(e, m) {
   const ch = channelById(m.channel_id), gid = ch.guild_id, mine = m.author_id === S.me.id, mod = gid && can(gid, PERM.MANAGE_MESSAGES) || (!gid && false);
-  menu(e, [
-    { label: 'Adicionar reação', fn: () => emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)) },
-    { label: 'Responder', fn: () => setReply(m) },
-    !mine && { label: 'Mencionar', fn: () => mentionUser(m.author_id) },
-    m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
-    { label: 'Copiar link da mensagem', hint: 'Quem abrir vai direto para ela', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${gid || '@me'}/${m.channel_id}/${m.id}`); toast('Link da mensagem copiado'); } },
-    pearlMenuItem(m, gid),
-    reminderItem(m),
-    saveItem(m),
-    m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
-    canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
-    ...favMenuItems(m),
-    isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) },
-    m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
-    mine && !m.poll && !m.event && { label: 'Editar mensagem', fn: () => { S.editing = m.id; renderMessages(true); } },
-    (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
-    ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
-    m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => undoImportModal(ch) },
-    S.prefs.devMode && { label: 'Copiar ID da mensagem', fn: () => navigator.clipboard?.writeText(m.id) },
+  // em grupos, com divisória entre eles (radar V22: eram 18 itens soltos): reagir | responder | copiar | guardar para
+  // depois | mostrar | marcar | apagar. No topo, as 3 reações rápidas (no celular é por aqui que se reage)
+  const rec = (Array.isArray(S.prefs.emojiRecent) ? S.prefs.emojiRecent : []).slice(0, 3), quick = [...rec, ...['👍', '😂', '🔥'].filter(x => !rec.includes(x))].slice(0, 3);
+  const quickRow = m.type !== 1 && S.prefs.quickReacts !== false && { node: h('div.mq', quick.map(em => h('button.mq-r', { type: 'button', title: 'Reagir com ' + em, onclick: () => { const r = m.reactions?.find(x => x.emoji === em); react(m, em, !r?.users.includes(S.me.id)); closeFloating(); } }, reactionFace(em))),
+    h('button.mq-r.mq-more', { type: 'button', title: 'Outra reação', onclick: () => { closeFloating(); emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)); } }, icon('smile', 18))) };
+  const groups = [
+    [quickRow, !quickRow && { label: 'Adicionar reação', fn: () => emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)) }],
+    [{ label: 'Responder', fn: () => setReply(m) },
+      !mine && { label: 'Mencionar', fn: () => mentionUser(m.author_id) },
+      canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
+      mine && !m.poll && !m.event && { label: 'Editar mensagem', fn: () => { S.editing = m.id; renderMessages(true); } }],
+    [m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
+      { label: 'Copiar link da mensagem', hint: 'Quem abrir vai direto para ela', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${gid || '@me'}/${m.channel_id}/${m.id}`); toast('Link da mensagem copiado'); } },
+      S.prefs.devMode && { label: 'Copiar ID da mensagem', fn: () => navigator.clipboard?.writeText(m.id) }],
+    [reminderItem(m), saveItem(m), pearlMenuItem(m, gid),
+      m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
+      ...favMenuItems(m),
+      isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) }],
+    [m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
+      (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
+      ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
+      m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => undoImportModal(ch) }],
     // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)
-    gid && !mine && m.type !== 1 && '-',
-    ...(!gid || mine || m.type === 1 ? [] : flaggedMap.has(m.id) ? [{ label: 'Desfazer marcação', fn: () => unflagMessage(m, () => { delete m._show; refreshMsg(m); }) }]
-      : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar…', hint: 'Com o motivo, para a moderação', danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }]),
-    (mine || mod) && '-',
-    (mine || mod) && { label: 'Apagar mensagem', danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } },
-  ]);
+    !gid || mine || m.type === 1 ? [] : flaggedMap.has(m.id) ? [{ label: 'Desfazer marcação', fn: () => unflagMessage(m, () => { delete m._show; refreshMsg(m); }) }]
+      : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar…', hint: 'Com o motivo, para a moderação', danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],
+    [(mine || mod) && { label: 'Apagar mensagem', danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } }],
+  ].map(g => g.filter(Boolean)).filter(g => g.length);
+  menu(e, groups.flatMap((g, i) => (i ? ['-', ...g] : g)));
 }
 // ---------- spoiler em mensagens (inclusive de outras pessoas) ----------
 // para todos: o autor ou um moderador marca (servidor guarda; m.spoiler). Só para mim: fica nas preferências da conta
