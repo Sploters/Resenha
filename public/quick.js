@@ -164,6 +164,12 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
     document.getElementById('layer').append(fly);
     const rr = row.getBoundingClientRect(), card = body.closest('.popout').getBoundingClientRect(), fb = fly.getBoundingClientRect();
     const right = card.right + 6, left = card.left - fb.width - 6;
+    if (right + fb.width > innerWidth - 8 && left < 8) { // tela estreita (celular): sem espaço dos lados, abre embaixo da linha, por cima do cartão
+      fly.style.zIndex = String((parseInt(getComputedStyle(body.closest('.popout')).zIndex) || 100) + 1);
+      fly.style.left = Math.max(8, Math.min(rr.left + 16, innerWidth - fb.width - 8)) + 'px';
+      fly.style.top = (rr.bottom + 4 + fb.height <= innerHeight - 8 ? rr.bottom + 4 : Math.max(8, rr.top - fb.height - 4)) + 'px';
+      return;
+    }
     fly.style.left = (right + fb.width <= innerWidth - 8 ? right : Math.max(8, left)) + 'px';
     fly.style.top = Math.max(8, Math.min(rr.top - 6, innerHeight - fb.height - 8)) + 'px';
   };
