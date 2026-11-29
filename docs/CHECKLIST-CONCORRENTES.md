@@ -47,7 +47,7 @@ Ordem de trabalho das ideias aprovadas em `docs/historico/CONCORRENTES.md` (seç
 
 ## 7. Migração do Discord
 - [x] Importar a estrutura do servidor por link de modelo (canais, categorias, cargos, permissões) — `7cdac73`, `server/discordimport.js`. Emojis não vêm no modelo do Discord.
-- [ ] Guia "Vindo do Discord?".
+- [x] Guia "Vindo do Discord?" — Configurações → Ajuda → Vindo do Discord? (`public/fromdiscord.js`): trazer o servidor, onde fica cada coisa e o que muda.
 
 ## 8. E2EE mais ampla
 - [ ] DMs em grupo.

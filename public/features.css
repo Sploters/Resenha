@@ -3152,3 +3152,10 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .toolbar .tq-r:last-child { border-right: 1px solid var(--bg-tert); }
 /* sino ao passar o mouse na sala de voz (public/side.js) */
 .ch .vwatch-hover svg { fill: currentColor; } @media (hover: none) { .ch .vwatch-hover { display: none !important; } }
+/* "Vindo do Discord?" (public/fromdiscord.js) */
+.fd h3 { display: flex; align-items: center; gap: 6px; margin: 22px 0 8px; color: var(--header); font-size: 15px; } .fd h3 svg { fill: currentColor; }
+.fd-t { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--bg-sec); border-radius: 8px; overflow: hidden; }
+.fd-t th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); padding: 8px 12px; border-bottom: 1px solid var(--divider); }
+.fd-t td { padding: 9px 12px; vertical-align: top; color: var(--text); border-bottom: 1px solid var(--divider); line-height: 1.4; } .fd-t tr:last-child td { border-bottom: 0; }
+.fd-t td:first-child { width: 34%; } .fd-t td b { color: var(--header); font-weight: 600; }
+@media (max-width: 640px) { .fd-t, .fd-t tbody, .fd-t tr, .fd-t td { display: block; width: 100% !important; } .fd-t thead { display: none; } .fd-t td:first-child { padding-bottom: 0; border-bottom: 0; } }
