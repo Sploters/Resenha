@@ -36,6 +36,15 @@ await sleep(2500);
 const sent = (await msgs()).find(m => m.content === 'bom dia, turma! ☀️');
 ok(sent && sent.author_id === beto.id, 'na hora sai sozinha, como mensagem do beto');
 ok((await call(beto.tok, 'GET', '/scheduled')).data.length === 0, 'depois de sair, some da lista');
+ok(!q.some(m => m.t === 'READ_STATE' && m.d.channel_id === text.id), 'sair sozinha não marca o canal como lido nos aparelhos do beto (radar M12)');
+// resposta agendada com "@ Desligado": não marca a ana
+const orig = (await call(ana.tok, 'POST', `/channels/${text.id}/messages`, { content: 'pergunta da ana' })).data;
+await call(beto.tok, 'POST', `/channels/${text.id}/scheduled`, { content: 'resposta sem marcar', send_at: soon(), reply_to: orig.id, reply_ping: false });
+await sleep(2500);
+const rsm = (await msgs()).find(m => m.content === 'resposta sem marcar');
+const { DatabaseSync } = await import('node:sqlite'); const dbm = new DatabaseSync('./.testdata-scheduled/resenha.db');
+const pinged = dbm.prepare("SELECT 1 x FROM mentions WHERE message_id=? AND user_id=? AND kind<>'reply'").get(rsm?.id, ana.id); dbm.close();
+ok(rsm && rsm.reply?.id === orig.id && !pinged, 'resposta agendada com "@ Desligado" sai sem marcar a ana');
 
 const s2 = (await call(beto.tok, 'POST', `/channels/${text.id}/scheduled`, { content: 'rascunho', send_at: Date.now() + 3600e3 })).data;
 ok((await call(beto.tok, 'PATCH', `/scheduled/${s2.id}`, { content: 'editada' })).data.content === 'editada', 'editar o texto');

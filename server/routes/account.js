@@ -61,6 +61,8 @@ export function mountAccount(app, d) {
       dispatch([r.id], 'STATUS_UNTIL', untilOf(r.id));
     }
   }
+  // índices parciais: a busca dos prazos vencidos olha só quem tem prazo (antes lia a tabela de usuários inteira a cada 20 s)
+  try { d.db?.exec('CREATE INDEX IF NOT EXISTS users_status_until ON users(status_until) WHERE status_until IS NOT NULL; CREATE INDEX IF NOT EXISTS users_cs_until ON users(custom_status_until) WHERE custom_status_until IS NOT NULL;'); } catch { /* sem índice: funciona igual, só mais lento */ }
   setInterval(() => { try { expireStatus(); } catch (e) { console.error(e); } }, +process.env.STATUS_TICK_MS || 20e3).unref();
   app.post('/api/me/password', auth, wrap((req, res) => {
     const u = getUser(req.uid);

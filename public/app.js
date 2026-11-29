@@ -47,6 +47,7 @@ import './gamestabs.js';
 import { initIntents, openIntentModal } from './intents.js';
 import { initBora } from './bora.js';
 import { initVoiceWatch } from './voicewatch.js';
+import './banners.js'; // avisos flutuantes empilhados (radar M13)
 import { initReminders } from './reminders.js';
 import { eventModal } from './events.js';
 import './callrate.js';

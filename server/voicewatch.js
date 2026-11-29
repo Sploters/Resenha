@@ -26,7 +26,8 @@ export function mountVoiceWatch(app, d) {
   const fired = new Map(); // uid -> instantes dos avisos da última hora
   const budgetOk = (uid) => { const t = now(), l = (fired.get(uid) || []).filter(x => t - x < 3600e3); fired.set(uid, l); return l.length < PER_HOUR; };
   const sweep = () => run('DELETE FROM voice_watches WHERE expires_at<=?', now());
-  setInterval(sweep, 10 * 60e3).unref?.();
+  // a cada 10 min: tira os vencidos e esquece quem não recebe aviso há mais de 1 h (o mapa não cresce para sempre)
+  setInterval(() => { try { sweep(); const t = now(); for (const [u, l] of fired) if (!l.some(x => t - x < 3600e3)) fired.delete(u); } catch (e) { console.error('[sino]', e.message); } }, 10 * 60e3).unref?.();
 
   function obj(w) {
     const base = { kind: w.kind, target: w.target_id, min: w.min_people || null, expires_at: w.expires_at, created_at: w.created_at };
@@ -63,9 +64,9 @@ export function mountVoiceWatch(app, d) {
   }));
 
   function fire(w, ch, people, reason, who) {
+    if (!budgetOk(w.user_id)) return; // passou do limite da hora: o pedido continua de pé e avisa numa próxima entrada
     run('DELETE FROM voice_watches WHERE user_id=? AND kind=? AND target_id=?', w.user_id, w.kind, w.target_id); // vale uma vez só
     pushList(w.user_id);
-    if (!budgetOk(w.user_id)) return;
     fired.get(w.user_id).push(now());
     const g = get('SELECT id, name FROM guilds WHERE id=?', ch.guild_id);
     const shown = people.filter(u => presenceVisible(w.user_id, u) && !isInvisible(u)), whoU = who && userPub(who);

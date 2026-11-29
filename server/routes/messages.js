@@ -194,7 +194,7 @@ export function mountMessages(app, d) {
     const id = newId();
     run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
       id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
-    run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
+    if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
     const row = get('SELECT * FROM messages WHERE id=?', id);
     const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
     // resposta marca quem escreveu a original (como o "@ LIGADO" do Discord), a não ser que quem responde desligue (reply_ping: false)
@@ -206,7 +206,7 @@ export function mountMessages(app, d) {
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
     uxFirst(req.uid, 'message');
-    dispatch([req.uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: true, tab: req.get('x-lc-tab') || null }); // respondeu num aparelho: lido em todos
+    if (!req.scheduled) dispatch([req.uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: true, tab: req.get('x-lc-tab') || null }); // respondeu num aparelho: lido em todos
     res.json(ch.guild_id && reputation.slowWait(ch.guild_id, req.uid) ? { ...msg, slow_wait: reputation.slowWait(ch.guild_id, req.uid) } : msg);
   };
   app.post('/api/channels/:id/messages', auth, wrap(sendMessage));
@@ -263,7 +263,8 @@ export function mountMessages(app, d) {
   function sendAs(uid, channelId, body) {
     let status = 200, data = null;
     const res = { headersSent: false, status(c) { status = c; return res; }, json(x) { data = x; res.headersSent = true; return res; } };
-    try { sendMessage({ uid, params: { id: String(channelId) }, body: body || {}, get: () => null }, res); } catch (e) { status = 500; data = { error: e.message }; }
+    // scheduled: não marca o canal como lido (a pessoa não estava lá quando a mensagem saiu)
+    try { sendMessage({ uid, scheduled: true, params: { id: String(channelId) }, body: body || {}, get: () => null }, res); } catch (e) { status = 500; data = { error: e.message }; }
     return { status, data };
   }
   return { sendAs };

@@ -204,7 +204,8 @@ export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, di
   // "Chamar quem falta" (checklist de concorrentes, item 4): na hora do evento, quem organiza avisa de novo quem disse Vou
   // e ainda não está na sala do evento (EVENT_REMINDER kind 'call', com som e "Entrar na sala"). De 15 min antes até o
   // fim; no máximo uma vez a cada 3 min por evento (não vira spam).
-  const called = new Map(); // evento -> último chamado
+  const called = new Map(); // evento -> último chamado (os antigos saem a cada hora)
+  setInterval(() => { const t = now(); for (const [k, at] of called) if (t - at > 3600e3) called.delete(k); }, 3600e3).unref?.();
   app.post('/api/events/:id/call-missing', auth, wrap((req, res) => {
     const e = byId(req.params.id); if (!e || !member(e.guild_id, req.uid)) return bad(res, 'Evento não encontrado', 404);
     if (!canManage(e, req.uid)) return bad(res, 'Só quem criou (ou quem gerencia o servidor) pode chamar', 403);

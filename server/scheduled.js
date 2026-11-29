@@ -24,6 +24,7 @@ export function mountScheduled(app, d) {
     created_at INTEGER NOT NULL, error TEXT, tries INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled_messages(error, send_at);
   CREATE INDEX IF NOT EXISTS scheduled_user ON scheduled_messages(user_id, send_at);`);
+  try { db.exec('ALTER TABLE scheduled_messages ADD COLUMN reply_ping INTEGER NOT NULL DEFAULT 1'); } catch { /* já existe */ } // "@ Ligado/Desligado" da resposta
 
   function obj(s) {
     const ch = get('SELECT c.id, c.name, c.type, c.guild_id, g.name guild_name FROM channels c LEFT JOIN guilds g ON g.id=c.guild_id WHERE c.id=?', s.channel_id);
@@ -48,7 +49,7 @@ export function mountScheduled(app, d) {
     if (get('SELECT COUNT(*) n FROM scheduled_messages WHERE user_id=?', req.uid).n >= MAX_PENDING) return bad(res, `No máximo ${MAX_PENDING} mensagens agendadas`);
     const reply = req.body?.reply_to && /^\d{1,24}$/.test(String(req.body.reply_to)) ? String(req.body.reply_to) : null;
     const id = newId();
-    run('INSERT INTO scheduled_messages(id, user_id, channel_id, content, reply_to, send_at, created_at) VALUES(?,?,?,?,?,?,?)', id, req.uid, ch.id, content, reply, t, now());
+    run('INSERT INTO scheduled_messages(id, user_id, channel_id, content, reply_to, send_at, created_at, reply_ping) VALUES(?,?,?,?,?,?,?,?)', id, req.uid, ch.id, content, reply, t, now(), req.body?.reply_ping === false ? 0 : 1);
     pushList(req.uid);
     res.json(obj(get('SELECT * FROM scheduled_messages WHERE id=?', id)));
   }));
@@ -75,7 +76,7 @@ export function mountScheduled(app, d) {
 
   // manda uma: sucesso apaga; limite de velocidade tenta de novo; regra quebrada guarda o motivo e avisa
   function deliver(s, manual = false) {
-    const r = sendAs(s.user_id, s.channel_id, { content: s.content, ...(s.reply_to ? { reply_to: s.reply_to } : {}) });
+    const r = sendAs(s.user_id, s.channel_id, { content: s.content, ...(s.reply_to ? { reply_to: s.reply_to, reply_ping: s.reply_ping !== 0 } : {}) });
     if (r.status === 200) { run('DELETE FROM scheduled_messages WHERE id=?', s.id); pushList(s.user_id); return r; }
     const why = r.data?.error || 'Não deu para enviar';
     if (!manual && r.status === 429 && now() - s.send_at < RETRY_MS) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
@@ -89,6 +90,6 @@ export function mountScheduled(app, d) {
       try { deliver(s); } catch (e) { log(`[agendadas] ${e.message}`); }
     }
   }
-  const timer = setInterval(tick, TICK_MS); timer.unref?.();
+  const timer = setInterval(() => { try { tick(); } catch (e) { log(`[agendadas] ${e.message}`); } }, TICK_MS); timer.unref?.(); // erro no banco não derruba o servidor
   return { tick, listOf };
 }

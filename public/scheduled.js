@@ -38,7 +38,7 @@ export async function scheduleModal(ch, s = null) {
       const content = text.value.trim(); if (!content) { toast('Escreva a mensagem', true); return false; }
       if (!Number.isFinite(at) || at < Date.now() + 55e3) { toast('Escolha um horário daqui a pelo menos 1 minuto', true); return false; }
       try {
-        const r = s ? await api('PATCH', '/scheduled/' + s.id, { content, send_at: at }) : await api('POST', `/channels/${ch.id}/scheduled`, { content, send_at: at, reply_to: S.replyTo?.id });
+        const r = s ? await api('PATCH', '/scheduled/' + s.id, { content, send_at: at }) : await api('POST', `/channels/${ch.id}/scheduled`, { content, send_at: at, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false });
         S.scheduled = [...S.scheduled.filter(x => x.id !== r.id), r].sort((a, b) => a.send_at - b.send_at); renderSchedBar();
         if (!s && fromComposer && ta?.isConnected) { ta.value = ''; ta.dispatchEvent(new Event('input')); }
         toast(`Mensagem agendada para ${whenText(r.send_at)}`);
