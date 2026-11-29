@@ -309,7 +309,7 @@ export function msgEl(m, prev) {
   if (isIgnored(m.author_id) && !m._show && m.author_id !== S.me.id) return h('div.msg.flagged.ignored', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('eyeoff', 16),
     h('span', 'Mensagem de alguém que você ignorou. '), h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));
   if (flaggedMap.has(m.id) && !m._show) return h('div.msg.flagged', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('shield', 16),
-    h('span', `Você marcou esta mensagem de ${nameOf(m.author_id, gid)} como ${flaggedMap.get(m.id) === 'spam' ? 'spam' : 'ofensiva'}. `),
+    h('span', flaggedMap.get(m.id) === 'spam' ? `Você marcou esta mensagem de ${nameOf(m.author_id, gid)} como spam. ` : `Você denunciou esta mensagem de ${nameOf(m.author_id, gid)}. `), // a denúncia tem vários motivos (radar V15)
     h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));
   const el = h('div.msg' + (grouped ? '.cont' : '.first') + (mentioned ? '.mentioned' : '') + (S.editing === m.id ? '.editing' : '') + (S.replyTo?.id === m.id ? '.qr-target' : ''), { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m), ondblclick: (e) => msgDblClick(e, m) });
   if (!grouped) el.append(h('div.av', { onclick: (e) => !impName && profile(e.currentTarget, m.author_id, gid) }, avatar(a, 40, { status: false })));

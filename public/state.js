@@ -449,7 +449,11 @@ export function menu(e, items, opts = {}) {
     const closeDeeper = () => layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); });
     if (i.sub) {
       const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
-      row.onmouseenter = open; row.onclick = open;
+      // tela estreita (celular): não há espaço para abrir ao lado e o submenu cobria o menu cortando itens (radar V14).
+      // Lá, tocar troca o menu pelo submenu, com "‹ voltar" no topo para o menu de antes
+      const narrow = () => innerWidth <= 640;
+      const swap = () => { const back = { label: '‹ ' + (typeof i.label === 'string' ? i.label : 'Voltar'), keepFloat: false, fn: () => setTimeout(() => menu(e, items, opts), 0) }; picked = true; setTimeout(() => menu(e, [back, '-', ...i.sub], opts), 0); };
+      row.onmouseenter = () => { if (!narrow()) open(); }; row.onclick = () => (narrow() ? swap() : open());
     } else { row.onmouseenter = closeDeeper; row.onclick = () => {
         picked = true;
         if (i.ux) menuHooks.forEach(f => { try { f('pick', e, i.ux); } catch { } }); // telemetria: qual item (rótulo fixo, ex.: 'desenhar')

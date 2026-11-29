@@ -3174,3 +3174,10 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .rpt-opt:hover { background: var(--bg-mod-hover); } .rpt-opt.on { border-color: var(--red, #f23f43); }
 .rpt-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--text-muted); flex: none; } .rpt-opt.on .rpt-dot { border-color: var(--red, #f23f43); box-shadow: inset 0 0 0 3px var(--bg-sec); background: var(--red, #f23f43); }
 .rep-msg .rep-why { display: block; color: var(--text-muted); font-size: 12px; font-style: italic; margin-top: 2px; }
+/* radar V16: "Chamar quem falta" legível nos dois temas (o amarelo puro some no fundo claro) */
+.evcard .ev-call { color: var(--header); } .evcard .ev-call svg { fill: var(--yellow, #f0b232); }
+:root[data-theme="light"] .evcard .ev-call svg { fill: #b7791f; }
+/* radar V17: campo de data e hora das janelas de lembrete e de enviar mais tarde com o mesmo visual dos outros campos */
+.modal input[type="datetime-local"], .modal input[type="time"] { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 8px 10px; font: inherit; color-scheme: dark; min-height: 38px; }
+:root[data-theme="light"] .modal input[type="datetime-local"], :root[data-theme="light"] .modal input[type="time"] { color-scheme: light; }
+.modal input[type="datetime-local"]:focus, .modal input[type="time"]:focus { outline: 2px solid var(--brand); outline-offset: -1px; }

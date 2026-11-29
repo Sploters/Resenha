@@ -27,6 +27,7 @@ try {
   ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /^Denunciar…/.test(i.textContent)); it?.click(); return !!it; }), 'clique direito: "Denunciar…"');
   await P.waitForSelector('.rpt-opts'); await sleep(200);
   ok(await P.evaluate(() => document.querySelectorAll('.rpt-opt').length === 5), 'cinco motivos para escolher');
+  ok(await P.evaluate(() => !document.querySelector('.rpt-opt.on')), 'nenhum motivo marcado de início (radar V15)');
   await P.evaluate(() => [...document.querySelectorAll('.rpt-opt')].find(o => /Assédio/.test(o.textContent)).click());
   await P.type('.rpt input', 'fica mandando isso para todo mundo');
   await P.evaluate(() => [...document.querySelectorAll('.modal .btn')].find(x => x.textContent === 'Denunciar').click()); await sleep(700);

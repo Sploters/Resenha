@@ -463,13 +463,15 @@ function privacyPage(reg) {
     section('Histórico do grupo'), memoryCard(),
     section('Criptografia de ponta a ponta'), e2eeCard(reg),
     section('Suas mensagens'), card(row('Apagar minhas mensagens', 'Apaga de uma vez as mensagens que você enviou.', h('button.btn.red', { onclick: () => openMyMessages() }, 'Abrir')),
-      // rascunhos (server/drafts.js): o servidor guarda o texto que você ainda não enviou, para ele aparecer nos outros aparelhos
-      row('Rascunhos em todos os aparelhos', 'O que você começou a escrever num aparelho aparece no campo dos outros. O servidor guarda o rascunho até você enviar (conversas protegidas nunca). Desligado, fica só neste aparelho e os guardados são apagados.',
-        toggle(S.prefs.syncDrafts !== false, (v) => { S.prefs.syncDrafts = v; savePrefs(); if (!v) tryApi('DELETE', '/drafts'); })),
       factChips([
         ['Onde', 'info', [['globe', 'Tudo'], ['dm', 'Conversas diretas'], ['hash', 'Um servidor'], ['logout', 'Servidores que saiu']]],
         ['Filtros', 'info', [['calendar', 'Período'], ['search', 'Texto'], ['clip', 'Com arquivos']]],
         ['Antes', 'ok', [['eye', 'Mostra quantas e onde'], ['dl', 'Baixar uma cópia']]]])),
+    // rascunhos num cartão próprio (radar V13: no meio do "Apagar minhas mensagens" os chips pareciam ser dele)
+    card(
+      // rascunhos (server/drafts.js): o servidor guarda o texto que você ainda não enviou, para ele aparecer nos outros aparelhos
+      row('Rascunhos em todos os aparelhos', 'O que você começou a escrever num aparelho aparece no campo dos outros. O servidor guarda o rascunho até você enviar (conversas protegidas nunca). Desligado, fica só neste aparelho e os guardados são apagados.',
+        toggle(S.prefs.syncDrafts !== false, (v) => { S.prefs.syncDrafts = v; savePrefs(); if (!v) tryApi('DELETE', '/drafts'); }))),
     section('Usuários bloqueados'), blockedCard(),
     section('Ajudar a melhorar o app'), card(row('Enviar estatísticas de uso anônimas', 'Só contagens, sem dizer quem: por exemplo, quantas vezes o Esc é usado para voltar aos Amigos, quanto demora para abrir um canal, quanto o app desktop usa de processador e memória (em faixas, a cada 5 min) ou quantas pessoas usaram o app hoje. Nunca mensagens nem nomes. Ficam 60 dias.', toggle(uxOn(), (v) => { S.prefs.uxStats = v; if (!v) clearUx(); save(); })),
       factChips([['Envia', 'ok', [['pointer', 'Cliques em botões e abas'], ['info', 'Explicações abertas'], ['search', 'Buscas sem resultado'], ['clock', 'Tempos de carregamento'], ['warn', 'Erros do app'], ['users', 'Uso por dia (sem identificar)']]], ['Nunca', 'no', [['dm', 'Mensagens'], ['user', 'Quem fez'], ['file', 'Arquivos']]]]),

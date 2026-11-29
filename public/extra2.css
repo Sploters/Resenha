@@ -924,3 +924,7 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 /* horário de silêncio (Configurações → Notificações) */
 .np-quiet .qt-range { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; color: var(--text-muted); }
 .np-quiet .qt-time { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: light dark; }
+/* radar V12: status personalizado editando em duas linhas (o texto ocupa a linha toda; "Limpar depois de…" e Salvar embaixo) */
+.mepop .mecs.edit { flex-wrap: wrap; border-radius: 12px; row-gap: 4px; }
+.mepop .mecs.edit input { flex: 1 1 100%; }
+.mepop .mecs.edit .mecs-until { flex: 1 1 auto; max-width: none; }

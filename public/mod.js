@@ -162,13 +162,13 @@ const saveFlagged = () => { try { localStorage.setItem(FKEY, JSON.stringify([...
 // denúncia com motivo (checklist de concorrentes, item 6): o motivo vai para a moderação junto do caso (Reputação)
 const REPORT_WHY = [['ofensa', 'Ofensa ou xingamento'], ['assedio', 'Assédio ou perseguição'], ['improprio', 'Conteúdo impróprio (+18, violência)'], ['golpe', 'Golpe, link perigoso ou fraude'], ['outro', 'Outro motivo']];
 export function reportMessage(m, after) {
-  let pick = 'ofensa';
+  let pick = null; // nada marcado de início: quem denuncia escolhe o motivo (radar V15)
   const opts = h('div.rpt-opts', { role: 'radiogroup' });
   const draw = () => opts.replaceChildren(...REPORT_WHY.map(([k, l]) => h('button.rpt-opt' + (pick === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(pick === k), onclick: () => { pick = k; draw(); } }, h('i.rpt-dot'), l)));
   draw();
   const note = h('input', { type: 'text', maxLength: 240, placeholder: 'Detalhes para a moderação (opcional)' });
   modal('Denunciar mensagem', 'Só a moderação do servidor vê o motivo. A mensagem fica escondida para você.', h('div.rpt', opts, h('label.f', 'Detalhes', note)),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Denunciar', cls: 'red', fn: () => { const l = REPORT_WHY.find(x => x[0] === pick)[1]; flagMessage(m, 'toxic', after, l + (note.value.trim() ? ': ' + note.value.trim() : '')); } }]);
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Denunciar', cls: 'red', fn: () => { if (!pick) { toast('Escolha o motivo da denúncia', true); return false; } const l = REPORT_WHY.find(x => x[0] === pick)[1]; flagMessage(m, 'toxic', after, l + (note.value.trim() ? ': ' + note.value.trim() : '')); } }]);
 }
 export async function flagMessage(m, kind, after, reason) {
   const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/flag`, { kind, ...(reason ? { reason } : {}) }); if (!r) return;
