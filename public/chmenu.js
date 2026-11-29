@@ -1,7 +1,7 @@
 // Menus e configurações de canal: criar, duplicar, sincronizar permissões e editar.
 import { openMyMessages } from './mymessages.js';
 import { importModal } from './importer.js';
-import { h, icon } from './util.js';
+import { h, icon, publicOrigin } from './util.js';
 import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, MUTE_TIMES, muteValue, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
 import { chName } from './chnames.js';
 import { ack } from './unread.js';
@@ -81,6 +81,7 @@ export function channelMenu(e, g, c) {
     c.type === 2 && { label: 'Separar por jogos', checked: !!S.prefs.voiceByGame, fn: () => { S.prefs.voiceByGame = !S.prefs.voiceByGame; savePrefs(); renderSide(); } },
     c.type !== 4 && c.type !== 2 && !window.matchMedia?.('(max-width: 640px)').matches && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
     c.type !== 4 && { label: isFav(c.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', fn: () => toggleFav(c) },
+    c.type !== 4 && { label: 'Copiar link do canal', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${g.id}/${c.id}`); toast('Link do canal copiado: quem abrir vai direto para ele'); } },
     c.type !== 4 && isFav(c.id) && favGroupMenuItem(c.id),
     S.unread[c.id] && { label: 'Marcar como lido', fn: () => ack(c.id, true) },
     // servidor silenciado: o canal (ou a categoria inteira) pode voltar a avisar sem tirar o silêncio do resto
