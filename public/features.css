@@ -239,8 +239,10 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
    ficam à vista com foco de teclado dentro, com o painel de layout aberto e em telas sem hover (toque) */
 #vcall > #topbar, #vcall #stage > .bar { transition: opacity .25s ease, transform .25s ease; }
 @media (hover: hover) {
-  #vcall:not(:hover):not(:focus-within) > #topbar { opacity: 0; transform: translateY(-100%); pointer-events: none; }
-  #vcall:not(:hover):not(:focus-within) #stage > .bar:not(.joinbar) { opacity: 0; transform: translateY(100%); pointer-events: none; }
+  /* só quando há vídeo para ver (câmera ou transmissão): numa sala só de voz não há o que liberar, e os botões sumidos
+     deixavam quem está começando sem saber como sair da chamada */
+  #vcall:has(#stage video):not(:hover):not(:focus-within) > #topbar { opacity: 0; transform: translateY(-100%); pointer-events: none; }
+  #vcall:has(#stage video):not(:hover):not(:focus-within) #stage > .bar:not(.joinbar) { opacity: 0; transform: translateY(100%); pointer-events: none; }
   body:has(.layoutpop) #vcall > #topbar, body:has(.layoutpop) #vcall #stage > .bar { opacity: 1; transform: none; pointer-events: auto; }
 }
 

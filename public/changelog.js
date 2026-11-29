@@ -12,6 +12,7 @@ export const NEWS = [
     id: '2026-11', title: 'Novembro de 2026',
     items: [
       { sec: 'Visual', i: 'palette', t: 'Resenha 2.0', d: 'Grafite com azul elétrico e a fonte Geist. No servidor: capa nova, botão para entrar na call de quem já está lá e contador de mensagens não lidas em cada canal. Prefere como era? Aparência → Layout → Visual clássico.', try: 'appearance' },
+      { sec: 'Visual', i: 'sparkle', t: 'Mais fácil para quem está começando', d: 'Botão "Criar uma conta" na entrada, "Adicionar um servidor" que pergunta se você quer criar ou entrar com convite, nomes embaixo dos ícones do servidor e da chamada, um guia de primeiros passos no servidor novo e os botões da chamada sempre à vista numa sala só de voz.' },
       { sec: 'Visual', i: 'devphone', t: 'Celular', d: 'Barra embaixo com Servidores, Amigos, Jogos, Caixa de entrada e Você, como nos apps.' },
       { sec: 'Jogar com a turma', i: 'megaphone', t: 'Bora?', d: 'Chame a turma do servidor para jogar ou só resenhar, agora ou mais tarde, com o contador de quem topou ao vivo. Fica no "+" da barra dos servidores.', try: 'bora' },
       { sec: 'Jogar com a turma', i: 'bell', t: 'Sino nas salas de voz', d: 'Não quer ficar sozinho na call? Clique com o botão direito numa sala → Me avise quando… (2+ a 5+ pessoas), ou numa pessoa → Avisar quando entrar numa call. Vale uma vez, e chega no celular se você configurou.' },

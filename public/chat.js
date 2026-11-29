@@ -6,7 +6,7 @@ import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
 import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImageUrl, inviteCodes, callCodes, stripInvites, clipLinkIds, stripClipLinks, inviteText, skeleton, plainTs } from './util.js';
-import { S, isIgnored, toast, tryApi, user, guild, channelById, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot } from './state.js';
+import { S, isIgnored, toast, tryApi, user, guild, channelById, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
 import { track, stopTimer } from './ux.js';
@@ -149,7 +149,23 @@ function welcomeBlock(ch) {
   if (ch.type === 2) return h('div.welcome.wl-room', h('div.big', icon('voice', 22)), h('h1', `Chat da sala ${chName(ch)}`), h('p', 'Links e recados para quem está na call.')); // versão compacta: ao lado da chamada ela gritava mais que os vídeos (radar V2)
   // "Manda aí" só com o canal vazio; com mensagens (rolou até o topo) é o começo do canal, e a 1ª mensagem que chega troca o texto
   const empty = !(S.messages.get(ch.id) || []).length;
-  return h('div.welcome', h('div.big', icon('hash', 40)), h('h1', `#${chName(ch)}`), h('p' + (empty ? '.wl-empty' : ''), empty ? 'Primeira mensagem do canal. Manda aí.' : chStart(ch)));
+  return h('div.welcome', h('div.big', icon('hash', 40)), h('h1', `#${chName(ch)}`), h('p' + (empty ? '.wl-empty' : ''), empty ? 'Primeira mensagem do canal. Manda aí.' : chStart(ch)),
+    startGuide(ch));
+}
+// servidor recém-criado, só com você: o que fazer agora, com a diferença entre canal de texto e sala de voz explicada
+// (quem nunca usou Discord não sabe que "Geral" com alto-falante é uma chamada que fica sempre aberta)
+function startGuide(ch) {
+  const g = ch.guild_id && guild(ch.guild_id);
+  if (!g || (g.members?.size ?? 2) > 1) return null;
+  const room = g.channels.filter(c => c.type === 2 && chVisible(c)).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
+  const step = (n, t, d, btn) => h('li.sg-step', h('span.sg-n', String(n)), h('div.sg-t', h('b', t), h('small', d)), btn);
+  return h('div.start-guide', h('h3', 'Seu servidor está pronto. E agora?'),
+    h('ol',
+      step(1, 'Chame seus amigos', 'Mande o link de convite. Quem entrar já cai aqui.',
+        h('button.btn.sm', { type: 'button', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')),
+      step(2, 'Escreva aqui embaixo', `Canais com # (como #${chName(ch)}) são para mensagens. Elas ficam guardadas para quem chegar depois.`),
+      room && step(3, 'Fale por voz', `Salas com alto-falante (como ${chName(room)}) são chamadas sempre abertas: entre quando quiser, saia quando quiser.`,
+        h('button.btn.sm.green', { type: 'button', onclick: () => go(g.id, room.id) }, icon('voice', 16), 'Abrir a sala'))));
 }
 const chStart = (ch) => `Este é o começo do canal #${chName(ch)}.`;
 // linha fina que liga as mensagens seguidas do mesmo autor: marca com classe quem tem uma .cont logo depois (.tnext) em

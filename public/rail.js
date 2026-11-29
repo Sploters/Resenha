@@ -57,7 +57,7 @@ export function renderRail() {
       if (rooms.length) { w.onmouseenter = () => { if (!sideHidden()) voiceCard(w, g); }; w.onmouseleave = () => document.getElementById('vcard')?.remove(); }
       return w;
     }),
-    wrap('', 'Adicionar', h('div.rail-item.add', { onclick: addMenu, style: { fontSize: '0' } }, icon('plus', 24))),
+    wrap('', S.guilds.size ? 'Adicionar um servidor ou chamar a turma (Bora?)' : 'Criar ou entrar num servidor', h('div.rail-item.add', { role: 'button', 'aria-label': 'Adicionar um servidor', onclick: addMenu, style: { fontSize: '0' } }, icon('plus', 24))),
     // caixa de entrada: no pé da barra, logo acima do seu perfil
     wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inbox', 24), inboxBadge())));
 }
@@ -117,20 +117,42 @@ setInterval(() => document.querySelectorAll('.vtimer[data-start]').forEach(e => 
 
 // "+" da barra: escolher entre chamar a turma (Bora?) e criar/entrar num servidor
 function addMenu(e) {
+  // sem servidor ainda, o menu teria uma opção só: abre direto a janela (um clique a menos para quem está começando)
+  if (!S.guilds.size) return addServerModal();
   const r = e.currentTarget.getBoundingClientRect();
   menu({ preventDefault() { }, clientX: r.right + 8, clientY: r.top }, [
-    S.guilds.size > 0 && { label: 'Bora?', hint: 'Chamar a turma para jogar ou resenhar', icon: 'megaphone', fn: () => openBoraModal(S.view.gid) },
+    { label: 'Bora?', hint: 'Chamar a turma para jogar ou resenhar', icon: 'megaphone', fn: () => openBoraModal(S.view.gid) },
     { label: 'Adicionar um servidor', hint: 'Criar o seu ou entrar com convite', icon: 'plus', fn: addServerModal },
   ]);
 }
+// criar ou entrar: primeiro a escolha (dois cartões grandes), depois só o campo daquele caminho. Antes os dois campos e
+// três botões vinham juntos, e quem tinha um convite digitava no "Nome do servidor" e apertava Criar
 export function addServerModal() {
   flow('add_server', 'start');
-  const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100 }), code = h('input', { placeholder: 'https://… ou código do convite' });
-  modal('Crie seu servidor', 'Seu servidor é onde você e seus amigos conversam.', h('div',
-    h('label.f', 'Nome do servidor', name),
-    h('div', { style: { textAlign: 'center', color: 'var(--text-muted)', margin: '8px 0' } }, '— ou entre em um servidor —'),
-    h('label.f', 'Link ou código de convite', code)),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Entrar com convite', cls: 'grey', fn: async () => { if (!code.value.trim()) { toast('Cole um convite', true); return false; } if (await joinInvite(code.value.trim().split('/').pop()) === false) return false; flow('add_server', 'done'); } }, { label: 'Criar', fn: async () => { const r = await tryApi('POST', '/guilds', { name: name.value }); if (!r) return false; flow('add_server', 'done'); setTimeout(() => go(r.id), 100); } }]);
+  const body = h('div.addsrv');
+  const dlg = modal('Adicionar um servidor', 'Servidor é o lugar onde você e seus amigos conversam por texto e por voz.', body, [{ label: 'Cancelar', cls: 'link' }], { width: '480px' });
+  const back = () => h('button.btn.link.addsrv-back', { type: 'button', onclick: choose }, icon('chevl', 16), 'Voltar');
+  const card = (ic, t, d, fn, cls = '') => h('button.addsrv-card' + cls, { type: 'button', onclick: fn }, h('span.addsrv-ic', icon(ic, 24)), h('span.addsrv-t', h('b', t), h('small', d)), icon('chevr', 18));
+  function choose() {
+    body.replaceChildren(
+      card('plus', 'Criar o meu servidor', 'Um espaço novo para você e sua turma. Depois é só convidar.', create, '.create'),
+      card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join));
+  }
+  function create() {
+    const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100 });
+    const go2 = h('button.btn.block', { type: 'submit' }, 'Criar servidor');
+    body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); if (!name.value.trim()) return name.focus(); go2.disabled = true; const r = await tryApi('POST', '/guilds', { name: name.value.trim() }); if (!r) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); setTimeout(() => go(r.id), 100); } },
+      h('label.f', 'Nome do servidor', name, h('small.addsrv-hint', 'Dá para mudar depois. Ex.: "Turma do CS", "Família", "Galera da facul".')), go2));
+    name.focus(); name.select();
+  }
+  function join() {
+    const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', spellcheck: 'false' });
+    const go2 = h('button.btn.block.green', { type: 'submit' }, 'Entrar no servidor');
+    body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); const v = code.value.trim(); if (!v) { toast('Cole o convite que seu amigo mandou', true); return code.focus(); } go2.disabled = true; if (await joinInvite(v.replace(/[/#?]+$/, '').split('/').pop()) === false) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); } },
+      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link.')), go2));
+    code.focus();
+  }
+  choose();
 }
 export async function joinInvite(code) {
   try {

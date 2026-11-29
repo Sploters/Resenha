@@ -110,7 +110,8 @@ export function renderSide() {
     // atalhos do servidor numa faixa de ícones (uma linha só; o nome aparece ao passar o mouse e o da tela aberta fica
     // marcado): Eventos, Clipes, Arquivos e Wishlist (mesma ordem do menu do servidor com a lista oculta, gsearch.js).
     // O "Bora?" fica no "+" da barra dos servidores (rail.js)
-    const tool = (cls, ic, label, tip, fn, on = false) => h('button.st-btn.' + cls + (on ? '.on' : ''), { type: 'button', 'aria-label': `${label}: ${tip}`, 'data-tip': label, onclick: fn }, icon(ic, 20));
+    // nome escrito embaixo do ícone: só o desenho (calendário, claquete, folha, presente) não dizia o que abria
+    const tool = (cls, ic, label, tip, fn, on = false) => h('button.st-btn.st-lab.' + cls + (on ? '.on' : ''), { type: 'button', 'aria-label': `${label}: ${tip}`, title: tip[0].toUpperCase() + tip.slice(1), onclick: fn }, icon(ic, 18), h('span.st-l', label));
     const tools = h('div.side-tools.st-strip', { role: 'toolbar', 'aria-label': 'Atalhos do servidor' },
       tool('evrow', 'calendar', 'Eventos', 'jogatinas marcadas: dia, hora, sala e quem vai', () => go(g.id, 'events'), S.view.kind === 'events'),
       tool('clipsonly', 'clip', 'Clipes', 'todos os clipes salvos neste servidor', () => go(g.id, 'clips'), S.view.kind === 'clips'),

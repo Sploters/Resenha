@@ -115,13 +115,15 @@ export function renderAuth(root, mode, o) {
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.'),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
-    req('Nome de usuário', u),
-    !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'Como os outros veem você. Dá para mudar depois.')),
+    req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
+    !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
     req('Senha', p, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
     !login && req('Confirmar senha', p2),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
     err, go,
-    h('p.auth-switch', login ? 'Precisa de uma conta? ' : 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, login ? 'Registre-se' : 'Entrar')));
+    // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
+    login ? h('div.auth-new', h('span', 'Primeira vez no Resenha?'), h('button.btn.block.grey.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
+      : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar')));
   const card = h('div.auth-card' + (login ? '.two' : ''), form, login && !o.qrPending && [h('div.auth-sep'), qrPanel(o.onToken)]);
   root.replaceChildren(
     h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),

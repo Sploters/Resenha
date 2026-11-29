@@ -28,7 +28,7 @@ try {
     window.__firePtt = (d) => cb?.(d);
   });
   await page.goto(BASE); await page.waitForSelector('#auth .auth-card');
-  await page.evaluate(() => [...document.querySelectorAll('#auth a')].find(a => a.textContent.includes('Registre')).click());
+  await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await sleep(200);
   const ins = await page.$$('#auth input');
   await ins[0].type('ana'); await ins[2].type('Teste.senha-123'); await ins[3].type('Teste.senha-123');

@@ -91,8 +91,8 @@ try {
   if (inApp) { await sleep(800); ok(await p.evaluate((gid) => window.__lc.S.guilds.has(gid), g.id), 'já aparece no servidor do convite'); }
   // tela sem código no modo convite: campo visível e obrigatório
   const p2 = await (await browser.createBrowserContext()).newPage(); await p2.goto(BASE);
-  await p2.waitForSelector('#auth .auth-link'); await p2.evaluate(() => [...document.querySelectorAll('#auth .auth-switch .auth-link')].pop().click());
-  await p2.waitForFunction(() => document.querySelector('#auth .auth-code') && !document.querySelector('#auth .auth-code').closest('label').classList.contains('hidden'), { timeout: 5000 }).then(() => ok(true, 'modo convite: "Registre-se" mostra o campo do código'), () => ok(false, 'modo convite: "Registre-se" mostra o campo do código'));
+  await p2.waitForSelector('#auth .auth-newbtn'); await p2.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
+  await p2.waitForFunction(() => document.querySelector('#auth .auth-code') && !document.querySelector('#auth .auth-code').closest('label').classList.contains('hidden'), { timeout: 5000 }).then(() => ok(true, 'modo convite: "Criar uma conta" mostra o campo do código'), () => ok(false, 'modo convite: "Criar uma conta" mostra o campo do código'));
   const ins2 = await p2.$$('#auth form input'); await ins2[0].type('semconvite'); await ins2[2].type('Teste.senha-123'); await ins2[3].type('Teste.senha-123'); await p2.click('#auth .auth-go'); await sleep(300);
   ok(/código de convite/i.test(await p2.$eval('#auth .err', e => e.textContent)), 'sem código, a tela pede o código antes de enviar');
   // painel do administrador

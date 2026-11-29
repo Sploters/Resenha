@@ -17,7 +17,7 @@ async function newUser(name) {
   page.on('pageerror', e => { console.log('  PAGEERROR', name, e.message); fails++; });
   page.on('console', m => { if (m.type() === 'error') console.log('  console.error', name, m.text().slice(0, 200)); });
   await page.goto(BASE); await page.waitForSelector('#auth .auth-card');
-  await page.evaluate(() => [...document.querySelectorAll('#auth a')].find(a => a.textContent.includes('Registre')).click());
+  await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await sleep(200);
   const ins = await page.$$('#auth input');
   await ins[0].type(name); await ins[2].type('Teste.senha-123'); await ins[3].type('Teste.senha-123');

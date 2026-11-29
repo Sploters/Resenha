@@ -87,8 +87,9 @@ try {
   await P.evaluate(() => { window.__lc.S.prefs.uxStats = true; });
   // fluxo pelo app: abrir "Adicionar um servidor" e criar
   await P.evaluate(() => document.querySelector('#rail .rail-item.add').click()); await sleep(300);
-  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Adicionar um servidor/.test(i.textContent)).click()); await sleep(500);
-  await P.evaluate(() => [...document.querySelectorAll('.modal button')].find(b => b.textContent.trim() === 'Criar').click()); await sleep(1200);
+  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Adicionar um servidor/.test(i.textContent))?.click()); await sleep(500); // sem servidor, o + abre a janela direto
+  await P.evaluate(() => document.querySelector('.modal .addsrv-card.create').click()); await sleep(300);
+  await P.evaluate(() => [...document.querySelectorAll('.modal button')].find(b => b.textContent.trim() === 'Criar servidor').click()); await sleep(1200);
   // com raiva: 3 cliques rápidos num botão de teste; sem efeito: um clique num "botão" que não faz nada
   await P.evaluate(() => {
     const mk = (t) => { const b = document.createElement('button'); b.setAttribute('aria-label', t); b.style.cssText = 'cursor:pointer;position:fixed;left:700px;top:' + (t === 'Teste raiva' ? 300 : 400) + 'px;width:80px;height:30px;z-index:99999'; document.querySelector('#topbar').append(b); return b; };

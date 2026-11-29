@@ -31,7 +31,7 @@ try {
   // atalhos e topo do canal no servidor
   const cid = await P.evaluate((gid) => { const c = window.__lc.S.guilds.get(gid).channels.find(x => x.type === 0); window.__lc.go(gid, c.id); return c.id; }, g.id);
   await P.waitForSelector('#side-list .st-strip'); await sleep(300);
-  const side = await P.evaluate(() => ({ tips: [...document.querySelectorAll('#side-list .st-strip .st-btn')].map(b => b.dataset.tip), files: !!document.querySelector('#topbar .files-btn'), pins: !!document.querySelector('#topbar .pins-btn') }));
+  const side = await P.evaluate(() => ({ tips: [...document.querySelectorAll('#side-list .st-strip .st-btn')].map(b => b.querySelector('.st-l')?.textContent), files: !!document.querySelector('#topbar .files-btn'), pins: !!document.querySelector('#topbar .pins-btn') }));
   ok(!side.tips.includes('Jogadores') && !side.tips.includes('Noites') && side.tips.includes('Arquivos') && side.tips.includes('Clipes'), 'atalhos do servidor sem Jogadores e Noites', side.tips);
   ok(!side.files && side.pins, 'topo do canal do servidor sem o botão de arquivos (fixadas continua)', side);
   ok(await P.evaluate(() => !document.querySelector('#rail .rail-msgs.active')), 'no servidor o botão Amigos não fica em destaque');

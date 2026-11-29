@@ -413,6 +413,9 @@ html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1
 #auth .err { margin: -8px 0 10px; }
 #auth .auth-go { margin-top: 4px; min-height: 44px; font-size: 16px; font-weight: 600; }
 #auth .auth-switch { margin: 10px 0 0; font-size: 14px; color: var(--text-muted); }
+/* "Primeira vez no Resenha? [Criar uma conta]": separado do Entrar por uma linha, para não parecer o mesmo passo */
+#auth .auth-new { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--divider); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text-muted); text-align: center; }
+#auth .auth-newbtn { min-height: 40px; font-size: 15px; font-weight: 600; }
 #auth .auth-sep { align-self: stretch; width: 1px; margin: 0 32px; background: var(--divider); }
 #auth .auth-qr { flex: none; width: 240px; text-align: center; }
 #auth .auth-qr h2 { margin: 26px 0 8px; font-size: 22px; color: var(--header); }
