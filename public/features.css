@@ -3159,3 +3159,6 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .fd-t td { padding: 9px 12px; vertical-align: top; color: var(--text); border-bottom: 1px solid var(--divider); line-height: 1.4; } .fd-t tr:last-child td { border-bottom: 0; }
 .fd-t td:first-child { width: 34%; } .fd-t td b { color: var(--header); font-weight: 600; }
 @media (max-width: 640px) { .fd-t, .fd-t tbody, .fd-t tr, .fd-t td { display: block; width: 100% !important; } .fd-t thead { display: none; } .fd-t td:first-child { padding-bottom: 0; border-bottom: 0; } }
+/* abas da Caixa de entrada numa linha só: com "Lembretes" não cabiam no celular ("Não lidas" quebrava, "Promoções" sumia) */
+.ib-tabs { overflow-x: auto; scrollbar-width: none; } .ib-tabs::-webkit-scrollbar { display: none; }
+.ib-tabs button { white-space: nowrap; flex: none; }
