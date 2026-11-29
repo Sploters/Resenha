@@ -37,6 +37,17 @@ números medidos, como medir de novo, o que aprenderam e o que falta. **Leia ant
 | pastas | Categorias com cor, ícone e "canais nesta categoria" (`scripts/folders-test.mjs`) |
 | radar | Três especialistas (`.claude/agents/radar-*.md`) e o comando `/radar`; relatórios e decisões em `docs/radar/` |
 
+**Noite de 29/11 (sessão sozinha, ~8 h):** recursos de dia a dia que o Discord não tem ou cobra no Nitro. Tudo em
+[`docs/radar/noite-2026-11-29.md`](radar/noite-2026-11-29.md) (o que entrou, onde clicar, commits, testes, o que ficou
+para o dono decidir). Módulos novos: `server/voicewatch.js` (sino, radar I6), `server/reminders.js` (lembretes e salvas),
+`server/scheduled.js` (enviar mais tarde, usa `sendAs` de `server/routes/messages.js`: mesmas regras do envio normal),
+`server/drafts.js` (rascunho entre aparelhos), `public/quiet.js` (horário de silêncio, usado também pelo `server/push.js`),
+`public/banners.js` (avisos flutuantes empilhados), `public/fromdiscord.js` (guia). Cada um tem o seu `scripts/*-test.mjs`.
+Lições: menus/popouts medem com `offsetWidth/Height` (a animação de entrada encolhe o `getBoundingClientRect`);
+`(hover: none)` sozinho esconde coisas no Chrome sem tela do CI (use junto `(pointer: coarse)`); muitos testes
+estavam atrasados em relação ao app e foram atualizados (o CI completo agora só falha em `native-live` e `clip-shrink`,
+que dependem da máquina do GitHub).
+
 Antes de propor melhoria, ideia ou ajuste visual, veja `docs/radar/decisoes.md` (o que o dono aprovou, fez ou descartou).
 
 ## Situação em 26/11/2026 (histórico)
