@@ -7,6 +7,18 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 ## Aprovados (a fazer)
 
 ## Feitos
+- V12 · Status personalizado em duas linhas — feito em 2026-11-29 (commit fb024a7)
+- V13 · Rascunhos num cartão próprio em Privacidade — feito em 2026-11-29 (commit fb024a7)
+- V14 · No celular o submenu troca o menu, com voltar — feito em 2026-11-29 (commit fb024a7)
+- V15 · Denúncia sem motivo pré-marcado; texto "Você denunciou" — feito em 2026-11-29 (commit fb024a7)
+- V16 · Chamar quem falta legível no tema claro — feito em 2026-11-29 (commit fb024a7)
+- V17 · Campo de data e hora com o visual do app — feito em 2026-11-29 (commit fb024a7)
+- V18 · Avisos flutuantes com um desenho só, abaixo da barra no PC — feito em 2026-11-29 (commit 9125925)
+- V19 · Mensagem ignorada numa linha própria; inteira nas Salvas — feito em 2026-11-29 (commit 3b03542)
+- V20 · Lembretes: recado em destaque, ícone de marcador, cabeçalho sem bater no botão — feito em 2026-11-29 (commit 3b03542)
+- V21 · Status com prazo com "por" e botões maiores — feito em 2026-11-29 (commit 3b03542)
+- V22 · Menu da mensagem em grupos com reações rápidas no topo — feito em 2026-11-29 (commit c1fb222)
+- V23 · "@ Avisar: sim/não" e "até amanhã 04:00" — feito em 2026-11-29 (commit 3b03542); "Mute" em inglês no menu da pessoa ficou como estava (já existia)
 - M7 · Rascunho enviado num aparelho não volta pelo outro — feito em 2026-11-29 (commit 8a40f86)
 - M8 · Lembretes não mostram mensagem de canal sem acesso — feito em 2026-11-29 (commit d8ab7fb)
 - M9 · Aviso de lembrete no celular sem o texto da mensagem — feito em 2026-11-29 (commit d8ab7fb)
