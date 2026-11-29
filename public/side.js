@@ -171,6 +171,20 @@ function srvCta(g) {
   return canInvite(g) && h('button.srv-cta.inv', { type: 'button', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar amigos'));
 }
 const sideScroll = new Map(), sideKey = () => (S.favMode ? 'fav' : guild(S.view.gid) ? S.view.gid : '@msgs');
+// clique direito num espaço vazio da lista de canais do servidor: Criar canal, Criar categoria e Convidar pessoas (como no
+// Discord). Um ouvinte só no documento: a lista é redesenhada (morph) e perderia o dela. Canal, categoria, pessoa na sala
+// e botões têm o próprio menu (já chamaram preventDefault) e ficam de fora.
+document.addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented || !e.target.closest?.('#side-list.srv-list') || S.favMode) return;
+  if (e.target.closest('.ch, .cat, .vuser, button, a, input, textarea, .side-bora, .side-lfg')) return;
+  const g = guild(S.view.gid); if (!g) return;
+  const items = [
+    can(g.id, PERM.MANAGE_CHANNELS) && { icon: 'plus', label: 'Criar canal', fn: () => channelModal(g, 0) },
+    can(g.id, PERM.MANAGE_CHANNELS) && { icon: 'grid4', label: 'Criar categoria', fn: () => channelModal(g, 4) },
+    canInvite(g) && { icon: 'invite', label: 'Convidar pessoas', fn: () => inviteModal(g) },
+  ].filter(Boolean);
+  if (items.length) menu(e, items);
+});
 // servidor com muitas categorias (1.000 canais): só as primeiras, a do canal aberto e as com gente em sala saem montadas; as
 // outras viram um espaço do mesmo tamanho e são montadas quando chegam perto da tela (e ficam montadas). Antes cada
 // renderSide montava as 1.000 linhas (~45 ms; scripts/perf-big.mjs)
