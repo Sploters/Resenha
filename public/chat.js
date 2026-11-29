@@ -307,7 +307,7 @@ export function msgEl(m, prev) {
     /^importou /.test(m.content) ? h('button.btn.link.sm', { onclick: () => undoImportModal(ch) }, 'Ver importações')
       : h('button.btn.grey.wave', { onclick: () => tryApi('POST', `/channels/${m.channel_id}/messages`, { content: `👋 Bem-vindo(a), <@${m.author_id}>!` }) }, icon('smile', 18), 'Dar boas-vindas'));
   if (isIgnored(m.author_id) && !m._show && m.author_id !== S.me.id) return h('div.msg.flagged.ignored', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('eyeoff', 16),
-    h('span', 'Mensagem de alguém que você ignorou. '), h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));
+    h('span', 'Mensagem ignorada'), h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));
   if (flaggedMap.has(m.id) && !m._show) return h('div.msg.flagged', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('shield', 16),
     h('span', flaggedMap.get(m.id) === 'spam' ? `Você marcou esta mensagem de ${nameOf(m.author_id, gid)} como spam. ` : `Você denunciou esta mensagem de ${nameOf(m.author_id, gid)}. `), // a denúncia tem vários motivos (radar V15)
     h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));

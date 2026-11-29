@@ -160,7 +160,7 @@ export function renderReplyBar() {
   if (!S.replyTo) return bar.classList.add('hidden');
   const self = S.replyTo.author_id === S.me.id, ping = S.prefs.replyPing !== false;
   // "@ Ligado": a resposta avisa quem escreveu a original (como no Discord); a escolha fica salva para as próximas
-  const pingBtn = !self && h('button.rp-ping' + (ping ? '.on' : ''), { type: 'button', title: ping ? 'Clique para não avisar quem escreveu a original' : 'Clique para avisar quem escreveu a original', 'aria-pressed': String(ping), onclick: () => { S.prefs.replyPing = !ping; savePrefs(); renderReplyBar(); } }, '@ ', ping ? 'Ligado' : 'Desligado');
+  const pingBtn = !self && h('button.rp-ping' + (ping ? '.on' : ''), { type: 'button', title: ping ? 'Clique para não avisar quem escreveu a original' : 'Clique para avisar quem escreveu a original', 'aria-pressed': String(ping), onclick: () => { S.prefs.replyPing = !ping; savePrefs(); renderReplyBar(); } }, '@ Avisar: ', ping ? 'sim' : 'não');
   bar.classList.remove('hidden'); bar.replaceChildren(h('span', 'Respondendo a ', h('b', nameOf(S.replyTo.author_id, channelById(S.replyTo.channel_id)?.guild_id))), h('span.rp-sp'), pingBtn, h('button.ibtn', { style: { width: '20px', height: '20px' }, onclick: () => { S.replyTo = null; renderReplyBar(); } }, icon('x', 14)));
 }
 // prévia das imagens anexadas é um blob: URL; precisa ser liberada quando o anexo sai da lista (senão o arquivo fica na memória)

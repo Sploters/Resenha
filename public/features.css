@@ -3181,3 +3181,9 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .modal input[type="datetime-local"], .modal input[type="time"] { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 8px 10px; font: inherit; color-scheme: dark; min-height: 38px; }
 :root[data-theme="light"] .modal input[type="datetime-local"], :root[data-theme="light"] .modal input[type="time"] { color-scheme: light; }
 .modal input[type="datetime-local"]:focus, .modal input[type="time"]:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+/* radar V20: Lembretes na Caixa de entrada — o cabeçalho não passa por baixo do botão; recado em destaque */
+.ib-rem .ib-why { padding-right: 44px; } .ib-rem .ib-rnote { color: var(--text); font-size: 14px; margin-top: 2px; font-weight: 500; }
+/* radar V19: mensagem ignorada numa linha própria, com o ícone na coluna do avatar e sem itálico */
+#msgs .msg.flagged.ignored { padding-left: 16px; font-style: normal; display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 13px; min-height: 28px; }
+#msgs .msg.flagged.ignored > svg { width: 40px; flex: none; fill: currentColor; opacity: .7; }
+#msgs .msg.flagged.ignored .btn { font-style: normal; }

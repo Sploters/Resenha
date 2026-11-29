@@ -30,7 +30,7 @@ try {
   await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
   ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /^Ignorar/.test(i.textContent)); it?.click(); return !!it; }), 'clique direito na pessoa: "Ignorar"');
   await sleep(500);
-  ok(await P.evaluate(() => /alguém que você ignorou/.test(document.querySelector('#msgs .msg.ignored')?.textContent || '')), 'a mensagem dele fica recolhida');
+  ok(await P.evaluate(() => /Mensagem ignorada/.test(document.querySelector('#msgs .msg.ignored')?.textContent || '')), 'a mensagem dele fica recolhida');
   await P.screenshot({ path: `${SH}/ignorar.png` });
   await P.evaluate(() => document.querySelector('#msgs .msg.ignored button').click()); await sleep(300);
   ok(await P.evaluate(() => [...document.querySelectorAll('#msgs .msg')].some(x => /mensagem chata do beto/.test(x.textContent))), '"Mostrar" abre a mensagem');

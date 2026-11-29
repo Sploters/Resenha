@@ -35,10 +35,10 @@ try {
   await B.evaluate((mid) => { const m = window.__lc.S.messages.get(window.__lc.S.view.cid).find(x => x.id === mid); window.__lc.S.replyTo = m; }, orig.id);
   await B.evaluate(() => window.__lc.import('composer.js').then(c => c.renderReplyBar())); await sleep(200);
   const bar = await B.evaluate(() => document.querySelector('#reply-bar .rp-ping')?.textContent);
-  ok(bar === '@ Ligado', 'a faixa "Respondendo a" mostra "@ Ligado"', bar);
+  ok(bar === '@ Avisar: sim', 'a faixa "Respondendo a" mostra "@ Avisar: sim"', bar);
   await B.screenshot({ path: `${SH}/resposta-ping.png` });
   await B.click('#reply-bar .rp-ping'); await sleep(200);
-  ok(await B.evaluate(() => document.querySelector('#reply-bar .rp-ping')?.textContent === '@ Desligado' && window.__lc.S.prefs.replyPing === false), 'clicar troca para "@ Desligado" (e lembra)');
+  ok(await B.evaluate(() => document.querySelector('#reply-bar .rp-ping')?.textContent === '@ Avisar: não' && window.__lc.S.prefs.replyPing === false), 'clicar troca para "@ Desligado" (e lembra)');
   await B.type('#composer textarea', 'sem marcar'); await B.keyboard.press('Enter'); await sleep(600);
   const last = await call(beto.tok, 'GET', `/channels/${text.id}/messages?limit=1`);
   ok(last[0]?.content === 'sem marcar' && last[0].reply?.id === orig.id, 'a resposta sai', last[0]?.content);

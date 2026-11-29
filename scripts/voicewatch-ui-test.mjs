@@ -39,7 +39,7 @@ try {
   await A.keyboard.press('Escape'); await A.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(200);
   await A.mouse.click(rowBox.x, rowBox.y, { button: 'right' }); await A.waitForSelector('.menu .it');
   const item = await A.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Me avise quando/.test(i.textContent)); if (!it) return null; it.dispatchEvent(new MouseEvent('mouseenter')); return it.textContent; });
-  ok(/Me avise quando/.test(item || '') && /Uma vez só, até \d\d:\d\d/.test(item || ''), 'clique direito na sala: "Me avise quando…" (uma vez só, até a hora)', item);
+  ok(/Me avise quando/.test(item || '') && /Uma vez só, até (amanhã )?\d\d:\d\d/.test(item || ''), 'clique direito na sala: "Me avise quando…" (uma vez só, até a hora)', item);
   await sleep(250); await A.screenshot({ path: `${SH}/vwatch-menu.png` });
   await A.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].find(i => /Tiver 2\+/.test(i.textContent)).click());
   await A.waitForSelector('#side-list .vwatchmark', { timeout: 4000 }).catch(() => { });

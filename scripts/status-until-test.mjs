@@ -53,7 +53,7 @@ try {
   // a lista pode ter fechado (o mouse "saiu" da linha durante a captura, no CI): reabre pelo clique na linha e clica no mesmo passo
   await P.evaluate(() => { if (!document.querySelector('.mefly .stat-times')) [...document.querySelectorAll('.mepop .meitem')].find(i => /Status:/.test(i.textContent))?.click(); });
   await P.waitForSelector('.mefly .stat-times', { timeout: 4000 });
-  await P.evaluate(() => [...document.querySelectorAll('.mefly .stat')].find(s => /Não perturbe/.test(s.textContent)).querySelector('.stat-times button:nth-child(2)').click());
+  await P.evaluate(() => [...document.querySelectorAll('.mefly .stat')].find(s => /Não perturbe/.test(s.textContent)).querySelectorAll('.stat-times button')[1].click()); // o segundo botão: 1 h
   await sleep(700);
   const me = (await call(ana.tok, 'GET', '/me/status-until')).data;
   ok(me.status_until && Math.abs(me.status_until - Date.now() - 3600e3) < 60e3, 'clicar em "1 h" põe Não perturbe por 1 hora', me);

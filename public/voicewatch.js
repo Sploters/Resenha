@@ -31,7 +31,8 @@ export function defaultUntil(now = new Date()) {
   if (t <= now) t.setDate(t.getDate() + 1);
   return Math.min(Math.max(+t, +now + 6 * 3600e3), +now + 24 * 3600e3);
 }
-const untilTxt = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// "04:00" ou "amanhã 04:00" (às 8 h da manhã, "até 04:00" sozinho parecia já ter passado; radar V23)
+const untilTxt = (t) => (new Date(t).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 async function setWatch(kind, target, min) {
   try {
