@@ -46,6 +46,11 @@ try {
   ok(await pa.$$eval('.rpgtile .rpg-tab', b => b.map(x => x.textContent).join()) === 'Mesa,Diário,Mestre' && await pb.$$eval('.rpgtile .rpg-tab', b => b.map(x => x.textContent).join()) === 'Mesa,Diário', 'aba Mestre só existe para o mestre');
   ok(await pa.$eval('.rpg-togrow .rpg-tog:last-child', e => e.textContent) === 'Secreta' && await pb.$eval('.rpg-togrow .rpg-tog:last-child', e => e.textContent) === 'Privada', 'mestre rola em segredo; jogador rola em privado (só ele e o mestre)');
 
+  // ---------- mesa nova: o mestre escolhe o sistema ----------
+  ok(/Qual sistema vocês jogam/.test(await st(pa)) && /Ordem Paranormal/.test(await st(pa)) && !/Qual sistema/.test(await st(pb)), 'mesa nova: o mestre escolhe o sistema (o jogador não vê a pergunta)');
+  await click(pa, '.rpg-setup .rpg-link', /Fica D&D/); await sleep(400);
+  ok(!/Qual sistema/.test(await st(pa)), 'escolheu: a pergunta some');
+
   // ---------- ficha D&D pela janela ----------
   ok(await click(pb, '.rpgtile .rpg-player-h .btn', /Nova ficha/), 'botão "Nova ficha"');
   await sleep(300);
@@ -59,7 +64,7 @@ try {
   });
   await sleep(100);
   ok(await click(pb, '.modal .rpg-link', /Distribuir pela classe/), 'botão "Distribuir pela classe" aparece para Bárbaro');
-  const row = (k) => pb.evaluate((kk) => { const r = [...document.querySelectorAll('.modal .rpg-at-row')].find(x => x.querySelector('.rpg-at-k')?.textContent === kk); const b = r.querySelectorAll('b'); return { base: r.querySelector('.rpg-at-base input').value, bon: r.querySelector(':scope > input').value, tot: b[0].textContent, mod: b[1].textContent }; }, k);
+  const row = (k) => pb.evaluate((kk) => { const r = [...document.querySelectorAll('.modal .rpg-at-row')].find(x => x.querySelector('.rpg-at-k')?.firstChild?.textContent === kk); const b = r.querySelectorAll('b'); return { base: r.querySelector('.rpg-at-base input').value, bon: r.querySelector(':scope > input').value, tot: b[0].textContent, mod: b[1].textContent }; }, k);
   const rf = await row('FOR'), rc = await row('CON'), ri = await row('INT');
   ok(rf.base === '15' && rf.bon === '2' && rf.tot === '17' && rf.mod === '+3', 'FOR: 15 do conjunto padrão + 2 do meio-orc = 17, modificador +3 (não +17)', rf);
   ok(rc.tot === '15' && rc.mod === '+2' && ri.tot === '8' && ri.mod === '−1', 'CON 14+1 = 15 (+2); INT 8 (−1)', { rc, ri });
@@ -196,6 +201,63 @@ try {
   await rpg(pa, { op: 'combat.next' }); await sleep(600);
   const foc = await pb.evaluate(() => ({ f: document.activeElement?.classList.contains('rpg-expr'), v: document.querySelector('.rpg-expr').value }));
   ok(foc.f && foc.v === '3d6', 'campo da rolagem mantém foco e texto quando a mesa atualiza', foc);
+
+  // ---------- condições: benéficas e prejudiciais, com o efeito escrito antes de rolar ----------
+  await rpg(pa, { op: 'combat.end' }); await sleep(400);
+  ok(await click(pb, '.rpg-card .rpg-chip.add', /condição/), 'ficha: botão "+ condição"');
+  await sleep(300);
+  const pick = await pb.evaluate(() => { const m = [...document.querySelectorAll('.modal')].at(-1); return { groups: [...m.querySelectorAll('.rpg-cgroup .rpg-lab')].map(x => x.textContent), ab: m.querySelector('.rpg-cpick.good')?.innerText }; });
+  ok(pick.groups.join() === 'Benéficas,Prejudiciais' && /Abençoado/.test(pick.ab) && /\+1d4 em ataques e testes/.test(pick.ab), 'escolher condição: benéficas e prejudiciais, cada uma com o efeito escrito', pick);
+  await click(pb, '.modal .rpg-cpick', /^Abençoado/); await sleep(500);
+  const card = await pb.evaluate(() => { const c = [...document.querySelectorAll('.rpg-card')].find(x => /Bruk/.test(x.innerText)); return { chip: !!c.querySelector('.rpg-chip.cond.good'), fx: c.querySelector('.rpg-fxbox')?.innerText, prev: document.querySelector('.rpg-fxprev')?.innerText }; });
+  ok(card.chip && /Nas rolagens/.test(card.fx) && /\+1d4 em ataques e testes \(Abençoado\)/.test(card.fx), 'na ficha: condição verde e o quadro do que está valendo', card);
+  ok(/Vale no d20 de Bruk/.test(card.prev) && /Abençoado/.test(card.prev), 'no rolador, antes de rolar: o que vai entrar no d20', card.prev);
+  ok(/Bruk ficou abençoado — Soma 1d4/.test(await pa.evaluate(() => document.querySelector('.rpg-side .rpg-log .rpg-li.note.good')?.innerText || '')), 'histórico diz o efeito (em verde)');
+  await pb.screenshot({ path: `${OUT}/11-condicoes.png` });
+
+  // ---------- canais da campanha ----------
+  await click(pa, '.rpg-tab', /Mestre/); await sleep(200);
+  ok(/Canais da campanha/.test(await st(pa)) && /Cenas/.test(await st(pa)) && /Sistema e atributos/.test(await st(pa)), 'aba Mestre: cenas, sistema e atributos, condições e canais à vista');
+  await click(pa, '.rpg-player-h .btn', /Configurar/); await sleep(300);
+  await click(pa, '.modal .mf .btn', /Criar o que falta/); await sleep(2500);
+  const chans = await pa.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.filter(c => c.parent_id && window.__lc.S.guilds.get(gid).channels.find(k => k.id === c.parent_id)?.name === 'Mesa de RPG').map(c => c.name + ':' + c.type), g.id);
+  ok(['rolagens:0', 'cenas:16', 'personagens:16', 'anotações:17', 'música:0', 'memes:0'].every(x => chans.includes(x)), 'cria a categoria da mesa com rolagens, cenas, personagens, anotações, música e memes', chans);
+  const bar = await pb.evaluate(() => [...document.querySelectorAll('.rpg-chans .rpg-chan')].map(x => x.innerText.trim()).filter(Boolean));
+  ok(['Rolagens', 'Cenas', 'Personagens', 'Anotações', 'Música', 'Memes'].every(x => bar.includes(x)), 'atalhos dos canais no topo da mesa (para todos)', bar);
+  await rpg(pb, { op: 'roll', expr: '1d20+5', label: 'Ataque com machado' }); await sleep(600);
+  const rolCh = await pa.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.name === 'rolagens').id, g.id);
+  const msgs = await call(B.tok, 'GET', `/channels/${rolCh}/messages`);
+  const mm = (Array.isArray(msgs) ? msgs : msgs.messages || []).map(m => m.content);
+  ok(mm.some(t => /Bruk.*Ataque com machado: \*\*\d+\*\*/.test(t)), 'a rolagem pública cai sozinha no #rolagens', mm);
+  await rpg(pb, { op: 'roll', expr: '1d20', priv: true }); await sleep(500);
+  ok(((await call(B.tok, 'GET', `/channels/${rolCh}/messages`)).length ?? 99) === mm.length, 'a privada não vai para o canal');
+
+  // ---------- cenas ----------
+  await click(pa, '.rpg-player-h .btn', /^Nova$/); await sleep(300);
+  await modalSet(pa, [['^Título', 'A taverna do Javali'], ['^Texto', 'Cheiro de cerveja velha e um bardo desafinado.']]);
+  await click(pa, '.modal .mf .btn', /Mostrar agora/); await sleep(600);
+  ok(/A taverna do Javali/.test(await pb.evaluate(() => document.querySelector('.rpg-scene')?.innerText || '')), 'cena mostrada aparece grande para o jogador');
+  await pb.screenshot({ path: `${OUT}/12-cena.png` });
+  await click(pb, '.rpg-scene .btn', /Recolher/); await sleep(200);
+  ok(!(await pb.$('.rpg-scene')), 'o jogador recolhe a cena só para ele');
+
+  // ---------- outro sistema e atributos do mestre ----------
+  await click(pa, '.rpg-player-h .btn', /Trocar sistema/); await sleep(200);
+  await click(pa, '.menu .it', /Ordem Paranormal/); await sleep(200);
+  await click(pa, '.modal .mf .btn', /^Trocar$/); await sleep(600);
+  const opCard = await pb.evaluate(() => [...document.querySelectorAll('.rpg-card')].find(x => /Bruk/.test(x.innerText))?.querySelector('.rpg-attrs')?.innerText.replace(/\s+/g, ' '));
+  ok(/AGI/.test(opCard) && /PRE/.test(opCard) && !/CAR/.test(opCard), 'Ordem Paranormal: a ficha passa a ter AGI, FOR, INT, PRE, VIG', opCard);
+  await click(pb, '.rpg-card .rpg-attr', /PRE/); await sleep(600);
+  ok(/d20kh1|d20kl1/.test(await pa.evaluate(() => document.querySelector('.rpg-result')?.innerText || '')), 'teste de atributo do sistema: tantos d20 quanto o atributo');
+  await click(pa, '.rpg-player-h .btn', /Editar atributos/); await sleep(300);
+  await pa.evaluate(() => { const m = [...document.querySelectorAll('.modal')].at(-1), r = m.querySelector('.rpg-aedit-row'), [k, n] = r.querySelectorAll('input'); k.value = 'DES'; n.value = 'Destreza'; });
+  await click(pa, '.modal .btn', /Adicionar atributo/);
+  await pa.evaluate(() => { const m = [...document.querySelectorAll('.modal')].at(-1), r = [...m.querySelectorAll('.rpg-aedit-row')].at(-1), [k, n] = r.querySelectorAll('input'); k.value = 'SAN'; n.value = 'Sanidade'; });
+  await click(pa, '.modal .mf .btn', /^Salvar$/); await sleep(600);
+  const ed = await pb.evaluate(() => [...document.querySelectorAll('.rpg-card')].find(x => /Bruk/.test(x.innerText))?.querySelector('.rpg-attrs')?.innerText.replace(/\s+/g, ' '));
+  ok(/DES/.test(ed) && /SAN/.test(ed) && !/AGI/.test(ed), 'mestre renomeia e cria atributos; a ficha acompanha', ed);
+  await pa.screenshot({ path: `${OUT}/13-mestre-sistema.png` });
+  await click(pa, '.rpg-tab', /^Mesa/); await sleep(200);
 
   // ---------- fechar: só o mestre; reabrir traz tudo ----------
   await pb.evaluate(() => window.__lc.voice.send('ROOM_ACT', { act: 'rpg', on: false })); await sleep(500);

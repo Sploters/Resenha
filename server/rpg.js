@@ -16,27 +16,72 @@
 // efeito (vantagem, desvantagem, bônus, dano por turno), ações por turno, reações oferecidas pelo mestre, chefes com
 // fases, inventário, habilidades e magias, momentos decisivos (votação ou resposta de cada um), diário e descanso.
 // Tudo configurável pelo mestre (cfg): nada aqui é regra fixa de D&D.
-export const LIMITS = { chars: 40, foes: 60, log: 200, dice: 200, count: 100, faces: 1000, tags: 12, conds: 12, attrs: 16, items: 80, abil: 60, journal: 300, events: 30, asks: 20, skills: 40 };
+export const LIMITS = { chars: 40, foes: 60, log: 200, dice: 200, count: 100, faces: 1000, tags: 12, conds: 12, attrs: 16, items: 80, abil: 60, journal: 300, events: 30, asks: 20, skills: 40, scenes: 60 };
 const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
 const int = (v, lo, hi, def = 0) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
 const strList = (v, max, len) => (Array.isArray(v) ? [...new Set(v.map(x => clip(x, len)).filter(Boolean))].slice(0, max) : []);
 const imgUrl = (v) => { const s = clip(v, 500); return /^(\/files\/|\/avatars\/|https:\/\/)[^\s"'<>]*$/.test(s) ? s : ''; };
 const HP_MODES = ['show', 'hidden', 'narr'];
 const DEF_ATTRS = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
-// condições prontas: adv = vantagem/desvantagem nas rolagens de d20 de quem está com ela; bonus = soma nessas rolagens;
-// tick = dano no começo do turno de quem está com ela
+// Condições: cada uma diz o que muda, para aparecer na ficha, no combate e no rolador ANTES de rolar.
+//  good  true = benéfica, false = prejudicial (null = neutra/narrativa)
+//  adv   vantagem/desvantagem nas rolagens de d20 de quem está com ela; bonus = soma nessas rolagens (+1d4, -2)
+//  on    em quais rolagens: 'all' (todas de d20), 'atk' (ataques e rolagens livres) ou 'test' (testes de perícia/atributo)
+//  vs    contra quem ataca essa pessoa (vantagem/desvantagem): informativo, aparece para quem vai atacar
+//  tick  dano no começo do turno; heal = cura no começo do turno; skip = perde a vez (não age)
 const DEF_CONDS = [
-  { name: 'Envenenado', desc: 'Desvantagem em ataques e testes.', adv: 'dis' }, { name: 'Atordoado', desc: 'Não age nem reage; falha em testes de FOR e DES.' },
-  { name: 'Queimando', desc: 'Sofre 1d4 de fogo no começo do turno.', tick: '1d4' }, { name: 'Amedrontado', desc: 'Desvantagem enquanto vê a fonte do medo.', adv: 'dis' },
-  { name: 'Invisível', desc: 'Vantagem nos ataques; atacá-lo tem desvantagem.', adv: 'adv' }, { name: 'Inconsciente', desc: 'Caído, não age e não percebe nada.' },
-  { name: 'Abençoado', desc: '+1d4 em ataques e testes.', bonus: '+1d4' }, { name: 'Paralisado', desc: 'Não se move nem age.' },
-  { name: 'Sangrando', desc: 'Perde 1d4 de vida no começo do turno.', tick: '1d4' }, { name: 'Cego', desc: 'Desvantagem nos ataques.', adv: 'dis' }, { name: 'Caído', desc: 'No chão: levantar gasta movimento.' },
+  { name: 'Abençoado', good: true, desc: 'Soma 1d4 em ataques e testes.', bonus: '+1d4' },
+  { name: 'Focado', good: true, desc: 'Vantagem nos ataques.', adv: 'adv', on: 'atk' },
+  { name: 'Determinado', good: true, desc: 'Vantagem nos testes de perícia e atributo.', adv: 'adv', on: 'test' },
+  { name: 'Protegido', good: true, desc: 'Escudo, cobertura ou magia: atacá-lo tem desvantagem.', vs: 'dis' },
+  { name: 'Invisível', good: true, desc: 'Vantagem nos ataques; atacá-lo tem desvantagem.', adv: 'adv', on: 'atk', vs: 'dis' },
+  { name: 'Regenerando', good: true, desc: 'Recupera 1d4 de vida no começo do turno.', heal: '1d4' },
+  { name: 'Acelerado', good: true, desc: 'Uma ação a mais no turno e o dobro de movimento.' },
+  { name: 'Envenenado', good: false, desc: 'Desvantagem em ataques e testes.', adv: 'dis' },
+  { name: 'Amedrontado', good: false, desc: 'Desvantagem enquanto vê a fonte do medo.', adv: 'dis' },
+  { name: 'Enfraquecido', good: false, desc: 'Perde 1d4 em ataques e testes.', bonus: '-1d4' },
+  { name: 'Cego', good: false, desc: 'Desvantagem nos ataques; atacá-lo tem vantagem.', adv: 'dis', on: 'atk', vs: 'adv' },
+  { name: 'Caído', good: false, desc: 'No chão: desvantagem nos ataques; atacá-lo de perto tem vantagem. Levantar gasta movimento.', adv: 'dis', on: 'atk', vs: 'adv' },
+  { name: 'Agarrado', good: false, desc: 'Não se move; desvantagem nos ataques.', adv: 'dis', on: 'atk' },
+  { name: 'Queimando', good: false, desc: 'Sofre 1d4 de fogo no começo do turno.', tick: '1d4' },
+  { name: 'Sangrando', good: false, desc: 'Perde 1d4 de vida no começo do turno.', tick: '1d4' },
+  { name: 'Atordoado', good: false, desc: 'Perde a vez e não reage; atacá-lo tem vantagem.', skip: true, vs: 'adv' },
+  { name: 'Paralisado', good: false, desc: 'Não se move nem age; atacá-lo tem vantagem.', skip: true, vs: 'adv' },
+  { name: 'Inconsciente', good: false, desc: 'Caído, não age e não percebe nada; atacá-lo tem vantagem.', skip: true, vs: 'adv' },
 ];
 const DEF_SKILLS = [['Acrobacia', 'DES'], ['Adestrar Animais', 'SAB'], ['Arcanismo', 'INT'], ['Atletismo', 'FOR'], ['Atuação', 'CAR'], ['Enganação', 'CAR'], ['Furtividade', 'DES'],
   ['História', 'INT'], ['Intimidação', 'CAR'], ['Intuição', 'SAB'], ['Investigação', 'INT'], ['Medicina', 'SAB'], ['Natureza', 'INT'], ['Percepção', 'SAB'], ['Persuasão', 'CAR'],
   ['Prestidigitação', 'DES'], ['Religião', 'INT'], ['Sobrevivência', 'SAB']].map(([name, attr]) => ({ name, attr }));
 const DEF_REACTIONS = [{ name: 'Proteger aliado', desc: 'Põe-se no caminho: o ataque contra um aliado próximo tem desvantagem.' }, { name: 'Contra-ataque', desc: 'Ataca quem acabou de errar você.' }, { name: 'Interceptar', desc: 'Reduz o dano que um aliado vai sofrer.' }];
 const DEF_ECONOMY = ['Ação', 'Ação bônus', 'Movimento', 'Reação'];
+// Sistemas prontos: o mestre escolhe um e depois muda o que quiser. sys = a conta do atributo ('dnd5e': valor vira
+// modificador; 'livre': o número vai direto). range = mínimo, máximo e valor inicial do atributo na ficha. attrRoll:
+// {v} = valor, {m} = modificador; {v}d20kh1 = "rola tantos d20 quanto o atributo e fica o maior". initRoll: @DES soma,
+// {AGI} = valor do atributo como número de dados. trained = bônus da perícia treinada fora do D&D.
+const OP_SKILLS = [['Acrobacia', 'AGI'], ['Adestramento', 'PRE'], ['Artes', 'PRE'], ['Atletismo', 'FOR'], ['Atualidades', 'INT'], ['Ciências', 'INT'], ['Crime', 'AGI'], ['Diplomacia', 'PRE'],
+  ['Enganação', 'PRE'], ['Fortitude', 'VIG'], ['Furtividade', 'AGI'], ['Iniciativa', 'AGI'], ['Intimidação', 'PRE'], ['Intuição', 'PRE'], ['Investigação', 'INT'], ['Luta', 'FOR'],
+  ['Medicina', 'INT'], ['Ocultismo', 'INT'], ['Percepção', 'PRE'], ['Pilotagem', 'AGI'], ['Pontaria', 'AGI'], ['Profissão', 'INT'], ['Reflexos', 'AGI'], ['Religião', 'PRE'],
+  ['Sobrevivência', 'INT'], ['Tática', 'INT'], ['Tecnologia', 'INT'], ['Vontade', 'PRE']].map(([name, attr]) => ({ name, attr }));
+export const SYSTEMS = {
+  dnd5e: { label: 'D&D 5e', sys: 'dnd5e', attrs: [['FOR', 'Força'], ['DES', 'Destreza'], ['CON', 'Constituição'], ['INT', 'Inteligência'], ['SAB', 'Sabedoria'], ['CAR', 'Carisma']],
+    range: { min: 1, max: 30, def: 10 }, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', skills: DEF_SKILLS, economy: DEF_ECONOMY, trained: 0 },
+  op: { label: 'Ordem Paranormal', sys: 'livre', attrs: [['AGI', 'Agilidade'], ['FOR', 'Força'], ['INT', 'Intelecto'], ['PRE', 'Presença'], ['VIG', 'Vigor']],
+    range: { min: 0, max: 5, def: 1 }, attrRoll: '{v}d20kh1', initRoll: '{AGI}d20kh1', skills: OP_SKILLS, economy: ['Padrão', 'Movimento', 'Reação'], trained: 5 },
+  d6: { label: '2d6 + atributo', sys: 'livre', attrs: [['FRI', 'Frieza'], ['FOR', 'Força'], ['CHA', 'Charme'], ['AST', 'Astúcia'], ['EST', 'Estranheza']],
+    range: { min: -3, max: 3, def: 0 }, attrRoll: '2d6+{v}', initRoll: '2d6', skills: [], economy: [], trained: 0 },
+  livre: { label: 'Do zero', sys: 'livre', attrs: [], range: { min: -999, max: 9999, def: 0 }, attrRoll: '1d20+{v}', initRoll: '1d20', skills: [], economy: [], trained: 0 },
+};
+const ADV = (v) => (v === 'adv' || v === 'dis' ? v : null);
+const condClean = (x) => ({ name: clip(x?.name, 30), desc: clip(x?.desc, 200), good: x?.good === true ? true : x?.good === false ? false : null,
+  adv: ADV(x?.adv), on: x?.on === 'atk' || x?.on === 'test' ? x.on : 'all', bonus: exprOk(x?.bonus, true), vs: ADV(x?.vs), tick: exprOk(x?.tick), heal: exprOk(x?.heal), skip: !!x?.skip });
+// canais da campanha que a mesa usa (ids de canais do mesmo servidor da sala)
+export const LINK_KEYS = ['dados', 'cenas', 'chars', 'notas', 'musica', 'memes'];
+const SCENE_KINDS = ['personagem', 'lugar', 'situacao', 'item', 'outro'];
+// {v}/{m}: valor do atributo do teste; {ATRIBUTO}: valor daquele atributo da ficha (para "quantos dados")
+const fillRoll = (expr, vals, v, dflt = 0) => String(expr).replace(/\{([\p{L}\d_]+)\}/gu, (m0, k) => {
+  if (k === 'v' || k === 'm') return String(v ?? dflt);
+  const key = Object.keys(vals).find(a => a.toLowerCase() === k.toLowerCase()); return String(key !== undefined ? vals[key] : dflt);
+}).replace(/\+-/g, '-').replace(/-(-)/g, '+');
 const ITEM_KINDS = ['comum', 'arma', 'armadura', 'pocao', 'especial'], ABIL_KINDS = ['habilidade', 'magia', 'caracteristica'];
 const JR_KINDS = ['missao', 'pista', 'npc', 'local', 'evento', 'decisao', 'nota'], JR_PLAYER = ['pista', 'npc', 'local', 'nota'];
 const REST_LV = { none: 0, quarter: .25, half: .5, full: 1 };
@@ -65,6 +110,8 @@ export function parseRoll(expr, attrs = {}, adv = null) {
     const m = TERM.exec(t); if (!m) throw new Error(`Não entendi "${t}". Use algo como 2d6+3, 1d20kh1 ou 4d6dl1`);
     let n = m[1] === '' ? 1 : +m[1]; const faces = m[2] === '%' ? 100 : +m[2];
     let mods = m[3] || '';
+    // 0 dados "fica o maior" (atributo zero em Ordem Paranormal): rola 2 e fica o menor
+    if (n === 0 && /^kh1?$/.test(mods)) { n = 2; mods = 'kl1'; }
     if (n < 1 || n > LIMITS.count) throw new Error(`De 1 a ${LIMITS.count} dados por vez`);
     if (faces < 2 || faces > LIMITS.faces) throw new Error(`Dados de 2 a ${LIMITS.faces} faces`);
     if (!advDone && n === 1 && faces === 20 && !/k|d/.test(mods)) { n = 2; mods = (adv === 'adv' ? 'kh1' : 'kl1') + mods; advDone = true; }
@@ -118,7 +165,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
   db.exec('CREATE TABLE IF NOT EXISTS rpg_tables(channel_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)');
   const tables = new Map(); // channelId -> mesa carregada
   const id = () => Math.floor(rnd() * 36 ** 8).toString(36).padStart(8, '0');
-  const fresh = (gm) => ({ v: 1, gm, name: 'Mesa de RPG', attrs: [...DEF_ATTRS], conds: structuredClone(DEF_CONDS), sys: 'dnd5e', attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [], active: {}, foes: [], combat: null, log: [] });
+  const fresh = (gm) => ({ v: 1, gm, name: 'Mesa de RPG', attrs: [...DEF_ATTRS], conds: DEF_CONDS.map(condClean), condV: 2, sys: 'dnd5e', preset: 'dnd5e', setup: false, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [], active: {}, foes: [], combat: null, log: [] });
   function load(c) {
     let T = tables.get(c); if (T) return T;
     const row = get('SELECT data FROM rpg_tables WHERE channel_id=?', c);
@@ -131,6 +178,18 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     if (!T.sys) { T.sys = T.attrs.join() === DEF_ATTRS.join() ? 'dnd5e' : 'livre'; if (T.sys === 'dnd5e') { if (T.attrRoll === '1d20+{v}') T.attrRoll = '1d20+{m}'; if (T.initRoll === '1d20') T.initRoll = '1d20+@DES'; } }
     // condições viraram objetos com efeito; o resto (perícias, inspiração, diário…) chegou depois
     T.conds = (T.conds || []).map(x => (typeof x === 'string' ? DEF_CONDS.find(d => d.name === x) || { name: x } : x));
+    // condições v2: benéficas/prejudiciais, em quais rolagens valem, contra quem ataca, cura e perder a vez. As prontas
+    // ganham os efeitos novos (sem mexer no que o mestre escreveu) e as benéficas que faltavam entram na lista
+    if ((T.condV || 1) < 2) {
+      T.conds = T.conds.map(x => { const d = DEF_CONDS.find(k => k.name.toLowerCase() === String(x.name).toLowerCase()); return condClean(d ? { ...d, ...Object.fromEntries(Object.entries(x).filter(([, v]) => v != null && v !== '')), on: x.on || d.on, vs: x.vs ?? d.vs, skip: x.skip ?? d.skip, good: x.good ?? d.good, heal: x.heal || d.heal } : x); });
+      for (const d of DEF_CONDS) if (d.good && !T.conds.some(x => x.name.toLowerCase() === d.name.toLowerCase())) T.conds.push(condClean(d));
+      T.conds = T.conds.slice(0, 30); T.condV = 2;
+    }
+    T.preset ??= T.sys === 'dnd5e' && T.attrs.join() === DEF_ATTRS.join() ? 'dnd5e' : 'livre';
+    T.setup ??= true; // mesa de antes: já está em uso, não pergunta o sistema
+    T.attrNames ||= T.preset === 'dnd5e' ? Object.fromEntries(SYSTEMS.dnd5e.attrs) : {};
+    T.range ||= { ...SYSTEMS[T.sys === 'dnd5e' ? 'dnd5e' : 'livre'].range };
+    T.trained ??= 0; T.links ||= {}; T.scenes ||= []; T.scene ??= null;
     T.skills ||= T.sys === 'dnd5e' ? structuredClone(DEF_SKILLS) : [];
     T.economy ||= T.sys === 'dnd5e' ? [...DEF_ECONOMY] : [];
     T.reactions ||= structuredClone(DEF_REACTIONS);
@@ -142,9 +201,10 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
   }
   const condDef = (T, name) => T.conds.find(c => c.name.toLowerCase() === String(name).toLowerCase()) || null;
   // efeitos das condições de alguém nas rolagens de d20: vantagem/desvantagem (se anulam) e bônus somados
-  const fxFor = (T, t) => {
+  // kind: 'test' (teste de perícia/atributo) ou 'atk' (ataques e rolagens livres); cada condição vale nas suas
+  const fxFor = (T, t, kind = 'atk') => {
     let adv = null, bonus = '', names = [], first = true;
-    for (const c of t?.conds || []) { const d = condDef(T, c.name); if (!d || (!d.adv && !d.bonus)) continue; if (d.adv) { adv = first ? d.adv : mergeAdv(adv, d.adv); first = false; } if (d.bonus) bonus += d.bonus; names.push(d.name); }
+    for (const c of t?.conds || []) { const d = condDef(T, c.name); if (!d || (!d.adv && !d.bonus) || (d.on && d.on !== 'all' && d.on !== kind)) continue; if (d.adv) { adv = first ? d.adv : mergeAdv(adv, d.adv); first = false; } if (d.bonus) bonus += d.bonus; names.push(d.name); }
     return { adv, bonus, names };
   };
   // o que @ATRIBUTO vale na rolagem: o modificador (D&D) ou o próprio valor (livre); @PROF = bônus de proficiência
@@ -158,7 +218,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
   const rollInit = (T, e) => {
     const isF = e.kind === 'f', t = isF ? T.foes.find(x => x.id === e.ref) : T.chars.find(x => x.id === e.ref); if (!t) return null;
     const attrs = isF ? {} : rollAttrs(T, t);
-    let expr = T.initRoll.replace(/@([\p{L}\d_]+)/gu, (m0, k) => (Object.keys(attrs).some(a => a.toLowerCase() === k.toLowerCase()) ? m0 : '0'));
+    let expr = fillRoll(T.initRoll, attrs, 0, isF ? 1 : 0).replace(/@([\p{L}\d_]+)/gu, (m0, k) => (Object.keys(attrs).some(a => a.toLowerCase() === k.toLowerCase()) ? m0 : '0'));
     if (isF && t.ini) expr += (t.ini > 0 ? '+' : '-') + Math.abs(t.ini);
     const r = roll(expr, { attrs, rnd }); e.init = r.total; return r;
   };
@@ -186,7 +246,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     let expr = clip(p.expr, 120), adv = p.adv === 'adv' || p.adv === 'dis' ? p.adv : null;
     const fxNames = [], d20 = /d20/i.test(expr);
     if (actor && d20) {
-      const fx = fxFor(T, actor); if (fx.bonus) expr += fx.bonus; if (fx.adv) adv = mergeAdv(adv, fx.adv); fxNames.push(...fx.names);
+      const fx = fxFor(T, actor, p.check ? 'test' : 'atk'); if (fx.bonus) expr += fx.bonus; if (fx.adv) adv = mergeAdv(adv, fx.adv); fxNames.push(...fx.names);
       if (!isF && actor.inspAdv) { adv = 'adv'; actor.inspAdv = false; fxNames.push('Inspiração'); }
     }
     const r = roll(expr, { attrs: { ...(isF ? {} : rollAttrs(T, actor)), ...(p.attrs || {}) }, adv, rnd });
@@ -200,7 +260,18 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
       e.check = { key: p.check.key, dc, ok, ...(p.check.hid ? { hid: true } : {}), ...(p.check.ask ? { ask: p.check.ask } : {}) };
     }
     log(T, uid, 'roll', label || r.expr, e);
+    if (!secret && !priv) postRoll(T, uid, T.log.at(-1));
     return { e: T.log.at(-1), actor, isF };
+  }
+  // ---------- canais da campanha ----------
+  // o que a mesa manda para os canais ligados (quem chama, server/index.js, grava e avisa); só vale durante um op()
+  let posts = null;
+  const post = (T, key, uid, content, img = '') => { const ch = T.links?.[key]; if (ch && posts) posts.push({ channel_id: ch, uid, content: clip(content, 1900), img }); };
+  const diceTxt = (r) => r.parts.map((p, i) => (i || p.sign < 0 ? (p.sign < 0 ? ' − ' : ' + ') : '') + (p.rolls ? `[${p.rolls.map(x => (x.drop ? `~~${x.v}~~` : String(x.v))).join(', ')}]` : p.t.startsWith('@') ? `${p.t.slice(1)} ${p.v}` : String(p.v))).join('');
+  function postRoll(T, uid, e) {
+    const r = e.roll, c = e.check;
+    const res = c?.ok != null ? (c.ok ? ' ✅ sucesso' : ' ❌ falha') + (c.dc != null && !c.hid ? ` (CD ${c.dc})` : '') : r.crit ? ' 💥 crítico' : r.fumble ? ' 💀 falha crítica' : '';
+    post(T, 'dados', uid, `🎲 **${e.who || 'Mestre'}**${e.label && e.label !== r.expr ? ` · ${e.label}` : ''}: **${r.total}**${res}\n\`${r.expr}\` → ${diceTxt(r)}${r.adv ? (r.adv === 'adv' ? ' · vantagem' : ' · desvantagem') : ''}${e.fx?.length ? ` · ${e.fx.join(', ')}` : ''}`);
   }
   // teste de perícia ou atributo: 1d20 + modificador do atributo + proficiência (se treinado) + bônus da ficha
   function checkFor(T, uid, d) {
@@ -209,12 +280,14 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     const key = clip(d.key, 30), sk = skillOf(T, key), attr = sk ? sk.attr : Object.keys(actor.attrs).find(a => a.toLowerCase() === key.toLowerCase());
     if (!attr) throw new Error(`A mesa não tem a perícia ou o atributo "${key}"`);
     const ra = rollAttrs(T, actor), am = Object.keys(ra).find(a => a.toLowerCase() === attr.toLowerCase());
-    const attrs = { [attr]: am ? ra[am] : 0 };
-    let expr = `1d20+@${attr}`;
-    if (sk && actor.prof.includes(sk.name)) { attrs.PROF = T.sys === 'dnd5e' ? prof(actor.level) : 0; if (attrs.PROF) expr += '+@PROF'; }
+    const val = am ? ra[am] : 0, attrs = { [attr]: val };
+    // D&D: 1d20 + modificador. Outros sistemas: a rolagem de atributo da mesa ({v}d20kh1, 2d6+{v}…); o {v} somado
+    // aparece com o nome do atributo, o {v} que conta dados vira número
+    let expr = T.sys === 'dnd5e' ? `1d20+@${attr}` : fillRoll(String(T.attrRoll || '1d20+{v}').replace(/\{[vm]\}(?!d)/gi, '@' + attr), ra, val);
+    if (sk && actor.prof.includes(sk.name)) { attrs.PROF = T.sys === 'dnd5e' ? prof(actor.level) : T.trained || 0; if (attrs.PROF) expr += '+@PROF'; }
     const b = int(actor.sbon?.[sk ? sk.name : attr], -99, 99); if (b) { attrs.BONUS = b; expr += '+@BONUS'; }
     const dc = d.dc == null || d.dc === '' ? null : int(d.dc, 1, 99);
-    return rollFor(T, uid, { expr, attrs, as: 'c:' + actor.id, adv: d.adv, priv: d.priv, label: sk ? sk.name : attr, check: { key: sk ? sk.name : attr, dc, hid: !!d.hid, ask: d.ask || null } });
+    return rollFor(T, uid, { expr, attrs, as: 'c:' + actor.id, adv: d.adv, priv: d.priv, secret: d.secret, label: sk ? sk.name : attr, check: { key: sk ? sk.name : attr, dc, hid: !!d.hid, ask: d.ask || null } });
   }
   const askTargets = (T, members) => members.map(u => T.active[u]).filter(cid => charOf(T, cid));
 
@@ -243,7 +316,11 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
       return gm ? x : { ...x, src: undefined };
     });
     const asks = T.asks.filter(a => a.open || gm).map(a => (gm ? a : { ...a, dc: a.dcHidden ? null : a.dc, pass: undefined, fail: undefined }));
-    return { channel_id: c, gm: T.gm, me_gm: gm, name: T.name, sys: T.sys, attrs: T.attrs, conds: T.conds, attrRoll: T.attrRoll, initRoll: T.initRoll,
+    // cenas: o mestre prepara (os jogadores só veem as que já foram mostradas) e uma fica na tela de todos
+    const scenes = gm ? T.scenes : T.scenes.filter(s => s.shown);
+    return { channel_id: c, gm: T.gm, me_gm: gm, name: T.name, sys: T.sys, preset: T.preset, setup: T.setup, attrs: T.attrs, attrNames: T.attrNames, range: T.range, trained: T.trained,
+      ...(gm ? { systems: Object.entries(SYSTEMS).map(([k, s]) => ({ id: k, label: s.label, attrs: s.attrs.map(a => a[1]), roll: s.attrRoll })) } : {}),
+      links: T.links, scenes, scene: T.scenes.find(s => s.id === T.scene) || null, conds: T.conds, attrRoll: T.attrRoll, initRoll: T.initRoll,
       skills: T.skills, economy: T.economy, reactions: T.reactions, insp: T.insp, rest: T.rest, nat: T.nat,
       chars, active: T.active, foes, combat, log: logv, asks, events: T.events,
       offers: gm ? T.offers : T.offers.filter(o => charOf(T, o.char)?.owner === uid),
@@ -265,8 +342,65 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
     const T = load(c); if (!T) return { error: 'A mesa não está aberta' };
     const gm = T.gm === uid, need = (cond, msg = 'Só o mestre pode fazer isso') => { if (!cond) throw new Error(msg); };
     const nm = (ch) => ch?.name || 'Personagem';
+    const top = !posts; if (top) posts = []; // op dentro de op (momento decisivo pede teste): junta no de fora
     try {
       switch (String(d.op || '')) {
+        case 'preset': { need(gm); // sistema pronto: atributos, rolagens, perícias e ações por turno (as fichas mudam junto)
+          const P = SYSTEMS[d.id]; need(P, 'Sistema desconhecido');
+          const keys = P.attrs.map(a => a[0]);
+          T.sys = P.sys; T.preset = d.id; T.attrs = keys; T.attrNames = Object.fromEntries(P.attrs); T.range = { ...P.range };
+          T.attrRoll = P.attrRoll; T.initRoll = P.initRoll; T.skills = structuredClone(P.skills); T.economy = [...P.economy]; T.trained = P.trained; T.setup = true;
+          for (const ch of T.chars) { const old = ch.attrs; ch.attrs = {}; for (const k of keys) ch.attrs[k] = old[k] != null ? clampAttr(T, old[k]) : P.range.def; ch.abon = Object.fromEntries(Object.entries(ch.abon || {}).filter(([k]) => keys.includes(k))); ch.prof = ch.prof.filter(n => skillOf(T, n)); }
+          log(T, uid, 'info', `escolheu o sistema ${P.label}`); break;
+        }
+        case 'setup.done': { need(gm); T.setup = true; break; }
+        case 'attrs': { need(gm); // atributos da mesa: sigla, nome, ordem e faixa; renomear leva o valor junto nas fichas
+          const list = (Array.isArray(d.list) ? d.list : []).slice(0, LIMITS.attrs).map(a => ({ k: clip(a?.k, 12).replace(/[\s{}@+-]/g, ''), name: clip(a?.name, 30), from: a?.from ? clip(a.from, 12) : null })).filter(a => a.k);
+          need(new Set(list.map(a => a.k.toLowerCase())).size === list.length, 'Duas siglas iguais');
+          const old = new Set(T.attrs);
+          if (d.range) { const min = int(d.range.min, -999, 9999, T.range.min), max = int(d.range.max, min, 9999, T.range.max); T.range = { min, max, def: int(d.range.def, min, max, Math.max(min, Math.min(max, T.range.def))) }; }
+          for (const ch of T.chars) {
+            const a = {}, b = {};
+            for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
+            for (const [k, v] of Object.entries(ch.attrs)) if (!old.has(k) && !(k in a)) a[k] = v; // atributo extra que o jogador criou na ficha fica
+            ch.attrs = a; ch.abon = b;
+          }
+          for (const x of list) if (x.from && x.from !== x.k) for (const s of T.skills) if (s.attr === x.from) s.attr = x.k; // perícias seguem o atributo renomeado
+          T.attrs = list.map(a => a.k); T.attrNames = Object.fromEntries(list.filter(a => a.name).map(a => [a.k, a.name])); T.setup = true;
+          if (SYSTEMS[T.preset]?.attrs.map(a => a[0]).join() !== T.attrs.join()) T.preset = 'custom'; // mexeu nos atributos: vira sistema próprio
+          break;
+        }
+        case 'links.set': { need(gm); // canais do servidor que a mesa usa (rolagens, cenas, personagens…)
+          const g = get('SELECT guild_id FROM channels WHERE id=?', c)?.guild_id; need(g, 'Sala sem servidor');
+          for (const k of LINK_KEYS) {
+            if (!(k in (d.links || {}))) continue; const v = d.links[k];
+            if (!v) { delete T.links[k]; continue; }
+            const ch = get('SELECT id,type FROM channels WHERE id=? AND guild_id=?', String(v), g); need(ch && ![1, 2, 4, 11].includes(ch.type), 'Canal inválido para a mesa');
+            T.links[k] = ch.id;
+          }
+          break;
+        }
+        case 'scene.save': { need(gm); // cena preparada: personagem, lugar, situação… com imagem e texto
+          const x = d.scene || {}, old = x.id ? T.scenes.find(s => s.id === String(x.id)) : null;
+          if (!old) need(T.scenes.length < LIMITS.scenes, `No máximo ${LIMITS.scenes} cenas: apague as antigas`);
+          const s = { id: old?.id || id(), at: old?.at || now(), img: imgUrl(x.img), title: clip(x.title, 80) || 'Cena', text: clip(x.text, 1200), kind: SCENE_KINDS.includes(x.kind) ? x.kind : 'outro', shown: old ? old.shown : false, posted: old?.posted || false };
+          need(s.img || s.text, 'Ponha uma imagem ou um texto');
+          if (old) Object.assign(old, s); else T.scenes.push(s);
+          if (d.show) showScene(T, uid, s);
+          break;
+        }
+        case 'scene.show': { need(gm); const s = T.scenes.find(x => x.id === String(d.id)); need(s, 'Cena não encontrada'); showScene(T, uid, s); break; }
+        case 'scene.hide': { need(gm || T.scenes.find(s => s.id === T.scene)?.by === uid, 'Só o mestre tira a cena'); T.scene = null; break; }
+        case 'scene.del': { need(gm); T.scenes = T.scenes.filter(s => s.id !== String(d.id)); if (!T.scenes.some(s => s.id === T.scene)) T.scene = null; break; }
+        case 'char.present': { // apresentar o personagem: aparece na tela de todos e vai para o canal de personagens
+          const ch = charOf(T, String(d.id)); need(canChar(T, uid, ch), 'Essa ficha é de outro jogador');
+          const sub = [ch.race, ch.cls, ch.level ? `nível ${ch.level}` : ''].filter(Boolean).join(' · ');
+          let s = T.scenes.find(x => x.char === ch.id);
+          if (!s) { need(T.scenes.length < LIMITS.scenes, 'Cenas demais: o mestre precisa apagar as antigas'); s = { id: id(), at: now(), char: ch.id, kind: 'personagem', shown: false, posted: false }; T.scenes.push(s); }
+          Object.assign(s, { img: ch.img, title: ch.name, text: [sub, ch.story].filter(Boolean).join('\n\n').slice(0, 1200), by: uid });
+          showScene(T, uid, s, 'chars');
+          break;
+        }
         case 'roll': {
           rollFor(T, uid, { expr: d.expr, label: d.label, as: d.as, adv: d.adv, secret: d.secret, priv: d.priv });
           break;
@@ -453,7 +587,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
           const owner = gm && x.owner ? clip(x.owner, 40) : (old?.owner || uid);
           const attrs = {};
           const dnd = T.sys === 'dnd5e', abon = {};
-          for (const [k, v] of Object.entries(x.attrs || {}).slice(0, LIMITS.attrs)) { const kk = clip(k, 12); if (kk) attrs[kk] = dnd ? int(v, 1, 30, 10) : int(v, -999, 9999); }
+          for (const [k, v] of Object.entries(x.attrs || {}).slice(0, LIMITS.attrs)) { const kk = clip(k, 12); if (kk) attrs[kk] = T.attrs.includes(kk) ? clampAttr(T, v) : dnd ? int(v, 1, 30, 10) : int(v, -999, 9999); }
           for (const [k, v] of Object.entries(x.abon || {})) if (k in attrs && int(v, -10, 10)) abon[k] = int(v, -10, 10);
           const ch = { id: old?.id || id(), owner, name: clip(x.name, 40) || 'Sem nome', img: imgUrl(x.img), cls: clip(x.cls, 40), race: clip(x.race, 30), level: int(x.level, 0, 999, 1),
             story: clip(x.story, 3000), pnotes: clip(x.pnotes, 3000), prof: old?.prof || strList(x.prof, LIMITS.skills, 30), sbon: old?.sbon || {}, items: old?.items || [], abil: old?.abil || [], insp: old?.insp || 0,
@@ -494,7 +628,8 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
           ch.conds = (ch.conds || []).filter(x => x.name.toLowerCase() !== name.toLowerCase());
           if (d.op === 'cond.add') { need(ch.conds.length < LIMITS.conds, 'Condições demais'); ch.conds.push(...conds([{ name, turns: d.turns }])); }
           const pub = d.kind !== 'f' || ch.shown;
-          log(T, uid, 'cond', `${nm(ch)} ${d.op === 'cond.add' ? 'ficou' : 'não está mais'} ${name.toLowerCase()}${d.op === 'cond.add' && d.turns ? ` (${int(d.turns, 0, 99)} turnos)` : ''}`, pub ? {} : { gm: true });
+          const cd = condDef(T, name), fxTxt = d.op === 'cond.add' && cd?.desc ? ` — ${cd.desc}` : ''; // o efeito vai junto no histórico: ninguém descobre só ao rolar
+          log(T, uid, 'cond', `${nm(ch)} ${d.op === 'cond.add' ? 'ficou' : 'não está mais'} ${name.toLowerCase()}${d.op === 'cond.add' && d.turns ? ` (${int(d.turns, 0, 99)} turnos)` : ''}${fxTxt}`, pub ? { cond: name, good: cd?.good ?? null } : { gm: true });
           break;
         }
         case 'foe.save': { need(gm);
@@ -524,7 +659,8 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
           if (d.name != null) T.name = clip(d.name, 40) || 'Mesa de RPG';
           if (d.attrs) T.attrs = strList(d.attrs, LIMITS.attrs, 12);
           if (d.sys === 'dnd5e' || d.sys === 'livre') T.sys = d.sys;
-          if (Array.isArray(d.conds)) T.conds = d.conds.slice(0, 30).map(x => ({ name: clip(x?.name, 30), desc: clip(x?.desc, 200), adv: x?.adv === 'adv' || x?.adv === 'dis' ? x.adv : null, bonus: exprOk(x?.bonus, true), tick: exprOk(x?.tick) })).filter(x => x.name);
+          if (Array.isArray(d.conds)) T.conds = d.conds.slice(0, 30).map(condClean).filter(x => x.name);
+          if (d.trained != null) T.trained = int(d.trained, 0, 99);
           if (Array.isArray(d.skills)) T.skills = d.skills.slice(0, LIMITS.skills).map(s => ({ name: clip(s?.name, 30), attr: clip(s?.attr, 12) })).filter(s => s.name && s.attr);
           if (Array.isArray(d.economy)) T.economy = strList(d.economy, 8, 20);
           if (Array.isArray(d.reactions)) T.reactions = d.reactions.slice(0, 12).map(r => ({ name: clip(r?.name, 40), desc: clip(r?.desc, 200) })).filter(r => r.name);
@@ -576,8 +712,15 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
         case 'log.clear': { need(gm); T.log = []; log(T, uid, 'info', 'limpou o histórico'); break; }
         default: return { error: 'Operação desconhecida' };
       }
-    } catch (e) { return { error: e.message || 'Não deu certo' }; }
-    save(c, T); return { ok: true };
+    } catch (e) { if (top) posts = null; return { error: e.message || 'Não deu certo' }; }
+    save(c, T); const out = top ? posts : []; if (top) posts = null; return { ok: true, posts: out };
+  }
+  const clampAttr = (T, v) => (T.sys === 'dnd5e' ? int(v, 1, 30, 10) : int(v, T.range?.min ?? -999, T.range?.max ?? 9999, T.range?.def ?? 0));
+  // cena na tela de todos; a primeira vez que aparece também vai para o canal ligado (cenas ou personagens)
+  function showScene(T, uid, s, key = 'cenas') {
+    T.scene = s.id; s.shown = true; s.by ||= uid;
+    log(T, uid, 'scene', `${s.kind === 'personagem' ? 'Apresentou' : 'Cena'}: ${s.title}`);
+    if (!s.posted && T.links[key]) { s.posted = true; post(T, key, uid, `${s.kind === 'personagem' ? '🧙' : '🖼️'} **${s.title}**${s.text ? '\n' + s.text : ''}`, s.img); }
   }
   function dropFromCombat(T, kind, ref) {
     const C = T.combat, i = C.order.findIndex(e => e.kind === kind && e.ref === ref); if (i < 0) return;
@@ -599,9 +742,15 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
   function tickConds(T, e, uid) {
     if (!e) return; e.used = []; const t = e.kind === 'c' ? charOf(T, e.ref) : foeOf(T, e.ref); if (!t?.conds?.length) return;
     const hide = e.kind === 'f' && !t.shown;
-    for (const x of t.conds) { const d = condDef(T, x.name); if (!d?.tick) continue;
-      const r = roll(d.tick, { rnd }); t.hp.cur = Math.max(-1e6, t.hp.cur - r.total);
-      log(T, uid, 'hp', `${t.name} sofreu ${r.total} (${d.name.toLowerCase()})${e.kind === 'c' || t.mode === 'show' ? ` (${t.hp.cur}/${t.hp.max})` : ''}`, hide ? { gm: true } : {}); }
+    const showHp = e.kind === 'c' || t.mode === 'show';
+    for (const x of t.conds) { const d = condDef(T, x.name); if (!d) continue;
+      if (d.tick) { const r = roll(d.tick, { rnd }); t.hp.cur = Math.max(-1e6, t.hp.cur - r.total);
+        log(T, uid, 'hp', `${t.name} sofreu ${r.total} (${d.name.toLowerCase()})${showHp ? ` (${t.hp.cur}/${t.hp.max})` : ''}`, hide ? { gm: true } : {}); }
+      if (d.heal) { const r = roll(d.heal, { rnd }), b = t.hp.cur; t.hp.cur = Math.min(t.hp.max, Math.max(t.hp.cur, 0) + r.total);
+        if (t.hp.cur !== b) log(T, uid, 'hp', `${t.name} recuperou ${t.hp.cur - b} (${d.name.toLowerCase()})${showHp ? ` (${t.hp.cur}/${t.hp.max})` : ''}`, hide ? { gm: true } : {}); }
+    }
+    const skip = t.conds.map(x => condDef(T, x.name)).find(d => d?.skip);
+    if (skip) log(T, uid, 'combat', `${t.name} está ${skip.name.toLowerCase()}: perde a vez`, hide ? { gm: true } : {});
     for (const x of t.conds) if (x.turns != null) x.turns--;
     const gone = t.conds.filter(x => x.turns != null && x.turns <= 0); t.conds = t.conds.filter(x => !gone.includes(x));
     for (const x of gone) log(T, uid, 'cond', `${t.name} não está mais ${x.name.toLowerCase()}`, e.kind === 'f' && !t.shown ? { gm: true } : {});

@@ -216,7 +216,7 @@ ok(prof(1) === 2 && prof(4) === 2 && prof(5) === 3 && prof(13) === 5 && prof(20)
   ok(V('gm').combat.order.findIndex(x => x.id === eOgro.id) === (i0 === 0 ? 1 : i0 - 1), 'mestre ajusta a ordem');
   o('gm', { op: 'cond.add', kind: 'f', id: ogro.id, name: 'Queimando' });
   const hp0 = V('gm').foes[0].hp.cur;
-  for (let k = 0; k < 4 && V('gm').combat.cur !== eOgro.id; k++) o('gm', { op: 'combat.next' });
+  o('gm', { op: 'combat.next' }); for (let k = 0; k < 4 && V('gm').combat.cur !== eOgro.id; k++) o('gm', { op: 'combat.next' }); // pelo menos um turno passa (a ordem sai das rolagens)
   if (V('gm').combat.cur !== eOgro.id) o('gm', { op: 'combat.next' });
   ok(V('gm').foes[0].hp.cur < hp0, 'queimando: dano no começo do turno', { hp0, now: V('gm').foes[0].hp.cur });
   o('gm', { op: 'foe.hp', id: ogro.id, set: 40 });
@@ -271,6 +271,74 @@ ok(prof(1) === 2 && prof(4) === 2 && prof(5) === 3 && prof(13) === 5 && prof(20)
   ok(o('ana', { op: 'rest', kind: 'long' }).error, 'só o mestre manda descansar');
   ok(R.op(B, 'gm', { op: 'cfg', conds: [{ name: 'Gelado', adv: 'dis', tick: '1d6', bonus: '-1' }] }, mm).ok && V('ana').conds[0].bonus === '-1', 'mestre cria condição com efeitos');
   ok(R.op(B, 'gm', { op: 'cfg', conds: [{ name: 'Ruim', tick: 'abc' }] }, mm).error, 'efeito inválido é recusado');
+}
+
+// ---------- sistemas, atributos do mestre, condições com efeito, cenas e canais da campanha ----------
+{
+  db.exec('CREATE TABLE IF NOT EXISTS channels(id TEXT PRIMARY KEY, guild_id TEXT, type INTEGER)');
+  for (const [id, g, t] of [['sala', 'g1', 2], ['rolagens', 'g1', 0], ['cenas', 'g1', 16], ['outro', 'g2', 0], ['cat', 'g1', 4]]) run('INSERT INTO channels VALUES(?,?,?)', id, g, t);
+  let k3 = 0; // dado sempre no meio; ids diferentes
+  const R3 = createRpg({ db, get, run, rnd: () => 0.5 + (k3++ % 1000) * 1e-7 }), mm = ['gm', 'ana'], o = (u, d) => R3.op('sala', u, d, mm), V = (u) => R3.view('sala', u);
+  R3.open('sala', 'gm', mm);
+  ok(V('gm').setup === false && V('gm').systems.some(s => s.id === 'op') && !V('ana').systems, 'mesa nova pergunta o sistema ao mestre (só ele vê a lista)');
+  const cs = V('gm').conds;
+  ok(cs.some(c => c.name === 'Abençoado' && c.good === true) && cs.some(c => c.name === 'Protegido' && c.vs === 'dis') && cs.some(c => c.name === 'Envenenado' && c.good === false), 'condições benéficas e prejudiciais prontas', cs.map(c => c.name));
+  ok(o('ana', { op: 'preset', id: 'op' }).error && o('gm', { op: 'preset', id: 'op' }).ok, 'só o mestre escolhe o sistema');
+  let v = V('ana');
+  ok(v.attrs.join() === 'AGI,FOR,INT,PRE,VIG' && v.attrNames.PRE === 'Presença' && v.range.max === 5 && v.setup && v.skills.some(s => s.name === 'Ocultismo'), 'Ordem Paranormal: atributos, nomes, faixa e perícias', v.attrs);
+  o('ana', { op: 'char.save', char: { name: 'Dante', attrs: { AGI: 2, FOR: 9, INT: 1, PRE: 3, VIG: 0 }, hp: { max: 20 } } });
+  const dante = V('ana').chars[0];
+  ok(dante.attrs.FOR === 5 && dante.attrs.VIG === 0, 'valor do atributo fica na faixa do sistema (0 a 5)', dante.attrs);
+  o('ana', { op: 'char.prof', id: dante.id, skill: 'Luta', on: true });
+  o('ana', { op: 'check', key: 'Luta' });
+  let r = V('ana').log.filter(e => e.kind === 'roll').at(-1).roll;
+  ok(r.expr === '5d20kh1+@PROF' && r.parts[0].rolls.length === 5 && r.parts[1].v === 5, 'teste em Ordem Paranormal: tantos d20 quanto o atributo, fica o maior, +5 treinado', r.expr);
+  o('ana', { op: 'check', key: 'VIG' });
+  r = V('ana').log.filter(e => e.kind === 'roll').at(-1).roll;
+  ok(r.expr === '2d20kl1', 'atributo 0: rola 2 e fica o menor', r.expr);
+  // mestre edita os atributos: renomeia, cria, tira
+  ok(o('gm', { op: 'attrs', list: [{ k: 'FORÇA', name: 'Força bruta', from: 'FOR' }, { k: 'AGI', name: 'Agilidade', from: 'AGI' }, { k: 'SOR', name: 'Sorte' }] }).ok, 'mestre edita os atributos');
+  v = V('ana'); const d2 = v.chars[0];
+  ok(v.attrs.join() === 'FORÇA,AGI,SOR' && d2.attrs['FORÇA'] === 5 && d2.attrs.SOR === 1 && !('PRE' in d2.attrs) && v.skills.find(s => s.name === 'Luta').attr === 'FORÇA' && v.preset === 'custom', 'renomear leva o valor; novo nasce com o inicial; tirado some; perícia segue', { attrs: d2.attrs, p: v.preset });
+  ok(o('gm', { op: 'attrs', list: [{ k: 'A' }, { k: 'a' }] }).error, 'siglas repetidas são recusadas');
+  // condições: em quais rolagens valem
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  o('ana', { op: 'cond.add', id: dante.id, name: 'Focado' });
+  ok(/Vantagem nos ataques/.test(V('ana').log.filter(e => e.kind === 'cond').at(-1).text), 'o histórico diz o que a condição faz');
+  o('ana', { op: 'roll', expr: '1d20+2' });
+  ok(V('ana').log.at(-1).roll.adv === 'adv' && V('ana').log.at(-1).fx.includes('Focado'), 'Focado: vantagem no ataque');
+  o('ana', { op: 'check', key: 'Atletismo' });
+  ok(!V('ana').log.at(-1).roll.adv, 'Focado não vale em teste');
+  o('ana', { op: 'cond.del', id: dante.id, name: 'Focado' }); o('ana', { op: 'cond.add', id: dante.id, name: 'Determinado' }); o('ana', { op: 'check', key: 'Atletismo' });
+  ok(V('ana').log.at(-1).roll.adv === 'adv', 'Determinado: vantagem no teste');
+  // regenerando e perder a vez, no começo do turno
+  o('gm', { op: 'char.hp', id: dante.id, set: 10 }); o('ana', { op: 'cond.add', id: dante.id, name: 'Regenerando' }); o('ana', { op: 'cond.add', id: dante.id, name: 'Atordoado' });
+  o('gm', { op: 'combat.start' }); o('gm', { op: 'combat.next' });
+  v = V('ana');
+  ok(v.chars[0].hp.cur === 13 && v.log.some(e => /recuperou 3 \(regenerando\)/.test(e.text)) && v.log.some(e => /atordoado: perde a vez/.test(e.text)), 'Regenerando cura no turno; Atordoado avisa que perde a vez', v.log.slice(-4).map(e => e.text));
+  o('gm', { op: 'combat.end' });
+  // canais da campanha
+  ok(o('gm', { op: 'links.set', links: { dados: 'outro' } }).error && o('gm', { op: 'links.set', links: { dados: 'cat' } }).error, 'só canais de texto do mesmo servidor');
+  ok(o('ana', { op: 'links.set', links: { dados: 'rolagens' } }).error && o('gm', { op: 'links.set', links: { dados: 'rolagens', cenas: 'cenas' } }).ok, 'só o mestre liga os canais');
+  let res = o('ana', { op: 'roll', expr: '1d20+3', label: 'Ataque' });
+  ok(res.posts.length === 1 && res.posts[0].channel_id === 'rolagens' && /Ataque.*\*\*14\*\*/.test(res.posts[0].content) && res.posts[0].uid === 'ana', 'rolagem pública vai para o canal de rolagens', res.posts);
+  ok(o('ana', { op: 'roll', expr: '1d20', priv: true }).posts.length === 0 && o('gm', { op: 'roll', expr: '1d20', secret: true }).posts.length === 0, 'privada e secreta não vão para o canal');
+  // cenas preparadas pelo mestre
+  res = o('gm', { op: 'scene.save', scene: { title: 'A taverna', text: 'Cheiro de cerveja velha.', img: '/files/taverna.png', kind: 'lugar' } });
+  ok(res.ok && !res.posts.length && !V('ana').scenes.length && V('gm').scenes.length === 1, 'cena preparada fica escondida dos jogadores');
+  res = o('gm', { op: 'scene.show', id: V('gm').scenes[0].id });
+  ok(V('ana').scene?.title === 'A taverna' && res.posts.length === 1 && res.posts[0].channel_id === 'cenas' && res.posts[0].img === '/files/taverna.png', 'mostrar: aparece para todos e vai para o canal de cenas');
+  ok(o('gm', { op: 'scene.show', id: V('gm').scenes[0].id }).posts.length === 0, 'mostrar de novo não repete no canal');
+  ok(o('ana', { op: 'scene.hide' }).error && o('gm', { op: 'scene.hide' }).ok && V('ana').scene === null, 'só o mestre tira a cena');
+  ok(o('ana', { op: 'char.present', id: dante.id }).ok && V('gm').scene?.title === 'Dante', 'jogador apresenta o próprio personagem');
+}
+// mesa antiga (condições em texto): ganha os efeitos novos e as benéficas
+{
+  const old = { v: 1, gm: 'gm', name: 'Velha', attrs: ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'], conds: ['Envenenado', { name: 'Cego', desc: 'meu texto', adv: 'dis' }, 'Minha'], attrRoll: '1d20+{v}', initRoll: '1d20', chars: [], active: {}, foes: [], combat: null, log: [] };
+  run('INSERT INTO rpg_tables VALUES(?,?,?)', 'antiga-x', JSON.stringify(old), 1);
+  const R4 = createRpg({ db, get, run }), v = R4.view('antiga-x', 'gm');
+  const cego = v.conds.find(c => c.name === 'Cego');
+  ok(cego.desc === 'meu texto' && cego.on === 'atk' && cego.vs === 'adv' && v.conds.some(c => c.name === 'Minha') && v.conds.some(c => c.name === 'Abençoado' && c.good) && v.setup === true, 'mesa antiga: mantém o texto do mestre, ganha efeitos e as benéficas', v.conds.map(c => c.name));
 }
 
 // ---------- persistência ----------

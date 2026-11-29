@@ -5,9 +5,10 @@
 // O servidor rola os dados e manda a cada um a sua visão (RPG_STATE); aqui só se desenha e se pede.
 // Sistema D&D 5e (padrão): o atributo tem o valor (8 a 20) e o modificador que vai no dado ((valor − 10) ÷ 2).
 import { h, icon, avatar } from './util.js';
-import { S, toast, modal, nameOf, channelById, user, menu } from './state.js';
+import { S, toast, modal, nameOf, channelById, user, menu, api, can, PERM } from './state.js';
 import { uploadFile } from './upload.js';
 import { voice } from './gateway.js';
+import { openMusic } from './music.js';
 
 // ---------- D&D 5e (Livro do Jogador) ----------
 const COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }, POINTS = 27, ARRAY = [15, 14, 13, 12, 10, 8];
@@ -27,7 +28,17 @@ const sgn = (n) => (n >= 0 ? '+' : '−') + Math.abs(n);
 // vida: dado de vida cheio no 1º nível + CON; depois a média do dado (metade + 1) + CON por nível
 const hpSuggest = (cls, lvl, con) => { const d = CLASSES[cls]?.[0]; if (!d) return null; const m = mod(con), l = Math.max(1, lvl || 1); return Math.max(l, d + m + (l - 1) * Math.max(1, d / 2 + 1 + m)); };
 
-let T = null, node = null, tab = 'mesa', seen = null, adv = null, secret = false, lastExpr = '', rollAs = '', sel = null, selTurn = null, logAll = true, sheetOpen = null, jrFilter = '', known = null;
+let T = null, node = null, tab = 'mesa', seen = null, adv = null, secret = false, lastExpr = '', rollAs = '', sel = null, selTurn = null, logAll = true, sheetOpen = null, jrFilter = '', known = null, hiddenScene = null;
+const SCENE_KIND = { personagem: 'Personagem', lugar: 'Lugar', situacao: 'Situação', item: 'Item', outro: 'Cena' };
+// canais da campanha: o que cada um é, o tipo de canal criado e o texto do tópico
+const LINKS = [
+  { k: 'dados', name: 'rolagens', label: 'Rolagens', icon: 'dice', type: 0, topic: 'As rolagens públicas da Mesa de RPG aparecem aqui sozinhas.' },
+  { k: 'cenas', name: 'cenas', label: 'Cenas', icon: 'image', type: 16, topic: 'Imagens de lugares, situações e NPCs que o mestre mostrou na mesa.' },
+  { k: 'chars', name: 'personagens', label: 'Personagens', icon: 'users', type: 16, topic: 'Apresentação dos personagens (pela ficha: Apresentar).' },
+  { k: 'notas', name: 'anotações', label: 'Anotações', icon: 'doc', type: 17, topic: 'Anotações da campanha que todo mundo edita.' },
+  { k: 'musica', name: 'música', label: 'Música', icon: 'music', type: 0, topic: 'Trilhas e pedidos para o bot de música da sessão.' },
+  { k: 'memes', name: 'memes', label: 'Memes', icon: 'smile', type: 0, topic: 'Reações, memes e conversa fora do personagem.' },
+];
 // animação dos dados e som: escolha de cada um (fica neste aparelho)
 const fxp = (() => { try { return { anim: true, sound: false, ...JSON.parse(localStorage.rpgFx || '{}') }; } catch { return { anim: true, sound: false }; } })();
 const saveFx = () => { try { localStorage.rpgFx = JSON.stringify(fxp); } catch { /* sem armazenamento */ } };
@@ -41,7 +52,7 @@ function beep(kind) {
       g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(.08, t0 + .01); g.gain.exponentialRampToValueAtTime(.0001, t0 + .16); o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + .18); });
   } catch { /* sem áudio */ }
 }
-let exprIn = null, bodyEl = null, sideLog = null, barInfo = null, tabsEl = null, asSel = null, resultEl = null, secretBtn = null, advBtns = null, logTabs = null;
+let exprIn = null, bodyEl = null, sideLog = null, barInfo = null, tabsEl = null, asSel = null, resultEl = null, secretBtn = null, advBtns = null, logTabs = null, linkBar = null, fxPrev = null;
 const send = (d) => voice?.send('RPG', d);
 const gid = () => channelById(voice?.channelId)?.guild_id;
 const who = (uid) => nameOf(uid, gid());
@@ -55,7 +66,37 @@ const foeOf = (id) => T?.foes.find(f => f.id === id);
 const ent = (kind, id) => (kind === 'f' ? foeOf(id) : charOf(id));
 const myChars = () => (T?.chars || []).filter(c => c.owner === me());
 const pct = (cur, max) => Math.max(0, Math.min(100, max > 0 ? cur / max * 100 : 0));
-const score = (ch, k) => (ch.attrs[k] ?? 10) + (ch.abon?.[k] || 0);
+const score = (ch, k) => (ch.attrs[k] ?? (dnd() ? 10 : T?.range?.def ?? 0)) + (ch.abon?.[k] || 0);
+const attrName = (k) => T?.attrNames?.[k] || k;
+// atributos da ficha na ordem da mesa; os extras que o jogador criou vêm depois
+const attrKeys = (ch) => [...new Set([...(T?.attrs || []), ...Object.keys(ch?.attrs || {})])];
+
+// ---------- condições: o que cada uma faz, dito com todas as letras ----------
+const condDef = (n) => T?.conds.find(c => c.name.toLowerCase() === String(n).toLowerCase()) || null;
+const SCOPE = { all: 'em ataques e testes', atk: 'nos ataques', test: 'nos testes' };
+// frases curtas de efeito: [{ t: texto, k: 'roll' | 'vs' | 'turn', good: true/false }]
+function condFx(d) {
+  if (!d) return [];
+  const out = [], sc = SCOPE[d.on || 'all'];
+  if (d.adv) out.push({ k: 'roll', good: d.adv === 'adv', t: `${d.adv === 'adv' ? 'Vantagem' : 'Desvantagem'} ${sc}` });
+  if (d.bonus) out.push({ k: 'roll', good: !/^-/.test(d.bonus), t: `${d.bonus.replace(/^-/, '−')} ${sc}` });
+  if (d.vs) out.push({ k: 'vs', good: d.vs === 'dis', t: `Atacá-lo: ${d.vs === 'adv' ? 'vantagem' : 'desvantagem'}` });
+  if (d.tick) out.push({ k: 'turn', good: false, t: `−${d.tick} de vida no começo do turno` });
+  if (d.heal) out.push({ k: 'turn', good: true, t: `+${d.heal} de vida no começo do turno` });
+  if (d.skip) out.push({ k: 'turn', good: false, t: 'Perde a vez' });
+  return out;
+}
+const condKind = (d) => (d?.good === true ? 'good' : d?.good === false ? 'bad' : 'neutral');
+const condTitle = (n) => { const d = condDef(n); if (!d) return ''; const fx = condFx(d).map(x => x.t); return [d.desc, ...(fx.length ? [fx.join(' · ')] : [])].filter(Boolean).join('\n') || 'Sem efeito automático (narrativa)'; };
+// quadro "o que está valendo" de alguém: rolagens, contra quem ataca e começo do turno, cada efeito com a condição
+function fxBox(t, compact = false) {
+  const rows = [];
+  for (const c of t.conds || []) for (const x of condFx(condDef(c.name))) rows.push({ ...x, from: c.name });
+  if (t.inspAdv) rows.push({ k: 'roll', good: true, t: 'Vantagem na próxima rolagem de d20', from: 'Inspiração' });
+  if (!rows.length) return null;
+  const sec = (k, label) => { const r = rows.filter(x => x.k === k); return r.length ? h('div.rpg-fx-row', h('span.rpg-fx-k', label), h('span.rpg-fx-v', r.map(x => h('span.rpg-fx.' + (x.good ? 'good' : 'bad'), x.t, h('small', ` (${x.from})`))))) : null; };
+  return h('div.rpg-fxbox' + (compact ? '.compact' : ''), sec('roll', 'Nas rolagens'), sec('vs', 'Contra ele'), sec('turn', 'No turno'));
+}
 
 // ---------- estado vindo do servidor ----------
 export function rpgSet(d) {
@@ -82,9 +123,10 @@ function doRoll(expr, label, as = rollAs) {
   lastExpr = expr; send({ op: 'roll', expr, label: label || '', adv, ...(secret ? (isGM() ? { secret: true } : { priv: true }) : {}), ...(as ? { as } : {}) });
   if (adv) { adv = null; syncToggles(); } // vantagem/desvantagem valem para uma rolagem
 }
+// teste de atributo: o servidor monta a rolagem do sistema da mesa (1d20+mod, {v}d20kh1, 2d6+{v}…) e aplica as condições
 function attrRoll(ch, k) {
-  const sc = score(ch, k), m = dnd() ? mod(sc) : sc;
-  doRoll(String(T.attrRoll || '1d20+{m}').replace(/\{m\}/g, String(m)).replace(/\{v\}/g, String(sc)).replace(/\+-/g, '-'), k, 'c:' + ch.id);
+  send({ op: 'check', key: k, as: 'c:' + ch.id, adv, ...(secret ? (isGM() ? { secret: true } : { priv: true }) : {}) });
+  if (adv) { adv = null; syncToggles(); }
 }
 function addDie(f) { // clicar no mesmo dado soma mais um; outro dado entra na expressão
   const v = exprIn.value.trim(), re = new RegExp(`(^|[+-])(\\d*)d${f}(?![\\d%])`, 'i'), m = re.exec(v);
@@ -103,7 +145,7 @@ const syncToggles = () => {
   secretBtn.textContent = isGM() ? 'Secreta' : 'Privada'; secretBtn.title = isGM() ? 'Só você (mestre) vê o resultado' : 'Só você e o mestre veem o resultado';
 };
 // quem rola: o mestre escolhe qualquer ficha ou inimigo; o jogador, uma das fichas dele
-function setAs(v) { rollAs = v; if (asSel) asSel.value = v; const [k, id] = v.split(':'); if (k === 'c' && charOf(id)?.owner === me() && T.active[me()] !== id) send({ op: 'char.active', id }); }
+function setAs(v) { rollAs = v; if (asSel) asSel.value = v; syncFxPrev(); const [k, id] = v.split(':'); if (k === 'c' && charOf(id)?.owner === me() && T.active[me()] !== id) send({ op: 'char.active', id }); }
 
 function diceChips(r) {
   return h('span.rpg-dice', r.parts.map((p, i) => [i || p.sign < 0 ? h('span.rpg-op', p.sign < 0 ? '−' : '+') : null,
@@ -142,7 +184,7 @@ function logItem(e) {
       h('div.rpg-li-det', diceChips(r), c?.ok != null && h('div.muted', checkTxt(c)), e.fx?.length > 0 && h('div.muted', e.fx.join(' · '))));
     return li;
   }
-  return h('li.rpg-li.note', { title: when }, e.kind === 'info' ? `${who(e.uid)} ${e.text}` : e.text, e.gm && h('span.rpg-li-sec', { title: 'Só você vê' }, icon('eyeoff', 12)));
+  return h('li.rpg-li.note' + (e.kind === 'cond' && e.good != null ? (e.good ? '.good' : '.bad') : e.kind === 'scene' ? '.scene' : ''), { title: when }, e.kind === 'info' ? `${who(e.uid)} ${e.text}` : e.text, e.gm && h('span.rpg-li-sec', { title: 'Só você vê' }, icon('eyeoff', 12)));
 }
 
 // ---------- peças ----------
@@ -153,12 +195,12 @@ const portrait = (t, kind, size = 40) => (t.img ? h('img.rpg-img', { src: t.img,
     : avatar(user(t.owner), size, { status: false }));
 const chip = (txt, cls, onDel) => h('span.rpg-chip' + (cls ? '.' + cls : ''), txt, onDel && h('button.rpg-chip-x', { title: 'Tirar', onclick: (ev) => { ev.stopPropagation(); onDel(); } }, '×'));
 const condTxt = (c) => c.name + (c.turns != null ? ` · ${c.turns}` : '');
-const condDesc = (n) => { const d = T.conds.find(c => c.name.toLowerCase() === String(n).toLowerCase()); return d ? [d.desc, d.adv === 'adv' ? 'Vantagem no d20' : d.adv === 'dis' ? 'Desvantagem no d20' : '', d.bonus && `${d.bonus} no d20`, d.tick && `${d.tick} de dano por turno`].filter(Boolean).join(' · ') : ''; };
+const condChip = (c, onDel) => { const el = chip(condTxt(c), 'cond.' + condKind(condDef(c.name)), onDel); el.title = condTitle(c.name); return el; };
 const foeHp = (f) => (f.hp ? null : f.mode === 'hidden' ? (f.state === 'Derrotado' ? 'Derrotado' : `${f.dmg} de dano`) : f.state);
 function attrsRow(ch, canRoll) {
-  const keys = Object.keys(ch.attrs); if (!keys.length) return null;
+  const keys = attrKeys(ch); if (!keys.length) return null;
   return h('div.rpg-attrs', keys.map(k => { const sc = score(ch, k);
-    return h('button.rpg-attr', { title: canRoll ? `Rolar ${k}` : k, disabled: !canRoll, onclick: () => attrRoll(ch, k) },
+    return h('button.rpg-attr', { title: canRoll ? `Rolar ${attrName(k)}` : attrName(k), disabled: !canRoll, onclick: () => attrRoll(ch, k) },
       h('small', k), dnd() ? [h('b', sgn(mod(sc))), h('i', String(sc))] : h('b', String(sc))); }));
 }
 const subtitle = (ch) => [ch.race, ch.cls, ch.level ? `nível ${ch.level}` : '', dnd() && ch.level ? `prof. ${sgn(prof(ch.level))}` : ''].filter(Boolean).join(' · ') || 'Aventureiro';
@@ -175,8 +217,10 @@ function charCard(ch) {
     ch.res && bar(ch.res, 'res', ch.res.name, mine ? () => hpModal(ch, 'c', true) : null),
     attrsRow(ch, mine),
     (ch.tags.length || ch.conds?.length || mine) && h('div.rpg-chips', ch.tags.map(t => chip(t, '', mine && (() => send({ op: 'tags', id: ch.id, tags: ch.tags.filter(x => x !== t) })))),
-      (ch.conds || []).map(c => chip(condTxt(c), 'cond', mine && (() => send({ op: 'cond.del', id: ch.id, name: c.name })))),
-      mine && h('button.rpg-chip.add', { title: 'Adicionar tag', onclick: () => tagModal(ch) }, icon('plus', 12), 'tag')),
+      (ch.conds || []).map(c => condChip(c, mine && (() => send({ op: 'cond.del', id: ch.id, name: c.name })))),
+      mine && h('button.rpg-chip.add', { title: 'Adicionar tag', onclick: () => tagModal(ch) }, icon('plus', 12), 'tag'),
+      mine && h('button.rpg-chip.add', { title: 'Adicionar condição (benéfica ou prejudicial)', onclick: () => condPick('c', ch) }, icon('plus', 12), 'condição')),
+    fxBox(ch, true),
     (ch.skills || ch.notes) && h('details.rpg-notes', h('summary', 'Habilidades e observações'), ch.skills && h('p', ch.skills), ch.notes && h('p.muted', ch.notes)));
 }
 function foeCard(f) {
@@ -187,7 +231,21 @@ function foeCard(f) {
       gm && h('button.ibtn' + (f.shown ? '.on' : ''), { title: f.shown ? 'Tirar de cena (esconder dos jogadores)' : 'Pôr em cena (os jogadores veem)', onclick: () => send({ op: 'foe.show', id: f.id, on: !f.shown }) }, icon(f.shown ? 'eye' : 'eyeoff', 16)),
       gm && h('button.ibtn', { title: 'Mais', onclick: (e) => menu(e, [{ label: 'Editar', icon: 'edit', fn: () => foeModal(f) }, { label: 'Duplicar', icon: 'copy', fn: () => send({ op: 'foe.dup', id: f.id }) }, '-', { label: 'Apagar', icon: 'trash', danger: true, fn: () => send({ op: 'foe.del', id: f.id }) }]) }, icon('more', 16))),
     f.hp ? bar(f.hp, 'hp.foe', 'Vida', gm ? () => hpModal(f, 'f') : null) : h('div.rpg-hptext', foeHp(f)),
-    f.conds?.length > 0 && h('div.rpg-chips', f.conds.map(c => chip(condTxt(c), 'cond', gm && (() => send({ op: 'cond.del', kind: 'f', id: f.id, name: c.name }))))));
+    f.conds?.length > 0 && h('div.rpg-chips', f.conds.map(c => condChip(c, gm && (() => send({ op: 'cond.del', kind: 'f', id: f.id, name: c.name }))))),
+    f.conds?.length > 0 && fxBox(f, true));
+}
+// escolher uma condição: separadas em benéficas e prejudiciais, cada uma com o que faz escrito embaixo
+function condPick(kind, t) {
+  const has = new Set((t.conds || []).map(c => c.name.toLowerCase()));
+  const turns = h('input.rpg-turns', { type: 'number', min: 1, max: 99, placeholder: '∞', onkeydown: (ev) => ev.stopPropagation() });
+  let m = null;
+  const btn = (d) => h('button.rpg-cpick.' + condKind(d) + (has.has(d.name.toLowerCase()) ? '.on' : ''), { onclick: () => {
+    send(has.has(d.name.toLowerCase()) ? { op: 'cond.del', kind, id: t.id, name: d.name } : { op: 'cond.add', kind, id: t.id, name: d.name, turns: turns.value ? +turns.value : null }); m?.close?.();
+  } }, h('b', d.name), h('span', condFx(d).map(x => x.t).join(' · ') || d.desc || 'Narrativa: sem efeito automático'));
+  const group = (label, list) => list.length ? h('div.rpg-cgroup', h('span.rpg-lab', label), h('div.rpg-cgrid', list.map(btn))) : null;
+  m = modal(`Condição: ${t.name}`, 'O efeito entra sozinho nas rolagens e no começo do turno.', h('div.rpg-form',
+    group('Benéficas', T.conds.filter(d => d.good === true)), group('Prejudiciais', T.conds.filter(d => d.good === false)), group('Outras', T.conds.filter(d => d.good == null)),
+    h('label.rpg-turns-row', 'Duração', turns, 'turnos (vazio = até tirar)')), [{ label: 'Fechar', cls: 'grey' }], { width: '620px' });
 }
 
 // ---------- combate: faixa de turnos + painel do selecionado ----------
@@ -246,10 +304,13 @@ function focusPanel() {
       h('button.rpg-chip.tog' + (t.phase < 0 ? '.on' : ''), { onclick: () => send({ op: 'foe.phase', id: t.id, idx: -1 }) }, 'Normal'),
       t.phases.map((p, i) => h('button.rpg-chip.tog' + (t.phase === i ? '.on' : ''), { title: `${p.at}% da vida${p.note ? ' · ' + p.note : ''}`, onclick: () => send({ op: 'foe.phase', id: t.id, idx: i }) }, p.name)))),
     h('div.rpg-focus-sec', h('span.rpg-lab', 'Condições'),
-      can ? [h('div.rpg-chips', condNames.map(n => { const on = active.get(n.toLowerCase());
-        return h('button.rpg-chip.tog' + (on ? '.on' : ''), { title: condDesc(n), onclick: () => toggle(n) }, n, on?.turns != null && h('small', ` ${on.turns}`)); })),
-      h('label.rpg-turns-row', 'Duração das próximas', turns, 'turnos')]
-        : h('div.rpg-chips', (t.conds || []).length ? t.conds.map(c => chip(condTxt(c), 'cond')) : h('span.muted', 'Nenhuma'))),
+      fxBox(t),
+      can ? [['good', 'Benéficas'], ['bad', 'Prejudiciais'], ['neutral', 'Outras']].map(([k, label]) => {
+        const list = condNames.filter(n => condKind(condDef(n)) === k); if (!list.length) return null;
+        return h('div.rpg-cline', h('small.rpg-ck.' + k, label), h('div.rpg-chips', list.map(n => { const on = active.get(n.toLowerCase()), fx = condFx(condDef(n));
+          return h('button.rpg-chip.tog.' + k + (on ? '.on' : ''), { title: condTitle(n), onclick: () => toggle(n) }, n, fx.length > 0 && h('i.rpg-chip-fx', fx.map(x => x.k === 'roll' ? (/^Vantagem/.test(x.t) ? '▲' : /^Desvantagem/.test(x.t) ? '▼' : x.t.split(' ')[0]) : x.k === 'vs' ? '⚔' : x.t.startsWith('+') ? '♥' : x.t.startsWith('−') ? '✦' : '⏸').join('')), on?.turns != null && h('small', ` ${on.turns}`)); })));
+      }).concat(h('label.rpg-turns-row', 'Duração das próximas', turns, 'turnos'), h('p.muted.rpg-hint', '▲ vantagem · ▼ desvantagem · ⚔ muda quem ataca · ♥ cura · ✦ dano · ⏸ perde a vez. Passe o mouse para ler o efeito.'))
+        : h('div.rpg-chips', (t.conds || []).length ? t.conds.map(c => condChip(c)) : h('span.muted', 'Nenhuma'))),
     !isF && attrsRow(t, can),
     can && h('div.rpg-focus-sec', h('span.rpg-lab', `Rolar por ${t.name}`),
       h('div.rpg-quick', h('button.btn.grey.sm', { onclick: () => { setAs(asVal); doRoll('1d20', 'd20'); } }, '1d20'),
@@ -261,6 +322,12 @@ function focusPanel() {
 // ---------- abas ----------
 function tabMesa() {
   const out = [], gm = isGM(), ids = callIds();
+  // mesa nova: o mestre escolhe o sistema antes de todo mundo criar ficha (D&D é só o padrão)
+  if (gm && !T.setup) out.push(h('section.rpg-setup', h('div.rpg-player-h', icon('dice', 18), h('b', 'Qual sistema vocês jogam?')),
+    h('p.muted', 'Define os atributos das fichas e como o teste rola. Dá para mudar os atributos depois em Mestre → Sistema e atributos.'),
+    h('div.rpg-sysgrid', (T.systems || []).map(s => h('button.rpg-sys' + (s.id === T.preset ? '.on' : ''), { onclick: () => pickSystem(s) },
+      h('b', s.label), h('span', s.attrs.length ? s.attrs.join(', ') : 'Você cria os atributos'), s.roll && h('small', `Teste: ${s.roll.replace('{m}', 'mod.').replace('{v}', 'valor')}`)))),
+    h('div.rpg-quick', h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Criar meus atributos'), h('button.rpg-link', { onclick: () => send({ op: 'setup.done' }) }, 'Fica D&D 5e'))));
   if (T.combat) out.push(tracker(), focusPanel());
   else if (gm) out.push(h('div.rpg-bar-row', h('span.muted', 'A iniciativa de todos é rolada ao começar e a ordem se ajusta sozinha.'), h('button.btn.sm', { onclick: () => send({ op: 'combat.start' }) }, 'Começar combate')));
   const owners = [...new Set([...ids, ...T.chars.map(c => c.owner)])], groups = [];
@@ -290,43 +357,145 @@ function tabGM() {
     h('section.rpg-player', h('div.rpg-player-h', h('b', 'Inimigos e NPCs'), h('span.muted', `${T.foes.filter(f => f.shown).length} em cena`),
       h('button.btn.grey.sm', { onclick: () => foeModal(null) }, icon('plus', 14), 'Novo')),
     T.foes.length ? h('div.rpg-grid', T.foes.map(foeCard)) : h('p.rpg-empty', 'Prepare os inimigos aqui. Ficam escondidos até você pôr em cena (o olho).')),
-    h('details.rpg-player.rpg-rules', h('summary', h('b', 'Regras da mesa'), h('span.muted', 'sistema, atributos, perícias, condições, reações, inspiração, descanso')), cfgForm()),
+    h('section.rpg-player', h('div.rpg-player-h', h('b', 'Cenas'), h('span.muted', 'personagens, lugares e situações para mostrar a todos'),
+      h('button.btn.grey.sm', { onclick: () => sceneModal(null) }, icon('plus', 14), 'Nova')),
+    T.scenes.length ? h('div.rpg-scenes', T.scenes.map(s => h('div.rpg-sc' + (T.scene?.id === s.id ? '.on' : ''),
+      s.img ? h('img', { src: s.img, alt: '', loading: 'lazy' }) : h('div.rpg-sc-noimg', icon('image', 22)),
+      h('div.rpg-sc-t', h('b', s.title), h('small', SCENE_KIND[s.kind] || 'Cena', !s.shown && ' · ainda não mostrada')),
+      h('div.rpg-sc-act', T.scene?.id === s.id ? h('button.btn.grey.sm', { onclick: () => send({ op: 'scene.hide' }) }, 'Tirar') : h('button.btn.sm', { onclick: () => send({ op: 'scene.show', id: s.id }) }, 'Mostrar'),
+        h('button.ibtn', { title: 'Mais', onclick: (e) => menu(e, [{ label: 'Editar', icon: 'edit', fn: () => sceneModal(s) }, '-', { label: 'Apagar', icon: 'trash', danger: true, fn: () => send({ op: 'scene.del', id: s.id }) }]) }, icon('more', 16))))))
+      : h('p.rpg-empty', 'Prepare imagens de NPCs, lugares e momentos. Ficam escondidas até você clicar em Mostrar; aí aparecem grandes para todos' + (T.links?.cenas ? ' e vão para o canal de cenas.' : '.'))),
+    h('section.rpg-player', h('div.rpg-player-h', h('b', 'Sistema e atributos'), h('span.muted', sysLabel()),
+      h('button.btn.grey.sm', { onclick: (e) => menu(e, (T.systems || []).map(s => ({ label: s.label, hint: s.attrs.join(', ') || 'atributos em branco', fn: () => pickSystem(s) }))) }, 'Trocar sistema'),
+      h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Editar atributos')),
+    h('div.rpg-chips', T.attrs.length ? T.attrs.map(k => h('span.rpg-chip', { title: attrName(k) }, h('b', k), attrName(k) !== k && ` ${attrName(k)}`)) : h('span.muted', 'Sem atributos: as fichas só terão vida, recursos e o que for escrito.')),
+    h('p.muted', `Teste de atributo: ${dnd() ? '1d20 + modificador' : T.attrRoll}. ${dnd() ? 'Valores de 1 a 30 (modificador = (valor − 10) ÷ 2).' : `Valores de ${T.range.min} a ${T.range.max}, começando em ${T.range.def}.`}`)),
+    h('section.rpg-player', h('div.rpg-player-h', h('b', 'Condições'), h('span.muted', 'o que cada uma muda aparece na ficha, no combate e antes de rolar'),
+      h('button.btn.grey.sm', { onclick: () => condModal(null) }, icon('plus', 14), 'Nova')),
+    [['good', 'Benéficas'], ['bad', 'Prejudiciais'], ['neutral', 'Outras']].map(([k, label]) => { const list = T.conds.filter(d => condKind(d) === k); return list.length ? h('div.rpg-cgroup', h('span.rpg-lab', label),
+      h('div.rpg-cgrid', list.map(d => h('button.rpg-cpick.' + k, { title: 'Editar', onclick: () => condModal(d) }, h('b', d.name), h('span', condFx(d).map(x => x.t).join(' · ') || d.desc || 'Narrativa: sem efeito automático'))))) : null; })),
+    h('section.rpg-player', h('div.rpg-player-h', h('b', 'Canais da campanha'), h('span.muted', 'rolagens, cenas, personagens, anotações, música e memes'),
+      h('button.btn.grey.sm', { onclick: () => linksModal() }, icon('hash', 14), 'Configurar')),
+    h('div.rpg-chips', LINKS.map(l => { const c = T.links?.[l.k] && channelById(T.links[l.k]); return h('span.rpg-chip' + (c ? '' : '.off'), icon(l.icon, 12), ` ${l.label}: `, c ? `#${c.name}` : 'nenhum'); }))),
+    h('details.rpg-player.rpg-rules', h('summary', h('b', 'Regras da mesa'), h('span.muted', 'rolagens, perícias, ações por turno, reações, inspiração, descanso')), cfgForm()),
     h('section.rpg-player', h('div.rpg-player-h', h('b', 'Mestre')),
       h('div.rpg-quick', others.map(u => h('button.btn.grey.sm', { onclick: () => modal('Passar o posto de mestre?', `${who(u)} passa a controlar inimigos, combate e regras.`, null, [{ label: 'Cancelar', cls: 'grey' }, { label: 'Passar', fn: () => send({ op: 'gm.set', uid: u }) }]) }, 'Passar para ', who(u))),
         h('button.btn.grey.sm', { onclick: () => modal('Limpar o histórico?', 'Some para todos. As fichas e os inimigos ficam.', null, [{ label: 'Cancelar', cls: 'grey' }, { label: 'Limpar', cls: 'red', fn: () => send({ op: 'log.clear' }) }]) }, 'Limpar histórico'))),
   ];
 }
-// condições em texto, uma por linha: "Nome; efeitos; descrição" — efeitos: vantagem, desvantagem, +1d4 (bônus), dano 1d4 (por turno)
-const condLine = (c) => [c.name, [c.adv === 'adv' && 'vantagem', c.adv === 'dis' && 'desvantagem', c.bonus, c.tick && `dano ${c.tick}`].filter(Boolean).join(', '), c.desc || ''].join('; ').replace(/(; )+$/, '');
-const parseConds = (txt) => txt.split('\n').map(l => l.split(';').map(s => s.trim())).filter(p => p[0]).map(([name, fx = '', desc = '']) => {
-  const c = { name, desc, adv: null, bonus: '', tick: '' };
-  for (const t of fx.split(',').map(s => s.trim()).filter(Boolean)) { if (/^vantagem$/i.test(t)) c.adv = 'adv'; else if (/^desvantagem$/i.test(t)) c.adv = 'dis'; else if (/^dano\s+/i.test(t)) c.tick = t.replace(/^dano\s+/i, '').replace(/\s*\/\s*turno$/i, ''); else if (/^[+-]/.test(t)) c.bonus = t; }
-  return c;
-});
-const lines = (v) => v.split('\n').map(l => l.trim()).filter(Boolean);
+// ---------- sistema e atributos (o mestre escolhe um pronto ou monta o seu) ----------
+const sysLabel = () => (T.preset === 'custom' ? 'Sistema próprio' : T.systems?.find(s => s.id === T.preset)?.label || (dnd() ? 'D&D 5e' : 'Sistema próprio'));
+function pickSystem(s) {
+  const go = () => send({ op: 'preset', id: s.id });
+  if (!T.chars.length || s.id === T.preset) return go();
+  modal(`Trocar para ${s.label}?`, 'As fichas passam a ter os atributos do sistema novo: os de mesma sigla ficam com o valor, os outros começam no valor inicial. Perícias e ações por turno também mudam.', null,
+    [{ label: 'Cancelar', cls: 'grey' }, { label: 'Trocar', fn: go }]);
+}
+function attrsModal() {
+  const D = dnd(), list = h('div.rpg-aedit');
+  const row = (k = '', name = '', from = null) => {
+    const kIn = h('input', { value: k, maxlength: 12, placeholder: 'Sigla (ex.: FOR)' }), nIn = h('input', { value: name, maxlength: 30, placeholder: 'Nome (ex.: Força)' });
+    const el = h('div.rpg-aedit-row', kIn, nIn,
+      h('button.ibtn', { type: 'button', title: 'Subir', onclick: () => el.previousElementSibling && list.insertBefore(el, el.previousElementSibling) }, icon('chevl', 14)),
+      h('button.ibtn', { type: 'button', title: 'Descer', onclick: () => el.nextElementSibling && list.insertBefore(el.nextElementSibling, el) }, icon('chevr', 14)),
+      h('button.ibtn', { type: 'button', title: 'Tirar', onclick: () => el.remove() }, icon('trash', 14)));
+    el._get = () => ({ k: kIn.value.trim(), name: nIn.value.trim(), from }); list.append(el);
+  };
+  T.attrs.forEach(k => row(k, T.attrNames?.[k] || '', k));
+  if (!T.attrs.length) { row(); row(); row(); }
+  const min = h('input', { type: 'number', value: T.range.min }), max = h('input', { type: 'number', value: T.range.max }), def = h('input', { type: 'number', value: T.range.def });
+  modal('Atributos da mesa', 'Valem para todas as fichas. Mudar a sigla de um atributo leva o valor junto; atributo novo começa no valor inicial.', h('div.rpg-form',
+    list, h('div', h('button.btn.grey.sm', { type: 'button', onclick: () => row() }, icon('plus', 14), 'Adicionar atributo')),
+    D ? h('p.muted', 'D&D 5e: valores de 1 a 30 e o modificador sai do valor. Para outra conta (o número vai direto no dado), troque "Conta do atributo" nas regras da mesa.')
+      : h('div.rpg-row', field('Valor mínimo', min), field('Máximo', max), field('Inicial', def))), [
+    { label: 'Cancelar', cls: 'grey' },
+    { label: 'Salvar', fn: () => { const items = [...list.children].map(el => el._get()).filter(a => a.k);
+      if (new Set(items.map(a => a.k.toLowerCase())).size !== items.length) { toast('Duas siglas iguais', true); return false; }
+      send({ op: 'attrs', list: items, ...(D ? {} : { range: { min: +min.value, max: +max.value, def: +def.value } }) }); } }], { width: '560px' });
+}
+// condição: tipo, efeito nas rolagens (e em quais), contra quem ataca, começo do turno; a prévia mostra como vai aparecer
+function condModal(c) {
+  const x = c || { name: '', desc: '', good: false, adv: null, on: 'all', bonus: '', vs: null, tick: '', heal: '', skip: false };
+  const sel = (opts, v) => h('select', opts.map(([k, l]) => h('option', { value: k, selected: (v ?? '') === k }, l)));
+  const name = h('input', { value: x.name, maxlength: 30, placeholder: 'Abençoado, Envenenado…' }), desc = h('input', { value: x.desc || '', maxlength: 200, placeholder: 'O que acontece na história' });
+  const good = sel([['true', 'Benéfica'], ['false', 'Prejudicial'], ['', 'Neutra (só narrativa)']], x.good == null ? '' : String(x.good));
+  const adv = sel([['', 'Nada'], ['adv', 'Vantagem'], ['dis', 'Desvantagem']], x.adv), on = sel([['all', 'Ataques e testes'], ['atk', 'Só ataques'], ['test', 'Só testes']], x.on || 'all');
+  const bonus = h('input', { value: x.bonus || '', maxlength: 40, placeholder: '+1d4, -2 (opcional)' }), vs = sel([['', 'Nada'], ['adv', 'Vantagem (fica fácil acertá-lo)'], ['dis', 'Desvantagem (fica difícil acertá-lo)']], x.vs);
+  const tick = h('input', { value: x.tick || '', maxlength: 40, placeholder: '1d4 (opcional)' }), heal = h('input', { value: x.heal || '', maxlength: 40, placeholder: '1d4 (opcional)' }), skip = h('input', { type: 'checkbox', checked: !!x.skip });
+  const read = () => ({ name: name.value.trim(), desc: desc.value.trim(), good: good.value === '' ? null : good.value === 'true', adv: adv.value || null, on: on.value, bonus: bonus.value.trim(), vs: vs.value || null, tick: tick.value.trim(), heal: heal.value.trim(), skip: skip.checked });
+  const prev = h('div.rpg-cprev'), upd = () => { const d = read(); prev.replaceChildren(h('b', 'Como aparece: '), h('span.rpg-cpick.' + condKind(d), h('b', d.name || 'Sem nome'), h('span', condFx(d).map(f => f.t).join(' · ') || d.desc || 'Narrativa: sem efeito automático'))); };
+  for (const el of [name, desc, good, adv, on, bonus, vs, tick, heal, skip]) { el.addEventListener('input', upd); el.addEventListener('change', upd); }
+  upd();
+  const others = T.conds.filter(k => k !== c);
+  modal(c ? 'Editar condição' : 'Nova condição', 'Os efeitos entram sozinhos: nas rolagens de d20 de quem está com ela e no começo do turno dele.', h('div.rpg-form',
+    h('div.rpg-row', field('Nome', name), field('Tipo', good)), field('Descrição', desc),
+    h('span.rpg-lab', 'Nas rolagens de quem está com ela'), h('div.rpg-row', field('Vantagem', adv), field('Soma no d20', bonus), field('Vale em', on)),
+    h('span.rpg-lab', 'Contra quem ataca essa pessoa'), field('Quem ataca tem', vs),
+    h('span.rpg-lab', 'No começo do turno'), h('div.rpg-row', field('Dano', tick), field('Cura', heal), h('label.rpg-check', skip, 'Perde a vez')), prev), [
+    c && { label: 'Apagar', cls: 'red', fn: () => send({ op: 'cfg', conds: others }) },
+    { label: 'Cancelar', cls: 'grey' },
+    { label: 'Salvar', fn: () => { const d = read(); if (!d.name) { toast('Dê um nome para a condição', true); return false; } if (others.some(k => k.name.toLowerCase() === d.name.toLowerCase())) { toast('Já existe uma condição com esse nome', true); return false; }
+      send({ op: 'cfg', conds: c ? T.conds.map(k => (k === c ? d : k)) : [...T.conds, d] }); } }].filter(Boolean), { width: '600px' });
+}
+// ---------- cenas ----------
+function sceneModal(s) {
+  const x = s || { title: '', text: '', img: '', kind: 'lugar' };
+  const title = h('input', { value: x.title, maxlength: 80, placeholder: 'A taverna do Javali, Lorde Varek…' }), img = imgField(x.img), text = h('textarea', { rows: 4, maxlength: 1200, placeholder: 'O que os jogadores veem e sentem' }, x.text || '');
+  const kind = h('select', Object.entries(SCENE_KIND).map(([k, l]) => h('option', { value: k, selected: k === x.kind }, l)));
+  const data = () => ({ id: s?.id, title: title.value, text: text.value, img: img.get(), kind: kind.value });
+  modal(s ? 'Editar cena' : 'Nova cena', `Fica guardada e escondida até você mostrar.${T.links?.cenas ? ' Ao mostrar pela primeira vez, vai também para o canal de cenas.' : ''}`, h('div.rpg-form',
+    h('div.rpg-row', field('Título', title), field('Tipo', kind)), field('Imagem', img.el), field('Texto', text)), [
+    { label: 'Cancelar', cls: 'grey' }, { label: 'Guardar', cls: 'grey', fn: () => send({ op: 'scene.save', scene: data() }) }, { label: 'Mostrar agora', fn: () => send({ op: 'scene.save', scene: data(), show: true }) }], { width: '560px' });
+}
+// ---------- canais da campanha ----------
+function linksModal() {
+  const g = channelById(voice?.channelId)?.guild_id, G = S.guilds.get(g); if (!G) return toast('Abra a mesa numa sala de servidor', true);
+  const fits = (l, c) => (l.type === 17 ? [0, 5, 17].includes(c.type) : l.type === 16 ? [0, 5, 16].includes(c.type) : [0, 5].includes(c.type));
+  const sels = LINKS.map(l => [l, h('select', h('option', { value: '' }, 'Nenhum'), G.channels.filter(c => fits(l, c)).map(c => h('option', { value: c.id, selected: T.links?.[l.k] === c.id }, '#' + c.name)))]);
+  const canMake = can(g, PERM.MANAGE_CHANNELS), missing = LINKS.filter(l => !T.links?.[l.k] || !channelById(T.links[l.k]));
+  modal('Canais da campanha', 'Cada coisa no seu canal, como numa mesa no Discord: as rolagens públicas e as cenas mostradas caem sozinhas no canal ligado, e a mesa ganha atalhos para eles.', h('div.rpg-form',
+    sels.map(([l, s]) => h('div.rpg-linkrow', h('span', icon(l.icon, 16), h('b', l.label), h('small.muted', l.topic)), s)),
+    canMake ? h('p.muted', missing.length ? `"Criar o que falta" faz uma categoria "${T.name}" com ${missing.map(l => '#' + l.name).join(', ')}.` : 'Todos ligados.')
+      : h('p.muted', 'Para criar canais novos, peça a quem administra o servidor; dá para ligar canais que já existem.')), [
+    { label: 'Cancelar', cls: 'grey' },
+    canMake && missing.length && { label: 'Criar o que falta', cls: 'grey', fn: () => { createCampaign(g, missing, Object.fromEntries(sels.map(([l, s]) => [l.k, s.value || null]))); } },
+    { label: 'Salvar', fn: () => send({ op: 'links.set', links: Object.fromEntries(sels.map(([l, s]) => [l.k, s.value || null])) }) }].filter(Boolean), { width: '600px' });
+}
+async function createCampaign(gid, missing, chosen) {
+  try {
+    const cat = await api('POST', `/guilds/${gid}/channels`, { type: 4, name: T.name || 'Mesa de RPG' }), links = { ...chosen };
+    for (const l of missing) {
+      if (links[l.k]) continue; // escolheu um canal que já existe
+      const c = await api('POST', `/guilds/${gid}/channels`, { type: l.type, name: l.name, parent_id: cat.id });
+      await api('PATCH', `/channels/${c.id}`, { topic: l.topic }).catch(() => { });
+      links[l.k] = c.id;
+    }
+    send({ op: 'links.set', links }); toast('Canais da campanha criados');
+  } catch (e) { toast(e.message || 'Não deu para criar os canais', true); }
+}
+const lines =(v) => v.split('\n').map(l => l.trim()).filter(Boolean);
 function cfgForm() {
   const sys = h('select', [['dnd5e', 'D&D 5e: valor do atributo + modificador'], ['livre', 'Livre: o número do atributo vai direto no dado']].map(([v, l]) => h('option', { value: v, selected: v === T.sys }, l)));
-  const name = h('input', { value: T.name, maxlength: 40 }), attrs = h('input', { value: T.attrs.join(', ') }), ar = h('input', { value: T.attrRoll }), ir = h('input', { value: T.initRoll });
-  const skills = h('textarea', { rows: 5 }, T.skills.map(s => `${s.name}: ${s.attr}`).join('\n')), conds = h('textarea', { rows: 6 }, T.conds.map(condLine).join('\n'));
+  const name = h('input', { value: T.name, maxlength: 40 }), ar = h('input', { value: T.attrRoll }), ir = h('input', { value: T.initRoll });
+  const trained = h('input', { type: 'number', min: 0, max: 99, value: T.trained || 0, title: 'Fora do D&D: quanto a perícia treinada soma no teste' });
+  const skills = h('textarea', { rows: 5 }, T.skills.map(s => `${s.name}: ${s.attr}`).join('\n'));
   const eco = h('input', { value: T.economy.join(', '), placeholder: 'vazio = a mesa não usa' }), reacts = h('textarea', { rows: 3 }, T.reactions.map(r => [r.name, r.desc].filter(Boolean).join('; ')).join('\n'));
   const imax = h('input', { type: 'number', min: 1, max: 10, value: T.insp.max }), ire = h('input', { type: 'checkbox', checked: T.insp.reroll }), iadv = h('input', { type: 'checkbox', checked: T.insp.adv }), nat = h('input', { type: 'checkbox', checked: T.nat });
   const LV = [['none', 'nada'], ['quarter', '¼'], ['half', 'metade'], ['full', 'tudo']], rsel = (k, p) => h('select', { 'data-k': k, 'data-p': p }, LV.map(([v, l]) => h('option', { value: v, selected: T.rest[k][p] === v }, l)));
   const rest = [rsel('short', 'hp'), rsel('short', 'res'), rsel('long', 'hp'), rsel('long', 'res')];
   const list = (v) => v.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean);
   return h('div.rpg-form',
-    h('div.rpg-row', field('Nome da mesa', name), field('Sistema', sys)), field('Atributos das fichas', attrs),
-    h('div.rpg-row', field('Teste de atributo', ar), field('Iniciativa', ir)),
-    h('p.muted', '{m} = modificador, {v} = valor, @DES = modificador (D&D) ou valor (livre) do atributo da ficha, @PROF = proficiência.'),
+    h('div.rpg-row', field('Nome da mesa', name), field('Conta do atributo', sys)),
+    h('div.rpg-row', field('Teste de atributo', ar), field('Iniciativa', ir), !dnd() && field('Perícia treinada soma', trained)),
+    h('p.muted', '{m} = modificador, {v} = valor do atributo; {v}d20kh1 = tantos d20 quanto o atributo, fica o maior. @DES soma o atributo da ficha; {AGI}d20 usa o valor como número de dados; @PROF = proficiência.'),
     field('Perícias (uma por linha: Nome: ATRIBUTO)', skills),
-    field('Condições (uma por linha: Nome; efeitos; descrição)', conds),
-    h('p.muted', 'Efeitos: vantagem, desvantagem, +1d4 ou -2 (somam no d20), dano 1d4 (no começo do turno). Ex.: Abençoado; +1d4; Soma 1d4 em ataques e testes'),
     h('div.rpg-row', field('Ações por turno', eco), field('Inspiração: máximo', imax)),
     h('div.rpg-quick', h('label.rpg-check', ire, 'Inspiração rola de novo'), h('label.rpg-check', iadv, 'Inspiração dá vantagem'), h('label.rpg-check', nat, '20 natural passa e 1 natural falha nos testes')),
     field('Reações permitidas (uma por linha: Nome; descrição)', reacts),
     h('div.rpg-field', h('span', 'Descanso (quanto recupera)'), h('div.rpg-rest', h('span', 'Curto: vida'), rest[0], h('span', 'recurso'), rest[1], h('span', 'Longo: vida'), rest[2], h('span', 'recurso'), rest[3])),
-    h('div', h('button.btn.sm', { onclick: () => send({ op: 'cfg', name: name.value, sys: sys.value, attrs: list(attrs.value), attrRoll: ar.value, initRoll: ir.value,
-      skills: lines(skills.value).map(l => { const [n, a] = l.split(':').map(s => s.trim()); return { name: n, attr: (a || '').toUpperCase() }; }),
-      conds: parseConds(conds.value), economy: list(eco.value), reactions: lines(reacts.value).map(l => { const [n, ...d] = l.split(';'); return { name: n.trim(), desc: d.join(';').trim() }; }),
+    h('div', h('button.btn.sm', { onclick: () => send({ op: 'cfg', name: name.value, sys: sys.value, attrRoll: ar.value, initRoll: ir.value, trained: +trained.value || 0,
+      skills: lines(skills.value).map(l => { const [n, a] = l.split(':').map(s => s.trim()); const k = T.attrs.find(x => x.toLowerCase() === (a || '').toLowerCase() || attrName(x).toLowerCase() === (a || '').toLowerCase()); return { name: n, attr: k || (a || '').toUpperCase() }; }),
+      economy: list(eco.value), reactions: lines(reacts.value).map(l => { const [n, ...d] = l.split(';'); return { name: n.trim(), desc: d.join(';').trim() }; }),
       insp: { max: +imax.value, reroll: ire.checked, adv: iadv.checked }, nat: nat.checked,
       rest: Object.fromEntries(['short', 'long'].map(k => [k, Object.fromEntries(rest.filter(s => s.dataset.k === k).map(s => [s.dataset.p, s.value]))])) }) }, 'Salvar regras')));
 }
@@ -345,7 +514,7 @@ function imgField(val) {
 const opts = (id, list) => h('datalist', { id }, list.map(v => h('option', { value: v })));
 function sheetModal(ch) {
   const D = dnd();
-  const c = ch || { name: '', cls: '', race: '', level: 1, hp: { cur: 10, max: 10 }, res: null, attrs: Object.fromEntries(T.attrs.map(a => [a, D ? 8 : 0])), abon: {}, tags: [], skills: '', notes: '' };
+  const c = ch || { name: '', cls: '', race: '', level: 1, hp: { cur: 10, max: 10 }, res: null, attrs: Object.fromEntries(T.attrs.map(a => [a, D ? 8 : T.range.def])), abon: {}, tags: [], skills: '', notes: '' };
   const name = h('input', { value: c.name, maxlength: 40, placeholder: 'Nome do personagem' }), lvl = h('input', { type: 'number', value: c.level, min: 1, max: 20 }),
     cls = h('input', { value: c.cls, maxlength: 40, placeholder: D ? 'Guerreiro, Mago…' : 'Classe, arquétipo, papel…', list: 'rpg-cls' }),
     race = h('input', { value: c.race || '', maxlength: 30, placeholder: D ? 'Humano, Elfo…' : 'Raça, origem…', list: 'rpg-race' }), img = imgField(c.img),
@@ -385,9 +554,11 @@ function sheetModal(ch) {
   const step = (inp, n) => h('button.rpg-step', { type: 'button', title: n > 0 ? '+1' : '−1', onclick: () => { inp.value = (+inp.value || 0) + n; update(); } }, n > 0 ? '+' : '−');
   const addAttr = (k, v, bon) => {
     if (!k || rows.has(k)) return;
-    const base = h('input', { type: 'number', value: v ?? (D ? 8 : 0), oninput: update }), b = h('input', { type: 'number', value: bon || 0, oninput: update, title: 'Bônus de raça e aumentos de atributo' });
+    const base = h('input', { type: 'number', value: v ?? (D ? 8 : T.range.def), oninput: update, ...(D || !T.attrs.includes(k) ? {} : { min: T.range.min, max: T.range.max }) }), b = h('input', { type: 'number', value: bon || 0, oninput: update, title: 'Bônus de raça e aumentos de atributo' });
     const r = { base, bon: b, tot: h('b'), mod: h('b.rpg-at-mod') };
-    r.el = D ? h('div.rpg-at-row', h('span.rpg-at-k', k), h('span.rpg-at-base', step(base, -1), base, step(base, 1)), b, r.tot, r.mod) : h('div.rpg-at-row.livre', h('span.rpg-at-k', k), base);
+    const lab = h('span.rpg-at-k', { title: attrName(k) }, k, attrName(k) !== k && h('small', ' ' + attrName(k)));
+    r.el = D ? h('div.rpg-at-row', lab, h('span.rpg-at-base', step(base, -1), base, step(base, 1)), b, r.tot, r.mod)
+      : h('div.rpg-at-row.livre', lab, h('span.rpg-at-base', step(base, -1), base, step(base, 1)), T.attrs.includes(k) && h('small.muted', `${T.range.min} a ${T.range.max}`));
     rows.set(k, r); table.append(r.el);
   };
   if (D) table.append(h('div.rpg-at-row.head', h('span', 'Atributo'), h('span', 'Valor'), h('span', 'Bônus'), h('span', 'Total'), h('span', 'Mod.')));
@@ -455,6 +626,11 @@ function render() {
   const gm = isGM(), tabs = [['mesa', T.combat ? `Mesa · rodada ${T.combat.round}` : 'Mesa'], ['diario', 'Diário'], gm && ['mestre', 'Mestre']].filter(Boolean);
   barInfo.replaceChildren(h('b', T.name), h('span.rpg-gm', { title: 'Mestre da sessão' }, icon('crown', 12), gm ? 'Você é o mestre' : who(T.gm)),
     !gm && !callIds().includes(T.gm) && h('button.rpg-link', { onclick: () => send({ op: 'gm.set' }) }, 'Assumir como mestre'));
+  // canais da campanha ligados à mesa: um clique abre o canal (a chamada continua)
+  const links = LINKS.map(l => [l, T.links?.[l.k] && channelById(T.links[l.k])]).filter(([, c]) => c);
+  linkBar.replaceChildren(...[...links.map(([l, c]) => h('button.rpg-chan', { title: `Abrir #${c.name} (a chamada continua)`, onclick: () => window.__lc?.go?.(c.guild_id, c.id) }, icon(l.icon, 14), h('span', l.label))),
+    links.length > 0 && h('button.rpg-chan', { title: 'Bot de música da sala', onclick: (e) => openMusic(e.currentTarget, voice) }, icon('musicbot', 14), h('span', 'Bot de música')),
+    !links.length && gm && h('button.rpg-chan.add', { title: 'Canais para rolagens, cenas, personagens, anotações, música e memes', onclick: () => linksModal() }, icon('hash', 14), h('span', 'Criar canais da campanha'))].filter(Boolean));
   tabsEl.replaceChildren(...(tabs.length > 1 ? tabs.map(([k, l]) => h('button.rpg-tab' + (tab === k ? '.on' : ''), { onclick: () => { tab = k; render(); } }, l)) : []));
   const top = bodyEl.scrollTop;
   bodyEl.replaceChildren(...[prompts(), tab === 'mestre' && gm ? tabGM() : tab === 'diario' ? tabJournal() : tabMesa()].flat(2).filter(Boolean)); bodyEl.scrollTop = top;
@@ -467,11 +643,20 @@ function render() {
   logTabs.forEach(b => b.classList.toggle('on', (b.dataset.all === '1') === logAll));
   sideLog.replaceChildren(...T.log.filter(e => logAll || e.kind === 'roll').slice(-40).reverse().map(logItem));
   if (!sideLog.childElementCount) sideLog.append(h('li.rpg-empty', 'Rolagens e o que acontece na mesa aparecem aqui.'));
-  syncToggles();
+  syncToggles(); syncFxPrev();
+}
+// antes de rolar: o que as condições de quem rola vão mudar no d20 (não é surpresa no resultado)
+function syncFxPrev() {
+  if (!fxPrev || !T) return;
+  const [k, id] = (rollAs || '').split(':'), t = id ? ent(k, id) : null, rows = [];
+  for (const c of t?.conds || []) for (const x of condFx(condDef(c.name))) if (x.k === 'roll') rows.push(h('span.rpg-fx.' + (x.good ? 'good' : 'bad'), x.t, h('small', ` (${c.name})`)));
+  if (t?.inspAdv) rows.push(h('span.rpg-fx.good', 'Vantagem na próxima', h('small', ' (Inspiração)')));
+  fxPrev.replaceChildren(...(rows.length ? [h('span.rpg-fx-k', `Vale no d20 de ${t.name}:`), ...rows] : []));
+  fxPrev.hidden = !rows.length;
 }
 export function rpgTile({ onFocus, onClose }) {
   if (node) return node;
-  barInfo = h('div.rpg-title'); tabsEl = h('div.rpg-tabs'); bodyEl = h('div.rpg-body'); sideLog = h('ul.rpg-log');
+  barInfo = h('div.rpg-title'); tabsEl = h('div.rpg-tabs'); bodyEl = h('div.rpg-body'); sideLog = h('ul.rpg-log'); linkBar = h('div.rpg-chans'); fxPrev = h('div.rpg-fxprev');
   resultEl = h('div.rpg-result', h('div.rpg-res.idle', h('div.rpg-res-tag', 'Escolha os dados e role')));
   exprIn = h('input.rpg-expr', { placeholder: '1d20+3, 4d6dl1, 1d20+@FOR…', maxlength: 120, spellcheck: false,
     oninput: () => { exprIn.dataset.fresh = ''; },
@@ -490,7 +675,7 @@ export function rpgTile({ onFocus, onClose }) {
       resultEl,
       h('div.rpg-dicerow', [4, 6, 8, 10, 12, 20, 100].map(f => h('button.rpg-dbtn', { title: `Adicionar 1d${f}`, onclick: () => addDie(f) }, 'd' + f)), custom),
       h('div.rpg-exprrow', h('button.rpg-mbtn', { title: 'Modificador −1', onclick: () => addMod(-1) }, '−'), exprIn, h('button.rpg-mbtn', { title: 'Modificador +1', onclick: () => addMod(1) }, '+')),
-      h('div.rpg-togrow', advBtns.adv, advBtns.dis, secretBtn),
+      h('div.rpg-togrow', advBtns.adv, advBtns.dis, secretBtn), fxPrev,
       h('div.rpg-rollrow', h('button.btn.rpg-go', { onclick: () => { doRoll(exprIn.value); exprIn.dataset.fresh = '1'; } }, 'Rolar'),
         h('button.btn.grey', { title: 'Rolar de novo a última', onclick: () => (lastExpr ? doRoll(lastExpr) : toast('Nenhuma rolagem ainda')) }, icon('refresh', 16)))),
     h('div.rpg-loghead', h('span', 'Histórico'), h('div.rpg-ltabs', logTabs)),
@@ -499,7 +684,7 @@ export function rpgTile({ onFocus, onClose }) {
     h('div.rpg-top', icon('dice', 18), barInfo, tabsEl, h('span.sp'),
       h('button.ibtn', { title: 'Destacar / voltar à grade', onclick: onFocus }, icon('expand', 16)),
       h('button.ibtn', { title: 'Fechar a mesa (a campanha fica guardada)', onclick: onClose }, icon('x', 16))),
-    h('div.rpg-main', bodyEl, side));
+    linkBar, h('div.rpg-main', bodyEl, side));
   render();
   return node;
 }
@@ -507,6 +692,11 @@ export function rpgTile({ onFocus, onClose }) {
 // ---------- avisos: teste pedido, reação oferecida, momento decisivo (no topo de qualquer aba) ----------
 function prompts() {
   const out = [], gm = isGM(), mine = new Set(myChars().map(c => c.id));
+  // cena na tela: imagem grande, título e texto (o mestre tira; cada um pode recolher para si)
+  const sc = T.scene;
+  if (sc && hiddenScene !== sc.id + ':' + sc.title) out.push(h('div.rpg-scene', sc.img && h('img', { src: sc.img, alt: sc.title, onclick: () => window.open(sc.img, '_blank', 'noopener') }),
+    h('div.rpg-scene-txt', h('small', SCENE_KIND[sc.kind] || 'Cena'), h('b', sc.title), sc.text && h('p.rpg-pre', sc.text)),
+    h('div.rpg-scene-act', gm || sc.by === me() ? h('button.btn.grey.sm', { onclick: () => send({ op: 'scene.hide' }) }, 'Tirar da tela') : h('button.btn.grey.sm', { onclick: () => { hiddenScene = sc.id + ':' + sc.title; render(); } }, 'Recolher'))));
   for (const o of T.offers || []) {
     const ch = charOf(o.char); if (!ch) continue;
     out.push(h('div.rpg-prompt.react', h('div.rpg-prompt-t', h('b', `Reação: ${o.name}`), h('span', ch.name, o.text && ` · ${o.text}`)), o.desc && h('p.muted', o.desc),
@@ -588,6 +778,7 @@ function renderSheet() {
         mine && ch.insp > 0 && T.insp.adv && !ch.inspAdv && h('button.rpg-link', { onclick: () => send({ op: 'insp.use', id: ch.id, mode: 'adv' }) }, 'Gastar: vantagem'),
         mine && ch.insp > 0 && T.insp.reroll && h('button.rpg-link', { onclick: () => send({ op: 'insp.use', id: ch.id, mode: 'reroll' }) }, 'Gastar: rolar de novo a última'),
         gm && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: 1 }) }, '+1'), gm && ch.insp > 0 && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: -1 }) }, '−1'))),
+    can && h('button.btn.grey.sm', { title: 'Mostra o personagem na tela de todos' + (T.links?.chars ? ' e no canal de personagens' : ''), onclick: () => send({ op: 'char.present', id: ch.id }) }, icon('image', 14), 'Apresentar'),
     can && h('button.btn.grey.sm', { onclick: () => sheetModal(ch) }, icon('edit', 14), 'Editar'));
   const bars = h('div.rpg-sheet-bars', bar(ch.hp, 'hp', 'Vida', can ? () => hpModal(ch, 'c') : null), ch.res && bar(ch.res, 'res', ch.res.name, can ? () => hpModal(ch, 'c', true) : null));
   const tabs = [['pericias', 'Perícias'], ['inv', `Inventário${ch.items.length ? ` · ${ch.items.length}` : ''}`], ['abil', `Habilidades${ch.abil.length ? ` · ${ch.abil.length}` : ''}`], ['hist', 'História']];
@@ -619,7 +810,8 @@ function renderSheet() {
       : h('p.rpg-empty', 'A mesa não tem perícias (o mestre configura nas regras).'),
     can && T.skills.length > 0 && h('p.muted', 'Clique numa perícia para rolar; o círculo marca as treinadas.')];
   }
-  so.el.replaceChildren(head, bars, ch.conds?.length > 0 && h('div.rpg-chips', ch.conds.map(c => h('span.rpg-chip.cond', { title: condDesc(c.name) }, condTxt(c)))), tabRow, h('div.rpg-sheet-body', body));
+  so.el.replaceChildren(head, bars, ch.conds?.length > 0 && h('div.rpg-chips', ch.conds.map(c => condChip(c, can && (() => send({ op: 'cond.del', id: ch.id, name: c.name }))))),
+    fxBox(ch), can && h('div', h('button.rpg-link', { onclick: () => condPick('c', ch) }, '+ condição')), tabRow, h('div.rpg-sheet-body', body));
 }
 function itemModal(ch, it) {
   const x = it || { name: '', kind: 'comum', qty: 1, props: '', desc: '', cons: false, heal: '' };

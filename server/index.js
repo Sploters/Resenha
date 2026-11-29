@@ -45,6 +45,7 @@ import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
 import { createLobby } from './lobby.js';
 import { createRpg } from './rpg.js';
+import { imageSize } from './imgsize.js';
 import { createSbLimiter } from './sblimit.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountAdmin } from './admin.js';
@@ -114,6 +115,25 @@ const actState = (c) => { const a = actOf(c); return { channel_id: c, wb: a.wb, 
 // Mesa de RPG (server/rpg.js): cada um recebe a sua visão (o mestre vê inimigos escondidos e rolagens secretas)
 const rpg = createRpg({ db, get, run });
 const roomIds = (c) => [...(voice.get(c)?.keys() || [])].filter(id => !isBotUser(id));
+// a mesa escreve nos canais da campanha (rolagens, cenas, personagens) em nome de quem fez: só no mesmo servidor da sala
+// e só se essa pessoa pode mandar mensagem (e anexar, quando vai imagem) naquele canal
+function rpgPost(voiceCid, p) {
+  const vc = get('SELECT guild_id FROM channels WHERE id=?', voiceCid), ch = get('SELECT * FROM channels WHERE id=?', p.channel_id);
+  if (!vc || !ch || ch.guild_id !== vc.guild_id || [1, 2, 4, 11, 15, 17].includes(ch.type) || !chp.chCan(ch, p.uid, CH.SEND)) return;
+  const atts = [];
+  if (p.img && isFileUrl(p.img) && chp.chCan(ch, p.uid, CH.ATTACH)) {
+    const fname = path.basename(p.img.split('/')[2] || ''), fp = path.join(UPLOAD_DIR, fname), ext = (/\.(\w+)$/.exec(fname)?.[1] || '').toLowerCase();
+    const type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif' }[ext];
+    let size = 0; try { size = fs.statSync(fp).size; } catch { /* sumiu */ }
+    if (type && size) atts.push({ url: p.img, name: fname, size, type, ...(imageSize(fp) || {}) });
+  }
+  if (ch.type === 16 && !atts.length) return; // galeria: post só com imagem
+  const content = p.img && !atts.length && /^https:\/\//.test(p.img) ? `${p.content}\n${p.img}` : p.content;
+  const mid = newId();
+  run('INSERT INTO messages(id,channel_id,author_id,content,created_at,attachments) VALUES(?,?,?,?,?,?)', mid, ch.id, p.uid, content, Date.now(), JSON.stringify(atts));
+  run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', p.uid, ch.id, mid);
+  dispatch(channelAudience(ch), 'MESSAGE_CREATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', mid)), guild_id: ch.guild_id, mentions: [] });
+}
 const pushRpg = (c, only) => { const m = voice.get(c); if (!m || !acts.get(c)?.rpg) return; for (const [id, st] of m) if (!only || id === only) send(st.ws, 'RPG_STATE', rpg.view(c, id)); };
 const BOARD_OK = (b) => b === 'wb' || /^s:[w-]{1,40}$/.test(b);
 const voice = new Map(); // channelId -> Map<userId, {ws, mute, deaf, video, screen}>
@@ -1227,7 +1247,7 @@ wss.on('connection', (ws) => {
         case 'RPG': { // Mesa de RPG (server/rpg.js): dados, fichas, inimigos, combate
           const c = currentVoice(uid); if (!c || !acts.get(c)?.rpg) return send(ws, 'RPG_ERR', { error: 'Abra a Mesa de RPG na chamada primeiro' });
           const r = rpg.op(c, uid, d || {}, roomIds(c));
-          if (r.error) send(ws, 'RPG_ERR', { error: r.error }); else pushRpg(c);
+          if (r.error) send(ws, 'RPG_ERR', { error: r.error }); else { pushRpg(c); for (const p of r.posts || []) rpgPost(c, p); }
           break;
         }
         case 'ROOM_CODE': {
