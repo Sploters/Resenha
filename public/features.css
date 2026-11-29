@@ -228,8 +228,8 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 /* sala de voz: topo e palco formam um bloco só; a barra é transparente sobre o fundo do palco */
 /* palco de propósito escuro (cinema) nos dois temas, mas sem preto puro: no escuro um tom abaixo do fundo; no claro um
    grafite com cantos arredondados, para ler como um painel de vídeo e não como um buraco (radar V3) */
-:root { --stage-bg: #0e0f12; }
-:root[data-theme="light"] { --stage-bg: #e4e6e9; } /* tema claro: palco claro (cores do resto do palco no bloco "tema claro" no fim do arquivo) */
+:root { --stage-bg: var(--bg-sec); } /* mesmo tom da lista lateral: o palco é uma ilha como ela (antes #0e0f12, igual ao fundo do app escuro) */
+:root[data-theme="light"] { --stage-bg: var(--bg-sec); } /* tema claro: palco claro (cores do resto do palco no bloco "tema claro" no fim do arquivo) */
 #vcall { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--stage-bg); color: #fff; }
 :root[data-theme="light"] #vcall { border-radius: 14px; }
 #vcall > #topbar { background: transparent; box-shadow: none; color: #fff; }
@@ -3076,3 +3076,27 @@ body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
 .rail-item:has(img):hover { box-shadow: 0 0 0 2px var(--bg-tert, #1e1f22), 0 0 0 4px var(--brand); filter: brightness(1.06); }
 html.anim .rail-item:has(img):hover { transform: translateY(-1px); }
 html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, filter .15s; }
+
+/* sala de voz com o chat aberto: palco e chat viram duas ilhas, com o mesmo respiro (8 px) e os cantos (14 px) da lista
+   lateral, em vez de dois painéis colados por uma linha */
+@media (min-width: 641px) {
+  :root:not(.classic):not(.grad) #main:has(> #content > #chat.side)::before { background: transparent; }
+  :root:not(.classic):not(.grad) #content:has(> #vcall + #chat.side) { gap: var(--isl); background: transparent; overflow: visible; }
+  :root:not(.classic):not(.grad) #content:has(> #vcall + #chat.side) > #vcall { border-radius: var(--isl-r); overflow: hidden; }
+  :root:not(.classic):not(.grad) #content:has(> #vcall + #chat.side) > #chat.side { background: var(--bg-pri); border: 0; border-radius: var(--isl-r); overflow: hidden; }
+}
+
+/* perfil com tema (cartão e perfil completo): os painéis de dentro (conquistas, linhas, cartões) seguem o tema do
+   perfil e não o do app. Antes, num perfil escuro com o app claro, eles ficavam brancos com o texto claro do tema */
+.pcard.tdark { --bg-sec: rgba(0, 0, 0, .3); --bg-tert: rgba(0, 0, 0, .34); --bg-mod-hover: rgba(255, 255, 255, .09); --bg-mod-sel: rgba(255, 255, 255, .14); }
+.pcard.tlight { --bg-sec: rgba(255, 255, 255, .55); --bg-tert: rgba(255, 255, 255, .6); --bg-mod-hover: rgba(0, 0, 0, .06); --bg-mod-sel: rgba(0, 0, 0, .1); }
+/* véu atrás do texto do cartão mais forte: em temas de tom médio o texto claro ficava sobre um cinza quase igual */
+.pcard.tdark .pb { background: rgba(0, 0, 0, .55); }
+.pcard.tlight .pb { background: rgba(255, 255, 255, .72); }
+/* raridade das conquistas: no claro, cores mais fechadas (o amarelo sumia no branco) */
+:root[data-theme="light"] .ach-rar.r-ur, :root[data-theme="light"] .ach-tile .ach-ti, :root[data-theme="light"] .ach-pi, :root[data-theme="light"] .ach-ai { color: #b7791f; }
+:root[data-theme="light"] .ach-rar.r-r { color: #7c3aed; } :root[data-theme="light"] .ach-rar.r-u { color: #2563eb; }
+:root[data-theme="light"] .pcard.tdark .ach-rar.r-ur, :root[data-theme="light"] .pcard.tdark :is(.ach-ti, .ach-pi, .ach-ai) { color: #f0b232; }
+:root[data-theme="light"] .pcard.tdark .ach-rar.r-r { color: #a78bfa; } :root[data-theme="light"] .pcard.tdark .ach-rar.r-u { color: #60a5fa; }
+/* sala de voz vazia: título e texto nas cores do tema (eram brancos fixos) */
+#stage .empty h2 { color: var(--header); }
