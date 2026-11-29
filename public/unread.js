@@ -49,6 +49,8 @@ export function updateTitle() {
 let held = null;
 export const unreadHeld = (cid) => held === cid;
 export function releaseUnreadHold(cid) { if (held && held !== cid) held = null; }
+// qualquer troca de tela que não seja o próprio canal (Amigos, Arquivos, outro canal…) solta a trava: ao voltar, marca como lido
+addEventListener('hashchange', () => { if (held && !location.hash.split('/').includes(held)) held = null; });
 export function applyUnread(d, hold) {
   S.unread[d.channel_id] = { count: d.count, last_id: d.last_id, first_id: d.first_id, first_at: d.first_at };
   if (hold) held = d.channel_id;

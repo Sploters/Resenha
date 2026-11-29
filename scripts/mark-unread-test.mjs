@@ -51,6 +51,12 @@ try {
   ok(await P.evaluate((cid) => !!window.__lc.S.unread[cid], text.id), 'em outro canal: aparece como não lida');
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
   ok(await P.evaluate((cid) => !window.__lc.S.unread[cid], text.id), 'voltar ao canal marca como lido');
+  // marcar de novo, sair para os Amigos (tela que não é canal) e voltar: também marca como lido
+  await call(ana.tok, 'POST', `/channels/${text.id}/unread`, { message_id: ms[1].id });
+  await P.evaluate(async (cid, mid) => (await window.__lc.import('unread.js')).applyUnread({ channel_id: cid, count: 2, first_id: mid }, true), text.id, ms[1].id);
+  await P.evaluate(() => { location.hash = '#/@me'; }); await sleep(600);
+  await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
+  ok(await P.evaluate((cid) => !window.__lc.S.unread[cid], text.id), 'ir para os Amigos e voltar também marca como lido');
   ws.close();
 } finally { await browser.close(); }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nNÃO LIDA OK'); process.exit(fails ? 1 : 0);
