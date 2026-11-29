@@ -125,6 +125,8 @@ addCol('users', 'friend_policy', "TEXT DEFAULT 'all'");
 addCol('relationships', 'since', 'INTEGER'); // quando o pedido/amizade/bloqueio começou (caixa de entrada → Pedidos)
 addCol('users', 'settings', 'TEXT');
 addCol('users', 'privacy', 'TEXT'); // quem pode ligar e quem vê status/atividade (server/privacy.js)
+addCol('users', 'status_until', 'INTEGER'); // ausente / não perturbe / invisível por um tempo: volta a online nessa hora (server/routes/account.js)
+addCol('users', 'custom_status_until', 'INTEGER'); // status personalizado some sozinho nessa hora
 addCol('sessions', 'agent', 'TEXT');
 addCol('sessions', 'last_seen', 'INTEGER');
 // moderação: banimentos, castigo (timeout) e registro de auditoria

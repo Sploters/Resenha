@@ -357,6 +357,7 @@ export function onEvent(t, d) {
     }
     case 'USER_DELETE': { S.rels.delete(d.id); renderMembers(); renderSide(); if (S.view.kind === 'home') renderMain(); break; }
     case 'USER_UPDATE': applyUser(d); break;
+    case 'STATUS_UNTIL': S.statusUntil = d; break; // o prazo do meu status venceu (server/routes/account.js)
     // presença pequena (servidor novo): só status e aparelhos; ver broadcastStatus no servidor
     case 'PRESENCE': { const old = S.users.get(d.id); if (old && (old.status !== d.status || String(old.platforms || '') !== String(d.platforms || ''))) applyUser({ ...old, status: d.status, platforms: d.platforms || [] }); break; }
     case 'PRESENCE_SYNC': { // abriu um servidor: quem está online nele agora (o resto, offline)
