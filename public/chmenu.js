@@ -82,7 +82,7 @@ export function channelMenu(e, g, c) {
     c.type !== 4 && c.type !== 2 && !window.matchMedia?.('(max-width: 640px)').matches && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
     c.type !== 4 && { label: isFav(c.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', fn: () => toggleFav(c) },
     c.type !== 4 && isFav(c.id) && favGroupMenuItem(c.id),
-    S.unread[c.id] && { label: 'Marcar como lido', fn: () => ack(c.id) },
+    S.unread[c.id] && { label: 'Marcar como lido', fn: () => ack(c.id, true) },
     // servidor silenciado: o canal (ou a categoria inteira) pode voltar a avisar sem tirar o silêncio do resto
     serverMuted(g.id) && !channelMuted(c.id) ? (S.prefs.notifyCfg?.chUnmute?.[c.id]
       ? { label: c.type === 4 ? 'Silenciar a categoria de novo' : 'Silenciar de novo (seguir o servidor)', fn: () => { setChannelUnmuted(c.id, false); renderSide(); toast(c.type === 4 ? 'A categoria voltou a seguir o servidor silenciado' : `#${chName(c)} voltou a seguir o servidor silenciado`); } }

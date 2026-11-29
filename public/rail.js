@@ -180,7 +180,7 @@ export function guildMenu(e, g, opts = {}) {
     canInvite(g) && { icon: 'invite', brand: true, label: 'Convidar pessoas', fn: () => inviteModal(g) },
     { icon: 'users', label: fr.length ? `Amigos neste servidor (${fr.length})` : 'Amigos neste servidor', hint: fr.length ? friendNames(fr) : 'Nenhum ainda', fn: () => friendsInServer(g) },
     { icon: 'radar', label: 'Procurar jogadores', fn: () => { setLfgGuild(g.id); S.favMode = false; go('@me', 'lfg'); } },
-    { icon: 'check', label: 'Marcar tudo como lido', fn: () => g.channels.forEach(c => ack(c.id)) },
+    { icon: 'check', label: 'Marcar tudo como lido', fn: () => g.channels.forEach(c => ack(c.id, true)) },
     { icon: 'folder', label: 'Mover para pasta', sub: moveMenuItems('g:' + g.id) },
     '-',
     { icon: 'bell', label: 'Notificações', fn: () => notifCard({ currentTarget: $('#side-head') || document.body }, { g }) },

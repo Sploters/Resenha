@@ -44,7 +44,24 @@ export function updateTitle() {
   for (const btn of document.querySelectorAll('.inbox-btn')) { btn.querySelector('.ibadge')?.remove(); const b = inboxBadge(); if (b) btn.append(b); }
   paintTabBadges();
 }
-export function ack(cid) {
+// "Marcar como não lida": enquanto a pessoa continua no canal, abrir/focar/chegar mensagem não marca como lido de novo.
+// Sai quando ela troca de canal (chat.js loadChannel → releaseUnreadHold) ou pede "Marcar como lido".
+let held = null;
+export const unreadHeld = (cid) => held === cid;
+export function releaseUnreadHold(cid) { if (held && held !== cid) held = null; }
+export function applyUnread(d, hold) {
+  S.unread[d.channel_id] = { count: d.count, last_id: d.last_id, first_id: d.first_id, first_at: d.first_at };
+  if (hold) held = d.channel_id;
+  renderRail(); renderSide(); updateTitle();
+}
+export async function markUnread(m) {
+  const d = await api('POST', `/channels/${m.channel_id}/unread`, { message_id: m.id });
+  applyUnread(d, S.view.cid === m.channel_id);
+  return d;
+}
+export function ack(cid, force) {
+  if (held === cid && !force) return;
+  if (held === cid) held = null;
   closeNotifs(cid);
   if (!S.unread[cid] && !S.mentions[cid]) return;
   delete S.unread[cid]; delete S.mentions[cid]; api('POST', `/channels/${cid}/ack`).catch(() => { });

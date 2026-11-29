@@ -314,6 +314,20 @@ export function mountMessageActions(app, d) {
     dispatch([uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: id === last, tab: tab || null });
     return id;
   }
+  // "Marcar como não lida" (clique direito numa mensagem): o lido volta para logo antes dela, nos aparelhos todos
+  // (UNREAD_STATE). Conta as mensagens dos outros a partir dali (até 100, como o READY); se só houver as minhas, conta 1.
+  app.post('/api/channels/:id/unread', auth, wrap((req, res) => {
+    const ch = channelFor(req, res); if (!ch) return;
+    const m = req.body?.message_id && get('SELECT id, created_at FROM messages WHERE id=? AND channel_id=?', String(req.body.message_id), ch.id);
+    if (!m) return bad(res, 'Mensagem não encontrada', 404);
+    const prev = get('SELECT MAX(id) p FROM messages WHERE channel_id=? AND id<?', ch.id, m.id).p || '0';
+    run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, prev);
+    const n = get('SELECT COUNT(*) n FROM (SELECT 1 FROM messages WHERE channel_id=? AND id>? AND author_id<>? LIMIT 100)', ch.id, prev, req.uid).n;
+    const first = get('SELECT id, created_at FROM messages WHERE channel_id=? AND id>? AND author_id<>? ORDER BY id LIMIT 1', ch.id, prev, req.uid) || m;
+    const d = { channel_id: ch.id, count: Math.max(1, n), last_id: get('SELECT MAX(id) m FROM messages WHERE channel_id=?', ch.id).m, first_id: first.id, first_at: first.created_at, tab: req.get('x-lc-tab') || null };
+    dispatch([req.uid], 'UNREAD_STATE', d);
+    res.json(d);
+  }));
   app.post('/api/channels/:id/ack', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
     const id = markRead(req.uid, ch, req.body?.message_id ? String(req.body.message_id) : null, req.get('x-lc-tab'));

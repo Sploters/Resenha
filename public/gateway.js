@@ -45,7 +45,7 @@ import { myDesktopVersion, refreshDesktopVersion, latestDesktop } from './appupd
 import { musicOn } from './botmusic.js';
 import { warnOutdated, scanOutdated, outdatedModal } from './appver.js';
 import { onUiVersion } from './uiupdate.js';
-import { attention, updateTitle, ack } from './unread.js';
+import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite } from './rail.js';
 import { GS, renderGS } from './gsearch.js';
@@ -529,6 +529,7 @@ export function onEvent(t, d) {
     case 'MESSAGES_IMPORTED': onImported(d); break;
     case 'FORUM_POST_CREATE': case 'FORUM_POST_UPDATE': case 'FORUM_POST_DELETE': onForumEvent(t, d); break;
     case 'E2EE_KEY': onE2eeKey(d); break;
+    case 'UNREAD_STATE': if (!(d.tab && d.tab === tabId)) applyUnread(d, false); break; // marcada como não lida em outro aparelho
     case 'READ_STATE': onReadState(d); break; // lido em outro aparelho (ou nesta conta por outra aba)
     case 'SETTINGS_UPDATE': onSettingsSync(d); break;
     case 'DEVICES': S.devices = (d.active || []).filter(x => x.tab !== tabId); break;
@@ -566,7 +567,7 @@ function onMessage(m) {
   if (!list) arriving.get(m.channel_id)?.push(m);
   if (list && !gap && !list.some(x => x.id === m.id)) list.push(m);
   mergeUser(m.author);
-  const mine = m.author_id === S.me.id, viewing = S.view.cid === m.channel_id && document.hasFocus() && !vcChatHidden(channelById(m.channel_id));
+  const mine = m.author_id === S.me.id, viewing = S.view.cid === m.channel_id && document.hasFocus() && !vcChatHidden(channelById(m.channel_id)) && !unreadHeld(m.channel_id); // marcada como não lida: continua contando
   const t = S.typing.get(m.channel_id); if (t) { t.delete(m.author_id); renderTyping(); previewTyping(); }
   previewMessage(m); onFilesMessage(m);
   if (S.view.cid === m.channel_id && m.author_id !== S.me.id) $('#vc-chat-btn:not(.sel)')?.classList.add('unread'); // chat da sala fechado

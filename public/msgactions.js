@@ -12,7 +12,8 @@ import { toggleTranslation, isTranslated } from './translate.js';
 import { $, mergeUser, detached } from './gateway.js';
 import { guildChOrder } from './gsearch.js';
 import { chIcon } from './side.js';
-import { loadChannel, renderMessages, msgEl } from './chat.js';
+import { loadChannel, renderMessages, msgEl, showNewFrom } from './chat.js';
+import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
 import { reminderItem } from './reminders.js';
 // ---------- encaminhar mensagem ----------
@@ -62,6 +63,7 @@ export function msgMenu(e, m) {
     m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
     pearlMenuItem(m, gid),
     reminderItem(m),
+    m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
     canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
     ...favMenuItems(m),
     isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) },

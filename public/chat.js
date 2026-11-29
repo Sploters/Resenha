@@ -17,7 +17,7 @@ import { flaggedMap } from './mod.js';
 import { translationBlock } from './translate.js';
 import { unlockModal } from './e2ee.js';
 import { voice, $, deferRender, mergeUser, detached, arriving } from './gateway.js';
-import { ack } from './unread.js';
+import { ack, releaseUnreadHold } from './unread.js';
 import { go } from './nav.js';
 import { renderSide, shortWhen } from './side.js';
 import { profile, userMenu } from './usermenu.js';
@@ -77,8 +77,11 @@ function resumeBar(cid, un) {
   const watch = () => { const sep = box.querySelector(':scope > .newsep'); if (!bar.isConnected || S.view.cid !== cid) return box.removeEventListener('scroll', watch); if (sep && inView(sep)) { bar.remove(); box.removeEventListener('scroll', watch); } };
   box.addEventListener('scroll', watch, { passive: true });
 }
+// "Marcar como não lida" com o canal aberto: a linha "Novas" vai para a mensagem escolhida
+export function showNewFrom(cid, id) { newFrom.set(cid, id); if (S.view.cid === cid) renderMessages(true); }
 export async function loadChannel(cid) {
   const box = $('#msgs');
+  releaseUnreadHold(cid); // trocou de canal: o "não lida" segurado no anterior acaba
   $('#resume-bar')?.remove();
   const un = S.unread[cid]?.first_id ? { ...S.unread[cid] } : null; // antes do ack, que apaga a não lida
   if (un) newFrom.set(cid, un.first_id); else if (!S.unread[cid]) newFrom.delete(cid);

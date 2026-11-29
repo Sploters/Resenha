@@ -105,7 +105,7 @@ export async function showInbox(e) {
     box.append(h('div.ib-head',
       g ? (g.icon ? h('img.ib-gi', { src: imgUrl(g.icon, 32), alt: '' }) : h('span.ib-gi', initialsOf(g.name))) : avatar(user(peer.id), 32, { status: false }),
       h('div.ib-name', { onclick: open }, h('b', !dm && icon('hash', 14), dm ? user(peer.id).display_name : chName(ch)), h('small', g ? g.name + (cat ? ' › ' + cat.name : '') : 'Mensagem direta')),
-      h('button.ib-btn', { title: 'Marcar como lido', onclick: () => { ack(ch.id); box.remove(); if (!body.querySelector('.ib-box')) draw(); } }, icon('check', 16)),
+      h('button.ib-btn', { title: 'Marcar como lido', onclick: () => { ack(ch.id, true); box.remove(); if (!body.querySelector('.ib-box')) draw(); } }, icon('check', 16)),
       h('button.ib-btn.ib-fold', { title: 'Recolher', onclick: () => box.classList.toggle('folded') }, icon('caret', 16))), list);
     tryApi('GET', `/channels/${ch.id}/messages?limit=${Math.min(Math.max(u.count || 1, 1), 10)}`).then(msgs => {
       if (!msgs) return list.replaceChildren();
@@ -151,7 +151,7 @@ export async function showInbox(e) {
   };
   const pop = popout(btn, h('div.ib',
     h('div.ib-top', icon('inbox', 22), h('b', 'Caixa de entrada'),
-      h('button.ib-btn', { title: 'Marcar tudo como lido', onclick: () => { [...Object.keys(S.unread), ...Object.keys(S.mentions)].forEach(ack); draw(); } }, icon('check', 16)),
+      h('button.ib-btn', { title: 'Marcar tudo como lido', onclick: () => { [...Object.keys(S.unread), ...Object.keys(S.mentions)].forEach(c => ack(c, true)); draw(); } }, icon('check', 16)),
       h('button.ib-btn', { title: `Pedidos de amizade (${pending})`, onclick: () => { inboxTab = 'requests'; drawTabs(); draw(); } }, icon('users', 16), pending > 0 && h('span.ibadge', pending))),
     tabs, body));
   pop.classList.add('inboxpop'); if (btn.closest('#rail')) { const r = btn.getBoundingClientRect(); pop.style.left = (r.right + 10) + 'px'; pop.style.top = 'auto'; pop.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px'; } else anchorRight(pop, btn, 6);
