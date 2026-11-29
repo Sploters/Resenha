@@ -3192,3 +3192,9 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .menu .mq-r { flex: 1; min-height: 36px; border-radius: 8px; background: var(--bg-mod-hover); font-size: 20px; display: grid; place-items: center; }
 .menu .mq-r:hover { background: var(--bg-mod-active, var(--bg-mod-hover)); filter: brightness(1.15); } .menu .mq-r img.cemoji { height: 22px !important; }
 .menu .mq-more { color: var(--text-muted); } .menu .mq-more svg { fill: currentColor; }
+/* radar V18: um desenho só para os avisos do Bora, do sino e do lembrete — título e linha de baixo, botões sempre na
+   segunda linha à direita, mesma borda; no PC começam abaixo da barra do canal (não cobrem sino, fixadas e membros) */
+#bora-banner, #vwatch-banner, #remind-banner { flex-wrap: wrap; border-color: color-mix(in srgb, var(--brand) 40%, var(--divider)); }
+#bora-banner .ib-btns, #vwatch-banner .ib-btns, #remind-banner .ib-btns { width: 100%; justify-content: flex-end; }
+#bora-banner.formed { border-color: var(--green); }
+@media (min-width: 641px) { #bora-banner, #vwatch-banner, #remind-banner { top: 64px; } }

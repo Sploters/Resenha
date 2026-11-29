@@ -70,7 +70,7 @@ function banner(d) {
   document.getElementById('vwatch-banner')?.remove();
   const ch = channelById(d.channel.id) || d.channel, g = guild(d.channel.guild_id) || d.guild;
   const title = d.reason === 'user' && d.user ? `${d.user.display_name} entrou em ${chName(ch)}` : `${d.count} pessoas em ${chName(ch)}`;
-  const names = (d.people || []).map(u => u.display_name);
+  const names = (d.people || []).filter(u => !(d.reason === 'user' && d.user && u.id === d.user.id)).map(u => u.display_name); // no aviso de pessoa, ela já está no título (radar V18)
   const sub = [g?.name, names.length ? names.slice(0, 4).join(', ') + (names.length > 4 ? ` e mais ${names.length - 4}` : '') : null].filter(Boolean).join(' · ');
   const enter = () => { el.remove(); ctx.go?.(d.channel.guild_id, d.channel.id); ctx.joinVoice?.(d.channel.id); };
   const el = h('div#vwatch-banner.callinv.inbanner.vwatch-banner', { role: 'alert' },
