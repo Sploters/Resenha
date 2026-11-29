@@ -98,8 +98,9 @@ export function renderSide() {
         can(g.id, PERM.MANAGE_CHANNELS) && h('span.actions', { onclick: (e) => { e.stopPropagation(); channelSettings(g, c); } }, icon('gear', 16))),
         vs.length > 0 && vusersBlock(g, vs));
     };
-    const catRow = (c) => h('div.catblk', h('div.cat' + (S.collapsed.has(c.id) ? '.collapsed' : ''), { title: c.topic || null, onclick: () => { S.collapsed.has(c.id) ? S.collapsed.delete(c.id) : S.collapsed.add(c.id); localStorage.setItem('lc_collapsed', JSON.stringify([...S.collapsed])); renderSide(); }, oncontextmenu: (e) => channelMenu(e, g, c), ...chDragHooks(g, c) },
-      h('span.cat-l', { style: { display: 'flex', alignItems: 'center' } }, icon('chevdown', 12), h('span.cat-t', chName(c))),
+    // categoria com cor/ícone vira "pasta": o título leva o emoji e a cor, e uma faixa da cor acompanha os canais dela
+    const catRow = (c) => h('div.catblk' + (c.color ? '.tinted' : '') + (c.emoji ? '.has-emoji' : ''), { style: c.color ? { '--cat-c': c.color } : null }, h('div.cat' + (S.collapsed.has(c.id) ? '.collapsed' : ''), { title: c.topic || null, onclick: () => { S.collapsed.has(c.id) ? S.collapsed.delete(c.id) : S.collapsed.add(c.id); localStorage.setItem('lc_collapsed', JSON.stringify([...S.collapsed])); renderSide(); }, oncontextmenu: (e) => channelMenu(e, g, c), ...chDragHooks(g, c) },
+      h('span.cat-l', { style: { display: 'flex', alignItems: 'center' } }, icon('chevdown', 12), c.emoji && h('span.cat-e', { 'aria-hidden': 'true' }, c.emoji), h('span.cat-t', chName(c)), S.collapsed.has(c.id) && kids(c.id).length > 0 && h('span.cat-n', { title: kids(c.id).length === 1 ? '1 canal' : kids(c.id).length + ' canais' }, kids(c.id).length)),
       can(g.id, PERM.MANAGE_CHANNELS) && h('span.add', { role: 'button', tabindex: 0, title: 'Criar canal', 'aria-label': 'Criar canal', onclick: (e) => { e.stopPropagation(); channelModal(g, 0, c.id); }, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); channelModal(g, 0, c.id); } } }, icon('plus', 16))),
       !S.collapsed.has(c.id) && (catReady(c, kids(c.id)) ? kids(c.id).map(chRow) : h('div.cat-lazy', { 'data-cat': c.id, style: { height: kids(c.id).length * 36 + 'px' } })),
       S.collapsed.has(c.id) && kids(c.id).filter(k => k.id === S.view.cid || S.unread[k.id]).map(chRow));

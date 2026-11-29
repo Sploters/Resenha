@@ -2968,3 +2968,31 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* arrastando, os cartões de hover não abrem por cima dos alvos */
 body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
 .fold-empty { grid-column: 1 / -1; padding: 18px 8px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+/* categoria como pasta (chmenu.js folderFields; side.js catRow): cor numa faixa à esquerda dos canais e no título, emoji antes do nome */
+#side-list .catblk.tinted > .cat, .cf-prev .catblk.tinted > .cat { color: color-mix(in srgb, var(--cat-c) 70%, var(--header)); }
+#side-list .catblk.tinted, .cf-prev .catblk.tinted { position: relative; background: linear-gradient(90deg, color-mix(in srgb, var(--cat-c) 9%, transparent), transparent 70%); border-radius: 6px; }
+#side-list .catblk.tinted::before, .cf-prev .catblk.tinted::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 6px; width: 3px; border-radius: 3px; background: var(--cat-c); opacity: .85; pointer-events: none; }
+.catblk .cat-e { font-size: 14px; line-height: 1; margin-right: 2px; flex: none; text-transform: none; }
+.catblk .cat-n { order: 3; margin-left: 4px; font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: var(--bg-mod-hover, rgba(127,127,127,.18)); color: var(--text-muted); line-height: 16px; }
+.catblk.tinted .cat-n { background: color-mix(in srgb, var(--cat-c) 22%, transparent); color: inherit; }
+.cf-sw, .cf-em { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.cf-c { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.cf-c.none { background: var(--bg-mod-hover, rgba(127,127,127,.18)); color: var(--text-muted); }
+.cf-c.on { border-color: var(--header); box-shadow: 0 0 0 2px var(--bg-primary, #313338) inset; }
+.cf-cc { width: 30px; height: 28px; padding: 0; border: none; background: none; cursor: pointer; }
+.cf-i { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--divider, rgba(127,127,127,.25)); background: var(--bg-secondary, transparent); cursor: pointer; font-size: 17px; display: grid; place-items: center; color: var(--text-muted); padding: 0; }
+.cf-i.on { border-color: var(--brand, #5865f2); background: color-mix(in srgb, var(--brand, #5865f2) 18%, transparent); }
+.cf-ei { width: 150px; height: 32px; padding: 0 10px; background: var(--bg-tert); color: var(--text-normal, inherit); border: 0; border-radius: 8px; outline: none; font-size: 14px; }
+.cf-ei:focus { outline: 1px solid var(--brand); }
+.cf-prev { margin-top: 6px; padding: 4px 10px 8px; border-radius: 8px; background: var(--bg-secondary, rgba(127,127,127,.08)); max-width: 280px; }
+.cf-prev .cat { cursor: default; padding-left: 10px; }
+.cf-prev .cat-l { display: flex; align-items: center; gap: 4px; }
+.cf-prev .cf-fake { pointer-events: none; margin-left: 6px; }
+.cf-list { max-height: 220px; overflow: auto; border: 1px solid var(--divider, rgba(127,127,127,.25)); border-radius: 8px; padding: 4px; }
+.cf-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; font-size: 15px; text-align: left; color: var(--text-normal, inherit); }
+.cf-row input { margin: 0; flex: none; width: 16px; height: 16px; accent-color: var(--brand, #5865f2); }
+.cf-row .cf-w { font-size: 12px; color: var(--text-muted); flex: none; }
+.cf-row:hover { background: var(--bg-mod-hover, rgba(127,127,127,.12)); }
+.cf-row .cf-ic { display: grid; color: var(--text-muted); }
+.cf-row .cf-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

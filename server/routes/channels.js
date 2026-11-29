@@ -6,6 +6,10 @@ export function mountChannels(app, d) {
   // tipos: 0 texto, 2 voz, 4 categoria, 5 anúncios (só a moderação escreve, por padrão), 15 fórum, 16 galeria (cada post é
   // uma foto ou vídeo; o canal abre em grade), 17 documento (uma página em markdown: server/docchannel.js)
   const CH_TYPES = [0, 2, 4, 5, 15, 16, 17], SLUG_TYPES = [0, 5, 15, 16, 17];
+  // categoria como pasta: cor (#rrggbb, '' = sem cor) e ícone (um emoji curto, '' = só a setinha)
+  for (const c of ['color TEXT', 'emoji TEXT']) { try { db.exec('ALTER TABLE channels ADD COLUMN ' + c); } catch { /* já existe */ } }
+  const catColor = (v) => /^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : '';
+  const catEmoji = (v) => [...String(v ?? '').replace(/[\s<>]/g, '')].slice(0, 8).join('').slice(0, 32);
   app.post('/api/guilds/:id/channels', auth, wrap((req, res) => {
     const gid = req.params.id;
     if (!can(gid, req.uid, P.MANAGE_CHANNELS)) return bad(res, 'Sem permissão', 403);
@@ -17,6 +21,7 @@ export function mountChannels(app, d) {
     const parent = get('SELECT id FROM channels WHERE id=? AND guild_id=? AND type=4', String(req.body.parent_id ?? ''), gid) ? String(req.body.parent_id) : null;
     { const why = lim.channel(gid, type, type === 4 ? null : parent); if (why) return bad(res, why, 409); }
     run('INSERT INTO channels(id,guild_id,type,name,position,parent_id,created_at) VALUES(?,?,?,?,?,?,?)', id, gid, type, name, pos, parent, Date.now());
+    if (type === 4 && (req.body.color || req.body.emoji)) run('UPDATE channels SET color=?,emoji=? WHERE id=?', catColor(req.body.color), catEmoji(req.body.emoji), id);
     if (type === 15) run('UPDATE channels SET forum=? WHERE id=?', JSON.stringify({ tags: [['Discussão', '💬'], ['Dúvida', '❓'], ['Mídia', '🎬'], ['Jogatina', '🎮']].map(([n, e], i) => ({ id: 't' + (i + 1), name: n, emoji: e, color: d.forum.TAG_COLORS[i] })), guidelines: '' }), id); // fórum novo já vem com tags
     dispatch(guildMemberIds(gid), 'CHANNEL_CREATE', get('SELECT * FROM channels WHERE id=?', id));
     audit(gid, req.uid, 'channel_create', id, name);
@@ -34,6 +39,8 @@ export function mountChannels(app, d) {
     run('UPDATE channels SET name=?,topic=?,position=? WHERE id=?', clean(req.body.name, 100) || ch.name, req.body.topic !== undefined ? clean(req.body.topic, 1024) : ch.topic, Number.isFinite(+req.body.position) && req.body.position !== undefined ? +req.body.position : ch.position, ch.id);
     // mudar de categoria (null: sem categoria). Sincronizado continua sincronizado: passa a seguir a categoria nova
     if (np !== undefined && np !== (ch.parent_id || null)) run('UPDATE channels SET parent_id=? WHERE id=?', np, ch.id);
+    if (ch.type === 4 && req.body.color !== undefined) run('UPDATE channels SET color=? WHERE id=?', catColor(req.body.color), ch.id);
+    if (ch.type === 4 && req.body.emoji !== undefined) run('UPDATE channels SET emoji=? WHERE id=?', catEmoji(req.body.emoji), ch.id);
     dispatch(guildMemberIds(ch.guild_id), 'CHANNEL_UPDATE', get('SELECT * FROM channels WHERE id=?', ch.id));
     if (roomCfg) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · ${typeof req.body.password === 'string' ? (req.body.password.trim() ? 'senha da sala trocada' : 'senha da sala tirada') : 'limite da sala: ' + ((+req.body.user_limit | 0) || 'sem limite')}`);
     if (req.body.name !== undefined || req.body.topic !== undefined) audit(ch.guild_id, req.uid, 'channel_update', ch.id, get('SELECT name FROM channels WHERE id=?', ch.id).name);

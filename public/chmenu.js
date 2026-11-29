@@ -12,8 +12,50 @@ import { isFav, toggleFav, favGroupMenuItem } from './favs.js';
 import { joinVoice } from './userbar.js';
 import { roomSettingsFields } from './voicerooms.js';
 import { playInviteModal } from './callinvite.js';
+// Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:
+// patch() vai junto no POST/PATCH da categoria; applyKids move para dentro/fora os canais marcados/desmarcados.
+const FOLDER_COLORS = ['', '#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22', '#95a5a6'];
+const FOLDER_EMOJIS = ['📁', '💬', '🎮', '🎵', '📢', '🎲', '🏆', '🎬', '📚', '🛠️', '🔒', '⭐', '🔥', '🎨', '💼', '🌙'];
+function folderFields(g, c) {
+  let color = c?.color || '', emoji = c?.emoji || '';
+  const sw = h('div.cf-sw'), em = h('div.cf-em'), prev = h('div.cf-prev');
+  const custom = h('input.cf-cc', { type: 'color', value: color || '#5865f2', title: 'Outra cor', 'aria-label': 'Escolher outra cor', oninput: () => { color = custom.value; draw(); } });
+  const emIn = h('input.cf-ei', { value: FOLDER_EMOJIS.includes(emoji) ? '' : emoji, maxLength: 16, placeholder: 'ou cole um emoji', 'aria-label': 'Emoji da categoria', oninput: () => { emoji = emIn.value.trim(); draw(); } });
+  const draw = () => {
+    sw.replaceChildren(...FOLDER_COLORS.map(k => h('button.cf-c' + (k === color ? '.on' : '') + (k ? '' : '.none'), { type: 'button', title: k ? k : 'Sem cor', 'aria-label': k ? 'Cor ' + k : 'Sem cor', 'aria-pressed': String(k === color), style: k ? { background: k } : null, onclick: () => { color = k; draw(); } }, k ? '' : icon('x', 14))), custom);
+    em.replaceChildren(h('button.cf-i' + (!emoji ? '.on' : ''), { type: 'button', title: 'Sem ícone', 'aria-pressed': String(!emoji), onclick: () => { emoji = ''; emIn.value = ''; draw(); } }, icon('x', 14)),
+      ...FOLDER_EMOJIS.map(k => h('button.cf-i' + (k === emoji ? '.on' : ''), { type: 'button', 'aria-label': 'Ícone ' + k, 'aria-pressed': String(k === emoji), onclick: () => { emoji = k; emIn.value = ''; draw(); } }, k)), emIn);
+    prev.replaceChildren(h('div.catblk' + (color ? '.tinted' : ''), { style: color ? { '--cat-c': color } : null }, h('div.cat', h('span.cat-l', icon('chevdown', 12), emoji && h('span.cat-e', emoji), h('span.cat-t', name?.value || c?.name || 'Nova categoria'))),
+      h('div.ch.cf-fake', h('span.chic', icon('hash', 20)), h('span.name', 'canal-de-exemplo'))));
+  };
+  // canais do servidor (menos categorias e posts de fórum); marcados = dentro desta categoria
+  const chans = g.channels.filter(x => x.type !== 4 && x.type !== 11);
+  const inside = new Set(c ? chans.filter(x => x.parent_id === c.id).map(x => x.id) : []), want = new Set(inside);
+  const catName = (id) => g.channels.find(x => x.id === id && x.type === 4)?.name;
+  const list = chans.length > 0 && h('div.cf-list', chans.map(x => h('div.cf-row', { onclick: (e) => { const cb = e.currentTarget.querySelector('input'); if (e.target !== cb) cb.checked = !cb.checked; cb.checked ? want.add(x.id) : want.delete(x.id); } }, h('input', { type: 'checkbox', checked: want.has(x.id), 'aria-label': chName(x) }),
+    h('div.cf-ic', icon(CH_KINDS[x.type]?.[0] || 'hash', 16)), h('div.cf-n', chName(x)), x.parent_id && x.parent_id !== c?.id && catName(x.parent_id) && h('div.cf-w', 'em ' + catName(x.parent_id)))));
+  let name = null; // o campo de nome do modal, para a prévia acompanhar
+  const el = h('div', h('div.f', h('span', 'Cor'), sw), h('div.f', h('span', 'Ícone'), em), h('div.f', h('span', 'Como fica'), prev),
+    list && h('div.f', h('span', 'Canais nesta categoria'), h('small.mut', { style: { display: 'block', marginBottom: '6px' } }, 'Marque os canais que entram nela. Também dá para arrastar canais na barra lateral.'), list));
+  draw();
+  return {
+    el, bindName: (inp) => { name = inp; inp.addEventListener('input', draw); draw(); },
+    patch: () => ({ color, emoji }),
+    applyKids: async (catId) => {
+      const moves = chans.filter(x => want.has(x.id) !== inside.has(x.id));
+      for (const x of moves) if (!await tryApi('PATCH', `/channels/${x.id}`, { parent_id: want.has(x.id) ? catId : null })) return false;
+      return true;
+    },
+  };
+}
 export function channelModal(g, type, parent) {
   const name = h('input', { placeholder: type === 2 ? 'Sala de voz' : type === 4 ? 'Nova categoria' : type === 15 ? 'ideias-e-discussões' : 'novo-canal', maxLength: 100 });
+  if (type === 4) {
+    const ff = folderFields(g, null); ff.bindName(name);
+    modal('Criar categoria', 'Agrupe canais numa pasta com cor e ícone', h('div', h('label.f', 'Nome', name), ff.el),
+      [{ label: 'Cancelar', cls: 'link' }, { label: 'Criar', fn: async () => { const r = await tryApi('POST', `/guilds/${g.id}/channels`, { name: name.value, type: 4, ...ff.patch() }); if (!r) return false; await ff.applyKids(r.id); } }]);
+    return;
+  }
   let t = type;
   // tipos de canal em cartões (ideia "Kinds of Channels", Stoat #1027)
   const KINDS = [[0, 'Texto', 'Conversa normal: mensagens, fotos, GIFs e enquetes'], [2, 'Voz', 'Chamada de voz e vídeo, com transmissão de tela'],
@@ -41,7 +83,7 @@ export function channelMenu(e, g, c) {
       ? { label: c.type === 4 ? 'Silenciar a categoria de novo' : 'Silenciar de novo (seguir o servidor)', fn: () => { setChannelUnmuted(c.id, false); renderSide(); toast(c.type === 4 ? 'A categoria voltou a seguir o servidor silenciado' : `#${chName(c)} voltou a seguir o servidor silenciado`); } }
       : { label: c.type === 4 ? 'Reativar esta categoria' : 'Reativar este canal', hint: 'O servidor continua silenciado', fn: () => { setChannelUnmuted(c.id, true); renderSide(); toast(c.type === 4 ? 'Categoria reativada: o resto do servidor continua silenciado' : `#${chName(c)} reativado: o resto do servidor continua silenciado`); } })
       : c.type !== 4 && { label: channelMuted(c.id) ? 'Reativar canal' : 'Silenciar canal', fn: () => { const n = (S.prefs.notifyCfg ||= {}); const ch = (n.channels ||= {}); channelMuted(c.id) ? delete ch[c.id] : (ch[c.id] = true); savePrefs(); renderSide(); } },
-    can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Editar categoria' : 'Editar canal', hint: can(g.id, PERM.MANAGE_ROLES) ? 'Nome, descrição e permissões' : null, fn: () => channelSettings(g, c) },
+    can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Editar categoria' : 'Editar canal', hint: c.type === 4 ? 'Nome, cor, ícone, canais' + (can(g.id, PERM.MANAGE_ROLES) ? ' e permissões' : '') : can(g.id, PERM.MANAGE_ROLES) ? 'Nome, descrição e permissões' : null, fn: () => channelSettings(g, c) },
     can(g.id, PERM.MANAGE_CHANNELS) && c.type !== 4 && { label: 'Duplicar canal', hint: 'Mesma categoria, tópico e permissões', fn: () => duplicateChannel(g, c) },
     can(g.id, PERM.MANAGE_CHANNELS) && can(g.id, PERM.MANAGE_ROLES) && c.type === 4 && g.channels.some(k => k.parent_id === c.id && k.perm_sync === 0) && { label: 'Sincronizar canais com a categoria', hint: 'Os canais com permissões próprias voltam a seguir a categoria', fn: () => syncChildren(g, c) },
     canInvite(g) && { label: 'Convidar pessoas', fn: () => inviteModal(g) },
@@ -102,8 +144,10 @@ export function channelSettings(g, c) {
   };
   if (manageRoles) draw();
   const room = c.type === 2 ? roomSettingsFields(c) : null; // limite de pessoas e senha da sala
+  const folder = cat ? folderFields(g, c) : null; // cor, ícone e canais dentro
+  folder?.bindName(name);
   const body = h('div', h('label.f', cat ? 'Nome da categoria' : 'Nome do canal', name),
-    room?.el,
+    room?.el, folder?.el,
     (cat || [0, 2, 5, 15, 16, 17].includes(c.type)) && h('label.f', cat ? 'Descrição' : 'Tópico', topic),
     parentSel && h('label.f', 'Categoria', parentSel),
     manageRoles && h('div.f', h('div.chp-title', 'Permissões'), cat && h('small.mut', { style: { display: 'block', marginBottom: '8px' } }, 'Valem para todos os canais sincronizados desta categoria.'), permBox));
@@ -111,8 +155,9 @@ export function channelSettings(g, c) {
   const dlg = modal(cat ? 'Configurações da categoria' : 'Configurações do canal', c.name, body,
     [{ label: 'Excluir', cls: 'red', fn: async () => { if (await confirmBox(cat ? 'Excluir categoria' : 'Excluir canal', `Excluir ${c.name}?${cat ? ' Os canais dela ficam sem categoria.' : ''}`, 'Excluir')) await tryApi('DELETE', `/channels/${c.id}`); } }, { label: 'Cancelar', cls: 'link' },
      { label: 'Salvar', fn: async () => {
-       const patch = { name: name.value, topic: topic.value, ...(room ? room.patch() : {}) }; if (parentSel) patch.parent_id = parentSel.value || null;
+       const patch = { name: name.value, topic: topic.value, ...(room ? room.patch() : {}), ...(folder ? folder.patch() : {}) }; if (parentSel) patch.parent_id = parentSel.value || null;
        if (!await tryApi('PATCH', `/channels/${c.id}`, patch)) return false;
+       if (folder && !await folder.applyKids(c.id)) return false;
        if (manageRoles && wantSync && parentCat()) { if (!await tryApi('PUT', `/channels/${c.id}/perms`, { sync: true })) return false; }
        else if (manageRoles && dirty) { if (!await tryApi('PUT', `/channels/${c.id}/perms`, { overwrites: [...ows].map(([t, v]) => ({ target: t, ...v })) })) return false; }
      } }], { width: manageRoles ? '620px' : undefined });
