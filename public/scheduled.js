@@ -56,7 +56,7 @@ export function renderSchedBar() {
   bar.classList.remove('hidden');
   const failed = list.filter(s => s.error).length;
   const head = h('button.sched-head', { type: 'button', 'aria-expanded': String(openList), onclick: () => { openList = !openList; renderSchedBar(); } },
-    icon('clock', 16), h('span', list.length === 1 ? `1 mensagem agendada · ${whenText(list[0].send_at)}` : `${list.length} mensagens agendadas · a próxima ${whenText(list[0].send_at)}`),
+    icon('clock', 16), h('span', list.length === 1 ? `1 agendada · sai ${whenText(list[0].send_at)}` : `${list.length} agendadas · a próxima ${whenText(list[0].send_at)}`),
     failed > 0 && h('b.sched-err', failed === 1 ? '1 não saiu' : `${failed} não saíram`), icon('caret', 14));
   const row = (s) => h('div.sched-row' + (s.error ? '.err' : ''),
     h('div.sched-txt', h('small', s.error ? 'Não saiu: ' + s.error : whenText(s.send_at)), h('span', s.content.length > 140 ? s.content.slice(0, 140) + '…' : s.content)),

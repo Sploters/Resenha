@@ -78,7 +78,7 @@ try {
   await sleep(600);
   ok(await P.evaluate(() => document.querySelector('#composer textarea').value === ''), 'agendar limpa o campo');
   const bar = await P.evaluate(() => document.querySelector('#sched-bar:not(.hidden)')?.textContent || '');
-  ok(/1 mensagem agendada/.test(bar), 'a faixa acima do campo mostra a agendada', bar);
+  ok(/1 agendada/.test(bar), 'a faixa acima do campo mostra a agendada', bar);
   await P.click('#sched-bar .sched-head'); await sleep(250);
   await P.screenshot({ path: `${SH}/agendada-faixa.png` });
   await P.evaluate(() => document.querySelector('#sched-bar .sched-row button[title="Mandar agora"]').click());
