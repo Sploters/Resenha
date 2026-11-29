@@ -205,7 +205,7 @@ function callUserMenu(e, uid, gid) {
     voice.peers.has(uid) && { node: volumeControl(voice, uid, 'mic', 'Volume do usuário') },
     voice.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen', 'Áudio da transmissão') },
     '-',
-    { label: 'Mute', checked: isLocalMuted(uid), fn: () => toggleLocalMute(uid) },
+    { label: 'Silenciar para mim', checked: isLocalMuted(uid), fn: () => toggleLocalMute(uid) }, // era "Mute": em inglês, ao lado de Ignorar e Bloquear, confundia (radar V23)
     { label: 'Silenciar Soundboard', checked: flag('sbMutedUsers'), fn: () => flip('sbMutedUsers') },
     S.voice.get(uid)?.fx && { label: `Ouvir sem efeito de voz (${fxInfo(S.voice.get(uid).fx)?.label || ''})`, checked: flag('noFxUsers'), fn: () => flip('noFxUsers') },
     { label: 'Desativar Vídeo', checked: flag('hiddenVideo'), fn: () => flip('hiddenVideo') },
@@ -244,7 +244,7 @@ export function userMenu(e, uid, gid) {
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
     rt !== 2 && ignoreItem(uid),
     rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
-    { label: muted ? 'Desmutar' : 'Mute', fn: () => toggleLocalMute(uid) },
+    { label: muted ? 'Deixar de silenciar' : 'Silenciar para mim', fn: () => toggleLocalMute(uid) },
     dmWith(uid) && { label: 'Apagar minhas mensagens na conversa…', fn: () => openMyMessages({ places: [dmWith(uid).id], title: user(uid).display_name }) },
     voice?.peers.has(uid) && '-',
     voice?.peers.has(uid) && { node: volumeControl(voice, uid, 'mic', 'Volume do usuário') },

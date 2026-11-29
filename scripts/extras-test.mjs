@@ -281,7 +281,7 @@ try {
     return A.$$eval('.menu .it', i => i.map(x => x.textContent));
   };
   const items3 = await openMenuOnBob();
-  const want = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Adicionar Amizade', 'IgnorarRecolhe as mensagens e corta os avisos, sem a pessoa saber', 'Bloquear', 'Mute']; // "Avisar quando entrar numa call": sino (public/voicewatch.js); "Jogos e wishlist" entrou com a biblioteca/wishlist de cada pessoa
+  const want = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Adicionar Amizade', 'IgnorarRecolhe as mensagens e corta os avisos, sem a pessoa saber', 'Bloquear', 'Silenciar para mim']; // "Avisar quando entrar numa call": sino (public/voicewatch.js); "Jogos e wishlist" entrou com a biblioteca/wishlist de cada pessoa
   ok(JSON.stringify(items3.slice(0, want.length)) === JSON.stringify(want), 'menu do usuário na ordem pedida: ' + items3.slice(0, want.length).join(' · '));
   await A.screenshot({ path: `${SHOTS}/x9-menu-usuario.png` });
   // fixar
@@ -321,13 +321,13 @@ try {
   await A.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(b => /Entrar/.test(b.textContent))?.click());
   await A.waitForFunction((id) => window.__lc.voice?.peers.get(id)?.audioEl, { timeout: 15000 }, bobId).catch(() => { });
   await A.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(500);
-  await openMenuOnBob(); await clickText(A, '.menu .it', 'Mute'); await sleep(300);
+  await openMenuOnBob(); await clickText(A, '.menu .it', 'Silenciar para mim'); await sleep(300);
   const mu = await A.evaluate((id) => ({ pref: window.__lc.S.prefs.mutedUsers?.[id], el: (() => { const p = window.__lc.voice.peers.get(id); return p?.audioElBoost ? p.audioElBoost.gain.gain.value : p?.audioEl?.volume; })() }), bobId);
   ok(mu.pref === true && mu.el === 0, 'Mute silencia a voz da pessoa só para você ' + JSON.stringify(mu));
   // em chamada o menu é o da chamada (estilo Discord): "Mute" vira caixa marcada; fora dela aparece "Desmutar"
   await openMenuOnBob();
-  ok(await A.evaluate(() => !![...document.querySelectorAll('.menu .it')].find(i => i.textContent.trim() === 'Mute')?.querySelector('.cbx.on')), 'menu da chamada mostra "Mute" marcado depois');
-  await clickText(A, '.menu .it', 'Mute'); await sleep(300);
+  ok(await A.evaluate(() => !![...document.querySelectorAll('.menu .it')].find(i => i.textContent.trim() === 'Silenciar para mim')?.querySelector('.cbx.on')), 'menu da chamada mostra "Mute" marcado depois');
+  await clickText(A, '.menu .it', 'Silenciar para mim'); await sleep(300);
   ok(await A.evaluate((id) => !window.__lc.S.prefs.mutedUsers?.[id] && (() => { const p = window.__lc.voice.peers.get(id); return p?.audioElBoost ? p.audioElBoost.gain.gain.value : p?.audioEl?.volume; })() === 1, bobId), 'Desmutar devolve o som');
   // bloqueados nas configurações
   await api(tokA, 'PUT', `/relationships/${bobId}`, { type: 2 }); await sleep(500);
