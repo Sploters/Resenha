@@ -64,6 +64,8 @@ try {
   ok(auth === true, '__lc.import de uma tela sob demanda funciona', auth);
 
   // deploy: muda um módulo folha só de uma tela sob demanda; o resto dos pacotes mantém o nome
+  // (SIGHUP não existe no Windows: lá o kill derruba o servidor; a parte do deploy roda no Linux, como no GitHub)
+  if (process.platform === 'win32') throw Object.assign(new Error('skip'), { skip: true });
   const before = new Set(a.files);
   fs.appendFileSync(path.join(PUB, 'radar.js'), '\nexport const __teste = 1;\n');
   srv.kill('SIGHUP');
@@ -76,7 +78,7 @@ try {
   const gone = [...before].filter(f => !b.files.includes(f));
   const old = await Promise.all(gone.map(f => fetch(`${BASE}/${f}`).then(x => x.status)));
   ok(gone.length >= 1 && old.every(s => s === 200), 'pacotes da versão anterior continuam servidos', { gone, old });
-} catch (e) { ok(false, 'erro: ' + e.message); }
+} catch (e) { if (e.skip) console.log('  (pulado no Windows: troca de versão por SIGHUP)'); else ok(false, 'erro: ' + e.message); }
 await bA.close(); srv.kill();
 if (fails) console.log('\n--- log do servidor ---\n' + log.slice(-3000));
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');

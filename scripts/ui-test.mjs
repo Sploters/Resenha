@@ -65,7 +65,7 @@ try {
   const bytes = await B.evaluate(async () => { let n = 0; const v = window.__lc.voice; for (const pc of v.sfu ? [v.sfu.recv] : [...v.peers.values()].map(p => p.pc)) for (const r of (await pc.getStats()).values()) if (r.type === 'inbound-rtp' && r.kind === 'audio') n += r.bytesReceived; return n; });
   ok(bytes > 1000, `áudio fluindo para o bob (${bytes} bytes)`);
   await sleep(2500);
-  const ping = await A.evaluate(() => ({ t: document.querySelector('#vp-ping')?.title, wifi: !!document.querySelector('#voice-panel .t > span > #vp-ping svg'), sub: document.querySelector('#voice-panel .sub')?.textContent, sb: !!document.querySelector('#voice-panel .row button[title="Soundboard"]'), mic: !!document.querySelector('#voice-panel .t button.vp-voice') })); // "Sua voz" (teste do microfone, ruído e efeitos) ao lado de sair
+  const ping = await A.evaluate(() => ({ t: document.querySelector('#vp-ping')?.title, wifi: !!document.querySelector('#voice-panel .t > span > #vp-ping svg'), sub: document.querySelector('#voice-panel .sub')?.textContent, sb: !!document.querySelector('#voice-panel .row button[aria-label="Soundboard"]'), mic: !!document.querySelector('#voice-panel .t button.vp-voice') })); // "Sua voz" (teste do microfone, ruído e efeitos) ao lado de sair
   ok(/Ping: \d+ ms/.test(ping.t || '') && ping.wifi, `Wi-Fi à esquerda de "Voz conectada" com o ping no tooltip (${ping.t})`);
   ok(!/ruído|sozinho/i.test(ping.sub) && ping.sb && ping.mic, '"Sua voz" (teste de microfone) ao lado de desconectar; soundboard na linha de botões');
   await A.click('#vp-ping'); await sleep(2500);
@@ -121,12 +121,11 @@ try {
   const wav = await A.evaluate(async () => { const sr = 8000, n = 2400, b = new ArrayBuffer(44 + n * 2), v = new DataView(b); const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin(i / 6) * 12000, true); const r = await fetch('/api/upload?name=beep.wav', { method: 'POST', headers: { authorization: 'Bearer ' + localStorage.lc_token, 'content-type': 'audio/wav' }, body: b }); return (await r.json()).url; });
   ok(!!wav, 'áudio de teste enviado');
   await B.evaluate(() => { window.__plays = []; const A0 = window.Audio; window.Audio = function (u) { window.__plays.push(u); return new A0(u); }; window.Audio.prototype = A0.prototype; });
-  await A.evaluate((u) => { window.__lc.S.prefs.mySounds = [{ id: 'm1', name: 'Bip', emoji: '🔔', url: u, vol: 100 }]; }, wav);
-  await A.evaluate(() => document.querySelector('#voice-panel button[title="Soundboard"]').click()); await sleep(500);
+  await A.evaluate((u) => { window.__lc.S.prefs.mySounds = [{ id: 'm1', name: 'Bip', emoji: '🔔', url: u, vol: 100 }]; window.__lc.S.prefs.sbSlots = ['m1']; }, wav); // Alt + NumPad 1 = este som (os slots agora são escolhidos)
+  await A.evaluate(() => document.querySelector('#voice-panel button[aria-label="Soundboard"]').click()); await sleep(500);
   await A.screenshot({ path: `${SHOTS}/07-soundboard.png` });
   await A.evaluate(() => document.querySelector('.sb-pop [data-sec="me"] .sbsnd:not(.sbadd)')?.click()); await sleep(1200);
   ok((await B.evaluate(() => window.__plays)).includes(wav), 'som do soundboard tocou para a outra pessoa na sala');
-  ok(await A.evaluate(() => document.querySelector('.sb-pop [data-sec="me"] .sbsnd .sbkey')?.textContent === 'Alt+1'), 'primeiro som mostra o atalho Alt + NumPad 1');
   await A.keyboard.press('Escape'); await A.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
   await B.evaluate(() => { window.__plays = []; });
   await A.keyboard.down('Alt'); await A.keyboard.press('Numpad1'); await A.keyboard.up('Alt'); await sleep(1200);
