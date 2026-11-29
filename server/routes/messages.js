@@ -140,7 +140,8 @@ export function mountMessages(app, d) {
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
-  app.post('/api/channels/:id/messages', auth, wrap((req, res) => {
+  // enviar: a rota e a mensagem agendada (server/scheduled.js, sendAs abaixo) passam pelas mesmas regras
+  const sendMessage = (req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
     if (ch.type === 4 || ch.type === 15 || ch.type === 17) return bad(res, 'Canal não aceita mensagens');
     if (!d.forum.canReply(ch, req.uid)) return bad(res, 'Este post está trancado: só a moderação comenta', 403);
@@ -205,7 +206,8 @@ export function mountMessages(app, d) {
     uxFirst(req.uid, 'message');
     dispatch([req.uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: true, tab: req.get('x-lc-tab') || null }); // respondeu num aparelho: lido em todos
     res.json(ch.guild_id && reputation.slowWait(ch.guild_id, req.uid) ? { ...msg, slow_wait: reputation.slowWait(ch.guild_id, req.uid) } : msg);
-  }));
+  };
+  app.post('/api/channels/:id/messages', auth, wrap(sendMessage));
   app.patch('/api/channels/:id/messages/:mid', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
     const m = get('SELECT * FROM messages WHERE id=? AND channel_id=?', req.params.mid, ch.id);
@@ -255,6 +257,14 @@ export function mountMessages(app, d) {
     unlinkIfUnused(gone.url);
     res.json({});
   }));
+  // manda uma mensagem como a pessoa, pelas mesmas regras da rota (mensagem agendada): { status, data }
+  function sendAs(uid, channelId, body) {
+    let status = 200, data = null;
+    const res = { headersSent: false, status(c) { status = c; return res; }, json(x) { data = x; res.headersSent = true; return res; } };
+    try { sendMessage({ uid, params: { id: String(channelId) }, body: body || {}, get: () => null }, res); } catch (e) { status = 500; data = { error: e.message }; }
+    return { status, data };
+  }
+  return { sendAs };
 }
 
 export function mountMessageActions(app, d) {

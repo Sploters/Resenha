@@ -45,6 +45,7 @@ import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
 import { mountVoiceWatch } from './voicewatch.js';
 import { mountReminders } from './reminders.js';
+import { mountScheduled } from './scheduled.js';
 import { createLobby } from './lobby.js';
 import { createRpg } from './rpg.js';
 import { imageSize } from './imgsize.js';
@@ -568,7 +569,7 @@ const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
 const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)
-mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
+const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
 // ---------- Procurar jogadores (server/lfg.js) ----------
 // quem vê os anúncios de alguém: quem divide algum servidor com a pessoa ou é amigo dela, menos bloqueios (nos dois sentidos)
 function lfgAudience(uid) {
@@ -700,6 +701,7 @@ const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, di
   shareGuildOrFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b) || !!get('SELECT 1 x FROM members m1 JOIN members m2 ON m1.guild_id=m2.guild_id WHERE m1.user_id=? AND m2.user_id=? LIMIT 1', a, b),
   roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
 mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, isE2ee, push }); // "Me lembre disso" (server/reminders.js)
+mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body) }); // "Enviar mais tarde" (server/scheduled.js)
 const intents = mountIntents(app, {
   auth, wrap, bad, db, get, all, run, newId, dispatch, userPub, clean, log: console.log,
   audienceOf: lfgAudience, isFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b),

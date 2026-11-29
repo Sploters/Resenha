@@ -3123,3 +3123,22 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 /* Caixa de entrada → Lembretes (public/inbox.js) */
 .ib-rem { position: relative; } .ib-rem .ib-rdone { position: absolute; top: 6px; right: 6px; z-index: 2; }
 .ib-rem .ib-why svg { vertical-align: -2px; fill: currentColor; } .ib-rgone { padding: 6px 14px 12px; color: var(--text-muted); font-size: 13px; font-style: italic; }
+/* mensagens agendadas (public/scheduled.js): janela e faixa acima do campo */
+.sched-modal { display: flex; flex-direction: column; gap: 12px; }
+.sched-modal .sched-text { width: 100%; resize: vertical; min-height: 90px; background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 8px; padding: 10px 12px; font: inherit; }
+.sched-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.sched-chip { border: 1px solid var(--divider); background: var(--bg-sec); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; }
+.sched-chip:hover { border-color: var(--brand); } .sched-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+#sched-bar { margin: 0 16px 6px; border: 1px solid var(--divider); border-radius: 8px; background: var(--bg-sec); overflow: hidden; }
+#sched-bar.hidden { display: none; }
+.sched-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 12px; color: var(--text-muted); font-size: 13px; text-align: left; }
+.sched-head > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-head svg { fill: currentColor; flex: none; } .sched-head[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.sched-head:hover { color: var(--text); } .sched-err { color: var(--red, #f23f43); font-weight: 600; }
+.sched-list { border-top: 1px solid var(--divider); max-height: 220px; overflow-y: auto; }
+.sched-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; } .sched-row + .sched-row { border-top: 1px solid var(--divider); }
+.sched-row.err .sched-txt small { color: var(--red, #f23f43); }
+.sched-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sched-txt small { color: var(--text-muted); font-size: 12px; }
+.sched-txt span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sched-btns { display: flex; gap: 2px; flex: none; }
+@media (max-width: 640px) { #sched-bar { margin: 0 8px 6px; } }

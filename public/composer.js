@@ -10,6 +10,7 @@ import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions } from './plugins.js';
 import { translateOutgoing } from './translate.js';
 import { protectFiles, encryptFile } from './e2ee.js';
+import { renderSchedBar } from './scheduled.js';
 import { $, gwSend, renderSoftmute } from './gateway.js';
 import { freePostTop } from './mainview.js';
 import { renderMessages, msgEl } from './chat.js';
@@ -91,7 +92,7 @@ export function composer(ch, label) {
   extrasBtn.addEventListener('mouseenter', () => { if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
   extrasBtn.addEventListener('mouseleave', () => { if (cxOpen()) cxLater(); });
   extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
-  const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
+  const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
     h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn) }, icon('plus', 24)), fileIn, ta, cnt,
       extrasBtn));
   // ir para a primeira mensagem: canto de baixo, logo acima do campo; só aparece depois de rolar para cima
@@ -101,7 +102,7 @@ export function composer(ch, label) {
   // para quando a pessoa rola
   topBtn.classList.add('nofade'); setTimeout(() => topBtn.classList.remove('nofade'), 1500);
   setTimeout(() => {
-    renderReplyBar(); renderPendingPrev(); renderSoftmute(); if (ta.value) { grow(); count(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    renderReplyBar(); renderPendingPrev(); renderSoftmute(); renderSchedBar(); if (ta.value) { grow(); count(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // sala de voz: o chat não pega o foco sozinho, senão a tecla de push-to-talk (uma letra, por padrão V) vira texto
     // em vez de abrir o microfone; para escrever, é só clicar no campo
     if (ch.type !== 2) ta.focus();

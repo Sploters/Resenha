@@ -25,6 +25,7 @@ import { chIcon, lastTime } from './side.js';
 import { initialsOf } from './usermenu.js';
 import { loadChannel } from './chat.js';
 import { renderReplyBar } from './composer.js';
+import { scheduleModal } from './scheduled.js';
 // cor fixa por nome para quem veio na importação (a mesma pessoa sempre com a mesma cor)
 const IMP_COLORS = ['#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22'];
 export const impColor = (n) => { let x = 0; for (const c of String(n)) x = (x * 31 + c.codePointAt(0)) | 0; return IMP_COLORS[Math.abs(x) % IMP_COLORS.length]; };
@@ -111,8 +112,10 @@ function shareThemePicker(ch) {
 export function plusMenu(e, ch, fileIn) {
   const r = e.currentTarget.getBoundingClientRect();
   const imp = !ch.guild_id || can(ch.guild_id, PERM.MANAGE_CHANNELS);
-  menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) }, [
+  const later = ch.type !== 2; // sala de voz: o chat da sala não agenda
+  menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) - (later ? 33 : 0) }, [
     { label: 'Enviar arquivo', fn: () => fileIn.click() },
+    later && { label: 'Enviar mais tarde…', fn: () => scheduleModal(ch) },
     { label: 'Compartilhar um clipe', fn: () => openShareClip(ch) },
     { label: 'Criar enquete', fn: () => pollModal(ch) },
     ch.guild_id && { label: 'Marcar evento', fn: () => eventModal(ch.guild_id) },
