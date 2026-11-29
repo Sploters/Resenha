@@ -44,7 +44,8 @@ Ordem de trabalho das ideias aprovadas em `docs/historico/CONCORRENTES.md` (seç
 ## 6. Moderação automática
 - [ ] Automod (palavras, links, spam, menções em massa).
 - [ ] Níveis de confiança para contas novas.
-- [ ] Fila de aprovação opcional e denúncia com motivo.
+- [x] Denúncia com motivo — clique direito → Denunciar… (`public/mod.js` reportMessage); o motivo aparece nos casos de Reputação.
+- [ ] Fila de aprovação opcional.
 
 ## 7. Migração do Discord
 - [x] Importar a estrutura do servidor por link de modelo (canais, categorias, cargos, permissões) — `7cdac73`, `server/discordimport.js`. Emojis não vêm no modelo do Discord.

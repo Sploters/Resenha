@@ -6,7 +6,7 @@ import { undoImportModal } from './importer.js';
 import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh } from './state.js';
 import { chName } from './chnames.js';
-import { flaggedMap, flagMessage, unflagMessage } from './mod.js';
+import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
 import { mentionUser } from './plugins.js';
 import { toggleTranslation, isTranslated } from './translate.js';
 import { $, mergeUser, detached } from './gateway.js';
@@ -78,7 +78,7 @@ export function msgMenu(e, m) {
     // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)
     gid && !mine && m.type !== 1 && '-',
     ...(!gid || mine || m.type === 1 ? [] : flaggedMap.has(m.id) ? [{ label: 'Desfazer marcação', fn: () => unflagMessage(m, () => { delete m._show; refreshMsg(m); }) }]
-      : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar como ofensiva', danger: true, fn: () => flagMessage(m, 'toxic', () => refreshMsg(m)) }]),
+      : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar…', hint: 'Com o motivo, para a moderação', danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }]),
     (mine || mod) && '-',
     (mine || mod) && { label: 'Apagar mensagem', danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } },
   ]);

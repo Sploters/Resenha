@@ -3168,3 +3168,9 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
   #stage .bar { gap: 6px; padding-left: 4px; padding-right: 4px; }
   #stage .bar .roundbtn { width: 42px; height: 42px; min-width: 42px; }
 }
+/* denúncia com motivo (public/mod.js reportMessage) */
+.rpt-opts { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.rpt-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; background: var(--bg-sec); color: var(--text); text-align: left; border: 1px solid transparent; }
+.rpt-opt:hover { background: var(--bg-mod-hover); } .rpt-opt.on { border-color: var(--red, #f23f43); }
+.rpt-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--text-muted); flex: none; } .rpt-opt.on .rpt-dot { border-color: var(--red, #f23f43); box-shadow: inset 0 0 0 3px var(--bg-sec); background: var(--red, #f23f43); }
+.rep-msg .rep-why { display: block; color: var(--text-muted); font-size: 12px; font-style: italic; margin-top: 2px; }

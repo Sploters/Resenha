@@ -22,6 +22,7 @@ export function createReputation({ db, all, get, run, newId, can, P, dispatch, g
       state TEXT NOT NULL, flaggers INTEGER DEFAULT 0, created_at INTEGER, resolved_by TEXT, resolved_at INTEGER, outcome TEXT);
     CREATE INDEX IF NOT EXISTS idx_rep_cases_guild ON rep_cases(guild_id, state, created_at);`);
   try { db.exec('ALTER TABLE members ADD COLUMN softmute_until INTEGER'); } catch { /* já existe */ }
+  try { db.exec('ALTER TABLE rep_flags ADD COLUMN reason TEXT'); } catch { /* já existe */ } // motivo da denúncia
   try { db.exec('ALTER TABLE guilds ADD COLUMN rep_settings TEXT'); } catch { /* já existe */ }
 
   const settings = (gid) => { let s = {}; try { s = JSON.parse(get('SELECT rep_settings s FROM guilds WHERE id=?', gid)?.s || '{}'); } catch { } return { ...REP_DEFAULTS, ...s }; };
@@ -61,12 +62,13 @@ export function createReputation({ db, all, get, run, newId, can, P, dispatch, g
   }
 
   // sinal de uma pessoa sobre uma mensagem (menu da mensagem → Marcar como spam / Denunciar como ofensiva)
-  function flag(uid, msg, ch, kind) {
+  // reason (opcional, só denúncia): motivo escolhido + texto livre, para a moderação ver no caso (Reputação)
+  function flag(uid, msg, ch, kind, reason = null) {
     if (!ch.guild_id) return { error: 'Só em servidores' };
     if (!KINDS.has(kind)) return { error: 'Tipo inválido' };
     if (msg.author_id === uid) return { error: 'Não dá para marcar a própria mensagem' };
-    const now = Date.now();
-    run('INSERT OR IGNORE INTO rep_flags(message_id,guild_id,target_id,user_id,kind,created_at) VALUES(?,?,?,?,?,?)', msg.id, ch.guild_id, msg.author_id, uid, kind, now);
+    const now = Date.now(), why = typeof reason === 'string' && reason.trim() ? reason.trim().replace(/\s+/g, ' ').slice(0, 300) : null;
+    run('INSERT OR IGNORE INTO rep_flags(message_id,guild_id,target_id,user_id,kind,created_at,reason) VALUES(?,?,?,?,?,?,?)', msg.id, ch.guild_id, msg.author_id, uid, kind, now, why);
     // mensagem antiga: fica registrada para a moderação, mas não dispara o limite (a proteção é para o chat em tempo real)
     const fresh = now - (msg.created_at || 0) <= MSG_AGE;
     return { ok: true, counted: fresh && counts(ch.guild_id, uid, now), case_id: fresh ? evaluate(ch.guild_id, msg.author_id) : null };
@@ -116,10 +118,10 @@ export function createReputation({ db, all, get, run, newId, can, P, dispatch, g
       : all("SELECT * FROM rep_cases WHERE guild_id=? AND state<>'open' ORDER BY resolved_at DESC LIMIT 50", gid);
     return rows.map(c => {
       const from = c.created_at - WINDOW - MSG_AGE;
-      const msgs = all(`SELECT m.id, m.channel_id, m.content, m.created_at, COUNT(f.user_id) n, GROUP_CONCAT(DISTINCT f.kind) kinds
+      const msgs = all(`SELECT m.id, m.channel_id, m.content, m.created_at, COUNT(f.user_id) n, GROUP_CONCAT(DISTINCT f.kind) kinds, GROUP_CONCAT(f.reason, char(10)) reasons
         FROM rep_flags f JOIN messages m ON m.id=f.message_id WHERE f.guild_id=? AND f.target_id=? AND f.created_at>=? AND f.created_at<=?
         GROUP BY m.id ORDER BY m.id DESC LIMIT 10`, gid, c.user_id, from, c.resolved_at || Date.now());
-      return { ...c, softmute_until: c.state === 'open' ? until(gid, c.user_id) || null : null, messages: msgs.map(m => ({ ...m, content: String(m.content || '').slice(0, 400), kinds: String(m.kinds || '').split(',') })) };
+      return { ...c, softmute_until: c.state === 'open' ? until(gid, c.user_id) || null : null, messages: msgs.map(m => ({ ...m, content: String(m.content || '').slice(0, 400), kinds: String(m.kinds || '').split(','), reasons: m.reasons ? String(m.reasons).split('\n').filter(Boolean).slice(0, 5) : [] })) };
     });
   }
 
@@ -128,7 +130,7 @@ export function createReputation({ db, all, get, run, newId, can, P, dispatch, g
       const ch = channelFor(req, res); if (!ch) return;
       const m = get('SELECT id, author_id, created_at FROM messages WHERE id=? AND channel_id=?', req.params.mid, ch.id);
       if (!m) return bad(res, 'Mensagem não encontrada', 404);
-      const r = flag(req.uid, m, ch, String(req.body.kind || 'spam'));
+      const r = flag(req.uid, m, ch, String(req.body.kind || 'spam'), req.body.reason);
       if (r.error) return bad(res, r.error);
       res.json(r);
     }));

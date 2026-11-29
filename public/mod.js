@@ -125,7 +125,8 @@ export function repPage(gid, { onJump } = {}) {
         can(gid, PERM.MODERATE) && h('button.btn.red.sm', { onclick: () => timeoutDialog(gid, c.user_id) }, 'Castigo…'),
         can(gid, PERM.BAN) && h('button.btn.red.sm', { onclick: () => banDialog(gid, c.user_id, draw) }, 'Banir…'))),
     c.messages?.length > 0 && h('div.rep-msgs', c.messages.map(m => h('button.rep-msg', { type: 'button', title: 'Ir para a mensagem', onclick: () => onJump?.(m) },
-      h('span.rep-k', m.kinds.map(k => KIND_LABEL[k] || k).join(', ') + ` · ${m.n}`), h('span.rep-t', m.content || '(anexo)'), h('small', '#' + (channelById(m.channel_id)?.name || 'canal') + ' · ' + stamp(m.created_at))))));
+      h('span.rep-k', m.kinds.map(k => KIND_LABEL[k] || k).join(', ') + ` · ${m.n}`), h('span.rep-t', m.content || '(anexo)'), h('small', '#' + (channelById(m.channel_id)?.name || 'canal') + ' · ' + stamp(m.created_at)),
+      m.reasons?.length > 0 && h('span.rep-why', m.reasons.map(r => '“' + r + '”').join(' · '))))));
   const resolve = async (c, action) => { const r = await tryApi('POST', `/guilds/${gid}/reputation/${c.user_id}/resolve`, { action }); if (r) { toast(action === 'clear' ? 'Limite retirado (falso alarme)' : 'Caso confirmado e limite retirado'); draw(); } };
   const drawCfg = (st) => {
     if (!can(gid, PERM.MANAGE_GUILD)) return cfgBox.replaceChildren(hint(st.on ? `Ligado: ${st.threshold} pessoas em 10 min → 1 mensagem a cada ${st.slow >= 60 ? st.slow / 60 + ' min' : st.slow + ' s'}.` : 'Desligado neste servidor.'));
@@ -158,8 +159,19 @@ export function repModal(gid, onJump) {
 const FKEY = 'lc_flagged';
 export const flaggedMap = (() => { try { return new Map(JSON.parse(localStorage.getItem(FKEY) || '[]')); } catch { return new Map(); } })();
 const saveFlagged = () => { try { localStorage.setItem(FKEY, JSON.stringify([...flaggedMap].slice(-300))); } catch { } };
-export async function flagMessage(m, kind, after) {
-  const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/flag`, { kind }); if (!r) return;
+// denúncia com motivo (checklist de concorrentes, item 6): o motivo vai para a moderação junto do caso (Reputação)
+const REPORT_WHY = [['ofensa', 'Ofensa ou xingamento'], ['assedio', 'Assédio ou perseguição'], ['improprio', 'Conteúdo impróprio (+18, violência)'], ['golpe', 'Golpe, link perigoso ou fraude'], ['outro', 'Outro motivo']];
+export function reportMessage(m, after) {
+  let pick = 'ofensa';
+  const opts = h('div.rpt-opts', { role: 'radiogroup' });
+  const draw = () => opts.replaceChildren(...REPORT_WHY.map(([k, l]) => h('button.rpt-opt' + (pick === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(pick === k), onclick: () => { pick = k; draw(); } }, h('i.rpt-dot'), l)));
+  draw();
+  const note = h('input', { type: 'text', maxLength: 240, placeholder: 'Detalhes para a moderação (opcional)' });
+  modal('Denunciar mensagem', 'Só a moderação do servidor vê o motivo. A mensagem fica escondida para você.', h('div.rpt', opts, h('label.f', 'Detalhes', note)),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Denunciar', cls: 'red', fn: () => { const l = REPORT_WHY.find(x => x[0] === pick)[1]; flagMessage(m, 'toxic', after, l + (note.value.trim() ? ': ' + note.value.trim() : '')); } }]);
+}
+export async function flagMessage(m, kind, after, reason) {
+  const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/flag`, { kind, ...(reason ? { reason } : {}) }); if (!r) return;
   flaggedMap.set(m.id, kind); saveFlagged(); after?.();
   toast(kind === 'spam' ? 'Marcada como spam e escondida para você. Obrigado por avisar.' : 'Denúncia registrada e mensagem escondida para você. A moderação vai ver.');
 }
