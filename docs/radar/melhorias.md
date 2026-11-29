@@ -1,132 +1,111 @@
 # Radar: melhorias e otimizações
-Rodada de 2026-11-29 (2ª, revisão da noite) · foco: código novo desta noite (commits 977ff5c..HEAD) · olhou:
-`git diff 977ff5c..HEAD -- server public`, os módulos novos `server/{voicewatch,reminders,scheduled,drafts}.js` e
-`public/{voicewatch,reminders,scheduled,quiet}.js`, mudanças em `server/routes/messages.js`, `server/routes/account.js`,
-`server/events.js`, `server/push.js`, `public/{composer,unread,state,chat,gateway,inbox}.js`, CSS dos avisos
-flutuantes, `PRIVACIDADE.md` e o que cobrem os testes `scripts/drafts-test.mjs` e `scripts/reminders-test.mjs`.
-Nada foi medido em tempo de execução nesta rodada: onde aparece número, é contagem lida no código ou estimativa (está dito).
+Rodada de 2026-11-29 (3ª) · foco: estabilidade da voz e da conexão, e se os números das estatísticas medem o que
+parecem medir (gira em relação à rodada anterior, que olhou o código novo da noite) · olhou: as estatísticas de 23–29/11
+que o dono passou (24 `ice_failed`, 205 reconexões, 36% de chamadas ruins por oscilação e vídeo, "Soundboard em espera"
+97 vezes), `public/voice.js` (entrada no SFU, recuperação da mídia, túnel), `public/gateway.js` (pings e reconexão),
+`public/callqual.js` (nota da chamada), `public/soundboard.js`, `public/ux.js`, `server/ux.js`, `server/sblimit.js`,
+`desktop/main.js` (atalhos globais), o código novo de `bbbf855` (moderação encerra transmissão) e `b853b13`.
+Rodei `node scripts/callqual-unit-test.mjs` (passa, 0,09 s). Nada foi medido com chamada de verdade nesta rodada:
+onde aparece número sem ser contagem no código, é estimativa e está dito.
+
+M7–M14 da rodada anterior já foram feitos e estão em `decisoes.md`.
 
 ## Top 3 (comece por aqui)
-- M7 · Rascunho já enviado "volta" quando o campo do outro aparelho estava com o cursor (alta)
-- M8 · Lembretes e salvas continuam mostrando a mensagem depois que a pessoa perde acesso ao canal (alta, privacidade)
-- M10 · "Ignorar" só vale ao vivo: depois de recarregar, as mensagens do ignorado voltam a contar e a marcar (média)
+- M15 · "Falhas na voz: ice_failed" conta quedas no meio da chamada, os dois canais e cada nova tentativa (o 24 não quer dizer 24 pessoas sem entrar)
+- M16 · As 205 reconexões chegam sem motivo: não dá para separar celular dormindo de queda de verdade
+- M17 · "Soundboard em espera" aparece em vermelho a cada clique, e nada no soundboard mostra a espera
 
 ## Itens
 
-### M7 · Rascunho já enviado volta quando o outro aparelho estava com o cursor no campo — impacto alto · esforço P · risco baixo
-**O que é:** escreveu no PC, terminou e mandou pelo celular; quando o PC perde o foco (Alt+Tab, trocar de canal), ele
-manda o texto velho de novo para o servidor, e o rascunho já enviado reaparece no campo do celular.
-**Evidência:** `public/composer.js:44` — `applyDraft` só troca o texto do campo se `document.activeElement !== ta`. No PC
-o cursor costuma ficar no campo (e continua lá com a janela minimizada), então o aviso "rascunho vazio" que chega do
-celular apaga a cópia do `localStorage` (`composer.js:42`), mas o campo continua com "abc". Na próxima saída do campo,
-`flushDraft` (`composer.js:58-60`, `blur` em `:70`) chama `saveDraft` (`:24-25`): como a cópia local foi apagada, o texto
-"mudou", ganha `at: Date.now()` novo e sobe com `PUT /api/drafts` (`:39`). O servidor aceita por ser mais novo
-(`server/drafts.js:301-302`) e manda `DRAFT` para o celular, que repõe o texto. O teste `scripts/drafts-test.mjs:20` tira
-o foco do segundo aparelho de propósito, então esse caso não é coberto.
-Junto, o "quem é mais novo" é decidido pelo relógio de cada aparelho (`server/drafts.js:299-301`, `composer.js:54`): um
-PC com o relógio uns segundos atrasado tem as mudanças dele recusadas como "fora de ordem", inclusive o "apagar ao enviar".
-**Proposta:** (1) guardar no campo o último texto sincronizado (`ta._synced`); se o campo focado ainda tem exatamente esse
-texto (a pessoa não digitou nada desde então), aplicar o rascunho de fora mesmo com foco; se digitou, manter o local.
-(2) `saveDraft` não deve subir de novo um texto igual ao último que veio do servidor. (3) No servidor, usar a hora de
-chegada (`now()`) em vez do `at` do aparelho para decidir a ordem.
-**Como conferir:** no `drafts-test.mjs`, deixar o campo do PC focado, enviar pelo CEL, disparar `blur` no PC e conferir
-que `GET /api/drafts` continua vazio e o campo do CEL também; repetir com `Date.now` do PC atrasado 10 s.
-
-### M8 · Lembretes e salvas mostram a mensagem depois de perder acesso ao canal — impacto alto · esforço P · risco baixo
-**O que é:** quem salvou (ou pediu lembrete de) uma mensagem e depois saiu do servidor, foi expulso ou perdeu o cargo que
-dava acesso ao canal continua vendo a mensagem, e as edições dela, na Caixa de entrada → Lembretes.
-**Evidência:** `server/reminders.js:129` — `listOf` lista tudo da pessoa e `obj()` (`:123-127`) monta `messageObj` da
-mensagem atual, sem conferir `canAccessChannel`. A conferência só existe no disparo (`:165-166`) e só para lembretes com
-horário: as salvas (`saved=1`, até 500 por pessoa, `:110`) nunca passam por ela, nem os que já chegaram (ficam 7 dias).
-Cenário: Eva salva uma mensagem do #staff; tiram o cargo dela; o autor edita a mensagem; `GET /api/reminders` devolve o
-texto novo, com reações e prévia da resposta. O teste `scripts/reminders-test.mjs:32` só cobre quem nunca teve acesso.
-**Proposta:** em `obj()`, buscar o canal e, se `!canAccessChannel(uid, ch)`, devolver o item sem `message` (o app já
-mostra "A mensagem foi apagada.", `public/inbox.js:125`; dá para trocar por "Você não tem mais acesso"). Opcional:
-apagar esses itens numa varredura de vez em quando.
-**Como conferir:** em `reminders-test.mjs`, salvar como Ana, tirar Ana do servidor, editar a mensagem como Beto e conferir
-que a lista de Ana não traz o texto.
-
-### M9 · Lembrete manda o texto da mensagem para o ntfy — impacto médio · esforço P · risco baixo
-**O que é:** o aviso no celular do "Me lembre disso" leva até 160 letras da mensagem lembrada, inclusive de DM comum,
-por um servidor de terceiros (ntfy.sh, por padrão). Os outros avisos do celular levam só "quem, o jogo, a sala".
-**Evidência:** `server/reminders.js:172-173` — `body: where + ': ' + texto.slice(0, 160)`; só a DM protegida (E2EE) fica de
-fora. `server/push.js:12` diz que o conteúdo é curto (quem, jogo, sala) e `server/push.js:17` usa `https://ntfy.sh` sem
-`NTFY_URL`. O ntfy guarda a mensagem por algumas horas e quem tiver o tópico lê. `PRIVACIDADE.md` não fala dos avisos de
-celular da pessoa (só do webhook do administrador, linha 41).
-**Proposta:** no celular mandar só "Lembrete: mensagem de Fulano · #canal" (ou o recado que a própria pessoa escreveu),
-sem o texto; quem quiser o texto liga uma opção. Acrescentar uma linha em `PRIVACIDADE.md` sobre o que vai para o ntfy.
-**Como conferir:** `scripts/reminders-test.mjs:49` passa a esperar que `x.message` não contenha o texto ("boss").
-
-### M10 · "Ignorar" só vale ao vivo; ao recarregar, o ignorado volta a contar e marcar — impacto médio · esforço M · risco médio
-**O que é:** a promessa é "sem som, aviso, menção nem não lida", mas isso só é feito no app, para mensagens que chegam com
-ele aberto. Ao abrir o app de novo, ou num aparelho que estava fechado, as mensagens da pessoa ignorada contam como não
-lidas e as menções/respostas dela aparecem na Caixa de entrada.
-**Evidência:** o servidor não sabe de `prefs.ignored` (só o app usa: `public/state.js:370`, `public/gateway.js:586,595`).
-As não lidas do READY (`server/index.js:803-806`) e da rota nova `/unread` (`server/routes/messages.js` em
-`POST /api/channels/:id/unread`) contam toda mensagem dos outros. `saveMentions` grava a menção para a caixa de entrada; e
-desde esta noite toda resposta marca o autor da original por padrão (`server/routes/messages.js:201`), então cada resposta
-da pessoa ignorada a uma mensagem sua vira menção guardada.
-**Proposta:** no servidor, ler `ignored` das preferências de quem recebe (já existe `prefsOfUser`) e: pular essa pessoa em
-`saveMentions`/no reply-ping; tirar os autores ignorados da contagem do READY e do `/unread` (`AND m.author_id NOT IN
-(SELECT value FROM json_each(?))`). Fazer a contagem continuar pelo índice `(channel_id, id)`, medindo antes e depois
-com `scripts/load`.
-**Como conferir:** estender `scripts/ignore-test.mjs`: Ana ignora Beto, fecha o app, Beto manda e responde Ana; ao abrir,
-nada de não lida nem menção.
-
-### M11 · Lista de lembretes pesada e reenviada inteira a cada clique — impacto médio · esforço M · risco baixo
-**O que é:** cada vez que a pessoa salva, tira ou recebe um lembrete, o servidor remonta a lista toda, com a mensagem
-completa de cada item, e manda para todos os aparelhos; a aba Lembretes desenha todas de uma vez.
-**Evidência:** `server/reminders.js:129-130` — `listOf` faz, por item, a busca da mensagem e do canal e chama `messageObj`
-(reações, resposta, enquete/clipe: 3 a 5 consultas, `server/index.js:342-356`). Com o teto de 500 salvas + 100 pendentes
-(`:110`) são até ~600 itens, ~2–3 mil consultas e, por estimativa (~1 KB por mensagem), ~0,5 MB por evento `REMINDERS`,
-mandado em `:143`, `:154`, `:159`, `:166` e `:170` (no disparo, uma vez por lembrete que chega). No app,
-`public/inbox.js:118-130` cria um `msgEl` por item, sem paginação, e `remindersChanged` (`:82`) redesenha a aba a cada evento.
-**Proposta:** eventos pequenos (`REMINDER_ADD` / `REMINDER_REMOVE` com um item só) em vez da lista inteira. A lista completa
-só no `GET` ao abrir. Na aba, desenhar as 30 primeiras salvas e "Mostrar mais".
-**Como conferir:** criar 300 salvas num teste e medir o tamanho do `REMINDERS` e o tempo de `POST /api/reminders` antes e
-depois; no navegador, contar os elementos da aba aberta.
-
-### M12 · Mensagem agendada marca o canal como lido e ignora o "@ Desligado" — impacto médio · esforço P · risco baixo
-**O que é:** quando a agendada sai sozinha às 9h, o canal fica como lido em todos os aparelhos, mesmo que a pessoa nem
-tenha visto o que chegou antes. E se ela tinha desligado o "@" da resposta, a resposta agendada avisa o autor do mesmo jeito.
-**Evidência:** `server/scheduled.js:257` chama `sendAs` com `{ content, reply_to }`. `sendMessage` grava o lido até a nova
-mensagem (`server/routes/messages.js:197`) e manda `READ_STATE latest:true` para todos os aparelhos (`:209`), o que faz
-sentido no envio à mão, mas não num envio automático. `reply_ping` não é guardado em `scheduled_messages`
-(`server/scheduled.js:201-203`) nem mandado pelo app (`public/scheduled.js:41`), então vale o padrão "avisa" (`messages.js:201`).
-Junto: a única barreira contra agendar texto aberto numa conversa protegida fica no app, e só ao criar
-(`public/scheduled.js:27`). Se a conversa virar protegida depois de agendar, o texto sai aberto.
-**Proposta:** `sendAs(uid, cid, body, { auto: true })`: com `auto`, não mexer no lido nem mandar `READ_STATE`. Guardar
-`reply_ping` na agendada. No `tick`, recusar com motivo se o canal for DM com chaves E2EE dos dois lados.
-**Como conferir:** em `scripts/scheduled-test.mjs`, Beto manda 3 mensagens, a agendada de Ana sai e a não lida de Ana
-continua 3; uma resposta agendada com `reply_ping:false` não cria linha em `mentions`.
-
-### M13 · Avisos flutuantes se sobrepõem, mais no celular — impacto baixo · esforço M · risco baixo
-**O que é:** "Bora?", sino da sala, lembrete e convite de chamada aparecem no mesmo canto com posições fixas. Com dois ou
-três ao mesmo tempo, um cobre o outro.
-**Evidência:** `public/features.css:3117` põe o sino a 112 px e `:3121` o lembrete a 140 px quando há outro aviso. Um cartão
-tem ~70 px (estimativa: 48 px de avatar + 24 px de padding), então sino e lembrete juntos se cobrem em ~40 px. No celular
-(`:3118`, `:3122`) os cartões quebram em duas linhas (~110 px), mas as regras `body:has(...)` são mais específicas que as do
-`@media` e continuam valendo: o lembrete a 140 px fica em cima do sino.
-**Proposta:** um só contêiner fixo (`#float-stack`, coluna com `gap`) onde os quatro avisos entram, em vez de um `top` para
-cada combinação.
-**Como conferir:** captura em 360 px e em 1280 px com os três avisos abertos juntos (dá para disparar pelos eventos no
-`voicewatch-ui-test`).
-
-### M14 · Timers novos: o que cresce, o que derruba o servidor e o pedido que some calado — impacto baixo · esforço P · risco baixo
-**O que é:** pequenas arestas nos relógios internos criados nesta noite.
+### M15 · "Falhas na voz: ice_failed" conta quedas no meio da chamada, os dois canais e cada tentativa — impacto alto · esforço P · risco baixo
+**O que é:** o painel diz "Falhas na voz — por que não conectou", mas o `ice_failed` é contado sempre que um canal de
+mídia cai, mesmo no meio de uma chamada que já funcionava, mesmo quando a voz volta sozinha ou passa pelo túnel. Uma
+pessoa com a internet ruim por alguns minutos sozinha gera dezenas. Os 22 de 25/11 podem ser uma ou duas pessoas.
 **Evidência:**
-- `server/voicewatch.js:26-27`: o mapa `fired` ganha uma entrada por pessoa que recebeu aviso e nunca a perde (`pruneHits`
-  existe para isso, `server/limits.js:57`). Idem `called` em `server/events.js:207`, uma entrada por evento chamado.
-- `server/voicewatch.js:29` (`sweep`) e `server/scheduled.js:267,271` (a consulta do `tick` fica fora do `try`) rodam em
-  `setInterval` sem proteção. `server/index.js` não tem `process.on('uncaughtException')` (só `server/voz.js:145`), então
-  um erro do banco ali derruba o processo inteiro. Os lembretes (`reminders.js:177`) e o status (`account.js:64`) já
-  se protegem.
-- `server/voicewatch.js:66-68`: passado o limite de 6 avisos por hora, o pedido é apagado sem aviso nenhum. A pessoa
-  pediu, o sininho some e ela nunca fica sabendo.
-- `server/routes/account.js:50-61`: duas leituras da tabela `users` inteira a cada 20 s (`status_until`,
-  `custom_status_until` sem índice). Hoje é barato; com o teste de carga (milhares de contas) vira uma varredura fixa.
-**Proposta:** `pruneHits(fired, 3600e3)` e limpar `called` de eventos encerrados; envolver `sweep` e o `tick` inteiro em
-`try`. Fora do limite, manter o pedido (ou mandar só o `VOICE_WATCH_FIRE` sem som). Índices parciais
-`CREATE INDEX … ON users(status_until) WHERE status_until IS NOT NULL` (e o mesmo para `custom_status_until`).
-**Como conferir:** `node scripts/voicewatch-test.mjs`, `scheduled-test.mjs` e `status-until-test.mjs` continuam passando;
-`EXPLAIN QUERY PLAN` das duas consultas do status mostra o índice.
+- `public/voice.js:630` — `if (st === 'failed') track('voice_fail', 'ice_failed')` roda para cada mudança de estado de
+  cada canal. São dois canais por pessoa (envio e recebimento, `voice.js:645`): uma queda conta 2.
+- `voice.js:703-713` — depois de cair, o app reinicia o ICE até 2 vezes (cada uma pode cair de novo e contar mais um) e
+  depois refaz a mídia inteira (`mediaReconnect`, `:716-733`), que repete sem fim com espera de até 30 s: cada volta que
+  falha conta de novo.
+- `voice.js:682` — antes de ter conectado alguma vez, um `failed` manda a voz para o túnel; a chamada funciona, mas o
+  `ice_failed` já foi contado (e o túnel conta à parte em `voice_tunnel`, `:747`).
+- `public/uxstats.js:278` mostra tudo como "Por que não conectou"; `server/ux.js:98` descreve `voice_fail` como "não
+  conseguiu entrar na voz".
+- Parecido na nota da chamada: `voice.js:629` chama `this._cq?.drop()` em `disconnected` e de novo em `failed`. O
+  `drop()` (`public/callqual.js:173`) só junta as duas se vierem a menos de 5 s; no Chromium o `failed` costuma vir bem
+  depois do `disconnected` (estimativa: dezenas de segundos), então uma queda só vira 2 e a chamada já cai para "ruim"
+  (`callqual.js:183`, `drops >= 2`).
+**Proposta:** (1) contar `voice_fail ice_failed` uma vez por entrada na sala, e só se nunca conectou (`!sfu.ever`) e o
+túnel não salvou (dá para usar a opção `once` que o `track` já tem, como em `ux.js:74`). (2) Queda no meio da chamada já
+tem evento próprio (`voice_reconnect`, `:724`); deixar só ele. (3) No `drop()`, uma queda só até o canal voltar a
+`connected`. Escrever no `PROXIMOS-PASSOS.md` que o número de antes não se compara com o de depois.
+**Como conferir:** no `scripts/voice-recover-unit-test.mjs` (ou um teste novo), simular `failed` nos dois canais, dois
+reinícios que falham e um `mediaReconnect`: hoje sai mais de 2 `voice_fail`; depois, nenhum (já tinha conectado). Entrada
+que nunca conecta e vai para o túnel: 0 `voice_fail` e 1 `voice_tunnel`. Entrada que não conecta nem pelo túnel: 1.
+
+### M16 · As 205 reconexões chegam sem motivo — impacto alto · esforço P · risco baixo
+**O que é:** o app sabe por que a conexão caiu (não respondeu ao ping, não abriu em 6 s, PC dormiu, rede trocou, código
+de fechamento), mas manda para as estatísticas só "caiu e voltou". Celular que foi para o bolso e PC que dormiu entram
+junto com queda de rede de verdade, e não dá para saber se 205 é muito ou normal.
+**Evidência:** `public/gateway.js:210` — `track('ws_reconnect', restarting ? 'restart' : '')`. O motivo existe em
+`closeWhy` (`:166`, preenchido em `:173`, `:184`, `:191`, `:221`, `:235`), mas só vai para o registro da captura de tela,
+e só se a pessoa estiver transmitindo (`:208`). O servidor só aceita `''` ou `'restart'` (`server/ux.js:106`). O painel
+mostra tudo que não é atualização como "Queda de rede ou do servidor" (`public/uxstats.js:277`). O servidor também sabe o
+lado dele (`server/index.js:1452`, "não respondeu ao ping em 30 s"), mas só escreve no log quando a pessoa está em chamada
+(`:1445`). Com a aba escondida e fora da voz o app nem faz ping (`gateway.js:168`), então quem volta ao celular depois de
+horas conta como uma queda, e o "tempo sem conexão" (`timing('ws_offline')`, `:210`) pega essas horas.
+**Proposta:** mandar um código curto no lugar do `''`: `ping` (2 pings sem resposta), `open` (não abriu em 6 s), `wake`
+(voltou à janela depois de 30 s escondida), `net` (a rede trocou), `c1006`/`c1001`/… (código de fechamento) e `hidden`
+(caiu com a página escondida e sem chamada). Aceitar esses códigos em `server/ux.js:106` e dar nome a eles no painel.
+Não somar o tempo sem conexão dos `hidden` no `ws_offline`.
+**Como conferir:** `scripts/ux-test.mjs` aceita os códigos novos e recusa um inventado. Na próxima semana o quadro
+"Conexão" mostra a divisão; o que importa acompanhar são `ping`, `open` e `c1006` com a página à vista.
+
+### M17 · "Soundboard em espera" aparece em vermelho a cada clique — impacto médio · esforço P · risco baixo
+**O que é:** quando alguém estoura o limite de sons, cada clique ou atalho durante a espera mostra um aviso vermelho
+de erro. O soundboard aberto não mostra que está em espera nem quanto falta, então a pessoa continua clicando. Foi o
+erro mais visto da semana (97), mas não é erro: é o limite funcionando.
+**Evidência:** `public/soundboard.js:57` — `toast(\`Soundboard em espera: volta em ${sbWait()} s.\`, true)` a cada
+`trigger` durante a espera; o `true` deixa o aviso vermelho e faz `public/ux.js:85` contar como `error_shown`. O aviso do
+começo da espera (`soundboard.js:52`) também vai em vermelho. `sbWait` só é usado nessa linha: os botões do soundboard não
+mudam durante a espera. Os atalhos globais do app desktop (`desktop/main.js:289-292`) chamam o mesmo `trigger` e não têm
+filtro de tecla segurada como o atalho dentro do app tem (`soundboard.js:139`, `!e.repeat`). Não conferi se o Windows
+repete o atalho global com a tecla segurada; se repetir, segurar Alt+1 gera um aviso por repetição.
+**Proposta:** enquanto durar a espera, o soundboard aberto mostra "Em espera: volta em 8 s", com os botões apagados e
+contagem regressiva. Os cliques na espera não mostram aviso novo, ou mostram um por espera, não vermelho e sem contar como
+erro. O aviso do começo ("Calma aí!") pode continuar, mas como aviso comum. Se o atalho global repetir, ignorar disparos do
+mesmo som a menos de 300 ms.
+**Como conferir:** num teste do soundboard, chamar `sbLimited({ secs: 10 })`, clicar 5 vezes: hoje são 5 avisos
+vermelhos e 5 `error_shown`; depois, no máximo 1 aviso, nenhum `error_shown`, e o contador aparece no soundboard. Na
+semana seguinte, "Soundboard em espera" sai da lista de erros.
+
+### M18 · A oscilação (jitter) vem do pior fluxo, inclusive de quem está calado — impacto médio · esforço P · risco baixo
+**O que é:** a nota da chamada pega a maior oscilação entre todas as vozes que chegam, sem o filtro de "alguém está
+falando" que a perda usa. Quem está mutado manda poucos pacotes, e uma conta feita com poucos pacotes oscila à toa. Pode
+ser parte dos 36% de chamadas "ruins por oscilação" com perda e atraso bons. É hipótese: precisa medir.
+**Evidência:** `public/callqual.js:93` — a perda só entra com `dr >= MIN_RX` (100 pacotes em 5 s, "alguém falando",
+`:38`). A oscilação, logo abaixo (`:99`), entra com `dr > 0` (basta 1 pacote) e com `Math.max` entre todos os fluxos,
+inclusive o som da transmissão. Com 30 ms o momento já é "médio" (`:41`), e 20% de momentos médios já deixam a chamada
+média (`:183`). O teste `scripts/callqual-unit-test.mjs:18` só tem um fluxo de voz com oscilação fixa de 4 ms: o caso
+"um calado com oscilação alta" não é testado.
+**Proposta:** antes de mudar, cruzar no painel as faixas de `call_net jitter` com as de `conceal` (picote). Se a oscilação
+está alta e o picote baixo, quase ninguém ouviu problema e o número está exagerado. Depois: oscilação só dos fluxos com
+`dr >= MIN_RX`, como a perda. Opcional: guardar também o atraso médio do buffer de recepção (`jitterBufferDelay /
+jitterBufferEmittedCount`), que mostra quanto a oscilação atrasou o que se ouve.
+**Como conferir:** caso novo no `callqual-unit-test.mjs`: um fluxo falando (300 pacotes, 5 ms) e um calado (20 pacotes,
+80 ms) dão nota boa; dois fluxos falando, um com 80 ms, dão média. `call-quality-test.mjs` (12% de perda) continua
+passando. Na semana seguinte, comparar a fatia de "ruim por oscilação".
+
+### M19 · Encerrar a transmissão pela moderação pode derrubar a próxima transmissão — impacto baixo · esforço P · risco baixo
+**O que é:** quando a moderação encerra a tela de alguém, o servidor espera 6 s e, se a pessoa ainda estiver
+transmitindo, fecha a transmissão ele mesmo. Se o app obedeceu e a pessoa começou outra transmissão nesses 6 s (o recurso
+deixa transmitir de novo), a nova é cortada, a câmera cai junto e a pessoa não recebe nenhum aviso.
+**Evidência:** `server/index.js:545-554` — `modStopStream` só confere `st?.screen` depois de 6 s. Não guarda qual
+transmissão recebeu a ordem, e `st.screen` volta a `true` com a nova (`server/index.js:1345`). `sfuDropVideo` derruba
+todo o vídeo da pessoa, câmera inclusive (o comentário em `:542-544` diz isso). Na rota (`server/routes/guilds.js:164-169`)
+o pedido é aceito de novo a cada clique e cada um cria outro timer.
+**Proposta:** guardar no estado da voz um número que aumenta a cada transmissão nova (ou a hora em que começou). O timer
+só fecha se ainda for a mesma transmissão que recebeu a ordem. Se o app obedeceu (`screen` virou `false` antes dos 6 s),
+cancelar o timer.
+**Como conferir:** em `scripts/voice-mod-test.mjs`, a moderação encerra, o app da pessoa para e começa outra transmissão
+2 s depois: aos 8 s a transmissão nova continua no ar e a câmera também. O caso "app não obedece" continua fechando em 6 s.
