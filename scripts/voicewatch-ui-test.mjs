@@ -31,6 +31,12 @@ try {
   const sel = `#side-list [data-id="${room.id}"], #side-list .ch[data-cid="${room.id}"]`;
   const rowBox = await A.evaluate((name) => { const el = [...document.querySelectorAll('#side-list .ch')].find(e => e.textContent.includes(name) && e.querySelector('.chic')); const r = el?.getBoundingClientRect(); return r && { x: r.x + 30, y: r.y + r.height / 2 }; }, room.name);
   ok(!!rowBox, 'sala de voz na lista de canais', sel);
+  // sino ao passar o mouse: abre os mesmos horários
+  await A.mouse.move(rowBox.x, rowBox.y); await sleep(200);
+  ok(await A.evaluate(() => { const b = document.querySelector('#side-list .vwatch-hover'); if (!b || getComputedStyle(b).display === 'none') return false; b.click(); return true; }), 'passar o mouse na sala mostra o sino');
+  await sleep(200);
+  ok(await A.evaluate(() => [...document.querySelectorAll('.menu .it')].some(i => /Tiver 3\+ pessoas/.test(i.textContent))), 'o sino abre os horários');
+  await A.keyboard.press('Escape'); await A.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(200);
   await A.mouse.click(rowBox.x, rowBox.y, { button: 'right' }); await A.waitForSelector('.menu .it');
   const item = await A.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Me avise quando/.test(i.textContent)); if (!it) return null; it.dispatchEvent(new MouseEvent('mouseenter')); return it.textContent; });
   ok(/Me avise quando/.test(item || '') && /Uma vez só, até \d\d:\d\d/.test(item || ''), 'clique direito na sala: "Me avise quando…" (uma vez só, até a hora)', item);

@@ -20,7 +20,7 @@ import { go } from './nav.js';
 import { callTimer, friendsIn, avStack, friendsInServer, guildMenu, inviteModal } from './rail.js';
 import { favList, isFav, favSide } from './favs.js';
 import { channelModal, channelMenu, channelSettings } from './chmenu.js';
-import { roomWatchMark } from './voicewatch.js';
+import { roomWatchMark, roomWatchItem } from './voicewatch.js';
 import { voicePanel, rejoinPanel, joinVoice, userbar } from './userbar.js';
 import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './usermenu.js';
 import { renderVoiceUI } from './stage.js';
@@ -96,6 +96,8 @@ export function renderSide() {
       return h('div', voiceDropHooks(g, c), h('div.ch' + (S.view.cid === c.id || (c.type === 15 && S.posts.get(S.view.cid)?.parent_id === c.id) ? '.active' : '') + (S.unread[c.id] && isChatCh(c) ? '.unread' : '') + (pol?.muted ? '.muted' : ''),
         { onclick: () => { go(g.id, c.id); }, ondblclick: c.type === 2 ? () => { hidePreview(); joinVoice(c.id); } : null, onpointerenter: c.type === 2 ? () => voice?.prewarm?.() : null, oncontextmenu: (e) => channelMenu(e, g, c), ...previewHooks(c), ...chDragHooks(g, c) },
         h('span.chic', chIcon(c)), h('span.name', chName(c)), c.type === 2 && roomBadge(c), (c.type === 2 ? !chCan(c, CH.CONNECT) : !chCan(c, CH.SEND)) && h('span.lockmark', { title: c.type === 2 ? 'Você não pode entrar nesta sala' : 'Só leitura para você' }, icon('lock', 12)), isFav(c.id) && h('span.favmark', { title: 'Nos seus favoritos' }, icon('star', 12)), roomWatchMark(c), live && h('span.unmutemark', { title: 'Reativado: avisa mesmo com o servidor silenciado' }, icon('bell', 12)), vs.length > 0 && callTimer(vs), S.mentions[c.id] > 0 && h('span.pill', S.mentions[c.id]), !(S.mentions[c.id] > 0) && !pol?.muted && S.unread[c.id]?.count > 0 && isChatCh(c) && h('span.ubadge', { title: 'Mensagens não lidas' }, S.unread[c.id].count > 99 ? '99+' : S.unread[c.id].count),
+        // sino ao passar o mouse na sala de voz (radar I6): "Me avise quando…" sem precisar do clique direito
+        c.type === 2 && !roomWatchMark(c) && h('span.actions.vwatch-hover', { title: 'Me avise quando tiver gente', onclick: (e) => { e.stopPropagation(); const it = roomWatchItem(c); menu(e, [{ head: it.label }, ...it.sub]); } }, icon('bell', 15)),
         can(g.id, PERM.MANAGE_CHANNELS) && h('span.actions', { onclick: (e) => { e.stopPropagation(); channelSettings(g, c); } }, icon('gear', 16))),
         vs.length > 0 && vusersBlock(g, vs));
     };
