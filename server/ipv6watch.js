@@ -6,6 +6,7 @@
 // Uso: node server/ipv6watch.js   (IP6_ONCE=1: grava uma vez e sai)
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const FILE = process.env.RTC_IP6_FILE || path.join(process.env.DATA_DIR || 'data', 'ipv6');
 const SRC = process.env.IF_INET6 || '/proc/net/if_inet6';
@@ -42,7 +43,7 @@ function tick() {
   console.log(`${new Date().toISOString()} IPv6 público: ${cur || 'nenhum'} -> ${next || 'nenhum'}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) { // também no Windows (file:///E:/…)
   tick();
   if (process.env.IP6_ONCE !== '1') setInterval(tick, Number(process.env.IP6_EVERY_MS) || 60000);
 }

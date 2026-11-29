@@ -5,6 +5,7 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
+- I6 · Sino na sala de voz ("me avise quando tiver gente") — aprovado em 2026-11-29
 
 ## Feitos
 - M1 · Postagens da mesa no canal respeitam as travas do chat — feito em 2026-11-29 (commit cdd7c35)
@@ -28,4 +29,4 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 ## Descartados (não sugerir de novo)
 
 ## Depois
-- Ideias I1–I9 (rodada 1) — 2026-11-29: o dono vai olhar com calma; não mexer nelas até ele decidir
+- Ideias I1–I5 e I7–I9 (rodada 1) — 2026-11-29: o dono vai olhar com calma; não mexer nelas até ele decidir
