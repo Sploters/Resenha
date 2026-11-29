@@ -1,5 +1,6 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
+import { QUIET_DEFAULT, quietNow } from './quiet.js';
 import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
 import { profileCard } from './card.js';
@@ -878,6 +879,17 @@ function soundboardPage() {
 }
 
 // ============================ Notificações ============================
+// horário de silêncio (public/quiet.js): todo dia, servidores sem som nem aviso; DMs e chamadas ainda avisam (opção)
+function quietBlock(redraw) {
+  const q = { ...QUIET_DEFAULT, ...(S.prefs.quiet || {}) };
+  const save = () => { S.prefs.quiet = { ...q, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }; savePrefs(); redraw(); };
+  const time = (k) => h('input.qt-time', { type: 'time', value: q[k], 'aria-label': k === 'from' ? 'Começa às' : 'Termina às', onchange: (e) => { if (e.target.value) { q[k] = e.target.value; save(); } } });
+  return h('div.np-quiet',
+    h('p.mut', 'Todo dia, nesse horário, os servidores ficam sem som e sem aviso (as não lidas continuam contando). No celular, o "Bora?" e os convites para a call não chegam. Seu status não muda.'),
+    row('Ligar o horário de silêncio', quietNow(S.prefs) ? 'Agora está no horário de silêncio' : null, toggle(q.on, (v) => { q.on = v; save(); })),
+    q.on && h('div.qt-range', h('span', 'Das'), time('from'), h('span', 'às'), time('to')),
+    q.on && row('Mensagens diretas e chamadas ainda avisam', 'Desligue para silenciar tudo nesse horário', toggle(q.dms !== false, (v) => { q.dms = v; save(); })));
+}
 function notificationsPage() {
   const root = h('div');
   const cfgAll = (S.prefs.notifyCfg ||= {}), chLv = (cfgAll.chLevel ||= {}), chMute = (cfgAll.channels ||= {}), chUn = (cfgAll.chUnmute ||= {});
@@ -932,6 +944,8 @@ function notificationsPage() {
           (v) => { setFocus(v === 'on' ? true : null); draw(); }),
         focusOn() && h('div.np-focus-t', h('small.mut', 'Modo foco ' + focusLabel() + '. Desligar automaticamente:'),
           h('div.seg', FOCUS_TIMES.map(([l, v]) => h('button', { type: 'button', onclick: () => { setFocus(focusUntilOf(v)); draw(); } }, l)))))),
+      section('Horário de silêncio'),
+      card(quietBlock(draw)),
       section('Por servidor'),
       ...(S.guilds.size ? [...S.guilds.values()].map(g => {
         const c = gcfg(g), set = (fn) => { fn(); save(); draw(); };

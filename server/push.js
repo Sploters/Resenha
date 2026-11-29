@@ -9,6 +9,7 @@
 // - o servidor do ntfy é o da instalação (NTFY_URL, padrão https://ntfy.sh): a pessoa não escolhe endereço (o servidor
 //   do Resenha não faz pedido para um endereço qualquer digitado por alguém).
 // O conteúdo passa pelo servidor do ntfy: o texto é curto (quem, o jogo, a sala) e o tópico, aleatório, é a senha.
+import { quietNow } from '../public/quiet.js';
 export const PER_DAY = 8;
 export const TOPIC_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
@@ -33,6 +34,7 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       if (kind === 'watch' && p.pushWatch === false) return false; // sino na sala de voz (server/voicewatch.js)
       if (kind === 'reminder' && p.pushReminders === false) return false; // "Me lembre disso" (server/reminders.js)
       if (isOnline(uid) || statusOf(uid) === 'dnd') return false;
+      if ((kind === 'bora' || kind === 'invite') && quietNow(p)) return false; // horário de silêncio (public/quiet.js); lembrete e sino foram pedidos pela pessoa
       const free = kind === 'invite' || kind === 'reminder'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;
       if (!free) sent.get(uid).push(now());

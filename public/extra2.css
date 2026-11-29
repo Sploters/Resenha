@@ -921,3 +921,6 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .stat-times button:hover { border-color: var(--brand); color: var(--text); background: color-mix(in srgb, var(--brand) 14%, transparent); }
 .mepop .mecs.edit .mecs-until { flex: none; max-width: 104px; background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 12px; padding: 3px 6px; font-size: 12px; }
 .mepop .mecs .mecs-t { flex: none; color: var(--text-muted); font-size: 11px; margin-left: auto; }
+/* horário de silêncio (Configurações → Notificações) */
+.np-quiet .qt-range { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; color: var(--text-muted); }
+.np-quiet .qt-time { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: light dark; }

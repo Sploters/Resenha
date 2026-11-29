@@ -3,6 +3,7 @@ import { originAt, originFrom, leave } from './motion.js';
 import { backCloses } from './backclose.js';
 import { themeDef, paintTheme, SOLID_THEMES, adaptColor } from './themes.js';
 import { openViewer } from './viewer.js';
+import { quietNow } from './quiet.js';
 import { e2eeOutgoing, decryptDeep } from './e2ee.js';
 
 export const PERM = { ADMIN: 1, MANAGE_GUILD: 2, MANAGE_CHANNELS: 4, MANAGE_MESSAGES: 8, KICK: 16, CREATE_INVITE: 32, MANAGE_ROLES: 64, BAN: 128, MODERATE: 256, VOICE_MOD: 512, VIEW_MSGLOG: 1024, PRIORITY: 2048 };
@@ -559,7 +560,8 @@ export const lightbox = (src, opts) => openViewer(src, opts);
 // S.prefs.focusUntil: true = até desligar, número = até esse horário (ms). Não perturbe silencia tudo.
 export const focusOn = () => { const f = S.prefs.focusUntil; return f === true || (typeof f === 'number' && f > Date.now()); };
 // kind: 'dm' (mensagem direta, chamada, pedido de amizade) | 'server' (canais, procura de grupo, convites de servidor)
-export const alertAllowed = (kind) => S.me?.status !== 'dnd' && !(kind === 'server' && focusOn());
+// horário de silêncio (public/quiet.js): servidores calados; DMs também, se a pessoa escolheu
+export const alertAllowed = (kind) => S.me?.status !== 'dnd' && !(kind === 'server' && (focusOn() || quietNow(S.prefs))) && !(kind === 'dm' && S.prefs.quiet?.dms === false && quietNow(S.prefs));
 // mesmo valor de antes (clicou na opção que já estava): nada muda, então nada é salvo nem redesenhado (a lateral piscava)
 export function setFocus(until) { if ((until || undefined) === S.prefs.focusUntil) return; if (until) S.prefs.focusUntil = until; else delete S.prefs.focusUntil; savePrefs(); document.dispatchEvent(new Event('focus-mode')); }
 // ---------- som / notificação ----------

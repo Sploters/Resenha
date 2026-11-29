@@ -3,7 +3,7 @@
 // ("3/5 topam") fica no topo dos canais do servidor e no "Ativo agora"; o aviso com Tô dentro / Mais tarde / Hoje não
 // chega na hora; "Formou!" e "Começou" trazem o Entrar. Outro dia: abre a criação de evento já preenchida.
 import { h, icon, avatar } from './util.js';
-import { S, api, tryApi, toast, notify, modal, savePrefs } from './state.js';
+import { S, api, tryApi, toast, notify, modal, savePrefs, alertAllowed } from './state.js';
 import { playSound } from './sounds.js';
 import { gameIcon, activityOf, gameTitle } from './activity.js';
 
@@ -33,7 +33,7 @@ export const liveIn = (gid) => [...S.bora.values()].filter(b => LIVE(b) && (!gid
 export function onBoraEvent(t, d) {
   if (t === 'BORA_ANSWER') { playSound('friend'); toast(`${d.user.display_name} topou · ${d.label}`); return; }
   apply(d);
-  if (t === 'BORA_NEW' && S.me.status !== 'dnd') banner(d, 'new');
+  if (t === 'BORA_NEW' && alertAllowed('server')) banner(d, 'new'); // não perturbe, modo foco e horário de silêncio: só o cartão
   if ((t === 'BORA_FORMED' || t === 'BORA_START') && d.channel) banner(d, t === 'BORA_FORMED' ? 'formed' : 'start');
 }
 
