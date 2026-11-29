@@ -178,6 +178,8 @@ const pubUser = (u) => u && ({
   platforms: privacy.restricted(u.id) ? [] : platformsOf(u),
 });
 const getUser = (id) => get('SELECT * FROM users WHERE id=?', id);
+// quem a pessoa ignorou (public/usermenu.js "Ignorar", guardado nas preferências da conta), como lista JSON para json_each
+const ignoredJson = (uid) => { try { const ig = JSON.parse(getUser(uid)?.settings || '{}')?.ignored; return JSON.stringify(ig && typeof ig === 'object' ? Object.keys(ig).slice(0, 500) : []); } catch { return '[]'; } };
 const userPub = (id) => pubUser(getUser(id));
 
 function send(ws, type, d) { if (ws.readyState === 1) ws.send(JSON.stringify({ t: type, d })); }
@@ -549,7 +551,7 @@ const core = {
   allowMove,
   msglog, vrooms,
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
-  dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, userPub, pubUser, messageObj, audit, timedOut, rateOk,
+  dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, ignoredJson, userPub, pubUser, messageObj, audit, timedOut, rateOk,
   conns, voice, leaveVoice, currentVoice, isFileUrl, cssColor, privacy, statusFor, platformsFor, social, sessions, reputation,
   removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR,
 };
@@ -701,7 +703,7 @@ const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, di
   blocked: (a, b) => !!get('SELECT 1 x FROM relationships WHERE ((user_id=? AND other_id=?) OR (user_id=? AND other_id=?)) AND type=2', a, b, b, a),
   shareGuildOrFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b) || !!get('SELECT 1 x FROM members m1 JOIN members m2 ON m1.guild_id=m2.guild_id WHERE m1.user_id=? AND m2.user_id=? LIMIT 1', a, b),
   roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
-mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, isE2ee, push }); // "Me lembre disso" (server/reminders.js)
+mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, push }); // "Me lembre disso" (server/reminders.js)
 mountDrafts(app, { auth, wrap, bad, db, all, get, run, dispatch, canAccessChannel }); // rascunho entre aparelhos (server/drafts.js)
 mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body) }); // "Enviar mais tarde" (server/scheduled.js)
 const intents = mountIntents(app, {
@@ -797,14 +799,15 @@ function buildReadyRaw(uid, extra) {
   for (const d of dms) for (const [uid, s] of voice.get(d.id) || []) dmVoice.push(vsObj(d.id, uid, s));
   // não lidas de todos os canais numa consulta só (antes: 2 consultas por canal)
   const unread = {};
+  const ign = ignoredJson(uid); // "Ignorar" (prefs.ignored): mensagens de quem a pessoa ignorou não contam como não lidas
   // canal por canal pelo índice (channel_id, id), contando no máximo até 100 (o app mostra "99+"). A versão anterior,
   // um JOIN com json_each, fazia o SQLite varrer as mensagens de TODOS os canais: 48 ms por abertura num servidor com
   // 20 mil mensagens; com 1000 pessoas abrindo o app juntas, 48 s de fila (achado no teste de carga, scripts/load).
   for (const r of all(`SELECT j.value c,
-      (SELECT COUNT(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id=j.value AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? LIMIT 100)) n,
+      (SELECT COUNT(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id=j.value AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? AND m.author_id NOT IN (SELECT value FROM json_each(?)) LIMIT 100)) n,
       (SELECT MAX(id) FROM messages WHERE channel_id=j.value) l,
-      (SELECT m.id || ' ' || m.created_at FROM messages m WHERE m.channel_id=j.value AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? ORDER BY m.id LIMIT 1) f
-      FROM json_each(?) j LEFT JOIN read_states rs ON rs.user_id=? AND rs.channel_id=j.value`, uid, uid, JSON.stringify(chIds), uid)) if (r.n) {
+      (SELECT m.id || ' ' || m.created_at FROM messages m WHERE m.channel_id=j.value AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? AND m.author_id NOT IN (SELECT value FROM json_each(?)) ORDER BY m.id LIMIT 1) f
+      FROM json_each(?) j LEFT JOIN read_states rs ON rs.user_id=? AND rs.channel_id=j.value`, uid, ign, uid, ign, JSON.stringify(chIds), uid)) if (r.n) {
     // f: a primeira não lida (id e hora), para o "Retomar de onde parou" do chat
     const [fid, fat] = String(r.f || '').split(' ');
     unread[r.c] = { count: r.n, last_id: r.l, ...(fid ? { first_id: fid, first_at: +fat || null } : {}) };

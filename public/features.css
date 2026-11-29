@@ -3151,7 +3151,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .toolbar .tq-r { font-size: 18px; line-height: 1; } .toolbar .tq-r img.cemoji { height: 20px !important; }
 .toolbar .tq-r:last-child { border-right: 1px solid var(--bg-tert); }
 /* sino ao passar o mouse na sala de voz (public/side.js) */
-.ch .vwatch-hover svg { fill: currentColor; } @media (hover: none) { .ch .vwatch-hover { display: none !important; } }
+.ch .vwatch-hover svg { fill: currentColor; } @media (hover: none) and (pointer: coarse) { .ch .vwatch-hover { display: none !important; } }
 /* "Vindo do Discord?" (public/fromdiscord.js) */
 .fd h3 { display: flex; align-items: center; gap: 6px; margin: 22px 0 8px; color: var(--header); font-size: 15px; } .fd h3 svg { fill: currentColor; }
 .fd-t { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--bg-sec); border-radius: 8px; overflow: hidden; }

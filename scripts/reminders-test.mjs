@@ -46,7 +46,7 @@ await call(beto.tok, 'PUT', '/me/settings', { patch: { pushTopic: 'resenha-beto-
 got.length = 0;
 await call(beto.tok, 'POST', '/reminders', { message_id: msg.id, due_at: soon() });
 await sleep(2500);
-ok(got.some(x => x.topic === 'resenha-beto-123456' && /Lembrete/.test(x.title) && /boss/.test(x.message)), 'app fechado: lembrete no celular com o texto', got.map(x => x.title));
+ok(got.some(x => x.topic === 'resenha-beto-123456' && /Lembrete/.test(x.title)) && !got.some(x => /boss/.test(x.message + x.title)), 'app fechado: lembrete no celular, sem o texto da mensagem (só quem e onde)', got.map(x => x.title + ' / ' + x.message));
 // mensagem apagada antes da hora: some sem avisar
 const m2 = (await call(beto.tok, 'POST', `/channels/${text.id}/messages`, { content: 'vai sumir' })).data;
 await call(ana.tok, 'POST', '/reminders', { message_id: m2.id, due_at: soon() });
@@ -59,6 +59,11 @@ const sv2 = await call(ana.tok, 'POST', '/reminders', { message_id: msg.id, save
 ok(sv._status === 200 && sv.data.saved && sv2.data.id === sv.data.id, 'Salvar mensagem: guarda uma vez só (salvar de novo não duplica)');
 A.q.length = 0; await sleep(1200);
 ok(!A.q.some(m => m.t === 'REMINDER_FIRE') && (await call(ana.tok, 'GET', '/reminders')).data.some(r => r.saved && !r.fired_at), 'salva nunca vira aviso e fica na lista');
+// quem sai do servidor: a salva continua na lista, mas sem o conteúdo da mensagem nem o canal
+await call(beto.tok, 'POST', '/reminders', { message_id: msg.id, saved: true });
+await call(beto.tok, 'DELETE', `/guilds/${g.id}/members/me`);
+const bl = (await call(beto.tok, 'GET', '/reminders')).data, bs = bl.find(r => r.saved);
+ok(bs && bs.gone && !bs.message && !bs.channel, 'saiu do servidor: a salva fica sem a mensagem e sem o canal', bs && { gone: bs.gone, msg: !!bs.message });
 A.ws.close();
 
 // ---------- parte 2: interface ----------

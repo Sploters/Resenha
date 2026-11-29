@@ -15,7 +15,7 @@ export const MAX_SAVED = 500, MAX_PENDING = 100, MAX_MS = 366 * 864e5, KEEP_MS =
 const MIN_MS = +process.env.REMINDERS_MIN_MS || 60e3, TICK_MS = +process.env.REMINDERS_TICK_MS || 15e3; // só os testes mudam (scripts/reminders-test.mjs)
 
 export function mountReminders(app, d) {
-  const { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, isE2ee = () => false, push = null, now = () => Date.now(), log = console.log } = d;
+  const { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, push = null, now = () => Date.now(), log = console.log } = d;
   db.exec(`CREATE TABLE IF NOT EXISTS reminders(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     message_id TEXT NOT NULL, channel_id TEXT NOT NULL, note TEXT, due_at INTEGER NOT NULL, fired_at INTEGER, created_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS reminders_due ON reminders(fired_at, due_at);
@@ -24,13 +24,18 @@ export function mountReminders(app, d) {
   try { db.exec('ALTER TABLE reminders ADD COLUMN saved INTEGER NOT NULL DEFAULT 0'); } catch { /* já existe */ }
 
   const chOf = (cid) => get('SELECT c.id, c.name, c.type, c.guild_id, g.name guild_name FROM channels c LEFT JOIN guilds g ON g.id=c.guild_id WHERE c.id=?', cid);
+  // a mensagem só vai junto se a pessoa ainda vê o canal (saiu do servidor, perdeu o acesso: o item fica, sem o conteúdo)
   function obj(r) {
-    const m = get('SELECT * FROM messages WHERE id=?', r.message_id), ch = chOf(r.channel_id);
+    const ch = chOf(r.channel_id), full = ch && get('SELECT * FROM channels WHERE id=?', r.channel_id), see = !!full && canAccessChannel(r.user_id, full);
+    const m = see ? get('SELECT * FROM messages WHERE id=?', r.message_id) : null;
     return { id: r.id, message_id: r.message_id, channel_id: r.channel_id, note: r.note || null, due_at: r.due_at, fired_at: r.fired_at || null, created_at: r.created_at,
-      channel: ch ? { id: ch.id, name: ch.name, type: ch.type, guild_id: ch.guild_id, guild_name: ch.guild_name || null } : null,
-      saved: !!r.saved, message: m ? messageObj(m) : null };
+      channel: ch && see ? { id: ch.id, name: ch.name, type: ch.type, guild_id: ch.guild_id, guild_name: ch.guild_name || null } : null,
+      saved: !!r.saved, gone: !see, message: m ? messageObj(m) : null };
   }
-  const listOf = (uid) => all('SELECT * FROM reminders WHERE user_id=? AND (fired_at IS NULL OR fired_at>?) ORDER BY COALESCE(fired_at, 0) DESC, due_at', uid, now() - KEEP_MS).map(obj);
+  // no máximo LIST_MAX itens montados (cada um leva a mensagem inteira): os que vão chegar e os que chegaram primeiro, depois as salvas mais novas
+  const LIST_MAX = 150;
+  const listOf = (uid) => all(`SELECT * FROM reminders WHERE user_id=? AND (fired_at IS NULL OR fired_at>?)
+    ORDER BY saved, COALESCE(fired_at, 0) DESC, CASE WHEN saved=1 THEN -created_at ELSE due_at END LIMIT ?`, uid, now() - KEEP_MS, LIST_MAX).map(obj);
   const pushList = (uid) => dispatch([uid], 'REMINDERS', listOf(uid));
 
   app.get('/api/reminders', auth, wrap((req, res) => res.json(listOf(req.uid))));
@@ -73,8 +78,8 @@ export function mountReminders(app, d) {
       dispatch([r.user_id], 'REMINDER_FIRE', o);
       pushList(r.user_id);
       const who = o.message?.author?.display_name || 'alguém', where = ch.guild_id ? `#${ch.name}${o.channel?.guild_name ? ' · ' + o.channel.guild_name : ''}` : 'Mensagem direta';
-      const text = o.message?.content && !isE2ee(o.message.content) ? String(o.message.content).slice(0, 160) : 'Abrir a mensagem';
-      push?.send(r.user_id, 'reminder', { title: `Lembrete: ${r.note || 'mensagem de ' + who}`, body: `${where}: ${text}`, tags: 'alarm_clock', path: ch.guild_id ? `/channels/${ch.guild_id}/${ch.id}` : `/channels/@me/${ch.id}` });
+      // pelo celular passa só quem e onde (o texto da mensagem e o recado não vão para o servidor do ntfy, como nos outros avisos)
+      push?.send(r.user_id, 'reminder', { title: `Lembrete: mensagem de ${who}`, body: `${where} · toque para abrir`, tags: 'alarm_clock', path: ch.guild_id ? `/channels/${ch.guild_id}/${ch.id}` : `/channels/@me/${ch.id}` });
     }
     run('DELETE FROM reminders WHERE fired_at IS NOT NULL AND fired_at<=?', t - KEEP_MS);
   }

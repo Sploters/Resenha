@@ -25,7 +25,7 @@ try {
   await call(beto.tok, 'POST', `/channels/${text.id}/messages`, { content: 'mensagem chata do beto' });
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
   // clique direito no beto (na mensagem: nome do autor)
-  const b = await P.evaluate((id) => { const el = document.querySelector(`#memberlist [data-uid="${id}"], .members [data-uid="${id}"]`) || [...document.querySelectorAll('#msgs .msg .author, #msgs .msg .uname, #msgs .msg h3 span')].find(x => /beto/.test(x.textContent)); const r = el?.getBoundingClientRect(); return r && { x: r.x + 10, y: r.y + r.height / 2 }; }, beto.id);
+  const b = await P.evaluate((id) => { const el = document.querySelector(`.mem[data-uid="${id}"], .members [data-uid="${id}"]`) || [...document.querySelectorAll('#msgs .msg .author, #msgs .msg .uname, #msgs .msg h3 span')].find(x => /beto/.test(x.textContent)); const r = el?.getBoundingClientRect(); return r && { x: r.x + 10, y: r.y + r.height / 2 }; }, beto.id);
   ok(!!b, 'achei o beto na tela');
   await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
   ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /^Ignorar/.test(i.textContent)); it?.click(); return !!it; }), 'clique direito na pessoa: "Ignorar"');
@@ -41,9 +41,15 @@ try {
   await call(caio.tok, 'POST', `/channels/${text.id}/messages`, { content: 'oi do caio' }); await sleep(600);
   ok(await P.evaluate((cid) => window.__lc.S.unread[cid]?.count === 1, text.id), 'a mensagem de outra pessoa conta normal');
   ok(await P.evaluate((id) => !!window.__lc.S.prefs.ignored?.[id], beto.id) && !!(await (async () => { await sleep(1500); return call(ana.tok, 'GET', '/me/settings'); })()).settings?.ignored?.[beto.id], 'fica na conta (vale nos outros aparelhos)');
+  // recarregar o app (as não lidas vêm do servidor): o ignorado continua sem contar; a Caixa de entrada não mostra a menção dele
+  await call(beto.tok, 'POST', `/channels/${text.id}/messages`, { content: 'mais uma do beto <@' + ana.id + '>' });
+  await P.reload(); await P.waitForSelector('#rail .rail-wrap'); await sleep(800);
+  ok(await P.evaluate((cid) => !window.__lc.S.unread[cid] || window.__lc.S.unread[cid].count === 1, text.id), 'recarregando: as do ignorado não contam (só a do caio)', await P.evaluate((cid) => window.__lc.S.unread[cid], text.id));
+  ok(!(await call(ana.tok, 'GET', '/inbox')).some?.(m => m.author_id === beto.id), 'a Caixa de entrada não mostra menção de quem foi ignorado');
   // deixar de ignorar (pelo menu de novo)
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
-  const b2 = await P.evaluate((id) => { const el = document.querySelector(`#memberlist [data-uid="${id}"], .members [data-uid="${id}"]`) || [...document.querySelectorAll('#msgs .msg .author, #msgs .msg .uname, #msgs .msg h3 span')].find(x => /beto/.test(x.textContent)); const r = el?.getBoundingClientRect(); return r && { x: r.x + 10, y: r.y + r.height / 2 }; }, beto.id);
+  await P.waitForSelector(`.mem[data-uid="${beto.id}"], .members [data-uid="${beto.id}"]`, { timeout: 6000 }).catch(() => { });
+  const b2 = await P.evaluate((id) => { const el = document.querySelector(`.mem[data-uid="${id}"], .members [data-uid="${id}"]`) || [...document.querySelectorAll('#msgs .msg .author, #msgs .msg .uname, #msgs .msg h3 span')].find(x => /beto/.test(x.textContent)); const r = el?.getBoundingClientRect(); return r && { x: r.x + 10, y: r.y + r.height / 2 }; }, beto.id);
   ok(!!b2, 'achei o beto de novo');
   if (b2) {
     await P.mouse.click(b2.x, b2.y, { button: 'right' }); await P.waitForSelector('.menu .it');

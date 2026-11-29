@@ -9,7 +9,7 @@ import { messageContent, isE2ee } from '../e2ee.js';
 import { uxFirst } from '../ux.js';
 
 export function mountMessages(app, d) {
-  const { auth, wrap, bad, clean, db, all, get, run, newId, P, CH, chp, can, timedOut, rateOk, reputation, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
+  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
   // Messages
   app.get('/api/channels/:id/messages', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
@@ -97,8 +97,8 @@ export function mountMessages(app, d) {
   app.get('/api/inbox', auth, wrap((req, res) => {
     const before = req.query.before ? String(req.query.before) : '99999999999999999999';
     const rows = all(`SELECT m.*, mm.kind, c.guild_id, c.name channel_name FROM mentions mm JOIN messages m ON m.id=mm.message_id JOIN channels c ON c.id=m.channel_id
-    WHERE mm.user_id=? AND m.id<? AND (c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?) OR c.id IN (SELECT channel_id FROM dm_participants WHERE user_id=?))
-    ORDER BY m.id DESC LIMIT 30`, req.uid, before, req.uid, req.uid);
+    WHERE mm.user_id=? AND m.id<? AND m.author_id NOT IN (SELECT value FROM json_each(?)) AND (c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?) OR c.id IN (SELECT channel_id FROM dm_participants WHERE user_id=?))
+    ORDER BY m.id DESC LIMIT 30`, req.uid, before, ignoredJson(req.uid), req.uid, req.uid); // quem a pessoa ignorou não aparece na Caixa de entrada
     res.json(rows.map(r => {
       const rs = get('SELECT last_id FROM read_states WHERE user_id=? AND channel_id=?', req.uid, r.channel_id);
       return { ...messageObj(r), guild_id: r.guild_id, channel_name: r.channel_name, kind: r.kind, unread: !rs || rs.last_id < r.id };
@@ -270,7 +270,7 @@ export function mountMessages(app, d) {
 }
 
 export function mountMessageActions(app, d) {
-  const { auth, wrap, bad, clean, get, run, P, CH, chp, can, timedOut, dispatch, channelAudience, channelFor, messageObj, audit } = d;
+  const { auth, wrap, bad, clean, get, run, ignoredJson = () => '[]', P, CH, chp, can, timedOut, dispatch, channelAudience, channelFor, messageObj, audit } = d;
   function setPin(req, res, v) {
     const ch = channelFor(req, res); if (!ch) return;
     if (ch.guild_id && !can(ch.guild_id, req.uid, P.MANAGE_MESSAGES)) return bad(res, 'Sem permissão', 403);
@@ -334,7 +334,7 @@ export function mountMessageActions(app, d) {
     if (!m) return bad(res, 'Mensagem não encontrada', 404);
     const prev = get('SELECT MAX(id) p FROM messages WHERE channel_id=? AND id<?', ch.id, m.id).p || '0';
     run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, prev);
-    const n = get('SELECT COUNT(*) n FROM (SELECT 1 FROM messages WHERE channel_id=? AND id>? AND author_id<>? LIMIT 100)', ch.id, prev, req.uid).n;
+    const n = get('SELECT COUNT(*) n FROM (SELECT 1 FROM messages WHERE channel_id=? AND id>? AND author_id<>? AND author_id NOT IN (SELECT value FROM json_each(?)) LIMIT 100)', ch.id, prev, req.uid, ignoredJson(req.uid)).n;
     const first = get('SELECT id, created_at FROM messages WHERE channel_id=? AND id>? AND author_id<>? ORDER BY id LIMIT 1', ch.id, prev, req.uid) || m;
     const d = { channel_id: ch.id, count: Math.max(1, n), last_id: get('SELECT MAX(id) m FROM messages WHERE channel_id=?', ch.id).m, first_id: first.id, first_at: first.created_at, tab: req.get('x-lc-tab') || null };
     dispatch([req.uid], 'UNREAD_STATE', d);

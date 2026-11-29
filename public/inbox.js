@@ -122,7 +122,7 @@ export async function showInbox(e) {
         const head = h('div.ib-why' + (r.fired_at ? '.new' : ''), icon(r.saved ? 'pin' : 'clock', 14), h('b', r.saved ? ' Salva ' + whenText(r.created_at) : r.fired_at ? ' Chegou ' + whenText(r.fired_at) : ' ' + whenText(r.due_at)), r.note && h('span', ' · ' + r.note),
           h('span', r.channel ? (r.channel.guild_id ? ` • #${r.channel.name} • ${r.channel.guild_name || ''}` : ' • Mensagem direta') : ''));
         const done = h('button.ib-btn.ib-rdone', { title: r.saved ? 'Tirar das salvas' : r.fired_at ? 'Feito (tirar da lista)' : 'Cancelar lembrete', onclick: (ev) => { ev.stopPropagation(); dropReminder(r.id); } }, icon(r.fired_at || r.saved ? 'check' : 'x', 16));
-        if (!r.message) return h('div.ib-rem', head, h('div.ib-rgone', 'A mensagem foi apagada.'), done);
+        if (!r.message) return h('div.ib-rem', head, h('div.ib-rgone', r.gone ? 'Você não vê mais esse canal.' : 'A mensagem foi apagada.'), done);
         const e = msgEl(r.message, null); e.querySelector('.toolbar')?.remove();
         return h('div.ib-rem', h('div.ib-msg', head, e, h('button.ib-jump', { onclick: (ev) => { ev.stopPropagation(); closeFloating(); if (!r.saved) dropReminder(r.id); openReminder(r); } }, 'Ir')), done);
       };
