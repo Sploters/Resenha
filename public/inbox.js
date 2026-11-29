@@ -12,6 +12,7 @@ import { renderSide } from './side.js';
 import { profile, initialsOf, openDM } from './usermenu.js';
 import { msgEl } from './chat.js';
 import { jumpTo } from './msgactions.js';
+import { firedCount, whenText, dropReminder, openReminder } from './reminders.js';
 // prende o popup pela borda direita do botão, logo abaixo dele (medir a largura falha durante a animação de entrada, que encolhe o popup)
 export const anchorRight = (pop, btn, gap) => { const r = btn.getBoundingClientRect(); pop.style.left = 'auto'; pop.style.right = Math.max(8, innerWidth - r.right) + 'px'; pop.style.top = (r.bottom + gap) + 'px'; };
 // popups dos botões do topo (fixadas, notificações): clicar de novo no mesmo botão fecha
@@ -76,7 +77,9 @@ export async function showPins(e) {
   pop.classList.add('pinspop'); anchorRight(pop, btn, 8);
 }
 // ---------- caixa de entrada: menções, respostas e @everyone ----------
-const inboxCount = () => Object.values(S.mentions).reduce((n, v) => n + (v || 0), 0) + [...S.rels.values()].filter(r => r.type === 3).length + dealsUnseen(); // menções + pedidos de amizade esperando resposta + promoções da wishlist
+const inboxCount = () => Object.values(S.mentions).reduce((n, v) => n + (v || 0), 0) + [...S.rels.values()].filter(r => r.type === 3).length + dealsUnseen() + firedCount(); // menções + pedidos de amizade esperando resposta + promoções da wishlist + lembretes que chegaram
+// lembrete mudou (public/reminders.js): número da caixa e a aba Lembretes, se aberta
+export function remindersChanged() { renderRail(); if ($('.inboxpop') && inboxTab === 'reminders') $('.inboxpop .ib-tabs button.on')?.click(); }
 export const inboxBadge = () => { const n = inboxCount(); return n ? h('span.ibadge', n > 99 ? '99+' : n) : null; };
 const KIND_TXT = { mention: 'mencionou você', reply: 'respondeu você', everyone: 'mencionou @everyone' };
 // popup "Caixa de entrada" no canto superior direito: não lidas por canal e menções/respostas
@@ -92,7 +95,7 @@ export async function showInbox(e) {
   const body = h('div.ib-body'), tabs = h('div.ib-tabs');
   const pending = [...S.rels.values()].filter(r => r.type === 3).length;
   const reqCount = () => [...S.rels.values()].filter(r => r.type === 3).length;
-  const drawTabs = () => tabs.replaceChildren(...[['unread', 'Não lidas'], ['mentions', 'Menções'], ['requests', 'Pedidos'], ['deals', 'Promoções']].map(([k, l]) => h('button' + (inboxTab === k ? '.on' : ''), { onclick: () => { inboxTab = k; drawTabs(); draw(); } }, l, k === 'deals' && dealsUnseen() > 0 && h('span.ib-tabn', dealsUnseen()), k === 'requests' && reqCount() > 0 && h('span.ib-tabn', reqCount()))));
+  const drawTabs = () => tabs.replaceChildren(...[['unread', 'Não lidas'], ['mentions', 'Menções'], ['reminders', 'Lembretes'], ['requests', 'Pedidos'], ['deals', 'Promoções']].map(([k, l]) => h('button' + (inboxTab === k ? '.on' : ''), { onclick: () => { inboxTab = k; drawTabs(); draw(); } }, l, k === 'deals' && dealsUnseen() > 0 && h('span.ib-tabn', dealsUnseen()), k === 'reminders' && firedCount() > 0 && h('span.ib-tabn', firedCount()), k === 'requests' && reqCount() > 0 && h('span.ib-tabn', reqCount()))));
   const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inbox', 36)), h('b', t), h('p', p));
   const chBox = ({ ch, u }) => {
     const g = ch.guild_id ? guild(ch.guild_id) : null, dm = ch.type === 1, peer = dm && dmPeer(ch), cat = ch.parent_id && channelById(ch.parent_id);
@@ -112,6 +115,21 @@ export async function showInbox(e) {
   };
   const draw = () => {
     if (inboxTab === 'requests') { body.replaceChildren(...friendRequests(() => { drawTabs(); draw(); }, empty)); return; }
+    if (inboxTab === 'reminders') {
+      // chegaram (mais novos primeiro) e depois os que vão chegar (o mais próximo primeiro)
+      const fired = S.reminders.filter(r => r.fired_at).sort((a, b) => b.fired_at - a.fired_at), next = S.reminders.filter(r => !r.fired_at).sort((a, b) => a.due_at - b.due_at);
+      const row = (r) => {
+        const head = h('div.ib-why' + (r.fired_at ? '.new' : ''), icon('clock', 14), h('b', r.fired_at ? ' Chegou ' + whenText(r.fired_at) : ' ' + whenText(r.due_at)), r.note && h('span', ' · ' + r.note),
+          h('span', r.channel ? (r.channel.guild_id ? ` • #${r.channel.name} • ${r.channel.guild_name || ''}` : ' • Mensagem direta') : ''));
+        const done = h('button.ib-btn.ib-rdone', { title: r.fired_at ? 'Feito (tirar da lista)' : 'Cancelar lembrete', onclick: (ev) => { ev.stopPropagation(); dropReminder(r.id); } }, icon(r.fired_at ? 'check' : 'x', 16));
+        if (!r.message) return h('div.ib-rem', head, h('div.ib-rgone', 'A mensagem foi apagada.'), done);
+        const e = msgEl(r.message, null); e.querySelector('.toolbar')?.remove();
+        return h('div.ib-rem', h('div.ib-msg', head, e, h('button.ib-jump', { onclick: (ev) => { ev.stopPropagation(); closeFloating(); dropReminder(r.id); openReminder(r); } }, 'Ir')), done);
+      };
+      body.replaceChildren(...(fired.length || next.length ? [...fired.map(row), next.length > 0 && fired.length > 0 && h('div.ib-day', h('span', 'Vão chegar')), ...next.map(row)].filter(Boolean)
+        : [empty('Nenhum lembrete', 'Clique direito numa mensagem → Me lembre disso, e ela volta para você na hora certa.')]));
+      return;
+    }
     if (inboxTab === 'deals') { body.replaceChildren(...dealsList(empty)); setTimeout(() => { if (inboxTab === 'deals' && body.isConnected) { markDealsSeen(); drawTabs(); } }, 1500); return; }
     if (inboxTab === 'unread') {
       const chs = unreadCh().slice(0, 20);

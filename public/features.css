@@ -3106,14 +3106,20 @@ html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, fil
 :root[data-theme="light"] :is(.md-code, pre.md-pre) { background: #f2f3f5; border-color: var(--divider); color: #1f2328; }
 /* avisos flutuantes do "Bora?" (public/bora.js) e do sino das salas (public/voicewatch.js): mesmo cartão do "a fim de jogar",
    no canto de cima; com outro aviso aberto, descem para não ficar um em cima do outro */
-#bora-banner, #vwatch-banner { position: fixed; top: 16px; right: 16px; z-index: 250; width: 440px; max-width: calc(100vw - 32px); background: var(--bg-float); border: 1px solid var(--divider); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: pop .25s; }
-#bora-banner b, #vwatch-banner b { display: block; color: var(--header); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#bora-banner .cbsub, #vwatch-banner .cbsub { font-size: 13px; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#bora-banner .ib-btns, #vwatch-banner .ib-btns { display: flex; gap: 6px; flex: none; }
-#bora-banner .btn, #vwatch-banner .btn { min-height: 34px; padding: 2px 12px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+#bora-banner, #vwatch-banner, #remind-banner { position: fixed; top: 16px; right: 16px; z-index: 250; width: 440px; max-width: calc(100vw - 32px); background: var(--bg-float); border: 1px solid var(--divider); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: pop .25s; }
+#bora-banner b, #vwatch-banner b, #remind-banner b { display: block; color: var(--header); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bora-banner .cbsub, #vwatch-banner .cbsub, #remind-banner .cbsub { font-size: 13px; line-height: 1.35; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bora-banner .ib-btns, #vwatch-banner .ib-btns, #remind-banner .ib-btns { display: flex; gap: 6px; flex: none; }
+#bora-banner .btn, #vwatch-banner .btn, #remind-banner .btn { min-height: 34px; padding: 2px 12px; flex: none; display: inline-flex; align-items: center; gap: 6px; }
 #bora-banner.formed { border-color: var(--green); }
 #vwatch-banner { border-color: color-mix(in srgb, var(--brand) 60%, var(--divider)); }
 body:has(#call-banner) #bora-banner, body:has(#intent-banner) #bora-banner { top: 112px; }
 body:has(#call-banner) #vwatch-banner, body:has(#intent-banner) #vwatch-banner, body:has(#bora-banner) #vwatch-banner { top: 112px; }
 @media (max-width: 640px) { #bora-banner, #vwatch-banner { left: 8px; right: 8px; width: auto; flex-wrap: wrap; top: calc(8px + env(safe-area-inset-top)); } #bora-banner .ib-btns, #vwatch-banner .ib-btns { width: 100%; justify-content: flex-end; } }
 #bora-banner { flex-wrap: wrap; } #bora-banner .ib-btns { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+#remind-banner { flex-wrap: wrap; } #remind-banner .ib-btns { width: 100%; justify-content: flex-end; }
+body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, body:has(#bora-banner) #remind-banner, body:has(#vwatch-banner) #remind-banner { top: 140px; }
+@media (max-width: 640px) { #remind-banner { left: 8px; right: 8px; width: auto; top: calc(8px + env(safe-area-inset-top)); } }
+/* Caixa de entrada → Lembretes (public/inbox.js) */
+.ib-rem { position: relative; } .ib-rem .ib-rdone { position: absolute; top: 6px; right: 6px; z-index: 2; }
+.ib-rem .ib-why svg { vertical-align: -2px; fill: currentColor; } .ib-rgone { padding: 6px 14px 12px; color: var(--text-muted); font-size: 13px; font-style: italic; }

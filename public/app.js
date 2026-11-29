@@ -47,6 +47,7 @@ import './gamestabs.js';
 import { initIntents, openIntentModal } from './intents.js';
 import { initBora } from './bora.js';
 import { initVoiceWatch } from './voicewatch.js';
+import { initReminders } from './reminders.js';
 import { eventModal } from './events.js';
 import './callrate.js';
 import './vrrfix.js';
@@ -84,7 +85,7 @@ import { setGalleryChat, renderMain } from './mainview.js';
 import { renderMessages, ctxFor } from './chat.js';
 import { reactionFace, shareClipModal, attachEl } from './msgcards.js';
 import { react, jumpTo } from './msgactions.js';
-import { setInboxTab, showInbox } from './inbox.js';
+import { setInboxTab, showInbox, remindersChanged } from './inbox.js';
 import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { renderVoiceUI } from './stage.js';
@@ -99,6 +100,7 @@ initKinds({ go, renderMain: () => renderMain(), profile: (a, uid) => profile(a, 
 initForum({ go, isFav: (id) => isFav(id), toggleFavPost: (p) => toggleFavPost(p), favPostChanged: (id, t) => favPostChanged(id, t), renderMain: () => renderMain(), profile: (a, uid) => profile(a, uid), userMenu: (e, uid) => userMenu(e, uid), mdCtx: (gid) => ctxFor(gid), attachEl: (f) => attachEl(f), chName });
 // "A fim de jogar": o painel Ativo agora redesenha; o plano B abre o formulário do LFG já preenchido
 initBora({ go, joinVoice, channelById, voice: () => voice, eventModal: (gid, pre) => eventModal(gid, null, pre), redraw: () => { refreshFeedView(); if (S.view.gid && S.view.gid !== '@me') renderSide(); } });
+initReminders({ go, jumpTo: (mid) => jumpTo(mid), inboxChanged: () => remindersChanged() });
 initVoiceWatch({ go, joinVoice, renderSide: () => { if (S.view.gid && S.view.gid !== '@me') renderSide(); } });
 initIntents({ go, joinVoice, channelById, redraw: () => refreshFeedView(), openLfg: (pre) => { go('@me', 'lfg'); setTimeout(() => openLfgCreate(pre), 50); },
   showPanel: () => { if (S.view.kind !== 'home') go('@me'); setTimeout(() => document.getElementById('home')?.classList.add('an-open'), 50); } });

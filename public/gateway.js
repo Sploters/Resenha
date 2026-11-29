@@ -25,6 +25,7 @@ import { onLfgEvent, onLfgActivity } from './lfg.js';
 import { loadIntents, onIntentEvent } from './intents.js';
 import { loadBora, onBoraEvent } from './bora.js';
 import { loadVoiceWatches, onVoiceWatchEvent } from './voicewatch.js';
+import { loadReminders, onReminderEvent } from './reminders.js';
 import { initCallRating } from './callrate.js';
 import { initVrrFix } from './vrrfix.js';
 import { reportVideoCaps } from './codecs.js';
@@ -318,6 +319,7 @@ export function onEvent(t, d) {
         loadPendingInvites(); // convites para chamada que chegaram enquanto estava fora (ou antes de recarregar)
         loadBora(); // "Bora?" vivos dos meus servidores (public/bora.js)
         loadVoiceWatches(); // sino nas salas de voz: meus pedidos de aviso (public/voicewatch.js)
+        loadReminders(); // "Me lembre disso": meus lembretes (public/reminders.js)
         loadIntents(); // "A fim de jogar": minha intenção e os convites que chegaram enquanto estava fora (public/intents.js)
       }
       // administrador da instalação? As configurações mostram a seção "Administração" na hora (antes ela entrava depois de abrir)
@@ -468,6 +470,7 @@ export function onEvent(t, d) {
     case 'CALL_INVITE': onCallInvite(d); break;
     case 'BORA_NEW': case 'BORA_UPDATE': case 'BORA_FORMED': case 'BORA_START': case 'BORA_ANSWER': onBoraEvent(t, d); break;
     case 'VOICE_WATCHES': case 'VOICE_WATCH_FIRE': onVoiceWatchEvent(t, d); break;
+    case 'REMINDERS': case 'REMINDER_FIRE': onReminderEvent(t, d); break;
     case 'INTENT_INVITE': case 'INTENT_UPDATE': case 'INTENT_RESPONSE': case 'INTENT_FORMED': case 'INTENT_EXPIRED': onIntentEvent(t, d); break;
     case 'ADMIN_DIGEST': { // resumo da semana (só o administrador recebe, server/ux.js)
       toast('Resumo da semana: ' + d.titulo + ' Veja em Configurações → Estatísticas de uso.');

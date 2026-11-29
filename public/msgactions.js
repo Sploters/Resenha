@@ -14,6 +14,7 @@ import { guildChOrder } from './gsearch.js';
 import { chIcon } from './side.js';
 import { loadChannel, renderMessages, msgEl } from './chat.js';
 import { renderReplyBar } from './composer.js';
+import { reminderItem } from './reminders.js';
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes
@@ -60,6 +61,7 @@ export function msgMenu(e, m) {
     !mine && { label: 'Mencionar', fn: () => mentionUser(m.author_id) },
     m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
     pearlMenuItem(m, gid),
+    reminderItem(m),
     canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
     ...favMenuItems(m),
     isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) },

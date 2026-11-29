@@ -177,6 +177,7 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       h('div.bora-topic', topicIn, copy, test), out,
       row('No celular: Bora', 'Chamaram a turma, formou e começou (até 8 avisos por dia).', toggle(S.prefs.pushBora !== false, (v) => { S.prefs.pushBora = v; savePrefs(); })),
       row('No celular: convites para a call', 'Alguém chamou você para a sala ou para jogar.', toggle(S.prefs.pushInvites !== false, (v) => { S.prefs.pushInvites = v; savePrefs(); })),
-      row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); }))));
+      row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); })),
+      row('No celular: lembretes', 'O "Me lembre disso" das mensagens, na hora marcada.', toggle(S.prefs.pushReminders !== false, (v) => { S.prefs.pushReminders = v; savePrefs(); }))));
   return [section('Bora? e celular'), box];
 }
