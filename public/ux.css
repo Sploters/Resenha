@@ -1500,13 +1500,6 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .sbkey-info { font-size: 13px; color: var(--text-muted); }
 
 /* ---------- para quem está começando ---------- */
-/* atalhos do servidor (Eventos, Clipes, Arquivos, Wishlist) com o nome embaixo do ícone */
-.st-btn.st-lab { max-width: none; height: auto; min-height: 44px; padding: 5px 2px 4px; flex-direction: column; gap: 2px; }
-.st-btn.st-lab .st-l { font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap; }
-.st-btn.st-lab::after { display: none; }
-/* painel "Voz conectada": Câmera, Tela, Atividades e Sons com o nome embaixo */
-#voice-panel .row.vp-labeled button.vp-lab { height: auto; min-height: 44px; padding: 5px 2px 4px; flex-direction: column; gap: 2px; min-width: 0; }
-#voice-panel .row.vp-labeled .vp-l { font-size: 11px; font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 /* servidor recém-criado (só você nele): "Seu servidor está pronto. E agora?" no começo do canal de texto */
 .start-guide { margin: 18px 0 4px; max-width: 560px; padding: 14px 16px; border: 1px solid var(--divider); border-radius: 12px; background: var(--bg-sec); }
 .start-guide h3 { margin: 0 0 10px; font-size: 15px; color: var(--header); }
