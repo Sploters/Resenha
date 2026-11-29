@@ -7,6 +7,14 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 ## Aprovados (a fazer)
 
 ## Feitos
+- M7 · Rascunho enviado num aparelho não volta pelo outro — feito em 2026-11-29 (commit 8a40f86)
+- M8 · Lembretes não mostram mensagem de canal sem acesso — feito em 2026-11-29 (commit d8ab7fb)
+- M9 · Aviso de lembrete no celular sem o texto da mensagem — feito em 2026-11-29 (commit d8ab7fb)
+- M10 · Ignorar vale também ao reabrir o app e na Caixa de entrada — feito em 2026-11-29 (commit d8ab7fb)
+- M11 · Lista de lembretes limitada (150) — feito em 2026-11-29 (commit d8ab7fb)
+- M12 · Agendada não marca como lido e respeita o "@ Desligado" — feito em 2026-11-29 (commit e07dc5a)
+- M13 · Avisos flutuantes empilhados sem sobrepor — feito em 2026-11-29 (commit e07dc5a)
+- M14 · Timers protegidos, mapas limpos, sino não some no limite da hora, índice do status com prazo — feito em 2026-11-29 (commit e07dc5a)
 - I6 · Sino na sala de voz ("me avise quando tiver gente") — feito em 2026-11-29 (commit d4eeae3)
 - M1 · Postagens da mesa no canal respeitam as travas do chat — feito em 2026-11-29 (commit cdd7c35)
 - M2 · Combate não apaga o que o mestre está digitando — feito em 2026-11-29 (commit cdd7c35)
