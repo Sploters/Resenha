@@ -37,6 +37,7 @@ const TL = {
   clip: (e) => [icon('clip', 16), h('span', h('b', nameOf(e.user_id)), ' clipou ', e.streamer_id && e.streamer_id !== e.user_id ? h('b', nameOf(e.streamer_id)) : 'a tela', e.title ? ` · ${e.title}` : '')],
   pearl: (e) => [h('span', '📜'), h('span', h('b', nameOf(e.user_id)), ': “', e.content, '”')],
   ach: (e) => [icon('trophy', 16), h('span', h('b', nameOf(e.user_id)), ' destravou uma conquista', e.title ? ` em ${e.title}` : '')],
+  match: (e) => [icon('crown', 16), h('span', `Partida de ${e.name}: `, h('b', e.winners.map(nameOf).join(', ')), ' venceram')],
 };
 
 // página de uma noite
@@ -66,7 +67,11 @@ export async function openNight(id) {
   const priv = n.was_here && h('div.nt-priv', h('button.linkbtn', { onclick: async () => {
     if (await tryApi('DELETE', `/voice-sessions/${n.id}/me`)) { toast('Você saiu do histórico desta noite'); md.close(); }
   } }, 'Tirar minha participação desta noite'));
-  body.replaceChildren(head, stats, clips, pearls, tl, priv);
+  // partidas da noite (Times e fila, I9): placar de cada uma, com os vencedores em destaque
+  const matches = n.matches?.length ? h('div.nt-sec', h('h3', 'Partidas da noite', h('button.btn.link.sm', { style: { marginLeft: '8px' }, onclick: () => import('./rivalries.js').then(m => m.rivalriesModal(n.guild_id)) }, 'Rivalidades')),
+    h('div.nt-matches', ...n.matches.map(m => h('div.nt-match', h('small', `${hm(m.at)} · ${m.name}`),
+      h('div.nt-mvs', h('span' + (m.win === 'a' ? '.won' : ''), m.a.map(nameOf).join(', ')), h('b', m.win === 'a' ? '🏆 x' : 'x 🏆'), h('span' + (m.win === 'b' ? '.won' : ''), m.b.map(nameOf).join(', '))))))) : null;
+  body.replaceChildren(head, stats, matches, clips, pearls, tl, priv);
 }
 
 // "Nossas noites" do servidor, com a aba de pérolas

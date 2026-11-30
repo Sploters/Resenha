@@ -101,7 +101,9 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
     [`${friends.length} ${friends.length === 1 ? 'amigo' : 'amigos'} em comum`, () => friends.length ? friends.map(f => row(avatar(f, 40, { ring: 'var(--bg-float)' }), f.display_name, f.username, () => { close(); openUserProfile(f.id); })) : [empty('Nenhum amigo em comum.')]],
     [`${guilds.length} ${guilds.length === 1 ? 'servidor' : 'servidores'} em comum`, () => guilds.length ? guilds.map(x => row(x.icon ? h('img.upgi', { src: imgUrl(x.icon, 32), alt: '' }) : h('div.upgi', initials(x.name)), x.name, '', () => { close(); go(x.id); })) : [empty('Nenhum servidor em comum.')]],
     // platinas e conquistas (public/achievements.js, carregado só quando a aba abre)
-    ['Conquistas', () => { const box = h('div.upach', h('div.ach-loading', 'Carregando conquistas…')); import('./achievements.js').then(mod => box.replaceChildren(mod.achievementsView(uid, { compact: true }))); return [box]; }]];
+    ['Conquistas', () => { const box = h('div.upach', h('div.ach-loading', 'Carregando conquistas…')); import('./achievements.js').then(mod => box.replaceChildren(mod.achievementsView(uid, { compact: true }))); return [box]; }],
+    // você x essa pessoa nas partidas marcadas do Times e fila (public/rivalries.js, I9)
+    ...(uid !== S.me.id ? [['Rivalidades', () => { const box = h('div'); import('./rivalries.js').then(mod => box.replaceChildren(mod.vsView(uid))); return [box]; }]] : [])];
   const panel = h('div.uppanel'), bar = h('div.uptabs');
   const show = (i) => { [...bar.children].forEach((b, j) => b.classList.toggle('on', i === j)); panel.replaceChildren(...tabs[i][1]()); };
   bar.append(...tabs.map(([t], i) => h('button', { onclick: () => show(i) }, t)));

@@ -3270,3 +3270,26 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .ach-react.on { border-color: var(--brand, #5865f2); background: color-mix(in srgb, var(--brand, #5865f2) 18%, transparent); }
 .ach-vs { color: var(--brand, #5865f2) !important; font-weight: 700; }
 @media (max-width: 640px) { .ach-fcard { flex-wrap: wrap; } .ach-reacts { width: 100%; justify-content: flex-end; } }
+/* Rivalidades (I9) */
+.rv { display: flex; flex-direction: column; gap: 14px; }
+.rv-game { display: flex; flex-direction: column; gap: 8px; }
+.rv-gh { display: flex; align-items: baseline; gap: 8px; } .rv-gh b { color: var(--header); font-size: 15px; }
+.rv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.rv-card { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 8px; background: var(--bg-sec); }
+.rv-card small { display: block; color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .02em; font-weight: 700; }
+.rv-card b { color: var(--header); font-size: 13px; display: block; margin-top: 4px; }
+.rv-who { display: flex; align-items: center; gap: 6px; } .rv-who > :first-child { flex: none; }
+.rv-face { display: inline-flex; border-radius: 50%; } .rv-face.me { box-shadow: 0 0 0 2px var(--brand, #5865f2); position: relative; z-index: 1; }
+.rv-ic { color: var(--text-muted); flex: none; margin-top: 2px; }
+.rv-recent { display: flex; flex-direction: column; gap: 4px; } .rv-h { color: var(--text-muted); font-weight: 700; font-size: 11px; text-transform: uppercase; }
+.rv-m { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; background: var(--bg-sec); }
+.rv-m small { margin-left: auto; color: var(--text-muted); }
+.rv-res { width: 20px; text-align: center; font-weight: 800; } .rv-m.won .rv-res { color: var(--green, #23a55a); } .rv-m.lost .rv-res { color: var(--red, #f23f43); }
+.rv-faces { display: inline-flex; } .rv-faces > * + * { margin-left: -4px; }
+.rv-x { color: var(--text-muted); font-size: 12px; }
+.rv-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-muted); text-align: center; padding: 16px; }
+.rv-vs { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--bg-sec); }
+.rv-vs b { color: var(--header); } .rv-score { display: flex; gap: 6px; align-items: baseline; font-weight: 700; } .rv-me { color: var(--brand, #5865f2); }
+.nt-matches { display: flex; flex-direction: column; gap: 6px; }
+.nt-match { padding: 8px 10px; border-radius: 8px; background: var(--bg-sec); } .nt-match small { color: var(--text-muted); }
+.nt-mvs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .nt-mvs .won { color: var(--header); font-weight: 700; }

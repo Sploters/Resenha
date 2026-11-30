@@ -21,13 +21,17 @@ const pick = (a, rnd) => a[Math.floor(rnd() * a.length)];
 
 export function createLobby({ db, get, run, all, rnd = Math.random, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS team_ratings(scope TEXT NOT NULL, game TEXT NOT NULL, user_id TEXT NOT NULL,
-    rating REAL NOT NULL DEFAULT ${BASE}, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope, game, user_id));`);
+    rating REAL NOT NULL DEFAULT ${BASE}, games INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope, game, user_id));
+  CREATE TABLE IF NOT EXISTS lobby_matches(id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, channel_id TEXT, game TEXT NOT NULL, game_name TEXT,
+    a TEXT NOT NULL, b TEXT NOT NULL, win TEXT NOT NULL, by_id TEXT, at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS lobby_matches_scope ON lobby_matches(scope, game, at);
+  CREATE INDEX IF NOT EXISTS lobby_matches_ch ON lobby_matches(channel_id, at);`); // cada partida marcada (Rivalidades e "Partidas da noite", I9)
   const ratingOf = (scope, game, uid) => get('SELECT rating, games, wins FROM team_ratings WHERE scope=? AND game=? AND user_id=?', scope, game, uid) || { rating: BASE, games: 0, wins: 0 };
 
   // o que vai para o app (sem os lugares guardados de quem caiu)
   function state(L) {
     if (!L) return null;
-    const T = L.teams && { ...L.teams, deltas: undefined };
+    const T = L.teams && { ...L.teams, deltas: undefined, matchId: undefined };
     return { game: L.game, slots: L.slots, playing: [...L.playing], queue: [...L.queue], round: L.round, by: L.by, teams: T, stats: L.stats || {} };
   }
   // sobe gente da fila até encher as vagas
@@ -93,7 +97,7 @@ export function createLobby({ db, get, run, all, rnd = Math.random, now = () => 
   }
 
   // d.op: open | close | join | pass | out | move | rotate | teams | reroll | result | clear_teams
-  function op(a, { uid, members, scope }, d) {
+  function op(a, { uid, members, scope, channel = null }, d) {
     let L = a.lobby;
     if (d.op === 'open') { a.lobby = open(L, scope, members, uid, d); return true; }
     if (!L) return false;
@@ -145,6 +149,8 @@ export function createLobby({ db, get, run, all, rnd = Math.random, now = () => 
             T.deltas[u] = delta;
           }
         }
+        T.matchId = Number(run('INSERT INTO lobby_matches(scope, channel_id, game, game_name, a, b, win, by_id, at) VALUES(?,?,?,?,?,?,?,?,?)',
+          L.scope, channel, key, L.game, JSON.stringify(T.a), JSON.stringify(T.b), win, uid, now())?.lastInsertRowid || 0) || null;
         T.result = win; T.resultBy = uid; refreshStats(L); return true;
       }
       case 'undo_result': { // marcou errado: devolve exatamente o que o resultado mudou
@@ -154,7 +160,8 @@ export function createLobby({ db, get, run, all, rnd = Math.random, now = () => 
           const won = (team === T.a) === (win === 'a');
           for (const u of team) run('UPDATE team_ratings SET rating=rating-?, games=MAX(0, games-1), wins=MAX(0, wins-?) WHERE scope=? AND game=? AND user_id=?', T.deltas[u] || 0, won ? 1 : 0, L.scope, key, u);
         }
-        T.result = null; T.deltas = null; refreshStats(L); return true;
+        if (T.matchId) run('DELETE FROM lobby_matches WHERE id=?', T.matchId);
+        T.result = null; T.deltas = null; T.matchId = null; refreshStats(L); return true;
       }
       case 'clear_teams': L.teams = null; return true;
     }

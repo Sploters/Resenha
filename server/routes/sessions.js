@@ -150,15 +150,19 @@ export function mountVoiceSessions(app, d) {
     // conquistas destravadas por quem está na noite pelo nome (respeitando a regra de jogos: só de quem aparece)
     n.achievements = names.size ? all(`SELECT u.user_id, u.appid, u.unlocked_at, g.title FROM ach_unlocks u LEFT JOIN ach_games g ON g.user_id=u.user_id AND g.platform=u.platform AND g.appid=u.appid
       WHERE u.user_id IN (${[...names].map(() => '?').join(',')}) AND u.unlocked_at>=? AND u.unlocked_at<=? ORDER BY u.unlocked_at LIMIT 30`, ...names, from, to) : [];
+    // partidas da noite (Times e fila, I9): as marcadas nesta sala durante a noite, se o servidor não desligou as rivalidades
+    n.matches = get('SELECT COALESCE(rivalries,1) r FROM guilds WHERE id=?', s.guild_id)?.r === 0 ? []
+      : all('SELECT * FROM lobby_matches WHERE channel_id=? AND at>=? AND at<=? ORDER BY at LIMIT 40', s.channel_id, from, to + 5 * 60e3).map(m => { try { return { id: m.id, name: m.game_name || m.game, a: JSON.parse(m.a), b: JSON.parse(m.b), win: m.win, at: m.at }; } catch { return null; } }).filter(Boolean);
     // linha do tempo: chegadas, clipes, pérolas e conquistas em ordem
     const tl = [];
     for (const m of n.members) tl.push({ t: Math.max(from, m.first_at), kind: 'join', user_id: m.id });
     for (const c of n.clip_list) tl.push({ t: c.created_at, kind: 'clip', clip_id: c.id, user_id: c.author_id, streamer_id: c.streamer_id, title: c.title });
     for (const p of n.pearls) tl.push({ t: p.created_at, kind: 'pearl', message_id: p.id, user_id: p.author_id, content: String(p.content || '').slice(0, 200) });
     for (const a of n.achievements) tl.push({ t: a.unlocked_at, kind: 'ach', user_id: a.user_id, title: a.title || '' });
+    for (const m of n.matches) tl.push({ t: m.at, kind: 'match', name: m.name, winners: m.win === 'a' ? m.a : m.b });
     n.timeline = tl.sort((a, b) => a.t - b.t);
     n.top_clip = [...n.clip_list].sort((a, b) => b.likes - a.likes)[0]?.id || null;
-    res.set('Cache-Control', 'no-store').json({ night: n, users: usersOf([...names, ...n.clip_list.flatMap(c => [c.author_id, c.streamer_id]), ...n.pearls.flatMap(p => [p.author_id, p.by_id])]) });
+    res.set('Cache-Control', 'no-store').json({ night: n, users: usersOf([...names, ...n.matches.flatMap(m => [...m.a, ...m.b]), ...n.clip_list.flatMap(c => [c.author_id, c.streamer_id]), ...n.pearls.flatMap(p => [p.author_id, p.by_id])]) });
   }));
   app.post('/api/nights/:id/gg', auth, wrap((req, res) => {
     const r = nightRow(req.uid, String(req.params.id)); if (!r) return bad(res, 'Noite não encontrada', 404);

@@ -125,6 +125,7 @@ function lobbyView(ui, redraw) {
       return h('div.lb-head', gi, slotsCtl(slots, (v) => { slots = v; }), h('button.btn', { onclick: () => { ui.editing = false; send({ op: 'open', game: gi.value.trim() || l.game, slots }); redraw(); } }, 'Salvar'), h('button.btn.link', { onclick: () => { ui.editing = false; redraw(); } }, 'Cancelar'));
     })()
     : h('div.lb-head', h('div.lb-title', icon('gamepad', 20), h('b', l.game), h('span.mut', `${l.slots} ${l.slots === 1 ? 'vaga' : 'vagas'} · rodada ${l.round}`)),
+      h('button.btn.link', { title: 'Quem mais ganhou de quem, melhores duplas e sequências (I9)', onclick: () => import('./rivalries.js').then(m => m.rivalriesModal(gid(), { game: keyOf(l.game) })) }, icon('crown', 14), 'Rivalidades'),
       h('button.btn.link', { onclick: () => { ui.editing = true; redraw(); } }, 'Editar'));
   const cols = h('div.lb-cols',
     h('div.lb-col', h('h4', `Jogando ${l.playing.length}/${l.slots}`), ...l.playing.map(u => person(u, stat(u))), ...Array.from({ length: Math.max(0, l.slots - l.playing.length) }, () => h('div.lb-p.empty', h('i', 'Vaga livre')))),

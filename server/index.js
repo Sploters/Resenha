@@ -40,6 +40,7 @@ import { mountPerf } from './perf.js';
 import { mountUx, uxSeen, uxFirst } from './ux.js';
 import { mountLfg, GAMES as LFG_GAMES } from './lfg.js';
 import { mountRadar } from './radar.js';
+import { mountRivalries } from './rivalries.js';
 import { mountOpenCritic } from './opencritic.js';
 import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
@@ -613,6 +614,7 @@ mountLfg(app, {
   isBanned: (gid, uid) => !!get('SELECT 1 x FROM bans WHERE guild_id=? AND user_id=?', gid, uid),
   joinGuild: (gid, uid) => joinGuild(gid, uid), guildFull: (uid, other) => other ? lim.guildJoinOther(uid) : lim.guildJoin(uid),
 });
+mountRivalries(app, { auth, wrap, bad, get, all, run, userPub }); // Rivalidades do grupo (I9, server/rivalries.js)
 mountRadar(app, { auth, wrap, wrapA, bad, get, all, run, newId, userPub, clean, audienceOf: lfgAudience, postDm: (a, b, c) => postDm(a, b, c) }); // Radar: scouting do Clash (server/radar.js)
 mountOpenCritic(app, { auth, wrapA, db }); // nota da crítica no popup do jogo (server/opencritic.js; só com OPENCRITIC_KEY)
 const discover = mountDiscover(app, { auth, dataDir: DATA_DIR }); // aba Descobrir: notícias, promoções e lançamentos (server/discover.js)
@@ -1277,7 +1279,7 @@ wss.on('connection', (ws) => {
         case 'ROOM_LOBBY': { // "Times e fila" (server/lobby.js): qualquer um da call mexe
           const c = currentVoice(uid); if (!c) return;
           const chx = get('SELECT guild_id FROM channels WHERE id=?', c), members = [...voice.get(c).entries()].sort((x, y) => x[1].at - y[1].at).map(([id]) => id).filter(id => !isBotUser(id));
-          const r = lobby.op(actOf(c), { uid, members, scope: chx?.guild_id || c }, d || {});
+          const r = lobby.op(actOf(c), { uid, members, scope: chx?.guild_id || c, channel: c }, d || {});
           if (r === 'full' || r === 'few') send(ws, 'ROOM_LOBBY_ERR', { code: r });
           else if (r) roomSend(c, 'ROOM_STATE', actState(c));
           break;
