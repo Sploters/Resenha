@@ -7,6 +7,7 @@ import { imageSize } from '../imgsize.js';
 import { VIDEO_KINDS } from '../thumbs.js';
 import { messageContent, isE2ee } from '../e2ee.js';
 import { uxFirst } from '../ux.js';
+import { linksOf } from '../media.js';
 
 export function mountMessages(app, d) {
   const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
@@ -257,6 +258,33 @@ export function mountMessages(app, d) {
       dispatch(channelAudience(ch), 'MESSAGE_UPDATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', m.id)), guild_id: ch.guild_id });
     }
     unlinkIfUnused(gone.url);
+    res.json({});
+  }));
+  // tira um link do texto da mensagem (aba Arquivos → Excluir): quem enviou ou quem tem "Gerenciar mensagens" (admin/cargo).
+  // "[texto](link)" vira só o texto; a mensagem some se ficar sem texto e sem anexos.
+  app.delete('/api/channels/:id/messages/:mid/links', auth, wrap((req, res) => {
+    const ch = channelFor(req, res); if (!ch) return;
+    const m = get('SELECT * FROM messages WHERE id=? AND channel_id=?', req.params.mid, ch.id);
+    if (!m || (m.author_id !== req.uid && !(ch.guild_id && can(ch.guild_id, req.uid, P.MANAGE_MESSAGES)))) return bad(res, 'Sem permissão', 403);
+    const url = String(req.query.url || req.body?.url || '');
+    if (!url || !linksOf(m.content).includes(url)) return bad(res, 'Link não encontrado', 404);
+    const esc = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const content = String(m.content || '')
+      .replace(new RegExp('\\[([^\\]]*)\\]\\(<?' + esc + '>?\\)', 'g'), '$1')
+      .replace(new RegExp('<' + esc + '>', 'g'), '')
+      .split(url).join('')
+      .replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    if (m.author_id !== req.uid) audit(ch.guild_id, req.uid, 'message_delete', m.author_id, `#${ch.name}: link ${url.slice(0, 180)}`);
+    if (!content && JSON.parse(m.attachments || '[]').length === 0) {
+      run('DELETE FROM messages WHERE id=?', m.id);
+      msglog.record('delete', ch, m, req.uid);
+      d.clips.dropClipsOfMessage(m.id);
+      dispatch(channelAudience(ch), 'MESSAGE_DELETE', { id: m.id, channel_id: ch.id, guild_id: ch.guild_id });
+    } else {
+      run('UPDATE messages SET content=?,edited_at=? WHERE id=?', content, Date.now(), m.id);
+      msglog.record('edit', ch, m, req.uid, content);
+      dispatch(channelAudience(ch), 'MESSAGE_UPDATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', m.id)), guild_id: ch.guild_id });
+    }
     res.json({});
   }));
   // manda uma mensagem como a pessoa, pelas mesmas regras da rota (mensagem agendada): { status, data }

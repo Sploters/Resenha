@@ -2,7 +2,7 @@
 // (imagens, vídeos, áudios, documentos, outros arquivos e links), agrupada por mês, com filtros de quem enviou, período,
 // canal e nome. Achar o PDF de três meses atrás sem rolar o chat. Dados: GET /api/media (server/media.js).
 import { h, icon, imgUrl, thumbUrl, bytes, skeleton, fsVideo, fitVideoModal } from './util.js';
-import { S, tryApi, toast, guild, user, nameOf, channelById, dmPeer, lightbox, modal, menu } from './state.js';
+import { S, tryApi, toast, guild, user, nameOf, channelById, dmPeer, lightbox, modal, menu, confirmBox, can, PERM } from './state.js';
 
 let ctx = {}; // injetado por app.js: go(gid, cid), jumpTo(mid)
 export const initFiles = (c) => { ctx = c; };
@@ -45,6 +45,18 @@ const jump = (it) => { ctx.go?.(channelById(it.channel_id)?.guild_id || '@me', i
 // clipe renomeado na galeria: baixa com o nome novo (o servidor usa o último pedaço do endereço como nome do arquivo)
 const dlUrl = (it) => (it.clip_id && /^\/files\/[^/]+\//.test(it.url) ? it.url.replace(/\/[^/]*$/, '/' + encodeURIComponent(it.name)) : it.url) + '?download=1';
 const dl = (it) => { const a = h('a', { href: dlUrl(it), download: it.name }); document.body.append(a); a.click(); a.remove(); };
+// excluir: quem enviou, ou no servidor quem tem "Gerenciar mensagens" (dono, administrador ou cargo com a permissão)
+const canDelete = (it) => { const gid = channelById(it.channel_id)?.guild_id; return it.author_id === S.me.id || (!!gid && can(gid, PERM.MANAGE_MESSAGES)); };
+async function remove(it) {
+  const link = it.kind === 'link', mine = it.author_id === S.me.id;
+  const text = (link ? `Tirar o link ${it.host || it.url} da mensagem` : `Excluir "${it.name}" do servidor`) + (mine ? '' : ` enviada por ${who(it.author_id)}`) + '? Isso não pode ser desfeito.';
+  if (!await confirmBox(link ? 'Excluir link' : 'Excluir arquivo', text, 'Excluir')) return;
+  const base = `/channels/${it.channel_id}/messages/${it.message_id}`;
+  const r = await tryApi('DELETE', link ? `${base}/links?url=${encodeURIComponent(it.url)}` : `${base}/attachments/${it.i}`);
+  if (!r) return;
+  toast(link ? 'Link excluído' : 'Arquivo excluído');
+  load(true);
+}
 function itemMenu(e, it) {
   e.preventDefault(); e.stopPropagation();
   menu(e, [
@@ -52,6 +64,7 @@ function itemMenu(e, it) {
     it.url && it.kind !== 'link' && { label: 'Baixar', fn: () => dl(it) },
     it.url && { label: 'Copiar link', fn: () => navigator.clipboard?.writeText(it.kind === 'link' ? it.url : new URL(it.url, location.href).href).then(() => toast('Link copiado')) },
     it.url && { label: 'Abrir em outra aba', fn: () => window.open(it.url, '_blank', 'noopener') },
+    canDelete(it) && (it.kind === 'link' || Number.isInteger(it.i)) && { label: 'Excluir', danger: true, fn: () => remove(it) },
   ]);
 }
 function open(it) {
