@@ -100,5 +100,13 @@ jobs:
             native/lc-audio/target
           key: cargo-${{ runner.os }}-${{ hashFiles('native/lc-stream/Cargo.lock', 'native/lc-audio/Cargo.lock') }}
 
+      # o cache acima é escolhido só pelo Cargo.lock: com o código do lc-audio mudado e o Cargo.lock igual, ele trazia de
+      # volta um lc-audio compilado antes, e os testes que usam o programa pronto (helper-test, frontwatch-test,
+      # speakoverlay-test) rodavam contra ele — o preparo de tests.json só compila quando o arquivo não existe. Aqui compila
+      # sempre (as dependências vêm do cache; só o lc-audio é refeito). Os testes do lc-stream já compilam por conta própria
+      - name: Compilar o lc-audio (os testes usam o programa pronto)
+        working-directory: native/lc-audio
+        run: cargo build --release --locked --quiet
+
       - name: Rodar os testes (parte ${{ matrix.parte }} de 3)
         run: node scripts/run-tests.mjs --shard ${{ matrix.parte }}/3
