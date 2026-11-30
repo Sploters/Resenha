@@ -5,9 +5,6 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
-- I10 · Som de entrada na call — aprovado em 2026-11-30 (conjunto 1)
-- I8 · Apelido e nota só seus — aprovado em 2026-11-30 (conjunto 1)
-- I13 · Levar para a turma (torneio e notícia) — aprovado em 2026-11-30 (conjunto 1)
 - I14 · Pedir para entrar no servidor de um amigo — aprovado em 2026-11-30 (conjunto 2)
 - I15 · Anúncio de LFG em dois toques — aprovado em 2026-11-30 (conjunto 2)
 - I12 · Platinou! A turma fica sabendo — aprovado em 2026-11-30 (conjunto 3)
@@ -16,6 +13,9 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 - I1 · Quem está falando, por cima do jogo — aprovado em 2026-11-30 (conjunto 5)
 
 ## Feitos
+- I13 · Levar para a turma (torneio e notícia) — feito em 2026-11-30 (commit a36de39)
+- I8 · Apelido e nota só seus — feito em 2026-11-30 (commit 44d24f5)
+- I10 · Som de entrada na call — feito em 2026-11-30 (commit 1b64a7c)
 - V12 · Status personalizado em duas linhas — feito em 2026-11-29 (commit fb024a7)
 - V13 · Rascunhos num cartão próprio em Privacidade — feito em 2026-11-29 (commit fb024a7)
 - V14 · No celular o submenu troca o menu, com voltar — feito em 2026-11-29 (commit fb024a7)

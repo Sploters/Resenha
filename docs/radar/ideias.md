@@ -10,12 +10,6 @@ Fora daqui de propósito: o que já está decidido no CONCORRENTES.md e no check
 
 ## Ideias
 
-### I10 · Som de entrada na call  — valor alto · esforço P
-**Para quem / quando:** todo mundo que entra na call da noite. A turma já usa o soundboard sem parar; um som próprio quando você chega vira marca de cada um (no Discord isso só existe para quem paga).
-**Como funciona:** Configurações → Soundboard → "Som ao entrar numa sala": escolhe um dos seus sons pessoais (ou um do servidor), com escolha diferente por servidor se quiser. Ao entrar na sala, o som toca para quem já está lá, no lugar do som normal de entrada. Cada um pode desligar "Ouvir o som de entrada dos outros" em Sons. Toca no máximo uma vez a cada 5 min por pessoa (entrou e saiu, não repete).
-**Encaixe no código:** os sons e o volume já estão em `public/soundboard.js` (`mySounds`, `findSound`, `trigger`), e o limite de uso em `server/sblimit.js`. O app de quem entra dispara o som pelo mesmo caminho do soundboard logo depois de conectar; `public/sounds.js` (perto da linha 99, que já trata "entrou e saiu antes do som de entrada") decide não tocar o som padrão quando chega um som de entrada.
-**Riscos / dúvidas:** som de 15 s inteiro é demais para entrada: cortar em 5 s? Em sala com time (Separar por times) só o próprio time ouve, igual ao soundboard. Não deve tocar em "Em espera" nem no bot de música.
-
 ### I11 · "Virar som" a partir do chat  — valor médio · esforço P
 **Para quem / quando:** alguém manda um áudio, mensagem de voz, vídeo ou clipe com uma frase marcante e a turma quer aquilo no soundboard. Hoje é preciso baixar o arquivo e subir de novo pelo "Novo som".
 **Como funciona:** clique direito num áudio, mensagem de voz, vídeo ou clipe → "Virar som…". Abre o mesmo editor de trecho do soundboard já com o arquivo carregado: escolhe os até 15 s, nome e emoji, e "Meus sons" ou "Sons do servidor" (para quem pode). O som novo leva um link para a mensagem de onde veio ("de onde é esse som?").
@@ -27,12 +21,6 @@ Fora daqui de propósito: o que já está decidido no CONCORRENTES.md e no check
 **Como funciona:** na aba Conquistas, uma faixa "Da turma" no topo: platinas e conquistas raras (menos de 5% dos jogadores) dos amigos e de quem divide servidor nos últimos 30 dias, com a arte do jogo e um botão de reagir (🏆 🔥 👏). No perfil de um amigo, em cada jogo que os dois têm, "Você 64% · Fulano 100%". Opcional por servidor: quem gerencia escolhe um canal onde a platina vira um cartão automático ("Fulano platinou Hollow Knight").
 **Encaixe no código:** as conquistas já sincronizam com data em `server/achievements.js` (tabela `ach_unlocks`, cálculo de `perfect` com `last_unlock`) e a regra de quem vê já existe (`canSee`, a mesma da biblioteca). A sincronização periódica pode marcar "virou 100% agora" e mandar um evento para o feed. Tela em `public/achievements.js`; o cartão no canal pode seguir o desenho dos cartões de evento (`public/events.js`). A Noite já põe conquistas na linha do tempo (`server/routes/sessions.js`), então a consulta existe.
 **Riscos / dúvidas:** a primeira sincronização de quem vincula a Steam traz anos de platinas de uma vez: só contar o que foi desbloqueado depois do vínculo. Platina "informada" (PlayStation/Xbox, sem prova) aparece com o selo de informado ou fica fora do canal automático? Quem está com jogos em "Ninguém" não entra.
-
-### I13 · Levar para a turma (torneio e notícia)  — valor médio · esforço P
-**Para quem / quando:** alguém vê em Jogos → Torneios um torneio de Valorant no sábado ou uma notícia de atualização do jogo da turma. Hoje o cartão só abre o site de fora; para chamar a turma é copiar o link e colar no servidor.
-**Como funciona:** no cartão do torneio, botão "Montar time": abre o formulário de evento já preenchido (nome do torneio, jogo, data e hora, link na descrição, vagas pelo formato 5v5/2v2 e o modelo de funções do jogo quando houver), escolhendo o servidor. No cartão da notícia, "Mandar no servidor": escolhe canal e um comentário, e vai como mensagem com a prévia do link.
-**Encaixe no código:** cartões em `public/discover.js` (`tourCard`, `newsCard`; o torneio já traz `game`, `slots`, `starts`, `format`); evento pelo `eventModal(gid, null, pre)` de `public/events.js`, que o Bora já usa preenchido; modelos em `ROLE_TEMPLATES`. Mandar a notícia pode reaproveitar a escolha de conversas do Encaminhar (`forwardModal` em `public/msgactions.js`).
-**Riscos / dúvidas:** o horário do torneio vem do feed (Challengermode) e pode mudar; deixar o link visível no evento. Inscrição continua no site do torneio (deixar claro no cartão).
 
 ### I14 · Pedir para entrar no servidor de um amigo  — valor alto · esforço M
 **Para quem / quando:** quem acabou de criar conta (5 novos na semana) e não tem convite na mão. O "Entrar com um convite" pede um link que a pessoa não tem; o texto manda "peça para alguém", e ela sai do app para pedir. O funil "criar ou entrar num servidor" fecha só 40%.
@@ -89,12 +77,6 @@ Fora daqui de propósito: o que já está decidido no CONCORRENTES.md e no check
 **Como funciona:** no quadro de uma transmissão, uma barrinha de reações rápidas (🔥 😂 😱 👏 💀 e os emojis do servidor). O emoji sobe flutuando por cima do vídeo para todos que assistem, com o nome de quem mandou, e quem transmite vê a contagem num canto. Muitas reações em poucos segundos ("a call explodiu") podem acionar o clipe automático que já existe. Opção de desligar as animações (Acessibilidade).
 **Encaixe no código:** mensagens leves pela sala (mesmo caminho dos traços de `public/board.js` sobre a transmissão), desenho no quadro de `public/stage.js`; ligação com `public/autoclip.js` como mais um sinal. Para quem transmite com o jogo na frente, dá para usar a mesma janela nativa da I1.
 **Riscos / dúvidas:** limite por pessoa (como a soundboard) para não cobrir o vídeo; não entrar na gravação do clipe (desenhar só na tela).
-
-### I8 · Apelido e nota só seus  — valor médio · esforço P
-**Para quem / quando:** aquele amigo que troca de nome todo mês, ou o cara do servidor que você nunca lembra quem é ("primo do João, joga de suporte"). Pedido antigo de usuários do Discord (apelidos para amigos).
-**Como funciona:** no perfil de qualquer pessoa, "Nota" (texto livre) e "Apelido para você". O apelido aparece no lugar do nome em todo lugar só para você (com o nome real ao passar o mouse); a nota aparece no cartão de perfil. Sincroniza entre aparelhos.
-**Encaixe no código:** guardar nas configurações da conta (`S.prefs`, que já sincronizam via `SETTINGS_UPDATE`) e aplicar em `nameOf` (`public/state.js`), que já é o ponto único dos nomes. Campo no cartão de perfil (`public/card.js`).
-**Riscos / dúvidas:** decidir a ordem: apelido seu > apelido do servidor > nome. Não aplicar em menções que você escreve (o texto enviado continua com o id).
 
 ### I9 · Rivalidades do grupo  — valor médio · esforço M
 **Para quem / quando:** depois do 5v5 interno (Times e fila), a resenha de "quem carrega quem" fica só na conversa; os resultados já são marcados, mas só viram a força V-D de cada um.
