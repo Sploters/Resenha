@@ -19,9 +19,11 @@ process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', protocolTimeout: 60000, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
+const consoleLog = []; // o que cada página escreveu no console: vai para a saída quando algo falha (o motivo não some)
 async function person(tok, blockDirect) {
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage(); await p.setViewport({ width: 1280, height: 800 });
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  p.on('console', m => { consoleLog.push(`${new Date().toISOString().slice(11, 23)} ${blockDirect ? 'bruno' : 'alice'} ${m.type()}: ${m.text().slice(0, 300)}`); if (consoleLog.length > 400) consoleLog.shift(); });
   await p.evaluateOnNewDocument((t, block) => {
     localStorage.lc_token = t; window.__toasts = [];
     new MutationObserver(() => { const e = document.getElementById('toast'); if (e && window.__toasts.at(-1) !== e.textContent) window.__toasts.push(e.textContent); }).observe(document, { childList: true, subtree: true });
@@ -135,7 +137,15 @@ try {
   // saiu: o microfone do túnel fecha para a Alice
   await B.evaluate(() => window.__lc.voice.leave());
   ok(await A.waitForFunction((idB) => !window.__lc.voice.peers.get(idB)?.audioEl, { timeout: 8000 }, idB).then(() => true, () => false), 'o Bruno saiu: a Alice não tem mais a voz dele');
-} catch (e) { ok(false, 'erro: ' + e.message); console.log(out.slice(-1500)); }
+} catch (e) { ok(false, 'erro: ' + e.message); }
+if (fails) { // diagnóstico: fim do log do servidor e do console das duas páginas
+  console.log('\n--- servidor (fim do log) ---\n' + out.slice(-6000));
+  console.log('--- console das páginas (fim) ---\n' + consoleLog.slice(-120).join('\n'));
+  for (const p of await browser.pages().catch(() => [])) {
+    const s = await p.evaluate(() => { const v = window.__lc?.voice; return v && { eu: window.__lc.S.me?.username, sala: v.channelId, tunel: !!v.tunnel, tunelPronto: !!v.tunnel?.ready, refazendo: v.recovering, erro: v.error, sfu: !!v.sfu, sfuPronto: !!v.sfu?.ready, avisos: window.__toasts?.slice(-5) }; }).catch(e => 'sem estado: ' + e.message);
+    console.log('estado:', JSON.stringify(s));
+  }
+}
 await browser.close();
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

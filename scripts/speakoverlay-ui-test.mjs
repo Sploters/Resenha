@@ -51,10 +51,21 @@ try {
   await join(pb, g.id, vch.id); await sleep(800);
   last = await pa.evaluate(() => window.__ov.at(-1));
   ok(last.people.length === 2 && last.note === 'beto entrou', 'aviso "beto entrou"', last);
-  // falando (simulado)
+  // falando (simulado): o nível da voz do beto que chega à Ana fica alto, e o medidor de verdade (voice.js poll, a cada
+  // 100 ms) marca quem fala. Antes o teste punha o id em voice.speaking à mão e o poll seguinte tirava de novo (o áudio
+  // de teste do beto quase sempre está em silêncio): o painel só via "aceso" se lesse antes disso
   const bid = last.people.find(p => p.name === 'beto').id;
-  await pa.evaluate((id) => { window.__lc.voice.speaking.add(id); }, bid); await sleep(400);
+  await pa.waitForFunction((id) => window.__lc.voice.analysers?.has(id), { timeout: 10000 }, bid).catch(() => { });
+  ok(await pa.evaluate((id) => {
+    const a = window.__lc.voice.analysers.get(id); if (!a) return false;
+    if (a.rx) a.rx.getSynchronizationSources = () => [{ audioLevel: 0.5, timestamp: performance.timeOrigin + performance.now() }];
+    else a.an.getByteTimeDomainData = (buf) => buf.fill(200);
+    return true;
+  }, bid), 'a Ana recebe a voz do beto (medidor de quem fala)');
+  await pa.waitForFunction((id) => window.__ov.at(-1)?.people.find(p => p.id === id)?.speaking === true, { timeout: 5000 }, bid).catch(() => { });
   ok((await pa.evaluate(() => window.__ov.at(-1))).people.find(p => p.id === bid).speaking === true, 'quem fala vai aceso');
+  await sleep(600);
+  ok((await pa.evaluate(() => window.__ov.at(-1))).people.find(p => p.id === bid).speaking === true, 'continua aceso enquanto fala');
   await pb.evaluate(() => window.__lc.voice.leave()); await sleep(1500);
   last = await pa.evaluate(() => window.__ov.at(-1));
   ok(last.people.length === 1 && last.note === 'beto saiu', 'aviso "beto saiu"', last);

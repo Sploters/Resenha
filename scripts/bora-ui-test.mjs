@@ -26,8 +26,13 @@ try {
   await A.click('#rail .rail-item.add'); await A.waitForSelector('.menu .it');
   await A.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Bora\?/.test(i.textContent)).click());
   await A.waitForSelector('.bora-modal .bora-chip');
-  await A.evaluate(() => { [...document.querySelectorAll('.bora-modal .bora-chip')].find(b => /Só resenhar/.test(b.textContent)).click(); });
-  await A.evaluate(() => { [...document.querySelectorAll('.bora-modal .bora-chip')].find(b => /^2/.test(b.textContent)).click(); });
+  // cada botão procurado só na sua linha e pelo texto exato: antes, /^2/ em todos os botões pegava o horário "20h" da linha
+  // "Quando" (que vem antes) quando o teste rodava entre ~15h e 20h, e o Bora saía "às 20:00" precisando de 3
+  const chipIn = (sec, label) => A.evaluate((sec, label) => {
+    const row = [...document.querySelectorAll('.bora-modal .bora-sec')].find(s => s.querySelector('b')?.textContent.startsWith(sec));
+    const b = row && [...row.querySelectorAll('.bora-chip')].find(x => x.textContent.trim() === label); b?.click(); return !!b;
+  }, sec, label);
+  ok(await chipIn('O quê', 'Só resenhar') && await chipIn('Quando', 'Agora') && await chipIn('Quantos precisam topar', '2 (eu + 1)'), 'Ana: escolhe Só resenhar, Agora e 2 (eu + 1)');
   await A.type('.bora-modal > input', 'quem topa uma resenha?');
   await sleep(200); await A.screenshot({ path: `${SH}/bora-janela.png` });
   await A.evaluate(() => document.querySelector('.bora-foot .btn.green').click());
