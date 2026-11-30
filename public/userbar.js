@@ -8,7 +8,7 @@ import { openFxPicker } from './fxui.js';
 import { fxInfo } from './voicefx.js';
 import { fxIcon } from './fxicons.js';
 import { h, icon, avatar } from './util.js';
-import { S, tryApi, user, guild, channelById, dmPeer, toast, modal, menu, savePrefs, focusOn, CH, chCan, chVisible, CH_KINDS, channelMuted } from './state.js';
+import { S, tryApi, user, guild, channelById, dmPeer, toast, modal, menu, savePrefs, focusOn, shownName, CH, chCan, chVisible, CH_KINDS, channelMuted } from './state.js';
 import { playInviteModal } from './callinvite.js';
 import { openBoraModal } from './bora.js';
 import { openDM } from './usermenu.js';
@@ -285,8 +285,8 @@ function qsMark(text, q) { // destaca o trecho que bateu
 }
 function qsItems() {
   const items = [], inCall = (cid) => [...S.voice.values()].filter(v => v.channel_id === cid).length, withDm = new Set();
-  for (const d of S.dms.values()) { const p = dmPeer(d); if (!p) continue; const u = user(p.id); withDm.add(u.id); items.push({ id: d.id, kind: 'dm', label: u.display_name, alt: u.username, lead: avatar(u, 24), hint: 'Mensagem direta', fn: () => go('@me', d.id) }); }
-  for (const r of S.rels.values()) if (r.type === 1 && r.user?.id && !withDm.has(r.user.id)) { const u = user(r.user.id); items.push({ id: 'u' + u.id, kind: 'dm', label: u.display_name, alt: u.username, lead: avatar(u, 24), hint: 'Amigo · abrir conversa', fn: () => openDM(u.id) }); }
+  for (const d of S.dms.values()) { const p = dmPeer(d); if (!p) continue; const u = user(p.id); withDm.add(u.id); items.push({ id: d.id, kind: 'dm', label: shownName(u.id), alt: u.display_name + ' ' + u.username, lead: avatar(u, 24), hint: 'Mensagem direta', fn: () => go('@me', d.id) }); }
+  for (const r of S.rels.values()) if (r.type === 1 && r.user?.id && !withDm.has(r.user.id)) { const u = user(r.user.id); items.push({ id: 'u' + u.id, kind: 'dm', label: shownName(u.id), alt: u.display_name + ' ' + u.username, lead: avatar(u, 24), hint: 'Amigo · abrir conversa', fn: () => openDM(u.id) }); }
   for (const g of S.guilds.values()) {
     for (const c of g.channels) {
       if (c.type === 4 || !chVisible(c)) continue;

@@ -284,7 +284,11 @@ export function loadMembers(gid) {
   }).finally(() => memberLoads.delete(gid));
   memberLoads.set(gid, p); return p;
 }
-export function nameOf(uid, gid) { return member(gid, uid)?.nickname || user(uid).display_name || user(uid).username; }
+// apelido só seu (perfil → "Apelido para você", I8): vale em todo lugar, só para você; sincroniza junto das preferências
+export const myNick = (uid) => (S.prefs.nicks && typeof S.prefs.nicks[uid] === 'string' && S.prefs.nicks[uid]) || '';
+export const shownName = (uid) => myNick(uid) || user(uid).display_name || user(uid).username;
+export function setMyNick(uid, v) { const n = (S.prefs.nicks ||= {}); v = String(v || '').trim().slice(0, 32); if (v) n[uid] = v; else delete n[uid]; S.prefs.nicks = { ...n }; savePrefs(); }
+export function nameOf(uid, gid) { return myNick(uid) || member(gid, uid)?.nickname || user(uid).display_name || user(uid).username; }
 // Cores dos cargos (Acessibilidade): 'name' pinta o nome, 'dot' põe uma bolinha da cor ao lado do nome (o nome fica na cor
 // do texto, sempre legível em qualquer tema), 'off' não mostra. roleColors=false é a opção antiga (liga/desliga).
 export const roleColorMode = () => S.prefs.roleColorMode || (S.prefs.roleColors === false ? 'off' : 'name');

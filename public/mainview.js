@@ -5,7 +5,7 @@ import { renderGuildEvents } from './events.js';
 import { renderGuildWishlist } from './games.js';
 import { h, icon, avatar, screenSkeleton } from './util.js';
 import { helpBtn } from './tips.js';
-import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan } from './state.js';
+import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick } from './state.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
 import { playTogetherBtn } from './playtogether.js';
@@ -79,7 +79,7 @@ export function renderMain() {
   const inCall = dm && callActive(ch.id), chatOpen = !vcChatHidden(ch);
   const top = h('div#topbar',
       h('button.ibtn.menu-btn', { 'aria-label': 'Menu', title: 'Menu', onclick: () => $('#app').classList.toggle('nav-open') }, icon('more')),
-      dm ? [h('span.hash', '@'), h('span', user(peer.id).display_name), h('div.status.s-' + user(peer.id).status, { style: { position: 'static', borderColor: 'transparent', width: '10px', height: '10px', minWidth: 0, minHeight: 0 } })]
+      dm ? [h('span.hash', '@'), h('span', { title: myNick(peer.id) ? user(peer.id).display_name : undefined }, shownName(peer.id)), h('div.status.s-' + user(peer.id).status, { style: { position: 'static', borderColor: 'transparent', width: '10px', height: '10px', minWidth: 0, minHeight: 0 } })]
         : post ? [h('button.ibtn.fo-back', { title: 'Voltar ao fórum', 'aria-label': 'Voltar ao fórum', onclick: () => go(ch.guild_id, ch.parent_id) }, icon('arrowr', 20)), h('span.hash', icon('forum', 22)),
           h('button.fo-crumb', { onclick: () => go(ch.guild_id, ch.parent_id) }, forumOfPost(ch) ? chName(forumOfPost(ch)) : 'Fórum'), h('span.fo-crumbsep', '›'), h('span.fo-crumbt', { title: ch.name }, ch.name)]
         : [h('span.hash', chIcon(ch, 24)), h('span', { title: ch.name }, chName(ch)),
@@ -107,7 +107,7 @@ export function renderMain() {
       vc && h('div#vcall', top, h('div#stage')),
       chatOpen && h('div#chat' + (vc ? '.side' : '') + (post ? '.fo-chat' : ''),
         vc && h('div.vchead', h('span.vcico', icon('dm', 20)), h('span.vctitle', { title: ch.name }, chName(ch)), h('button.ibtn', { title: 'Fechar chat', onclick: () => toggleVcChat(ch) }, icon('x'))),
-        inCall && h('div#stage.dmstage'), dm && h('div#e2-bar.hidden'), threadWatch(h('div#msgs')), h('div#typing'), composer(ch, dm ? '@' + user(peer.id).display_name : post ? null : (vc ? 'chat de ' : '#') + chName(ch))),
+        inCall && h('div#stage.dmstage'), dm && h('div#e2-bar.hidden'), threadWatch(h('div#msgs')), h('div#typing'), composer(ch, dm ? '@' + shownName(peer.id) : post ? null : (vc ? 'chat de ' : '#') + chName(ch))),
       !dm && !vc && S.membersOpen && h('div#members'),
       dm && S.prefs.dmPanel !== false && h('div#dmpanel'))].filter(Boolean));
   if (dm && S.prefs.dmPanel !== false) renderDmPanel(peer.id);

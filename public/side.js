@@ -3,7 +3,7 @@ import { liveIn, boraCard } from './bora.js';
 import { onbRow } from './onboarding.js';
 import { fxBadge } from './fxui.js';
 import { h, morph, icon, avatar, clock, sameDay, debounce, imgUrl, whenGone } from './util.js';
-import { S, user, guild, channelById, nameOf, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast } from './state.js';
+import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast } from './state.js';
 import { playSound } from './sounds.js';
 import { previewHooks, hidePreview } from './chpreview.js';
 import { chName } from './chnames.js';
@@ -49,7 +49,7 @@ export function renderSide() {
     head = h('div#side-head.sh-plain.dm-head', h('label.dm-q', icon('search', 14), findInput),
       h('button.dm-sort', { type: 'button', 'aria-label': 'Ordenar conversas: ' + sortL, 'data-tn': 'Ordenar conversas', 'data-td': `Agora: ${sortL}. Clique para trocar (recentes, não lidas ou por nome)`, onclick: (e) => dmSortMenu(e) }, icon('sort', 18)));
     const q = dmFind.q.trim().toLowerCase();
-    const all = sortedDMs().filter(d => !q || (user(dmPeer(d).id).display_name + ' ' + user(dmPeer(d).id).username).toLowerCase().includes(q));
+    const all = sortedDMs().filter(d => !q || (shownName(dmPeer(d).id) + ' ' + user(dmPeer(d).id).display_name + ' ' + user(dmPeer(d).id).username).toLowerCase().includes(q));
     const pins = pinnedDMs(), pinned = pins.map(id => all.find(d => dmPeer(d)?.id === id)).filter(Boolean), rest = all.filter(d => !pinned.includes(d));
     list = h('div#side-list.dmlist',
       pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Fixadas'), ...pinned.map(d => dmRow(d, true)),
@@ -213,7 +213,7 @@ const dmFind = { q: '' };
 function sortedDMs() {
   const all = [...S.dms.values()].filter(d => dmPeer(d));
   const by = S.prefs.dmSort || 'recent', recent = (a, b) => (lastTime(b) - lastTime(a)) || (lastActivity(b) > lastActivity(a) ? 1 : -1);
-  if (by === 'name') return all.sort((a, b) => user(dmPeer(a).id).display_name.localeCompare(user(dmPeer(b).id).display_name));
+  if (by === 'name') return all.sort((a, b) => shownName(dmPeer(a).id).localeCompare(shownName(dmPeer(b).id)));
   if (by === 'unread') return all.sort((a, b) => (!!S.unread[b.id] - !!S.unread[a.id]) || recent(a, b));
   return all.sort(recent);
 }
@@ -240,7 +240,7 @@ const dmObs = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecti
 function dmRow(dm, pin) {
   const p = dmPeer(dm), u = user(p.id), un = S.mentions[dm.id];
   return h('div.ch.dmrow' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] ? '.unread' : ''), { onclick: () => go('@me', dm.id), oncontextmenu: (e) => userMenu(e, p.id), ...previewHooks(dm) },
-    avatar(u, 36, { ring: 'var(--bg-sec)' }), styleName(h('span.name', u.display_name), u.name_style), un > 0 && h('span.pill', un),
+    avatar(u, 36, { ring: 'var(--bg-sec)' }), styleName(h('span.name', shownName(u.id)), u.name_style), un > 0 && h('span.pill', un),
     pin && h('button.dmpin', { type: 'button', title: 'Desafixar', 'aria-label': 'Desafixar conversa', onclick: (e) => { e.stopPropagation(); togglePinDM(p.id); } }, icon('pin', 22)));
 }
 // tela inicial de Mensagens (botão de Mensagens na barra): em vez de pular para uma conversa, mostra as recentes em

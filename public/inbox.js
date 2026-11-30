@@ -1,7 +1,7 @@
 // Painéis por cima do chat: fixadas, busca do canal, notificações do canal e caixa de entrada (menções e pedidos).
 import { dealsUnseen, dealsList, markDealsSeen } from './games.js';
 import { h, icon, avatar, clock, dayLabel, sameDay, busy, skeleton, imgUrl } from './util.js';
-import { S, tryApi, user, guild, channelById, nameOf, dmPeer, toast, menu, popout, closeFloating, channelMuted, channelUnmuted, setChannelUnmuted, savePrefs, muteOn, muteValue, MUTE_TIMES } from './state.js';
+import { S, tryApi, user, guild, channelById, nameOf, shownName, dmPeer, toast, menu, popout, closeFloating, channelMuted, channelUnmuted, setChannelUnmuted, savePrefs, muteOn, muteValue, MUTE_TIMES } from './state.js';
 import { chName } from './chnames.js';
 import { stagger } from './motion.js';
 import { $ } from './gateway.js';
@@ -104,7 +104,7 @@ export async function showInbox(e) {
     const open = () => { closeFloating(); go(g ? g.id : '@me', ch.id); };
     box.append(h('div.ib-head',
       g ? (g.icon ? h('img.ib-gi', { src: imgUrl(g.icon, 32), alt: '' }) : h('span.ib-gi', initialsOf(g.name))) : avatar(user(peer.id), 32, { status: false }),
-      h('div.ib-name', { onclick: open }, h('b', !dm && icon('hash', 14), dm ? user(peer.id).display_name : chName(ch)), h('small', g ? g.name + (cat ? ' › ' + cat.name : '') : 'Mensagem direta')),
+      h('div.ib-name', { onclick: open }, h('b', !dm && icon('hash', 14), dm ? shownName(peer.id) : chName(ch)), h('small', g ? g.name + (cat ? ' › ' + cat.name : '') : 'Mensagem direta')),
       h('button.ib-btn', { title: 'Marcar como lido', onclick: () => { ack(ch.id, true); box.remove(); if (!body.querySelector('.ib-box')) draw(); } }, icon('check', 16)),
       h('button.ib-btn.ib-fold', { title: 'Recolher', onclick: () => box.classList.toggle('folded') }, icon('caret', 16))), list);
     tryApi('GET', `/channels/${ch.id}/messages?limit=${Math.min(Math.max(u.count || 1, 1), 10)}`).then(msgs => {

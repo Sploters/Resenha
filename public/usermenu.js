@@ -3,7 +3,7 @@ import { openMyMessages } from './mymessages.js';
 import { fxInfo } from './voicefx.js';
 import { userGamesModal } from './games.js';
 import { h, icon, avatar, framePos, initials, imgUrl, publicOrigin } from './util.js';
-import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored } from './state.js';
+import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored, myNick, setMyNick } from './state.js';
 import { volumeControl } from './quick.js';
 import { chName } from './chnames.js';
 import { canCallInvite, sendCallInvite } from './callinvite.js';
@@ -21,6 +21,8 @@ import { joinVoice, voiceToggle } from './userbar.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
 // =============== Perfil / menus de usuário ===============
+// apelido só seu mudou: redesenha lista de conversas, membros e o chat aberto com o nome novo
+const nickChanged = () => { renderSide(); import('./members.js').then(x => x.renderMembers?.()).catch(() => { }); import('./mainview.js').then(x => { if (S.view?.cid) x.renderMain(); }); };
 let profileSeq = 0; // clicar em A e logo em B: o cartão de A chegando depois não cobre o de B
 export async function profile(anchor, uid, gid) {
   if (botOf(uid)) return openBot(anchor, uid);
@@ -36,8 +38,9 @@ export async function profile(anchor, uid, gid) {
       h('button.btn', { style: { flex: 1 }, onclick: () => openDM(uid) }, 'Mensagem'),
       rt === 0 && h('button.btn.grey', { onclick: async () => { await tryApi('POST', '/relationships', { username: u.username }); closeFloating(); toast('Pedido de amizade enviado'); } }, 'Adicionar amigo'),
       rt === 3 && h('button.btn.green', { onclick: async () => { await tryApi('PUT', `/relationships/${uid}`, {}); closeFloating(); } }, 'Aceitar'));
-  const extra = [u.mutual_guilds?.length > 0 && !isMe && [h('h4', 'Servidores em comum'), h('p', u.mutual_guilds.map(x => x.name).join(', '))], actions];
-  const node = profileCard(u, { nickname: m?.nickname, roles, extra, onImage: () => { closeFloating(); isMe ? openFullProfile() : openUserProfile(uid, gid); } }); // clicar na foto/banner abre o perfil completo (o próprio abre o editor)
+  const note = !isMe && S.prefs.notes?.[uid];
+  const extra = [note && [h('h4', 'Sua nota'), h('p.pnote', { style: { whiteSpace: 'pre-wrap' } }, note)], u.mutual_guilds?.length > 0 && !isMe && [h('h4', 'Servidores em comum'), h('p', u.mutual_guilds.map(x => x.name).join(', '))], actions];
+  const node = profileCard(u, { nickname: (!isMe && myNick(uid)) || m?.nickname, roles, extra, top: !isMe && myNick(uid) ? h('small.pnick-real', { title: 'Apelido que só você vê' }, `Seu apelido para ${m?.nickname || u.display_name}`) : null, onImage: () => { closeFloating(); isMe ? openFullProfile() : openUserProfile(uid, gid); } }); // clicar na foto/banner abre o perfil completo (o próprio abre o editor)
   popout(anchor, node, anchor.closest('#members') || anchor.closest('.msg') ? 'left' : 'right');
 }
 // perfil completo de outra pessoa (clicar na foto/banner do cartão): banner e dados à esquerda, atividade e itens em comum à direita
@@ -69,11 +72,13 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const grow = () => { note.style.height = '0'; note.style.height = note.scrollHeight + 'px'; };
   note.oninput = grow;
   note.onchange = () => { const v = note.value.trim(); if (v) notes[uid] = v; else delete notes[uid]; savePrefs(); };
+  const nick = h('input.upnick', { placeholder: 'Como você quer ver o nome dessa pessoa', maxLength: 32, value: myNick(uid), 'aria-label': 'Apelido para você' });
+  nick.onchange = () => { setMyNick(uid, nick.value); nickChanged(); toast(nick.value.trim() ? 'Apelido salvo: só você vê' : 'Apelido removido'); };
   const emoji = u.status_emoji && /^<:/.test(u.status_emoji) ? null : u.status_emoji;
   const left = h('main.upleft',
     h('div.uphead', banner, h('div.upav', av)),
     h('div.upbody',
-      h('h2', styleName(h('span', m?.nickname || u.display_name), u.name_style)),
+      h('h2', styleName(h('span', { title: myNick(uid) ? `Apelido só seu · nome: ${m?.nickname || u.display_name}` : undefined }, myNick(uid) || m?.nickname || u.display_name), u.name_style)),
       h('div.un', u.username + (u.pronouns ? ' • ' + u.pronouns : '') + (u.status && u.status !== 'offline' ? ' • ' + STATUS_TXT[u.status] : '')),
       (u.custom_status || emoji) && h('p.cstat', emoji && h('span', emoji + ' '), u.custom_status),
       h('div.upbtns',
@@ -84,6 +89,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
       sec('Na Resenha desde', h('p', date(u.created_at))),
       m?.joined_at && sec(`Membro de ${g.name} desde`, h('p', date(m.joined_at))),
       roles.length > 0 && sec('Cargos', h('div.chips', roles.map(r => h('span.chip', h('i.dot', { style: { background: r.color } }), r.name)))),
+      uid !== S.me.id && sec('Apelido para você', nick),
       sec('Nota (só você vê)', note)));
   // abas: atividade (sala de voz atual) e o que vocês têm em comum
   const vs = S.voice.get(uid), vch = vs && channelById(vs.channel_id), vg = vch && [...S.guilds.values()].find(x => x.channels.some(c => c.id === vch.id));
@@ -239,6 +245,7 @@ export function userMenu(e, uid, gid) {
     userWatchItem(uid),
     { label: 'Convidar para Servidor', fn: () => inviteToServer(uid) },
     { label: 'Jogos e wishlist', fn: () => userGamesModal(uid) },
+    { label: myNick(uid) ? 'Mudar apelido para você…' : 'Apelido para você…', hint: 'Só você vê', fn: async () => { const n = await promptBox('Apelido para você', `Só você vê. Vazio volta para "${member(gid, uid)?.nickname || user(uid).display_name}".`, myNick(uid)); if (n != null) { setMyNick(uid, n); nickChanged(); } } },
     rt === 1 ? { label: 'Remover Amizade', danger: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
       : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido de Amizade', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
@@ -252,7 +259,7 @@ export function userMenu(e, uid, gid) {
     voice?.peers.get(uid)?.screenAudioEl && { node: volumeControl(voice, uid, 'screen') },
     g && '-',
     ...voiceModItems(gid, uid), voiceModItems(gid, uid).length > 0 && '-',
-    g && can(gid, PERM.MANAGE_ROLES) && outranks(gid, uid) && { label: 'Apelido…', fn: async () => { const n = await promptBox('Alterar apelido', 'Apelido', member(gid, uid)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${gid}/members/${uid}`, { nickname: n }); } },
+    g && can(gid, PERM.MANAGE_ROLES) && outranks(gid, uid) && { label: 'Apelido no servidor…', fn: async () => { const n = await promptBox('Apelido no servidor', 'Apelido', member(gid, uid)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${gid}/members/${uid}`, { nickname: n }); } },
     g && can(gid, PERM.MODERATE) && outranks(gid, uid) && (timedOutUntil(gid, uid) ? { label: 'Remover castigo', fn: () => removeTimeout(gid, uid) } : { label: 'Castigo…', danger: true, fn: () => timeoutDialog(gid, uid) }),
     g && can(gid, PERM.BAN) && outranks(gid, uid) && { label: 'Banir…', danger: true, fn: () => banDialog(gid, uid) },
     g && can(gid, PERM.KICK) && outranks(gid, uid) && { label: 'Expulsar', danger: true, fn: async () => { if (await confirmBox('Expulsar membro', `Expulsar ${user(uid).display_name}?`, 'Expulsar')) tryApi('DELETE', `/guilds/${gid}/members/${uid}`); } },
