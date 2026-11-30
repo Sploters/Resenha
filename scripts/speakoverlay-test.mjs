@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
-const exe = ['release', 'debug'].map(k => path.resolve(`native/lc-audio/target/${k}/lc-audio`)).find(f => fs.existsSync(f));
+// o mais novo entre release e debug: um release velho não passa na frente do debug que acabou de ser compilado
+const exe = ['release', 'debug'].map(k => path.resolve(`native/lc-audio/target/${k}/lc-audio`)).filter(f => fs.existsSync(f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 if (!exe) { console.error('falta o lc-audio (cargo build em native/lc-audio)'); process.exit(2); }
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'overlay-')), LOG = path.join(dir, 'overlay.log');
 const env = { ...process.env, LC_OVERLAY_TEST: LOG };
@@ -31,7 +32,10 @@ const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(2, 0); ihdr.writeUInt32BE(2, 4
 const raw = Buffer.from([0, 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255]);
 const avatarB64 = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
 try {
-  ok((await ov.capable()) === true, 'programa nativo sabe desenhar o painel');
+  const capable = await ov.capable();
+  ok(capable === true, 'programa nativo sabe desenhar o painel');
+  // lc-audio compilado antes do painel (overlay.rs): diz isso em vez de seguir e cair num TypeError mais abaixo
+  if (capable !== true) throw new Error(`${path.relative('.', exe)} não anuncia o painel ("overlay" no hello): programa antigo? Recompile com cargo build --release em native/lc-audio`);
   const people = [{ id: 'a', name: 'Ana', speaking: true, color: '#23a55a' }, { id: 'b', name: 'Beto', speaking: false }];
   ov.avatar('a', avatarB64);
   ov.set({ on: true, corner: 'br', people, note: '' }); await sleep(400);

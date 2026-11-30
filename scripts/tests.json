@@ -81,6 +81,16 @@
         "--quiet"
       ],
       "cwd": "native/lc-audio"
+    },
+    "speakoverlay-test": {
+      "needs": "native/lc-audio/target/release/lc-audio",
+      "run": [
+        "cargo",
+        "build",
+        "--release",
+        "--quiet"
+      ],
+      "cwd": "native/lc-audio"
     }
   },
   "off": {},
