@@ -118,7 +118,7 @@ const botIds = new Map(); // bots (música) não entram no lobby
 const isBotUser = (id) => { if (!botIds.has(id)) botIds.set(id, !!get("SELECT 1 x FROM users WHERE id=? AND username LIKE 'bot\\_%' ESCAPE '\\'", id)); return botIds.get(id); };
 const actState = (c) => { const a = actOf(c); return { channel_id: c, wb: a.wb, code: a.code, boards: a.boards, spot: a.spot, spot_by: a.spotBy, lobby: lobby.state(a.lobby), rpg: !!a.rpg }; };
 // Mesa de RPG (server/rpg.js): cada um recebe a sua visão (o mestre vê inimigos escondidos e rolagens secretas)
-const rpg = createRpg({ db, get, run });
+const rpg = createRpg({ db, get, run, all });
 const roomIds = (c) => [...(voice.get(c)?.keys() || [])].filter(id => !isBotUser(id));
 // a mesa escreve nos canais da campanha (rolagens, cenas, personagens) em nome de quem fez: só no mesmo servidor da sala
 // e só se essa pessoa pode mandar mensagem (e anexar, quando vai imagem) naquele canal
@@ -637,7 +637,7 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+eventsSvc = mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
 const forum = mountForum(app, { auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
 mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias

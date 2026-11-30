@@ -30,7 +30,7 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
+export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -66,6 +66,7 @@ export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, di
   function changed(e) {
     const ev = eventObj(e), ids = guildMemberIds(e.guild_id);
     dispatch(ids, 'EVENT_UPDATE', { event: ev });
+    try { onChange(e); } catch { } // a mesa de RPG da sala mostra a próxima sessão (I5)
     const m = e.message_id && get('SELECT * FROM messages WHERE id=?', e.message_id);
     if (m) dispatch(ids, 'MESSAGE_UPDATE', { ...messageObj(m), guild_id: e.guild_id });
     return ev;

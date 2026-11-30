@@ -282,6 +282,22 @@ try {
   await pa.evaluate(() => window.__lc.voice.send('ROOM_ACT', { act: 'rpg', on: true })); await sleep(800);
   ok(/Bruk/.test(await st(pb)), 'reabrir traz a campanha de volta');
   
+  // ---------- "Anteriormente…" e a próxima sessão (I5) ----------
+  await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  ok(await click(pa, '.rpg-action', /Anteriormente/), 'mestre tem o botão "Anteriormente…"');
+  await pa.waitForSelector('.modal textarea.rpg-recap', { timeout: 5000 }).catch(() => { });
+  ok(!!await pa.$('.modal textarea.rpg-recap'), 'abre o rascunho para revisar');
+  await pa.evaluate(() => { const t = document.querySelector('.modal textarea.rpg-recap'); t.value = 'Anteriormente: a taverna pegou fogo.'; });
+  if (process.env.SHOT) { await sleep(600); await pa.screenshot({ path: process.env.SHOT }); }
+  await click(pa, '.modal button', /Mostrar para todos/); await sleep(800);
+  ok(/a taverna pegou fogo/.test(await pb.evaluate(() => document.querySelector('.rpgtile')?.innerText || '')), 'o jogador vê o "Anteriormente…" na tela');
+  await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  await click(pa, '.rpg-action', /Marcar a próxima/); await sleep(800);
+  const ev = await pa.evaluate(() => { const m = [...document.querySelectorAll('.modal')].at(-1); const sel = [...m.querySelectorAll('select')].find(s => [...s.options].some(o => o.textContent === 'Nenhuma')); return { title: m.querySelector('input')?.value, room: sel?.selectedOptions[0]?.textContent, desc: m.querySelector('textarea')?.value }; });
+  ok(/próxima sessão/.test(ev.title || '') && ev.room === vch.name && /Jogadores: beto/.test(ev.desc || ''), '"Marcar a próxima" abre o evento com a sala e quem jogou', ev);
+  await click(pa, '.modal button', /^Criar|^Salvar|^Marcar|^Publicar/); await sleep(1000);
+  await click(pa, '.rpg-tab', /^Mesa/); await sleep(800);
+  ok(await pb.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')) || await pa.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')), 'a próxima sessão aparece no topo da mesa');
   ok(!errs.length, 'sem erros de página', errs);
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser.close(); srv.kill(); }

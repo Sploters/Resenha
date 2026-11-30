@@ -3293,3 +3293,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .nt-matches { display: flex; flex-direction: column; gap: 6px; }
 .nt-match { padding: 8px 10px; border-radius: 8px; background: var(--bg-sec); } .nt-match small { color: var(--text-muted); }
 .nt-mvs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .nt-mvs .won { color: var(--header); font-weight: 700; }
+/* Mesa de RPG: "Anteriormente…" e a próxima sessão (I5) */
+.rpg-next { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sec); border: 1px solid var(--divider); border-left: 3px solid var(--brand, #5865f2); margin-bottom: 10px; }
+.rpg-next > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rpg-next b { color: var(--header); }
+.rpg-recap { width: 100%; min-height: 220px; resize: vertical; font: inherit; line-height: 1.5; }

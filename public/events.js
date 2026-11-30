@@ -200,7 +200,7 @@ export function eventModal(gid, ev = null, pre = null) {
   const cover = coverPicker(gid, ev, game);
   const when = h('input', { type: 'datetime-local', value: localInput(ev?.starts_at || (pre?.starts > Date.now() ? pre.starts : 0) || def.getTime()) });
   const dur = h('select', DUR.map(([v, l]) => h('option', { value: v, selected: v === (ev?.duration_min || 120) }, l)));
-  const room = h('select', h('option', { value: '' }, 'Nenhuma'), voices.map(c => h('option', { value: c.id, selected: ev ? ev.channel_id === c.id : c === voices[0] }, c.name)));
+  const room = h('select', h('option', { value: '' }, 'Nenhuma'), voices.map(c => h('option', { value: c.id, selected: ev ? ev.channel_id === c.id : pre?.channel_id ? pre.channel_id === c.id : c === voices[0] }, c.name)));
   const ann = !ev && h('select', h('option', { value: '' }, 'Não anunciar (só na tela Eventos)'), texts.map(c => h('option', { value: c.id, selected: S.view.gid === gid && S.view.cid === c.id ? true : c === texts[0] }, '#' + c.name)));
   const slots = h('input', { type: 'number', min: 0, max: 100, value: ev?.slots || pre?.slots || '', placeholder: 'Sem limite' });
   const desc = h('textarea', { maxLength: 1000, rows: 3, placeholder: 'Detalhes: modo, quem leva o quê… (opcional)' }, ev?.description || pre?.description || '');

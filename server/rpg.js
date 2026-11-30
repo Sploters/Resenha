@@ -76,7 +76,7 @@ const condClean = (x) => ({ name: clip(x?.name, 30), desc: clip(x?.desc, 200), g
   adv: ADV(x?.adv), on: x?.on === 'atk' || x?.on === 'test' ? x.on : 'all', bonus: exprOk(x?.bonus, true), vs: ADV(x?.vs), tick: exprOk(x?.tick), heal: exprOk(x?.heal), skip: !!x?.skip });
 // canais da campanha que a mesa usa (ids de canais do mesmo servidor da sala)
 export const LINK_KEYS = ['dados', 'cenas', 'chars', 'notas', 'musica', 'memes'];
-const SCENE_KINDS = ['personagem', 'lugar', 'situacao', 'item', 'outro'];
+const SCENE_KINDS = ['personagem', 'lugar', 'situacao', 'item', 'outro', 'anteriormente'];
 // {v}/{m}: valor do atributo do teste; {ATRIBUTO}: valor daquele atributo da ficha (para "quantos dados")
 const fillRoll = (expr, vals, v, dflt = 0) => String(expr).replace(/\{([\p{L}\d_]+)\}/gu, (m0, k) => {
   if (k === 'v' || k === 'm') return String(v ?? dflt);
@@ -161,7 +161,7 @@ export const mod = (score) => Math.floor((score - 10) / 2);
 export const prof = (level) => 2 + Math.floor((Math.max(1, Math.min(20, level || 1)) - 1) / 4);
 export const narr = (cur, max) => { const f = max > 0 ? cur / max : 0; return cur <= 0 ? 'Derrotado' : f >= 1 ? 'Ileso' : f > .75 ? 'Arranhado' : f > .5 ? 'Ferido' : f > .25 ? 'Muito ferido' : 'Quase caindo'; };
 
-export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.now() }) {
+export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now = () => Date.now() }) {
   db.exec('CREATE TABLE IF NOT EXISTS rpg_tables(channel_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)');
   const tables = new Map(); // channelId -> mesa carregada
   const id = () => Math.floor(rnd() * 36 ** 8).toString(36).padStart(8, '0');
@@ -341,7 +341,38 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
       skills: T.skills, economy: T.economy, reactions: T.reactions, insp: T.insp, rest: T.rest, nat: T.nat,
       chars, active: T.active, foes, combat, log: logv, asks, events: T.events,
       offers: gm ? T.offers : T.offers.filter(o => charOf(T, o.char)?.owner === uid),
-      journal: gm ? T.journal : T.journal.filter(j => !j.priv) };
+      journal: gm ? T.journal : T.journal.filter(j => !j.priv),
+      ...(gm && T.recapDraft ? { recap: T.recapDraft } : {}), next: nextOf(c) };
+  }
+  // ---------- "Anteriormente na campanha" e a próxima sessão (I5) ----------
+  // A última sessão = a última noite encerrada nesta sala (voice_sessions, server/sessions.js); sem nenhuma, desde o último
+  // "Anteriormente…" mostrado (ou 14 dias). O rascunho sai do histórico e do diário, por regras (nada de IA): missões,
+  // decisões, cenas, críticos e falhas críticas, inimigos derrotados. Só o que os jogadores viram (nada do mestre).
+  function recapWindow(T, c) {
+    let s = null; try { s = get('SELECT started_at, ended_at FROM voice_sessions WHERE channel_id=? AND ended_at IS NOT NULL ORDER BY ended_at DESC LIMIT 1', c); } catch { /* sem a tabela (testes) */ }
+    if (s && s.ended_at > (T.recapAt || 0)) return { from: s.started_at, to: s.ended_at, night: true };
+    return { from: T.recapAt || now() - 14 * 864e5, to: now() };
+  }
+  function recapDraft(T, from, to) {
+    const inWin = (t) => t >= from && t <= to, L = T.log.filter(e => inWin(e.at) && !e.gm && !e.priv);
+    const uniq = (a) => [...new Set(a)];
+    const quests = uniq(L.filter(e => e.kind === 'journal' && /miss[ãa]o/i.test(e.text)).map(e => e.text));
+    const decisions = T.journal.filter(j => j.kind === 'decisao' && !j.priv && inWin(j.at)).map(j => `${j.title}${j.text ? ': ' + j.text : ''}`);
+    const scenes = uniq(L.filter(e => e.kind === 'scene' && /^(Cena|Apresentou): /.test(e.text) && !/^Cena: Anteriormente/.test(e.text)).map(e => e.text.replace(/^Cena: /, '').replace(/^Apresentou: /, 'Conheceram ')));
+    const who = (e) => `${e.who || (e.uid === T.gm ? 'o mestre' : 'alguém')}${e.label && e.label !== e.roll?.expr ? ` (${e.label})` : ''}`;
+    const crits = L.filter(e => e.kind === 'roll' && e.roll?.crit).map(who), fumbles = L.filter(e => e.kind === 'roll' && e.roll?.fumble).map(who);
+    const downs = uniq(L.filter(e => e.down).map(e => e.down));
+    const sec = (t, list) => (list.length ? `${t}\n${list.slice(0, 12).map(x => '• ' + x).join('\n')}` : null);
+    const parts = [sec('Missões', quests), sec('Decisões', decisions), sec('Cenas', scenes), sec('Inimigos derrotados', downs),
+      sec('Críticos', crits), sec('Falhas críticas', fumbles)].filter(Boolean);
+    return parts.length ? parts.join('\n\n') : '';
+  }
+  function nextOf(c) {
+    try { return nextRow(c); } catch { return null; } // sem a tabela de eventos (testes da mesa)
+  }
+  function nextRow(c) {
+    const e = get('SELECT id, title, starts_at, guild_id FROM events WHERE channel_id=? AND cancelled_at IS NULL AND starts_at>? ORDER BY starts_at LIMIT 1', c, now() - 2 * 3600e3);
+    return e ? { id: e.id, title: e.title, starts_at: e.starts_at, guild_id: e.guild_id, going: get('SELECT COUNT(*) n FROM event_rsvps WHERE event_id=?', e.id)?.n || 0 } : null;
   }
 
   // abre a mesa da sala: nova (quem abriu é o mestre) ou a guardada; o mestre que não está na chamada passa a vez
@@ -629,7 +660,7 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
           else if (!t.shown) log(T, uid, 'hp', `${txt} (${p.cur}/${p.max})`, { gm: true });
           else { // a frase pública segue o modo de vida do inimigo
             const pub = t.mode === 'show' ? `${txt} (${p.cur}/${p.max})` : t.mode === 'hidden' ? (diff < 0 ? `${txt}` : `${nm(t)} se recuperou`) : `${nm(t)} está ${narr(p.cur, p.max).toLowerCase()}`;
-            log(T, uid, 'hp', `${txt} (${p.cur}/${p.max})`, { pub });
+            log(T, uid, 'hp', `${txt} (${p.cur}/${p.max})`, { pub, ...(before > 0 && p.cur <= 0 ? { down: t.name } : {}) }); // down: derrotado (vai para o "Anteriormente…")
           }
           if (isFoe && t.phases?.length) { // chefe com fases: a vida cruzou o limite de uma fase nova
             const pc = t.hp.max > 0 ? t.hp.cur / t.hp.max * 100 : 0; let i = -1; t.phases.forEach((ph, k) => { if (pc <= ph.at) i = k; });
@@ -727,6 +758,15 @@ export function createRpg({ db, get, run, rnd = Math.random, now = () => Date.no
         }
         case 'combat.end': { need(gm); if (!T.combat) break; T.combat = null; T.offers = []; log(T, uid, 'combat', 'Combate encerrado'); break; }
         case 'log.clear': { need(gm); T.log = []; log(T, uid, 'info', 'limpou o histórico'); break; }
+        case 'recap.draft': { need(gm); // monta o rascunho do "Anteriormente…" (só o mestre vê até mostrar)
+          const w = recapWindow(T, c); T.recapDraft = { text: recapDraft(T, w.from, w.to), from: w.from, to: w.to, night: !!w.night, at: now() }; break; }
+        case 'recap.cancel': { need(gm); T.recapDraft = null; break; }
+        case 'recap.show': { need(gm); // o mestre revisou: vira cena na tela de todos (e vai para o canal de cenas, se ligado)
+          const text = clip(d.text, 1200); need(text, 'Escreva o "Anteriormente…" antes de mostrar');
+          T.scenes = T.scenes.filter(x => x.kind !== 'anteriormente'); // um só guardado: o anterior sai (o novo entra na tela)
+          need(T.scenes.length < LIMITS.scenes, `No máximo ${LIMITS.scenes} cenas: apague as antigas`);
+          const sc = { id: id(), at: now(), img: '', title: 'Anteriormente…', text, kind: 'anteriormente', shown: false, posted: false };
+          T.scenes.push(sc); showScene(T, uid, sc); T.recapDraft = null; T.recapAt = now(); break; }
         default: return { error: 'Operação desconhecida' };
       }
     } catch (e) { if (top) posts = null; return { error: e.message || 'Não deu certo' }; }

@@ -29,7 +29,7 @@ const sgn = (n) => (n >= 0 ? '+' : '−') + Math.abs(n);
 const hpSuggest = (cls, lvl, con) => { const d = CLASSES[cls]?.[0]; if (!d) return null; const m = mod(con), l = Math.max(1, lvl || 1); return Math.max(l, d + m + (l - 1) * Math.max(1, d / 2 + 1 + m)); };
 
 let T = null, node = null, tab = 'mesa', seen = null, adv = null, secret = false, lastExpr = '', rollAs = '', sel = null, selTurn = null, logAll = true, sheetOpen = null, jrFilter = '', known = null, hiddenScene = null;
-const SCENE_KIND = { personagem: 'Personagem', lugar: 'Lugar', situacao: 'Situação', item: 'Item', outro: 'Cena' };
+const SCENE_KIND = { personagem: 'Personagem', lugar: 'Lugar', situacao: 'Situação', item: 'Item', outro: 'Cena', anteriormente: 'Anteriormente' };
 // canais da campanha: o que cada um é, o tipo de canal criado e o texto do tópico
 const LINKS = [
   { k: 'dados', name: 'rolagens', label: 'Rolagens', icon: 'dice', type: 0, topic: 'As rolagens públicas da Mesa de RPG aparecem aqui sozinhas.' },
@@ -111,8 +111,31 @@ export function rpgSet(d) {
   const now = new Set([...d.asks.filter(a => a.open && a.targets.some(t => mine.has(t))).map(a => a.id), ...d.offers.filter(o => mine.has(o.char)).map(o => o.id), ...d.events.filter(e => e.open).map(e => e.id)]);
   if (known && [...now].some(x => !known.has(x))) beep('ping');
   known = now;
+  if (wantRecap && d.recap) { wantRecap = false; recapModal(d.recap); }
   render();
   if (sheetOpen) { if (sheetOpen.el.isConnected) renderSheet(); else sheetOpen = null; }
+}
+// ---------- "Anteriormente…" e a próxima sessão (I5) ----------
+let wantRecap = false;
+const dayTxt = (t) => new Date(t).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');
+function recapModal(r) {
+  const ta = h('textarea.rpg-recap', { rows: 12, maxLength: 1200, placeholder: 'Nada ficou registrado na última sessão. Escreva o resumo: onde pararam, o que decidiram, quem caiu…' }, r.text || '');
+  modal('Anteriormente…', `${r.night ? `Rascunho da sessão de ${dayTxt(r.from)}` : `Rascunho do que aconteceu desde ${dayTxt(r.from)}`}, montado do histórico e do diário. Revise antes de mostrar.`, ta, [
+    { label: 'Descartar', cls: 'link', fn: () => send({ op: 'recap.cancel' }) },
+    { label: 'Mostrar para todos', fn: () => { if (!ta.value.trim()) { toast('Escreva o resumo antes de mostrar', true); return false; } send({ op: 'recap.show', text: ta.value }); } }], { width: '560px' });
+  setTimeout(() => ta.focus());
+}
+function nextSession() {
+  const ch = channelById(voice?.channelId), gid = ch?.guild_id; if (!gid) return toast('A mesa precisa estar numa sala de servidor', true);
+  const played = [...new Set([...callIds(), ...T.chars.map(c => c.owner)])].filter(u => u !== T.gm).map(who);
+  import('./events.js').then(m => m.eventModal(gid, null, { title: `${T.name || 'Mesa de RPG'}: próxima sessão`.slice(0, 100), channel_id: ch.id,
+    description: [`Mestre: ${who(T.gm)}`, played.length && `Jogadores: ${played.join(', ')}`].filter(Boolean).join('\n') }));
+}
+function nextCard() {
+  const n = T.next, live = n.starts_at <= Date.now();
+  return h('div.rpg-next', icon('calendar', 18), h('div', h('b', live ? 'A sessão marcada é agora' : `Próxima sessão: ${dayTxt(n.starts_at)}, ${new Date(n.starts_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`),
+    h('small.muted', `${n.title}${n.going ? ` · ${n.going} ${n.going === 1 ? 'vai' : 'vão'}` : ''}`)),
+    h('button.btn.grey.sm', { onclick: () => window.__lc?.go?.(n.guild_id, 'events') }, 'Ver evento'));
 }
 export const rpgReset = () => { T = null; node = null; seen = null; sel = selTurn = null; rollAs = ''; known = null; sheetOpen = null; };
 export const rpgError = (d) => toast(d.error || 'Não deu certo', true);
@@ -344,6 +367,7 @@ function tabMesa() {
     h('div.rpg-sysgrid', (T.systems || []).map(s => h('button.rpg-sys' + (s.id === T.preset ? '.on' : ''), { onclick: () => pickSystem(s) },
       h('b', s.label), h('span', s.attrs.length ? s.attrs.join(', ') : 'Você cria os atributos'), s.roll && h('small', `Teste: ${s.roll.replace('{m}', 'mod.').replace('{v}', 'valor')}`)))),
     h('div.rpg-quick', h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Criar meus atributos'), h('button.rpg-link', { onclick: () => send({ op: 'setup.done' }) }, 'Fica D&D 5e'))));
+  if (T.next) out.push(nextCard());
   if (T.combat) out.push(tracker(), focusPanel());
   else if (gm) out.push(h('div.rpg-bar-row', h('span.muted', 'A iniciativa de todos é rolada ao começar e a ordem se ajusta sozinha.'), h('button.btn.sm', { onclick: () => send({ op: 'combat.start' }) }, 'Começar combate')));
   const owners = [...new Set([...ids, ...T.chars.map(c => c.owner)])], groups = [];
@@ -369,7 +393,9 @@ function tabGM() {
         h('button.rpg-action', { onclick: () => askModal({}) }, icon('dice', 20), h('b', 'Pedir teste'), h('span', 'Perícia ou atributo, com CD, para um ou para o grupo')),
         h('button.rpg-action', { onclick: () => eventModal() }, icon('compass', 20), h('b', 'Momento decisivo'), h('span', 'Opções para o grupo votar, com teste opcional')),
         h('button.rpg-action', { onclick: () => jrModal({ kind: 'missao' }) }, icon('pin', 20), h('b', 'Nova missão'), h('span', 'Entra no diário para todos')),
-        h('button.rpg-action', { onclick: () => restModal() }, icon('moon', 20), h('b', 'Descanso'), h('span', 'Curto ou longo: recupera vida e recursos')))),
+        h('button.rpg-action', { onclick: () => restModal() }, icon('moon', 20), h('b', 'Descanso'), h('span', 'Curto ou longo: recupera vida e recursos')),
+        h('button.rpg-action', { onclick: () => { wantRecap = true; send({ op: 'recap.draft' }); } }, icon('rotate', 20), h('b', 'Anteriormente…'), h('span', 'Resumo da última sessão para você revisar e mostrar')),
+        h('button.rpg-action', { onclick: () => nextSession() }, icon('calendar', 20), h('b', 'Marcar a próxima'), h('span', 'Evento já preenchido com a sala e quem jogou')))),
     h('section.rpg-player', h('div.rpg-player-h', h('b', 'Inimigos e NPCs'), h('span.muted', `${T.foes.filter(f => f.shown).length} em cena`),
       h('button.btn.grey.sm', { onclick: () => foeModal(null) }, icon('plus', 14), 'Novo')),
     T.foes.length ? h('div.rpg-grid', T.foes.map(foeCard)) : h('p.rpg-empty', 'Prepare os inimigos aqui. Ficam escondidos até você pôr em cena (o olho).')),
