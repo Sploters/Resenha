@@ -588,7 +588,7 @@ export class Voice {
     clearTimeout(this._mrWait); this._mrWait = null;
     const jt = this._jt; if (jt?.sent && !jt.joined) { timing('voice_server', performance.now() - jt.sent); jt.joined = performance.now(); if (!sfu) this._jt = null; }
     // pela voz pelo túnel: a entrada (de novo) no servidor só pede para o túnel entrar na sala outra vez
-    if (sfu && this.tunnel) { this._sfuMode = true; this._gotJoined = true; if (sfu.rtpCapabilities) this._sfuCaps = sfu.rtpCapabilities; this.tunnel.attach(); return; }
+    if (sfu && this.tunnel) { this.stopTunnelRejoin(); this._sfuMode = true; this._gotJoined = true; if (sfu.rtpCapabilities) this._sfuCaps = sfu.rtpCapabilities; this.tunnel.attach(); return; }
     if (sfu && (rejoin || this.sfu)) this.sfuTeardown(); // resposta de um SFU_REJOIN (ou chegou de novo): começa do zero
     // a falha só conta se esta conexão de mídia ainda for a atual: saiu (ou entrou de novo) no meio do caminho, o
     // envio cancelado ("queue stopped") não é falha de conexão nem vira erro na tela
@@ -735,10 +735,29 @@ export class Voice {
   onSfuReset({ channel_id, reason, gone }) {
     if (!this.channelId || (channel_id && channel_id !== this.channelId)) return;
     if (gone) { this.stopRecovery(); return this.rejoin(); } // o servidor não tem mais a pessoa na sala: entra de novo
-    if (this.tunnel) return this.send('SFU_REJOIN', { channel_id: this.channelId }); // pelo túnel: o servidor refaz a sala e o túnel entra de novo (onJoined)
+    if (this.tunnel) return this.tunnelRejoin(); // pelo túnel: o servidor refaz a sala e o túnel entra de novo (onJoined)
     clearTimeout(this._mrWait); this._mrWait = null;
     this.mediaReconnect(reason === 'worker' ? 'server' : reason || 'server');
   }
+  // pelo túnel: pede ao servidor para refazer a entrada na sala (SFU_REJOIN → VOICE_JOINED → túnel entra de novo). Com o
+  // worker do mediasoup sendo recriado, o pedido volta recusado na hora (SFU_RESET): espera crescente entre os pedidos,
+  // como a mídia direta (mediaReconnect), e sem resposta em 15 s pede de novo. Antes ia de novo na hora, em laço (centenas
+  // por segundo numa rede rápida), até o limite de mensagens do servidor ignorar um pedido; sem resposta ninguém pedia de
+  // novo, o túnel desistia ("fora da sala") e a pessoa ficava sem voz até sair e entrar
+  tunnelRejoin() {
+    const T = this.tunnel; if (!T || !this.channelId || this._trTimer) return;
+    clearTimeout(this._trWait); this._trWait = null;
+    const n = this._trTries = (this._trTries || 0) + 1;
+    const fire = () => {
+      this._trTimer = null;
+      if (this.tunnel !== T || !this.channelId) return;
+      if (this._linkDown) { this._trTimer = setTimeout(fire, 1000); return; } // sem conexão com o servidor: o pedido espera a retomada
+      this.send('SFU_REJOIN', { channel_id: this.channelId });
+      this._trWait = setTimeout(() => { this._trWait = null; if (this.tunnel === T) this.tunnelRejoin(); }, 15000);
+    };
+    this._trTimer = setTimeout(fire, ([0, 1000, 2000, 5000, 10000][n - 1] ?? 15000) + Math.random() * 500);
+  }
+  stopTunnelRejoin() { clearTimeout(this._trTimer); clearTimeout(this._trWait); this._trTimer = this._trWait = null; this._trTries = 0; }
   // ---------- voz pelo túnel (public/voztunnel.js) ----------
   // A mídia direta não chega daqui: a voz passa a ir pela conexão do site. A pessoa continua na sala (os outros não veem
   // sair/entrar); microfone e vozes voltam pelo túnel; câmera e transmissão de tela não (só áudio).
@@ -746,11 +765,12 @@ export class Voice {
     if (!this.channelId || this.tunnel || !tunnelSupported() || this.e2ee || !this.token()) return false;
     track('voice_tunnel', reason, { bg: true });
     clearTimeout(this._mrTimer); clearTimeout(this._mrWait); this._mrTimer = this._mrWait = null; this._mrTries = 0; this._mrDeferred = false;
+    this.stopTunnelRejoin();
     this._sfuTok = {}; this.sfuTeardown();
     this.recovering = true; this._mrReason = 'tunnel'; this._mrAt = Date.now();
     const T = this.tunnel = new VoiceTunnel({
       cid: () => this.channelId, token: () => this.token(), kbps: () => this.micKbps(),
-      rejoin: () => { if (this.tunnel === T && this.channelId) this.send('SFU_REJOIN', { channel_id: this.channelId }); }, // a sala sumiu no servidor (worker refeito)
+      rejoin: () => { if (this.tunnel === T) this.tunnelRejoin(); }, // a sala sumiu no servidor (worker refeito)
       onReady: () => {
         if (this.tunnel !== T) return;
         this.recovering = false; this._mrReason = null; stopTimer('voice_connect', this.channelId);
