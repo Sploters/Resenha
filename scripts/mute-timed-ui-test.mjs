@@ -35,7 +35,8 @@ try {
   ok(typeof v === 'number' && Math.abs(v - Date.now() - 3600e3) < 60e3, 'canal silenciado por 1 hora (até um horário)', v);
   await rightClick(chSel);
   const it1 = (await items(A)).find(t => /Reativar canal/.test(t));
-  ok(/Silenciado até \d\d:\d\d/.test(it1 || ''), 'o menu mostra "Reativar canal" com a hora', it1);
+  // depois das 23 h o prazo de 1 hora cai no dia seguinte e o texto vira "até amanhã 00:31" (o CI roda em UTC)
+  ok(/Silenciado até (amanhã )?\d\d:\d\d/.test(it1 || ''), 'o menu mostra "Reativar canal" com a hora', it1);
   await pick(A, /Reativar canal/); await sleep(200);
   ok(await A.evaluate((id) => !window.__lc.S.prefs.notifyCfg.channels[id], ch.id), 'Reativar canal tira o silêncio');
   // servidor
