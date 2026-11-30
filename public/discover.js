@@ -6,7 +6,8 @@
 // - Torneios: com filtro de região, jogo e prêmio.
 // O servidor busca as fontes (server/discover.js); aqui só mostramos.
 import { h, icon } from './util.js';
-import { S, api, savePrefs } from './state.js';
+import { S, api, tryApi, savePrefs, menu, modal, toast, guild, chCan, CH, isChatCh } from './state.js';
+import { chName } from './chnames.js';
 import { gamesTabs, takeDiscoverTab } from './gamestabs.js';
 import { loadSuggestions, suggestionRow, openRetro } from './retro.js';
 
@@ -40,8 +41,35 @@ const refreshImages = () => { const it = st.data.tournaments?.items || []; if (i
 const img = (src, cls = '.dimg') => h('div' + cls, src ? h('img', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null);
 const link = (url, ...kids) => h('a.dcard', { href: url, target: '_blank', rel: 'noopener noreferrer' }, ...kids);
 const why = (item) => { const m = matchOf(item); return m ? h('span.dwhy', icon('star', 12), m) : null; };
+// ---------- levar para a turma (I13) ----------
+// botão dentro do cartão (que é um link): não abre o site
+const act = (label, ic, fn) => h('button.btn.grey.sm.dact', { type: 'button', onclick: (e) => { e.preventDefault(); e.stopPropagation(); fn(e); } }, icon(ic, 14), label);
+// escolhe o servidor (um só: direto) e roda fn(gid)
+function pickGuild(e, fn) {
+  const gs = [...S.guilds.values()]; if (!gs.length) return toast('Entre ou crie um servidor para chamar a turma.', true);
+  if (gs.length === 1) return fn(gs[0].id);
+  menu(e, [{ head: 'Em qual servidor?' }, ...gs.map(g => ({ label: g.name, fn: () => fn(g.id) }))]);
+}
+// torneio → evento já preenchido (nome, jogo, horário, vagas do time pelo formato 5v5/2v2, link de inscrição)
+function teamUp(e, t) {
+  const n = +(String(t.mode || '').match(/(\d+)\s*v\s*\d+/i)?.[1] || 0);
+  pickGuild(e, (gid) => import('./events.js').then(m => m.eventModal(gid, null, {
+    title: `Time para: ${t.title}`.slice(0, 100), game: t.game || '', starts: t.starts || 0, slots: n > 1 ? n : '',
+    description: [`Torneio ${t.source ? 'no ' + t.source : ''}: ${t.title}`, t.format && `Formato: ${fmt(t.format)}`, t.prize && `Prêmio: ${t.prize}`, `Inscrição no site do torneio: ${t.url}`, 'O horário vem do site; confira no link.'].filter(Boolean).join('\n').slice(0, 1000) })));
+}
+// notícia → mensagem num canal, com um comentário; a prévia do link aparece sozinha
+function shareNews(n) {
+  const opts = []; for (const g of S.guilds.values()) { const cs = g.channels.filter(c => isChatCh(c) && chCan(c, CH.SEND)); if (cs.length) opts.push(h('optgroup', { label: g.name }, cs.map(c => h('option', { value: c.id }, '#' + chName(c))))); }
+  if (!opts.length) return toast('Você não tem nenhum canal onde possa mandar mensagens.', true);
+  const sel = h('select', { 'aria-label': 'Canal' }, opts), note = h('input', { placeholder: 'Comentário (opcional): "olha isso, galera"', maxLength: 1500 });
+  modal('Mandar no servidor', n.title, h('div', h('label.f', 'Canal', sel), h('label.f', 'Comentário', note)), [{ label: 'Cancelar', cls: 'link' }, { label: 'Mandar', fn: async () => {
+    const r = await tryApi('POST', `/channels/${sel.value}/messages`, { content: (note.value.trim() ? note.value.trim() + '\n' : '') + n.url }); if (!r) return false;
+    toast('Notícia mandada');
+  } }]);
+}
 const newsCard = (n) => link(n.url, img(n.image),
-  h('div.dbody', h('div.dmeta', h('b', n.source), n.date && h('span', ago(n.date)), why(n)), h('div.dtitle', n.title), n.summary && h('p.dsum', n.summary)));
+  h('div.dbody', h('div.dmeta', h('b', n.source), n.date && h('span', ago(n.date)), why(n)), h('div.dtitle', n.title), n.summary && h('p.dsum', n.summary),
+    h('div.dacts', act('Mandar no servidor', 'send', () => shareNews(n)))));
 const dealCard = (d) => link(d.url, img(d.image),
   h('div.dbody', h('div.dmeta', h('b', d.store), d.upcoming ? h('span', `grátis a partir de ${new Date(d.starts).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`) : d.ends && h('span', until(d.ends)), why(d)),
     h('div.dtitle', d.title),
@@ -70,7 +98,8 @@ const tourCard = (t) => link(t.url,
   h('div.dbody', h('div.dmeta', h('b', t.source), t.host && h('span', 'por ' + t.host), region() !== 'br' && REGION_NAME[t.region] && h('span.dreg', REGION_NAME[t.region]), why(t)),
     h('div.dtitle', t.title),
     h('div.dtags', t.mode && h('span', t.mode), t.slots > 0 && h('span', `${t.slots} vagas`), t.format && h('span', fmt(t.format))),
-    h('div.dprice', t.prize ? h('span.dprize', icon('trophy', 13), t.prize) : null, t.free === true ? h('span.dfree', 'Inscrição grátis') : t.free === false ? h('span.dpaid', 'Inscrição paga') : null)));
+    h('div.dprice', t.prize ? h('span.dprize', icon('trophy', 13), t.prize) : null, t.free === true ? h('span.dfree', 'Inscrição grátis') : t.free === false ? h('span.dpaid', 'Inscrição paga') : null),
+    h('div.dacts', act('Montar time', 'users', (e) => teamUp(e, t)))));
 const upCard = (u) => link(u.url, img(u.image),
   h('div.dbody', h('div.dmeta', h('b', u.store), u.date && h('span', u.soon ? `Lança: ${u.date}` : u.date), why(u)), h('div.dtitle', u.title),
     u.tags?.length && h('div.dtags', u.tags.map(t => h('span', t)))));
