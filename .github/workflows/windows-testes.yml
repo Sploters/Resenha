@@ -95,3 +95,16 @@ jobs:
           $env:EXE_DIR = Join-Path $dir 'resources'
           node scripts/win-native-smoke.mjs
           if ($LASTEXITCODE -ne 0) { throw 'os nativos instalados não responderam' }
+
+      # atualização por diferença: a release copia dist/win-unpacked/resources/app.asar e assina com a impressão dos
+      # nativos de desktop/native (desktop-release.yml, sign-asar). Essa impressão precisa ser a da instalação (resources),
+      # que é a que o app confere ao abrir (desktop/boot.js); senão nenhum app usaria a atualização por diferença
+      - name: app.asar e impressão dos nativos da atualização por diferença
+        run: |
+          test -f desktop/dist/win-unpacked/resources/app.asar
+          node -e '
+            const { nativesHash } = require("./desktop/overlay.js");
+            const build = nativesHash("desktop/native"), inst = nativesHash(process.argv[1]);
+            console.log("nativos do build: " + build + "\nnativos instalados: " + inst);
+            if (build !== inst) { console.error("diferentes: a assinatura do app.asar não serviria para nenhuma instalação"); process.exit(1); }
+          ' "$RUNNER_TEMP/ResenhaCI/resources"

@@ -10,8 +10,8 @@ on:
     paths: ['desktop/**', 'native/lc-input/**', 'native/lc-stream/**', 'native/lc-audio/**']
   workflow_dispatch: {}
 
-permissions:
-  contents: write
+# cada job pede só o que usa (release: publicar; aviso-de-falha: abrir a issue)
+permissions: {}
 
 concurrency:
   group: desktop-release
@@ -20,6 +20,8 @@ concurrency:
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: desktop
@@ -104,3 +106,38 @@ jobs:
           NOTES=$(git log -12 --format='- %s' -- . | head -12)
           gh release create "v$V" "dist/Resenha-Setup-$V.exe" "dist/Resenha-Setup-$V.exe.sig" "dist/Resenha-Portable-$V.exe" "dist/Resenha-app-$V.asar" "dist/Resenha-app-$V.asar.sig" \
             --repo "$GITHUB_REPOSITORY" --title "Resenha $V" --notes "${NOTES:-Atualização do app desktop}"
+
+  # release que não saiu: o dono fica sabendo por uma issue (o GitHub notifica quem é mencionado e quem acompanha o
+  # repositório). Uma issue só: enquanto houver uma aberta com a etiqueta publicacao-falhou, cada falha nova vira um
+  # comentário nela. Feche a issue quando a publicação voltar a funcionar. Testado por scripts/release-notice-unit-test.mjs
+  aviso-de-falha:
+    name: Avisar que a publicação falhou
+    needs: release
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Abrir ou atualizar a issue de aviso
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SHA: ${{ github.sha }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          LABEL=publicacao-falhou
+          BODY="$RUNNER_TEMP/aviso.md"
+          LINE="- $(date -u '+%d/%m/%Y %H:%M') UTC: [execução que falhou]($RUN_URL) (tentativa $RUN_ATTEMPT, commit ${SHA:0:7})"
+          gh label create "$LABEL" --color B60205 --description 'Aviso automático: a publicação do app desktop falhou' --force
+          N=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$N" ]; then
+            printf 'A publicação falhou de novo.\n\n%s\n' "$LINE" > "$BODY"
+            gh issue comment "$N" --body-file "$BODY"
+            echo "Falha anotada na issue #$N"
+          else
+            printf '@%s a publicação do app desktop falhou: a release não saiu e os apps instalados continuam na versão anterior.\n\n%s\n\nO passo que falhou e o erro estão no link (workflow `.github/workflows/desktop-release.yml`). Enquanto esta issue estiver aberta, cada falha nova vira um comentário aqui. Feche quando a publicação voltar a funcionar.\n' "$OWNER" "$LINE" > "$BODY"
+            gh issue create --title 'Publicação do app desktop falhou' --label "$LABEL" --body-file "$BODY"
+          fi
