@@ -5,12 +5,12 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
-- I12 · Platinou! A turma fica sabendo — aprovado em 2026-11-30 (conjunto 3)
-- I9 · Rivalidades do grupo — aprovado em 2026-11-30 (conjunto 3)
 - I5 · "Anteriormente na campanha" e a próxima sessão — aprovado em 2026-11-30 (conjunto 4)
 - I1 · Quem está falando, por cima do jogo — aprovado em 2026-11-30 (conjunto 5)
 
 ## Feitos
+- I9 · Rivalidades do grupo — feito em 2026-11-30 (commit 3b99ed1)
+- I12 · Platinou! A turma fica sabendo — feito em 2026-11-30 (commit 316449c)
 - I15 · Anúncio de LFG em dois toques — feito em 2026-11-30 (commit 8b7fb00)
 - I14 · Pedir para entrar no servidor de um amigo — feito em 2026-11-30 (commit ef6d498)
 - I13 · Levar para a turma (torneio e notícia) — feito em 2026-11-30 (commit a36de39)
