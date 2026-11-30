@@ -27,7 +27,7 @@ const KINDS = ['platinum', 'complete'];
 const ACH_GAMES = +process.env.ACH_GAMES || 40;   // jogos consultados por pessoa a cada sincronização
 const FRESH = 6 * 3600e3, AUTO_EVERY = 24 * 3600e3, INFO_TTL = 7 * 864e5, MANUAL_GAP = 120e3, MANUAL_MAX = 300;
 
-export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, newId, getAdapter, dispatch, canSee, ensureLibrary = async () => { }, findSteamApp = async () => null, clean, log = console.log, now = () => Date.now() }) {
+export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, newId, getAdapter, dispatch, canSee, postSystem = () => { }, canManage = () => false, ensureLibrary = async () => { }, findSteamApp = async () => null, clean, log = console.log, now = () => Date.now() }) {
   db.exec(`CREATE TABLE IF NOT EXISTS ach_games(
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, platform TEXT NOT NULL, appid TEXT NOT NULL, title TEXT,
     total INTEGER NOT NULL DEFAULT 0, unlocked INTEGER NOT NULL DEFAULT 0, last_unlock INTEGER, checked_at INTEGER, PRIMARY KEY(user_id, platform, appid));
@@ -42,6 +42,10 @@ export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, new
     kind TEXT NOT NULL, achieved_at INTEGER, created_at INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS ach_manual_user ON ach_manual(user_id, achieved_at DESC);`);
   try { db.exec('ALTER TABLE ach_manual ADD COLUMN art TEXT'); } catch { /* já existe */ }
+  // reações da faixa "Da turma" (I12): chave do item (dono|tipo|plataforma|jogo|conquista), quem reagiu e com o quê
+  db.exec(`CREATE TABLE IF NOT EXISTS ach_reactions(item TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, emoji TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(item, user_id, emoji));
+  CREATE INDEX IF NOT EXISTS ach_reactions_item ON ach_reactions(item);`);
+  try { db.exec('ALTER TABLE guilds ADD COLUMN ach_channel TEXT'); } catch { /* já existe */ } // canal onde as platinas viram cartão (opcional)
   // datas informadas antes eram gravadas à meia-noite UTC (no Brasil viravam o dia anterior): passa para o meio-dia UTC
   db.exec('UPDATE ach_manual SET achieved_at = achieved_at + 43200000 WHERE achieved_at IS NOT NULL AND achieved_at % 86400000 = 0');
 
@@ -76,6 +80,8 @@ export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, new
         if (r.none) { run(`INSERT INTO ach_games(user_id,platform,appid,title,total,unlocked,last_unlock,checked_at) VALUES(?,?,?,?,0,0,NULL,?)
           ON CONFLICT(user_id,platform,appid) DO UPDATE SET title=excluded.title, total=0, unlocked=0, checked_at=excluded.checked_at`, uid, 'steam', g.appid, g.title, now()); continue; }
         const last = Math.max(0, ...r.unlocked.map(x => x.at || 0)) || null;
+        // fechou o jogo agora (antes faltava conquista; o último desbloqueio é depois do vínculo): vira cartão nos canais escolhidos
+        const platNow = r.total > 0 && r.unlocked.length >= r.total && prev && prev.total > 0 && prev.unlocked < prev.total && last && last > (a.linked_at || 0);
         db.exec('BEGIN');
         try {
           run("DELETE FROM ach_unlocks WHERE user_id=? AND platform='steam' AND appid=?", uid, g.appid);
@@ -85,6 +91,7 @@ export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, new
             uid, 'steam', g.appid, g.title, r.total, r.unlocked.length, last, now());
           db.exec('COMMIT');
         } catch (e) { db.exec('ROLLBACK'); throw e; }
+        if (platNow) try { announcePerfect(uid, g.title || ('Jogo ' + g.appid), r.total); } catch (e) { log('[conquistas] cartão: ' + e.message); }
         // nomes, ícones e raridade: uma vez por jogo (vale para todo mundo), renovado a cada 7 dias
         if (r.unlocked.length && !(get("SELECT fetched_at t FROM ach_info WHERE platform='steam' AND appid=?", g.appid)?.t > now() - INFO_TTL)) {
           try { const info = await ad.achievementInfo(g.appid); run("INSERT OR REPLACE INTO ach_info(platform,appid,data,fetched_at) VALUES('steam',?,?,?)", g.appid, JSON.stringify(info), now()); }
@@ -166,8 +173,79 @@ export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, new
       perfect, manual,
       games: games.map(g => ({ ...gameOf(g), total: g.total, unlocked: g.unlocked, at: g.last_unlock })).sort((x, y) => (y.unlocked / y.total) - (x.unlocked / x.total) || (y.at || 0) - (x.at || 0)).slice(0, 60),
       recent: unlocks.slice(0, 24).map(ach), rare,
+      // perfil de outra pessoa: o seu progresso nos mesmos jogos ("Você 64% · Fulano 100%")
+      ...(uid !== viewer ? { compare: Object.fromEntries(all("SELECT appid, unlocked, total FROM ach_games WHERE user_id=? AND platform='steam' AND total>0", viewer).filter(x => games.some(g => g.appid === x.appid)).map(x => [x.appid, { unlocked: x.unlocked, total: x.total }])) } : {}),
     };
   }
+
+  // ---- "Da turma" (I12): platinas e conquistas raras de amigos e de quem divide servidor ----
+  // Só o que foi desbloqueado nos últimos 30 dias E depois de a pessoa vincular a Steam (a primeira sincronização traz anos
+  // de conquistas de uma vez; isso não é novidade). Platina informada (PlayStation/Xbox…) entra com o selo de informado.
+  // Mesma regra de quem vê a biblioteca (canSee). Reações: 🏆 🔥 👏.
+  const FEED_DAYS = 30, RARE_PCT = 5, REACTS = ['🏆', '🔥', '👏'];
+  const people = (viewer) => all(`SELECT DISTINCT other_id id FROM relationships WHERE user_id=? AND type=1
+    UNION SELECT DISTINCT m2.user_id FROM members m1 JOIN members m2 ON m2.guild_id=m1.guild_id WHERE m1.user_id=? AND m2.user_id<>?`, viewer, viewer, viewer).map(r => r.id).filter(id => id !== viewer && canSee(viewer, id));
+  function feed(viewer, onlyUid = null) {
+    const since = now() - FEED_DAYS * 864e5, out = [];
+    for (const uid of onlyUid ? [onlyUid] : people(viewer).slice(0, 300)) {
+      const linked = steamAcct(uid)?.linked_at || 0, from = Math.max(since, linked);
+      for (const g of all("SELECT * FROM ach_games WHERE user_id=? AND platform='steam' AND total>0 AND unlocked>=total AND last_unlock>?", uid, from))
+        out.push({ key: `${uid}|perfect|steam|${g.appid}`, kind: 'perfect', user_id: uid, platform: 'steam', appid: g.appid, title: g.title || infoOf(g.appid)?.title || 'Jogo ' + g.appid, total: g.total, at: g.last_unlock });
+      const rares = [];
+      for (const u of all("SELECT * FROM ach_unlocks WHERE user_id=? AND platform='steam' AND unlocked_at>? ORDER BY unlocked_at DESC LIMIT 200", uid, from)) {
+        const inf = infoOf(u.appid), d = inf?.list?.[u.api]; if (!d || d.pct == null || d.pct >= RARE_PCT) continue;
+        const gt = get("SELECT title FROM ach_games WHERE user_id=? AND platform='steam' AND appid=?", uid, u.appid)?.title || inf?.title || 'Jogo ' + u.appid;
+        rares.push({ key: `${uid}|rare|steam|${u.appid}|${u.api}`, kind: 'rare', user_id: uid, platform: 'steam', appid: u.appid, title: gt, at: u.unlocked_at, ach: { name: d.name || u.api, desc: d.desc || '', icon: d.icon || null, pct: d.pct } });
+      }
+      out.push(...rares.sort((x, y) => x.ach.pct - y.ach.pct).slice(0, 3)); // no máximo 3 raras por pessoa (as mais raras)
+      for (const m of all('SELECT * FROM ach_manual WHERE user_id=? AND created_at>? AND COALESCE(achieved_at, created_at)>?', uid, since, since)) {
+        const art = artOf(m) || {};
+        out.push({ key: `${uid}|manual|${m.platform}|${m.id}`, kind: 'manual', user_id: uid, platform: m.platform, platform_name: MANUAL_PLATFORMS[m.platform] || m.platform, title: m.title, manual_kind: m.kind, at: m.achieved_at || m.created_at,
+          ...(art.steam ? { appid: art.steam } : {}), ...(art.epic?.thumb ? { image: art.epic.thumb } : {}) });
+      }
+    }
+    out.sort((x, y) => (y.at || 0) - (x.at || 0));
+    const items = out.slice(0, 40);
+    for (const it of items) {
+      const rs = all('SELECT emoji, user_id FROM ach_reactions WHERE item=?', it.key);
+      it.reactions = REACTS.map(e => ({ emoji: e, count: rs.filter(r => r.emoji === e).length, me: rs.some(r => r.emoji === e && r.user_id === viewer) }));
+    }
+    return items;
+  }
+  // canal de platinas: "Fulano platinou X" como mensagem de sistema nos servidores que escolheram um canal. Quem esconde a
+  // biblioteca dos servidores (games_share diferente de "servers") não aparece
+  function announcePerfect(uid, title, total) {
+    if ((get('SELECT games_share v FROM users WHERE id=?', uid)?.v || 'servers') !== 'servers') return;
+    for (const g of all('SELECT g.id, g.ach_channel FROM guilds g JOIN members m ON m.guild_id=g.id WHERE m.user_id=? AND g.ach_channel IS NOT NULL', uid)) {
+      const ch = get('SELECT id FROM channels WHERE id=? AND guild_id=? AND type=0', g.ach_channel, g.id); if (!ch) continue;
+      postSystem(ch.id, uid, `platinou ${title} 🏆 (100% · ${total} conquistas)`);
+    }
+  }
+  app.get('/api/achievements/feed', auth, wrap((req, res) => res.json({ items: feed(req.uid), reactions: REACTS })));
+  app.post('/api/achievements/react', auth, wrap((req, res) => {
+    const key = String(req.body?.key || ''), emoji = String(req.body?.emoji || '');
+    if (!REACTS.includes(emoji) || key.length > 400) return bad(res, 'Reação inválida');
+    const owner = key.split('|')[0];
+    if (!owner || owner === req.uid || !canSee(req.uid, owner)) return bad(res, 'Sem acesso', 403);
+    // a chave precisa ser de um item que existe na faixa de quem reage
+    const it = feed(req.uid, owner).find(x => x.key === key); if (!it) return bad(res, 'Item não encontrado', 404);
+    if (get('SELECT 1 x FROM ach_reactions WHERE item=? AND user_id=? AND emoji=?', key, req.uid, emoji)) run('DELETE FROM ach_reactions WHERE item=? AND user_id=? AND emoji=?', key, req.uid, emoji);
+    else run('INSERT INTO ach_reactions(item,user_id,emoji,at) VALUES(?,?,?,?)', key, req.uid, emoji, now());
+    const fresh = feed(req.uid, owner).find(x => x.key === key);
+    res.json({ key, reactions: fresh?.reactions || [] });
+  }));
+  // quem gerencia o servidor escolhe o canal das platinas (ou nenhum)
+  app.put('/api/guilds/:id/ach-channel', auth, wrap((req, res) => {
+    const gid = String(req.params.id), cid = req.body?.channel_id ? String(req.body.channel_id) : null;
+    if (!canManage(gid, req.uid)) return bad(res, 'Sem permissão', 403);
+    if (cid && !get('SELECT 1 x FROM channels WHERE id=? AND guild_id=? AND type=0', cid, gid)) return bad(res, 'Canal inválido');
+    run('UPDATE guilds SET ach_channel=? WHERE id=?', cid, gid);
+    res.json({ channel_id: cid });
+  }));
+  app.get('/api/guilds/:id/ach-channel', auth, wrap((req, res) => {
+    if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', String(req.params.id), req.uid)) return bad(res, 'Sem permissão', 403);
+    res.json({ channel_id: get('SELECT ach_channel c FROM guilds WHERE id=?', String(req.params.id))?.c || null });
+  }));
 
   app.get('/api/users/:id/achievements', auth, wrap((req, res) => {
     const uid = req.params.id === '@me' || req.params.id === 'me' ? req.uid : String(req.params.id);
@@ -211,7 +289,7 @@ export function mountAchievements(app, { auth, wrap, bad, db, all, get, run, new
   }));
 
   return {
-    syncSteam, sweep, resolveArt,
+    syncSteam, sweep, resolveArt, feed, announcePerfect,
     onUnlinked(uid) { for (const t of ['ach_games', 'ach_unlocks', 'ach_sync']) run(`DELETE FROM ${t} WHERE user_id=? AND platform='steam'`, uid); },
     stop() { stopped = true; clearTimeout(timer); },
   };

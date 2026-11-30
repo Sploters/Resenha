@@ -1190,6 +1190,14 @@ function appPage() {
 }
 
 // ============================ Servidor ============================
+// canal das platinas (I12): "Fulano platinou X" vira mensagem de sistema no canal escolhido
+function achChannelCard(gid) {
+  const g = guild(gid), texts = g.channels.filter(c => c.type === 0);
+  const sel = h('select', { 'aria-label': 'Canal das platinas', onchange: async (e) => { if (await tryApi('PUT', `/guilds/${gid}/ach-channel`, { channel_id: e.target.value || null })) toast(e.target.value ? 'As platinas vão aparecer nesse canal' : 'Sem canal de platinas'); } },
+    h('option', { value: '' }, 'Nenhum'), texts.map(c => h('option', { value: c.id }, '#' + c.name)));
+  tryApi('GET', `/guilds/${gid}/ach-channel`).then(r => { if (r?.channel_id) sel.value = r.channel_id; });
+  return card(row('Canal das platinas', 'Quando alguém do servidor fecha um jogo 100% na Steam, aparece "Fulano platinou …" neste canal. Só conta o que for desbloqueado depois de vincular a Steam, e quem esconde os jogos dos servidores não aparece.', sel));
+}
 function overviewPage(gid) {
   const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD);
   let icn = g.icon, ban = g.banner, accent = g.accent || '#5865f2';
@@ -1204,6 +1212,7 @@ function overviewPage(gid) {
     canEdit && h('div.btns', h('button.btn', { onclick: async () => { const u = await uploadImage(); if (u) { ban = u.url; draw(); } } }, 'Banner'), h('button.btn.grey', { onclick: () => { ban = null; draw(); } }, 'Remover banner'), h('button.btn.grey', { onclick: () => { icn = null; draw(); } }, 'Remover ícone')))),
   card(h('label.f', 'Nome do servidor', name), h('label.f', 'Descrição', desc), h('label.f', 'Cor de destaque'), swatches(accent, (c) => { accent = c; draw(); })),
   canEdit && h('button.btn', { onclick: async () => { if (await tryApi('PATCH', `/guilds/${gid}`, { name: name.value, icon: icn || '', banner: ban || '', description: desc.value, accent })) toast('Servidor salvo!'); } }, 'Salvar alterações'),
+  canEdit && achChannelCard(gid),
   g.owner_id === S.me.id && [section('Zona de perigo'), card(
     row('Transferir propriedade', 'Escolha outro membro como dono.', h('button.btn.grey', { onclick: async () => { if (!members.length) return toast('Não há outros membros', true); const sel = h('select', ...members.map(id => h('option', { value: id }, nameOf(id, gid)))); modal('Transferir propriedade', 'O novo dono terá controle total.', h('label.f', 'Novo dono', sel), [{ label: 'Cancelar', cls: 'link' }, { label: 'Transferir', cls: 'red', fn: async () => { if (!(await tryApi('PATCH', `/guilds/${gid}`, { owner_id: sel.value }))) return false; toast('Propriedade transferida'); } }]); } }, 'Transferir')),
     row('Excluir servidor', 'Apaga canais e mensagens para sempre.', h('button.btn.red', { onclick: async () => { if (await confirmBox(`Excluir ${g.name}`, 'Permanente: apaga canais e mensagens.', 'Excluir servidor')) { await tryApi('DELETE', `/guilds/${gid}`); document.getElementById('settings')?.remove(); } } }, 'Excluir')))]);

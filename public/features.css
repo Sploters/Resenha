@@ -3252,3 +3252,21 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .lfgmore { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; text-align: left; }
 .lfgmore-sum { color: var(--text-muted); font-weight: 400; font-size: 12px; }
 .lfgmore-box { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg-sec); }
+/* Conquistas: "Da turma" (I12) e comparação no perfil */
+.ach-turma { margin-bottom: 18px; }
+.ach-feed { display: flex; flex-direction: column; gap: 8px; }
+.ach-fcard { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sec); border: 1px solid var(--divider); }
+.ach-fcard.plat { border-left: 3px solid #e6b84a; }
+.ach-fav { position: relative; flex: none; width: 52px; height: 44px; }
+.ach-fav > .avatar, .ach-fav > :first-child { position: absolute; left: 0; top: 0; }
+.ach-fart { position: absolute; right: 0; bottom: 0; width: 30px; height: 30px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--bg-tert); box-shadow: 0 0 0 2px var(--bg-sec); }
+.ach-fart img, .ach-fart svg, .ach-fart > * { width: 100%; height: 100%; object-fit: cover; }
+.ach-ft { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--text); }
+.ach-ft b { color: var(--header); }
+.ach-ft small { color: var(--text-muted); font-size: 12px; }
+.ach-reacts { display: flex; gap: 4px; flex: none; }
+.ach-react { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--divider); background: var(--bg-tert); font-size: 15px; cursor: pointer; color: var(--text); }
+.ach-react small { font-size: 12px; font-weight: 700; }
+.ach-react.on { border-color: var(--brand, #5865f2); background: color-mix(in srgb, var(--brand, #5865f2) 18%, transparent); }
+.ach-vs { color: var(--brand, #5865f2) !important; font-weight: 700; }
+@media (max-width: 640px) { .ach-fcard { flex-wrap: wrap; } .ach-reacts { width: 100%; justify-content: flex-end; } }

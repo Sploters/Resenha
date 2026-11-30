@@ -3,8 +3,8 @@
 // biblioteca de jogos).
 // Steam: oficial, pela API da Steam (jogos 100%, conquistas recentes, as mais raras e o progresso de cada jogo).
 // PlayStation, Xbox, Epic e outras não têm API pública para isso: a pessoa registra, e aparece como "informado".
-import { h, icon } from './util.js';
-import { api, tryApi, toast, modal, confirmBox } from './state.js';
+import { h, icon, avatar } from './util.js';
+import { S, api, tryApi, toast, modal, confirmBox, user } from './state.js';
 import { gamesTabs } from './gamestabs.js';
 import { gameIcon } from './activity.js';
 
@@ -99,8 +99,8 @@ export function achievementsView(uid, { compact = false } = {}) {
       rr && h('span.ach-rar.r-' + rr[1], { title: `${fmtPct(a.pct)} dos jogadores têm esta conquista` }, rr[0], h('small', fmtPct(a.pct))));
   }
   function gameRow(g) {
-    const pct = Math.round(g.unlocked / g.total * 100);
-    return h('div.ach-grow', gameIcon(steamGame(g), 28), h('div.ach-gi', h('div.ach-gt', h('b', g.title), h('small', `${g.unlocked}/${g.total}`)),
+    const pct = Math.round(g.unlocked / g.total * 100), mine = data.compare?.[g.appid], myPct = mine && Math.round(mine.unlocked / mine.total * 100);
+    return h('div.ach-grow', gameIcon(steamGame(g), 28), h('div.ach-gi', h('div.ach-gt', h('b', g.title), h('small', `${g.unlocked}/${g.total}`), mine && h('small.ach-vs', { title: 'Seu progresso neste jogo' }, `Você ${myPct}%`)),
       h('div.ach-bar', { role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': `${g.title}: ${pct}%` }, h('i', { style: { width: pct + '%' } }))), h('span.ach-gp' + (pct === 100 ? '.full' : ''), pct + '%'));
   }
   function draw() {
@@ -122,10 +122,38 @@ export function achievementsView(uid, { compact = false } = {}) {
   return root;
 }
 
+// ---------- "Da turma" (I12): platinas e conquistas raras de amigos e de quem divide servidor (30 dias) ----------
+const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : `há ${d} dias`; };
+export function turmaFeed() {
+  const box = h('section.ach-sec.ach-turma', h('h3', 'Da turma'), h('div.ach-loading', 'Carregando…'));
+  api('GET', '/achievements/feed').then(r => {
+    const items = r?.items || [];
+    if (!items.length) return box.replaceChildren(h('h3', 'Da turma'), h('p.ach-none', 'Nenhuma platina ou conquista rara dos seus amigos nos últimos 30 dias. Quando alguém fechar um jogo, aparece aqui.'));
+    box.replaceChildren(h('h3', 'Da turma'), h('div.ach-feed', items.map(feedCard)));
+  }).catch(() => box.remove());
+  return box;
+}
+function feedCard(x) {
+  const u = S.users.get(x.user_id) || user(x.user_id);
+  const what = x.kind === 'perfect' ? ['platinou ', h('b', x.title), ` · 100% de ${x.total} conquistas`]
+    : x.kind === 'rare' ? ['conquista rara em ', h('b', x.title), ': ', h('b', x.ach.name), ` (${fmtPct(x.ach.pct)} dos jogadores)`]
+    : [x.manual_kind === 'platinum' ? 'platinou ' : 'fez 100% em ', h('b', x.title), ` · ${x.platform_name} `, h('span.ach-inf', { title: 'Registrado pela pessoa; a plataforma não permite conferir' }, 'informado')];
+  const art = x.kind === 'rare' && x.ach.icon ? h('img.ach-fi', { src: x.ach.icon, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() })
+    : x.appid ? gameIcon(steamGame(x), 40) : x.image ? h('img.ach-fi', { src: x.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : h('span.ach-pi', icon('medal', 22));
+  const reacts = h('div.ach-reacts');
+  const drawR = (list) => reacts.replaceChildren(...list.map(r => h('button.ach-react' + (r.me ? '.on' : ''), { type: 'button', 'aria-pressed': String(!!r.me), title: r.me ? 'Tirar a reação' : 'Reagir',
+    onclick: async () => { const y = await tryApi('POST', '/achievements/react', { key: x.key, emoji: r.emoji }); if (y) drawR(y.reactions); } }, r.emoji, r.count ? h('small', String(r.count)) : null)));
+  drawR(x.reactions || []);
+  return h('div.ach-fcard' + (x.kind === 'perfect' || x.manual_kind === 'platinum' ? '.plat' : ''),
+    h('span.ach-fav', avatar(u, 32, { status: false }), h('span.ach-fart', art)),
+    h('div.ach-ft', h('div', h('b.ach-who', u.display_name || 'alguém'), ' ', ...what), h('small', ago(x.at || Date.now()))),
+    reacts);
+}
+
 // aba Conquistas da seção Jogos (as suas)
 export function renderTrophies(main) {
   main.replaceChildren(h('div#trophyview',
     h('div#topbar', ...gamesTabs('trophies')),
     h('div.dbodywrap', h('div.ach-head', h('h1', 'Suas conquistas'), h('p', 'Jogos 100% e conquistas da Steam, e as platinas que você registrar de outras plataformas. Quem vê: a mesma regra da sua biblioteca de jogos (Configurações → Contas vinculadas).')),
-      achievementsView('@me'))));
+      turmaFeed(), achievementsView('@me'))));
 }
