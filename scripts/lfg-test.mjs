@@ -80,6 +80,7 @@ try {
   await C.evaluate(() => [...document.querySelectorAll('.lfgform .lchip')].find(x => x.textContent === 'Valorant').click()); await sleep(150);
   await C.evaluate(() => { const s = [...document.querySelectorAll('.lfgform label.f')].find(l => l.textContent.startsWith('Modo')).querySelector('select'); s.value = 'Premier'; s.dispatchEvent(new Event('change')); });
   await C.evaluate(() => { const s = [...document.querySelectorAll('.lfgform label.f')].find(l => l.textContent.startsWith('Vagas')).querySelector('select'); s.value = '1'; s.dispatchEvent(new Event('change')); });
+  await C.evaluate(() => document.querySelector('.lfgform .lfgmore').click()); await sleep(150); // funções ficam em "Mais opções" (I15)
   await C.evaluate(() => [...document.querySelectorAll('.lfgform .lfgroles button')].find(x => x.textContent === 'Sentinela').click());
   await C.type('.lfgform input[placeholder^="Ex.: sem rage"]', 'time fechado, falta 1');
   if (process.env.SHOTS) { await sleep(300); await C.screenshot({ path: `${OUT}/02-criar.png` }); }

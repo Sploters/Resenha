@@ -1,7 +1,7 @@
 // Procurar jogadores: mural de anúncios (quem divide servidor com você ou é seu amigo), "Quero entrar" → o autor
 // aceita e você vai para a chamada, "Copiar anúncio" para colar em grupos de LFG, perfil de jogador e atalhos para sites.
 import { h, icon, avatar } from './util.js';
-import { S, api, tryApi, toast, modal, notify, savePrefs, guild, alertAllowed, chVisible } from './state.js';
+import { S, api, tryApi, toast, modal, notify, savePrefs, guild, alertAllowed, chVisible, channelById } from './state.js';
 import { toggle } from './ui.js';
 import { gamesTabs } from './gamestabs.js';
 import { flow } from './ux.js';
@@ -202,10 +202,42 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(k 
 // ---------- criar anúncio ----------
 // pre: plano B do "A fim de jogar" (ninguém topou a tempo): o anúncio já vem com o jogo, as vagas e o recado
 export const openLfgCreate = (pre) => createModal(pre);
+// ---------- anúncio em dois toques (I15) ----------
+// adivinha o jogo pelo que está aberto no PC (ou Steam), a sala pela chamada atual e "faltam N" pelo limite da sala
+function guessGame(games) {
+  const a = activityOf(S.me.id); if (!a?.game?.title) return null;
+  const t = norm(a.game.title);
+  for (const g of games) { if (g.id === 'other') continue; const names = [...(ALIASES[g.id] || []), norm(g.name)].filter(Boolean); if (names.some(n => t === n || (n.length >= 4 && t.includes(n)))) return { game: g.id }; }
+  return games.some(g => g.id === 'other') ? { game: 'other', game_name: a.game.title.slice(0, 40) } : null;
+}
+function guessSlots(cid) {
+  const c = cid && channelById(cid), lim = c?.user_limit | 0; if (!lim) return 1;
+  const n = [...S.voice.values()].filter(v => v.channel_id === cid).length;
+  return Math.max(1, Math.min(9, lim - n));
+}
+// última escolha por jogo (plataforma, quem entra, microfone, modo, elo): o "Mais opções" já vem como da última vez
+const LAST_KEYS = ['platform', 'join_mode', 'mic', 'mode', 'rank_min', 'rank_max'];
+const lastFor = (game) => (S.prefs.lfgLast || {})[game] || {};
+function rememberLast(f) { const all = { ...(S.prefs.lfgLast || {}) }; all[f.game] = Object.fromEntries(LAST_KEYS.map(k => [k, f[k]])); const ks = Object.keys(all); if (ks.length > 20) delete all[ks[0]]; S.prefs.lfgLast = all; savePrefs(); }
+const postBody = (f, when_at = null) => ({ game: f.game, game_name: f.game_name, mode: f.mode, slots: f.slots, rank_min: f.rank_min || null, rank_max: f.rank_max || null, roles: [...f.roles], mic: f.mic, when_at, note: f.note, channel_id: f.channel_id || null, platform: f.platform, join_mode: f.join_mode });
+// clique direito na sala → "Faltam pessoas": publica direto com o que dá para adivinhar; sem jogo aberto, abre o formulário
+export async function quickPost(cid) {
+  const games = await meta(), guess = guessGame(games);
+  if (!guess) return createModal({ channel_id: cid, slots: guessSlots(cid) });
+  const f = { platform: 'pc', join_mode: 'ask', mic: true, mode: '', rank_min: '', rank_max: '', roles: new Set(), note: '', game_name: '', ...guess, ...lastFor(guess.game), slots: guessSlots(cid), channel_id: cid };
+  const g = G(f.game); if (g && !g.modes.includes(f.mode)) f.mode = g.modes[0] || '';
+  const r = await tryApi('POST', '/lfg/posts', postBody(f)); if (!r) return;
+  upsert(r); flow('lfg_post', 'done');
+  toast(h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '10px' } }, `Anúncio publicado: ${r.game_name || G(f.game)?.name || 'jogo'}, faltam ${f.slots}`,
+    h('button.btn.grey.sm', { onclick: async () => { document.getElementById('toast')?.remove(); await tryApi('POST', `/lfg/posts/${r.id}/close`); createModal({ ...guess, slots: f.slots, channel_id: cid, mode: f.mode }); } }, 'Editar')), false, 8000);
+}
+
 async function createModal(pre = null) {
   flow('lfg_post', 'start');
   const games = await meta();
-  const f = { platform: 'pc', join_mode: 'ask', game: pre?.game || st.game || 'valorant', game_name: pre?.game_name && pre.game === 'other' ? pre.game_name : '', mode: pre?.mode || '', slots: pre?.slots || 1, rank_min: '', rank_max: '', roles: new Set(), mic: true, when: 'now', at: '', note: pre?.note || '', channel_id: ctx.voiceChannel?.() || '' };
+  if (!pre?.game) { const gu = guessGame(games); if (gu) pre = { ...gu, ...(pre || {}) }; }
+  const f = { more: false, platform: 'pc', join_mode: 'ask', game: pre?.game || st.game || 'valorant', game_name: pre?.game_name && pre.game === 'other' ? pre.game_name : '', mode: pre?.mode || '', slots: pre?.slots || 1, rank_min: '', rank_max: '', roles: new Set(), mic: true, when: 'now', at: '', note: pre?.note || '', channel_id: pre?.channel_id || ctx.voiceChannel?.() || '' };
+  Object.assign(f, lastFor(f.game), pre?.mode ? { mode: pre.mode } : {}); if (!pre?.slots) f.slots = guessSlots(f.channel_id);
   const box = h('div.lfgform');
   const voiceRooms = [...S.guilds.values()].flatMap(gg => gg.channels.filter(c => c.type === 2 && chVisible(c)).map(c => ({ id: c.id, label: `${c.name} · ${gg.name}` })));
   const sel = (opts, val, on, cls = '') => h('select' + cls, { onchange: (e) => on(e.target.value) }, opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(val) }, l)));
@@ -214,32 +246,38 @@ async function createModal(pre = null) {
     if (!g.modes.includes(f.mode) && f.game !== 'other') f.mode = g.modes[0];
     if (f.game === 'other' && !f.mode) f.mode = g.modes[0];
     put(box,
-      h('div.lfglab', 'Jogo'), h('div.lfgchips.pick', games.map(x => h('button.lchip' + (f.game === x.id ? '.on' : ''), { style: { '--gc': x.color }, onclick: () => { f.game = x.id; f.roles.clear(); f.rank_min = f.rank_max = ''; draw2(); } }, h('i'), x.name))),
+      h('div.lfglab', 'Jogo'), h('div.lfgchips.pick', games.map(x => h('button.lchip' + (f.game === x.id ? '.on' : ''), { style: { '--gc': x.color }, onclick: () => { f.game = x.id; f.roles.clear(); f.rank_min = f.rank_max = ''; Object.assign(f, lastFor(x.id)); draw2(); } }, h('i'), x.name))),
       f.game === 'other' && h('label.f', 'Nome do jogo', h('input', { maxLength: 40, value: f.game_name, placeholder: 'Ex.: Lethal Company', oninput: (e) => { f.game_name = e.target.value; } })),
       h('div.lfgrow',
         h('label.f', 'Modo', sel(g.modes.map(m => [m, m]), f.mode, (v) => { f.mode = v; })),
         h('label.f', 'Vagas', sel([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, n === 1 ? 'Falta 1' : `Faltam ${n}`]), f.slots, (v) => { f.slots = +v; }))),
+      h('div.lfgrow',
+        h('label.f', 'Quando', sel([['now', 'Agora'], ['later', 'Mais tarde…']], f.when, (v) => { f.when = v; draw2(); })),
+        f.when === 'later' ? h('label.f', 'Dia e hora', h('input', { type: 'datetime-local', value: f.at, oninput: (e) => { f.at = e.target.value; } })) : h('div')),
+      h('label.f', 'Recado (opcional)', h('input', { maxLength: 200, value: f.note, placeholder: 'Ex.: sem rage, call tranquila', oninput: (e) => { f.note = e.target.value; } })),
+      liveHint(f),
+      // o resto fica recolhido (lembra a última escolha por jogo); o resumo diz o que vai junto
+      h('button.btn.link.lfgmore', { type: 'button', 'aria-expanded': String(f.more), onclick: () => { f.more = !f.more; draw2(); } }, icon(f.more ? 'chevdown' : 'chevr', 14), f.more ? 'Menos opções' : 'Mais opções',
+        !f.more && h('small.lfgmore-sum', [platName(f.platform), f.join_mode === 'open' ? 'entrada direta' : 'você aceita cada pedido', f.mic ? 'mic obrigatório' : 'mic opcional', (f.rank_min || f.rank_max) && `elo ${f.rank_min || '…'}–${f.rank_max || '…'}`, f.channel_id && ('sala ' + (voiceRooms.find(v => v.id === f.channel_id)?.label.split(' · ')[0] || ''))].filter(Boolean).join(' · '))),
+      f.more && h('div.lfgmore-box',
       g.ranks.length > 0 && h('div.lfgrow',
         h('label.f', 'Elo mínimo', sel([['', 'Qualquer'], ...g.ranks.map(r => [r, r])], f.rank_min, (v) => { f.rank_min = v; })),
         h('label.f', 'Elo máximo', sel([['', 'Qualquer'], ...g.ranks.map(r => [r, r])], f.rank_max, (v) => { f.rank_max = v; }))),
       g.roles.length > 0 && [h('div.lfglab', 'Funções que faltam (opcional)'), h('div.lfgroles.pick', g.roles.map(r => h('button' + (f.roles.has(r) ? '.on' : ''), { onclick: () => { f.roles.has(r) ? f.roles.delete(r) : f.roles.add(r); draw2(); } }, r)))],
       h('div.lfgrow',
-        h('label.f', 'Quando', sel([['now', 'Agora'], ['later', 'Mais tarde…']], f.when, (v) => { f.when = v; draw2(); })),
-        f.when === 'later' ? h('label.f', 'Dia e hora', h('input', { type: 'datetime-local', value: f.at, oninput: (e) => { f.at = e.target.value; } })) : h('div')),
-      h('div.lfgrow',
         h('label.f', 'Plataforma', sel(st.platforms.map(([v, l]) => [v, l]), f.platform, (v) => { f.platform = v; })),
         h('label.f', 'Quem entra', sel([['ask', 'Eu aceito cada pedido'], ['open', 'Entrada direta (sem aprovação)']], f.join_mode, (v) => { f.join_mode = v; }))),
-      liveHint(f),
       h('label.f', 'Sala de voz (opcional)', sel([['', 'Nenhuma'], ...voiceRooms.map(v => [v.id, v.label])], f.channel_id, (v) => { f.channel_id = v; })),
       h('div.lfgset', h('div', h('b', 'Microfone obrigatório')), toggle(f.mic, (v) => { f.mic = v; })),
-      h('label.f', 'Recado (opcional)', h('input', { maxLength: 200, value: f.note, placeholder: 'Ex.: sem rage, call tranquila', oninput: (e) => { f.note = e.target.value; } })));
+      ));
   };
   draw2();
   modal('Criar anúncio', 'Quem divide servidor com você ou é seu amigo vê o anúncio e pode pedir para entrar.', box, [{ label: 'Cancelar', cls: 'link' }, { label: 'Publicar', cls: 'green', fn: async () => {
     const when_at = f.when === 'later' ? (f.at ? new Date(f.at).getTime() : NaN) : null;
     if (f.when === 'later' && !(when_at > Date.now())) { toast('Escolha um dia e hora no futuro', true); return false; }
-    const r = await tryApi('POST', '/lfg/posts', { game: f.game, game_name: f.game_name, mode: f.mode, slots: f.slots, rank_min: f.rank_min || null, rank_max: f.rank_max || null, roles: [...f.roles], mic: f.mic, when_at, note: f.note, channel_id: f.channel_id || null, platform: f.platform, join_mode: f.join_mode });
+    const r = await tryApi('POST', '/lfg/posts', postBody(f, when_at));
     if (!r) return false;
+    rememberLast(f);
     upsert(r); flow('lfg_post', 'done'); toast('Anúncio publicado');
   } }], { width: '560px' });
 }

@@ -3248,3 +3248,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .jr-no { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .jr-add { display: flex; gap: 8px; } .jr-add input { flex: 1; min-width: 0; }
 .jrcard .ccbody { display: flex; align-items: center; gap: 10px; }
+/* LFG em dois toques (I15): opções extras recolhidas, com resumo */
+.lfgmore { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; text-align: left; }
+.lfgmore-sum { color: var(--text-muted); font-weight: 400; font-size: 12px; }
+.lfgmore-box { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg-sec); }

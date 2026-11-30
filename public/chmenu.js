@@ -77,6 +77,7 @@ export function channelMenu(e, g, c) {
   menu(e, [
     c.type === 2 && { label: 'Entrar no canal de voz', fn: () => { go(g.id, c.id); joinVoice(c.id); } },
     c.type === 2 && { label: 'Chamar pra jogar', fn: () => playInviteModal(c.id) },
+    c.type === 2 && { label: 'Faltam pessoas', hint: 'Publica um anúncio em Procurar jogadores', fn: () => import('./lfg.js').then(m => m.quickPost(c.id)) }, // I15: anúncio em dois toques
     c.type === 2 && roomWatchItem(c),
     ...roomTeamItems(c), // Separar por times (só para quem está na sala; public/voicerooms.js)
     c.type !== 4 && c.type !== 2 && !window.matchMedia?.('(max-width: 640px)').matches && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
