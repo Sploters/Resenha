@@ -305,7 +305,7 @@ try {
     return A.$$eval('.menu .it', i => i.map(x => x.textContent));
   };
   const items3 = await openMenuOnBob();
-  const want = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Adicionar Amizade', 'IgnorarRecolhe as mensagens e corta os avisos, sem a pessoa saber', 'Bloquear', 'Silenciar para mim']; // "Avisar quando entrar numa call": sino (public/voicewatch.js); "Jogos e wishlist" entrou com a biblioteca/wishlist de cada pessoa
+  const want = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Apelido para você…Só você vê', 'Adicionar Amizade', 'IgnorarRecolhe as mensagens e corta os avisos, sem a pessoa saber', 'Bloquear', 'Silenciar para mim']; // "Avisar quando entrar numa call": sino (public/voicewatch.js); "Jogos e wishlist" entrou com a biblioteca/wishlist de cada pessoa; "Apelido para você…" (só você vê) com o apelido só seu (I8, public/usermenu.js)
   ok(JSON.stringify(items3.slice(0, want.length)) === JSON.stringify(want), 'menu do usuário na ordem pedida: ' + items3.slice(0, want.length).join(' · '));
   await A.screenshot({ path: `${SHOTS}/x9-menu-usuario.png` });
   // fixar
