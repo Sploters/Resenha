@@ -531,7 +531,7 @@ export class Voice {
     clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 100);
     this._mw = newMicWatch(); this._tm = newTalkMuted(); this._mfix = null; clearInterval(this._mwT); this._mwT = setInterval(() => this.micWatch(), 250); // vigia da captura do microfone
     this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS); // qualidade técnica (public/callqual.js)
-    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}) }); // senha da sala (public/voicerooms.js)
+    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && !this.hold && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
     this.sendState(); this.onUpdate(); if (!silent) playSound('selfJoin');
     await micP;
     if (stale() || this.channelId !== channelId) return; // saiu (ou o servidor recusou) enquanto o microfone ficava pronto

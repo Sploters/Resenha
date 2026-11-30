@@ -6,7 +6,7 @@ import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHOD
 import { profileCard } from './card.js';
 import { seg, toggle, row, section, factChips, slider, qualityPanel, captureKey, comboLabel, hotkey, KEY_DEFAULTS, desktopHotkeys, infoTip, choiceCards, vrow, toggleCards, NOISE_INFO, noisePrev } from './ui.js';
 import { playSound, SOUND_DEFS, soundCfg, SOUND_GROUP_VOL } from './sounds.js';
-import { soundSources, addSound, editSound, playLocal, soundVol, findSound, slotPicks, setSlot, NUMPAD_SLOTS, assignKey, keyOfSound } from './soundboard.js';
+import { soundSources, addSound, editSound, playLocal, soundVol, findSound, slotPicks, setSlot, NUMPAD_SLOTS, assignKey, keyOfSound, ENTRY_SECS } from './soundboard.js';
 import { applyOutput, FOCUS_TIMES, focusUntilOf, focusLabel } from './quick.js';
 import { timeoutDialog, removeTimeout, banDialog, timedOutUntil, bansPage, auditPage, repPage } from './mod.js';
 import { LANGS, myLang } from './translate.js';
@@ -858,6 +858,22 @@ function sbKeyChip(s) {
     { combo: true, empty: pad ? comboLabel(pad).replace('Alt + NumPad ', 'Alt+Num ') : '+ Atalho', placeholder: 'Aperte…' });
   return h('div.sbp-keyrow', btn, own && h('button.sbp-keyrm', { type: 'button', title: 'Remover atalho', 'aria-label': 'Remover atalho de ' + s.name, onclick: () => assignKey(s, '') }, icon('x', 12)));
 }
+// som de entrada (I10): escolha geral e, opcional, por servidor. Opções agrupadas por origem (meus sons, cada servidor).
+function entrySoundCard() {
+  const opts = (sel, extra) => [...extra.map(([v, l]) => h('option', { value: v, selected: sel === v }, l)),
+    ...soundSources().filter(src => src.sounds.length).map(src => h('optgroup', { label: src.title }, src.sounds.map(x => h('option', { value: x.id, selected: sel === x.id }, `${x.emoji ? x.emoji + ' ' : ''}${x.name}`))))];
+  const preview = (id) => { const x = id && findSound(id); if (x) playLocal(x.url, soundVol(x), ENTRY_SECS); };
+  const main = h('select', { 'aria-label': 'Som ao entrar numa sala', onchange: (e) => { S.prefs.entrySound = e.target.value || null; save(); preview(e.target.value); } }, opts(S.prefs.entrySound || '', [['', 'Nenhum (som padrão)']]));
+  const per = S.prefs.entrySoundG || {};
+  const guilds = [...S.guilds.values()];
+  const perRows = guilds.map(g => h('label.f.es-g', g.name, h('select', { onchange: (e) => { const m = { ...(S.prefs.entrySoundG || {}) }; if (e.target.value) m[g.id] = e.target.value; else delete m[g.id]; S.prefs.entrySoundG = m; save(); preview(e.target.value); } },
+    opts(per[g.id] || '', [['', 'Igual ao de cima'], ['-', 'Nenhum neste servidor']]))));
+  return card(h('h3', 'Som ao entrar numa sala'),
+    hint(`Quando você entra numa sala de voz, quem já está lá ouve este som no lugar do som normal de entrada (até ${ENTRY_SECS} s, no máximo uma vez a cada 5 minutos).`),
+    h('label.f', 'Som', main),
+    guilds.length > 0 && h('details.es-per', Object.keys(per).length ? { open: true } : {}, h('summary', 'Escolher um som diferente por servidor'), ...perRows),
+    toggleCards([{ on: S.prefs.sbNoEntry !== true, prev: h('span.snd-hero', icon('soundboard', 30)), label: 'Ouvir o som de entrada dos outros', sub: 'Desligado, você ouve o som normal de "entrou" no lugar', fn: v => { S.prefs.sbNoEntry = !v; save(); } }]));
+}
 function soundboardPage() {
   const box = h('div');
   const draw = () => {
@@ -882,6 +898,7 @@ function soundboardPage() {
   return h('div', h('h2', 'Soundboard'),
     card(toggleCards([{ on: !!S.prefs.sbMuted, label: 'Silenciar sons do soundboard', sub: 'Você deixa de ouvir os sons que os outros tocam', prev: h('span.snd-hero', icon('soundboard', 30), h('i.sh-x')), fn: v => { S.prefs.sbMuted = v; save(); } }]),
       h('label.f', { style: { marginTop: '12px' } }, 'Volume dos sons que você ouve', slider(0, 100, S.prefs.sbVolume ?? 70, 5, v => { S.prefs.sbVolume = v; save(); }, v => v + '%'))),
+    entrySoundCard(),
     hint(['Abra o soundboard rapidamente pelo botão ', icon('soundboard', 14), ' da barra do usuário ou da chamada. Clique direito num som: favoritar, atalho, prévia. O botão de atalho embaixo de cada som aqui define a tecla dele.']), box);
 }
 

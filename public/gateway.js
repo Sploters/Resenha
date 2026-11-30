@@ -14,7 +14,7 @@ import { S, isIgnored, api, guild, channelById, member, nameOf, shownName, toast
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
-import { onIncoming as sbIncoming, sbLimited } from './soundboard.js';
+import { onIncoming as sbIncoming, sbLimited, entryPayload } from './soundboard.js';
 import { paintTyping as previewTyping, previewMessage } from './chpreview.js';
 import { initBoard, boardState, onDraw } from './board.js';
 import { initCode, codeSet, codeReset } from './code.js';
@@ -273,7 +273,7 @@ export function onEvent(t, d) {
       setActivities(d.activities); // o servidor já filtrou pela privacidade (mesma regra dos eventos)
       if (!afterSnap) setTimeout(loadDeals, 1500); // promoções da wishlist (selo da caixa de entrada)
       if (!voice) { initBoard((t, d) => voice?.active && voice.send(t, d)); initCode((t, d) => voice?.active && voice.send(t, d)); }
-      if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); }
+      if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); voice.entryFor = (cid) => entryPayload(channelById(cid)?.guild_id || '@me'); }
       voice.resolveDevices ||= resolveDevices; // aparelho religado/com id novo: volta o escolhido (o aviso de aparelho ligado só é ouvido a partir da 1ª chamada: voice.buildMic)
       // chamada numa conversa direta protegida: cifrada de ponta a ponta (cada quadro, public/e2ee-worker.js)
       voice.beforeJoin = async (cid) => {
@@ -454,7 +454,7 @@ export function onEvent(t, d) {
       if (d.user_id === S.me.id && !d.channel_id && !ownEcho && voice.active && voice.channelId === d.prev_channel_id) { setCallDropped(d.reason === 'drop'); voice.leave(); }
       if (d.user_id !== S.me.id && !d.bot && !prevVs?.bot) { // o bot entrando/saindo não toca o som de pessoa
         const prevState = prevVs, dmCh = S.dms.get(d.channel_id || d.prev_channel_id);
-        if (mineCh && d.channel_id === mineCh && before !== mineCh) presenceSound(d.user_id, 'join');
+        if (mineCh && d.channel_id === mineCh && before !== mineCh) { if (!(d.entry_sound && !S.prefs.sbNoEntry && !S.prefs.sbMuted && !voice?.deafened)) presenceSound(d.user_id, 'join'); } // com som de entrada (I10), ele toca no lugar do padrão
         else if (mineCh && before === mineCh && d.channel_id !== mineCh) presenceSound(d.user_id, 'leave', d.reason === 'reload' ? 30000 : 0); // saiu, caiu ou foi para outra sala ('reload': volta sozinha, a entrada anula o som)
         else if (mineCh && d.channel_id === mineCh && before === mineCh) { // mudou algo dentro da minha sala
           if (d.screen && !prevState?.screen) playSound('streamStart');

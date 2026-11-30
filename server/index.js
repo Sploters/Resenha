@@ -480,6 +480,14 @@ mountUx(app, { auth, wrap, bad, isAdmin: (uid) => reportAdmin()?.id === uid, pre
 // endereço de arquivo enviado (/files/..., sem aspas, barras invertidas nem espaços: esses valores
 // vão parar em url("...") no CSS e em atributos; com aspas dava para fechar o url() e injetar CSS)
 const isFileUrl = (v) => typeof v === 'string' && /^\/files\/[^\s"\\<>]{1,700}$/.test(v);
+// som de entrada na call (I10): { url, volume, name, emoji } vindo do app de quem entra; null = não toca
+const entryAt = new Map(); // uid -> quando tocou o último
+function entrySound(uid, e, peers) {
+  if (!e || typeof e !== 'object' || !isFileUrl(String(e.url || '')) || !peers.length) return null;
+  const now = Date.now(); if (now - (entryAt.get(uid) || 0) < 5 * 60000) return null;
+  entryAt.set(uid, now); if (entryAt.size > 5000) for (const [k, t] of entryAt) if (now - t > 5 * 60000) entryAt.delete(k);
+  return { user_id: uid, url: String(e.url), volume: Math.max(1, Math.min(200, +e.volume || 100)), name: clean(e.name, 32), emoji: clean(e.emoji, 16), entry: true };
+}
 const cssColor = (v) => { const x = clean(v, 9); return !x || /^#[0-9a-f]{3,8}$/i.test(x) ? x : null; }; // só #rgb/#rrggbb(aa)
 
 // ---- ajudantes usados por mais de um módulo de rotas (server/routes/*) ----
@@ -1163,7 +1171,11 @@ wss.on('connection', (ws) => {
           Object.assign(st, voicePermsOf(ch, uid));
           room.set(uid, st);
           if (!sfuEnabled()) send(ws, 'VOICE_JOINED', { channel_id: ch.id, peers });
-          dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(ch.id, uid, st), guild_id: ch.guild_id });
+          // som de entrada (I10): o app manda o som escolhido junto; toca para quem já está na sala (no máximo 1 a cada 5 min
+          // por pessoa, cortado em 5 s) e o VOICE_STATE avisa para não tocar o som padrão de "entrou"
+          const entry = entrySound(uid, d.entry, peers);
+          dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(ch.id, uid, st), guild_id: ch.guild_id, ...(entry ? { entry_sound: 1 } : {}) });
+          if (entry) for (const p of peers) { const ps = room.get(p); if (ps?.ws) send(ps.ws, 'SOUNDBOARD', { ...entry, channel_id: ch.id }); }
           uxFirst(uid, 'voice');
           intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid);
           activity.onVoice(uid); // horas de jogo só contam em call

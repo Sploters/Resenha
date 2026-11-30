@@ -3230,3 +3230,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 #bora-banner .ib-btns, #vwatch-banner .ib-btns, #remind-banner .ib-btns { width: 100%; justify-content: flex-end; }
 #bora-banner.formed { border-color: var(--green); }
 @media (min-width: 641px) { #bora-banner, #vwatch-banner, #remind-banner { top: 64px; } }
+/* som de entrada (Configurações → Soundboard, I10) */
+.es-per { margin: 8px 0 12px; }
+.es-per summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 6px; }
+.es-g { margin-top: 8px; }

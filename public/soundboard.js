@@ -16,30 +16,37 @@ export function soundSources() {
   return out;
 }
 export const findSound = (id) => { for (const src of soundSources()) { const s = src.sounds.find(x => x.id === id); if (s) return s; } return null; };
+// som de entrada na call (I10): um som para todas as salas (S.prefs.entrySound) e, se quiser, outro por servidor
+// (S.prefs.entrySoundG[gid]; '-' = nenhum neste servidor). Vai junto do VOICE_JOIN; o servidor limita a 1 a cada 5 min.
+export const ENTRY_SECS = 5;
+export function entrySoundId(gid) { const g = (S.prefs.entrySoundG || {})[gid]; const id = g !== undefined && g !== '' ? g : S.prefs.entrySound; return id && id !== '-' ? id : null; }
+export function entryPayload(gid) { const s = entrySoundId(gid) && findSound(entrySoundId(gid)); return s ? { url: s.url, volume: vol(s), name: s.name, emoji: s.emoji } : null; }
 
 const sink = (el) => { if (S.prefs.outputId && el.setSinkId) el.setSinkId(S.prefs.outputId).catch(() => { }); };
-export function playLocal(url, volumePct = 100) {
+export function playLocal(url, volumePct = 100, maxSecs = MAX_SECS) {
   try {
     const a = new Audio(url); a.volume = Math.min(1, volumePct / 100 * (S.prefs.sbVolume ?? 70) / 100); sink(a); a.play().catch(() => { });
-    a.addEventListener('timeupdate', () => { if (a.currentTime >= MAX_SECS) { a.pause(); a.dispatchEvent(new Event('ended')); } }); // nunca toca além do limite, mesmo se o arquivo for maior
+    a.addEventListener('timeupdate', () => { if (a.currentTime >= maxSecs) { a.pause(); a.dispatchEvent(new Event('ended')); } }); // nunca toca além do limite, mesmo se o arquivo for maior
     return a;
   } catch { }
 }
 // recebido do servidor (alguém na sala tocou)
 export function onIncoming(msg, voice) {
-  voice?.clipSound?.(msg.url, msg.volume, MAX_SECS); // clipes gravando levam o som mesmo que aqui ele esteja mudo
+  const secs = msg.entry ? ENTRY_SECS : MAX_SECS;
+  if (msg.entry && S.prefs.sbNoEntry) return; // não quer ouvir o som de entrada dos outros (o som padrão de "entrou" toca no lugar)
+  voice?.clipSound?.(msg.url, msg.volume, secs); // clipes gravando levam o som mesmo que aqui ele esteja mudo
   if (S.prefs.sbMuted || voice?.deafened || S.prefs.sbMutedUsers?.[msg.user_id]) return;
-  const a = playLocal(msg.url, msg.volume), uid = msg.user_id;
+  const a = playLocal(msg.url, msg.volume, secs), uid = msg.user_id;
   if (uid && voice) { // anel roxo no avatar enquanto o som toca
     voice.sbActive.add(uid); voice.onUpdate?.(true);
     let t; const end = () => { clearTimeout(t); voice.sbActive.delete(uid); voice.onUpdate?.(true); };
     t = setTimeout(end, 3000);
-    if (a) { a.addEventListener('loadedmetadata', () => { clearTimeout(t); t = setTimeout(end, Math.min(15, a.duration || 3) * 1000 + 100); }); a.addEventListener('ended', end); }
+    if (a) { a.addEventListener('loadedmetadata', () => { clearTimeout(t); t = setTimeout(end, Math.min(secs, a.duration || 3) * 1000 + 100); }); a.addEventListener('ended', end); }
   }
   const stage = document.getElementById('stage');
   if (stage) {
     const who = S.users.get(msg.user_id)?.display_name || 'alguém';
-    const el = h('div.sbflash', h('span.e', soundEmoji(msg.emoji)), h('span', `${who}: ${msg.name || 'som'}`));
+    const el = h('div.sbflash', h('span.e', soundEmoji(msg.emoji)), h('span', msg.entry ? `${who} chegou` : `${who}: ${msg.name || 'som'}`));
     stage.append(el); setTimeout(() => el.remove(), 2600);
   }
 }
