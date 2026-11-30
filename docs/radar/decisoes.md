@@ -5,9 +5,9 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
-- I1 · Quem está falando, por cima do jogo — aprovado em 2026-11-30 (conjunto 5)
 
 ## Feitos
+- I1 · Quem está falando, por cima do jogo — feito em 2026-11-30 (commit 00ec8fb); falta testar no Windows (precisa de instalador novo do app)
 - I5 · "Anteriormente na campanha" e a próxima sessão — feito em 2026-11-30 (commit 42b457d)
 - I9 · Rivalidades do grupo — feito em 2026-11-30 (commit 3b99ed1)
 - I12 · Platinou! A turma fica sabendo — feito em 2026-11-30 (commit 316449c)

@@ -24,12 +24,6 @@ Fora daqui de propósito: o que já está decidido no CONCORRENTES.md e no check
 
 ## Esperando o dono (rodada 1, em "Depois" no decisoes.md)
 
-### I1 · Quem está falando, por cima do jogo  — valor alto · esforço G
-**Para quem / quando:** a turma jogando em tela cheia na call. Hoje não dá para saber quem falou ("quem disse 'cuidado'?") nem ver que alguém entrou ou saiu da sala sem dar alt+tab.
-**Como funciona:** no app desktop, Configurações → Voz e vídeo → "Mostrar por cima do jogo": uma faixa pequena num canto (escolhido pela pessoa) com os avatares de quem está na sala, aceso quando a pessoa fala, e avisos curtos de entrou/saiu/começou a transmitir. Opção "só quem está falando" para ficar mínimo. Some sozinho quando a Resenha está na frente.
-**Encaixe no código:** `native/lc-audio/src/toast.rs` e a operação `toast` de `serve.rs` já abrem uma janela nativa por cima do jogo e fora da captura; daria uma operação nova (`overlay` com a lista de avatares/estado de fala) que o `desktop/helper.js` alimenta. Quem fala já é conhecido no app (indicador de fala de `public/voice.js`/`public/side.js`); o desktop só repassa por IPC no máximo umas 10 vezes por segundo.
-**Riscos / dúvidas:** tela cheia exclusiva (DirectX) não deixa janela por cima, só em janela sem borda; anti-cheat costuma tolerar janela por cima (não é injeção), mas é bom avisar. Custo de CPU precisa ser medido (o pico em Modo leve ajuda). Começar só com quem fala, sem chat.
-
 ### I2 · Desenha e adivinha na lousa  — valor alto · esforço M
 **Para quem / quando:** noite em que metade do grupo não tem o jogo da vez, ou o intervalo entre partidas; o grupo hoje sai para um site de fora para jogar isso.
 **Como funciona:** nas Atividades (foguete), "Desenha e adivinha". Abre a lousa; na vez de cada um, ele escolhe entre 3 palavras e desenha por 80 s; os outros chutam no chat da sala. Quem acerta ganha pontos (mais rápido, mais pontos), a mensagem que acerta não aparece para os outros ("Fulano acertou!"), e chute quase certo mostra "tá perto". No fim, placar e o desenho mais engraçado vai para o chat como imagem. Pacotes de palavras: geral, jogos, memes do servidor (lista editável por quem gerencia o servidor).
