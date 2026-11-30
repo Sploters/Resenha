@@ -631,6 +631,21 @@ function accessibilityPage() {
 }
 
 // ============================ Voz e vídeo ============================
+// painel "quem está falando" por cima do jogo (I1): só no app do Windows com o programa nativo que sabe desenhar
+function overlayCard() {
+  if (!window.lcDesktop?.speakOverlayCapable) return null;
+  const box = h('div');
+  import('./speakoverlay.js').then(m => m.overlayCapable().then(ok => {
+    if (!ok) return;
+    const p = m.overlayPrefs(), sync = () => { save(); m.speakOverlaySync(); };
+    box.replaceChildren(section('Por cima do jogo'), card(
+      hint('Durante a chamada, com o jogo na frente, um painel pequeno num canto mostra quem está na sala e acende quem está falando, além de avisos de quem entrou, saiu ou começou a transmitir. Não aparece na sua transmissão nem nos clipes, não pega o mouse e some quando a Resenha está na frente. Funciona com o jogo em janela ou em "janela sem borda"; em tela cheia exclusiva o Windows não deixa nada por cima.'),
+      row('Mostrar por cima do jogo', null, toggle(p.on, (v) => { S.prefs.overlayOn = v; sync(); })),
+      row('Só quem está falando', 'O painel fica vazio (e some) enquanto ninguém fala', toggle(p.only, (v) => { S.prefs.overlayOnly = v; sync(); })),
+      row('Canto da tela', null, h('select.ov-corner', { 'aria-label': 'Canto da tela', onchange: (e) => { S.prefs.overlayCorner = e.target.value; sync(); } }, [['tl', 'Em cima, à esquerda'], ['tr', 'Em cima, à direita'], ['bl', 'Embaixo, à esquerda'], ['br', 'Embaixo, à direita']].map(([v, l]) => h('option', { value: v, selected: p.corner === v }, l))))));
+  }));
+  return box;
+}
 function voicePage(ctx, reg) {
   const voice = ctx.voice;
   const sel = (kind, key, label, after) => {
@@ -782,6 +797,7 @@ function voicePage(ctx, reg) {
       gateBox, echoAllRow),
     section('Teste de microfone'), card(hint('Está com problemas no microfone? Comece um teste e fale algo: sua voz volta pelo dispositivo de saída escolhido acima e a barra mostra o nível que chega.'),
       h('div.btns', testBtn, h('span', { style: { color: 'var(--text-muted)' } }, 'Ouvir a mim mesmo (use fones!)'), toggle(loopback, (v) => { loopback = v; S.prefs.micTestLoop = v; save(); test?.setLoopback(v); })), meterWrap, noInput, inCallNote),
+    overlayCard(),
     section('Botão de entrar na sala'), card(row('Tamanho do botão no palco', 'Fora da chamada, a sala de voz mostra um botão para entrar. Compacto ocupa menos espaço; o botão "Entrar" pequeno no topo, ao lado do nome da sala, aparece sempre.',
       seg({ big: 'Grande', compact: 'Compacto' }, S.prefs.joinBtn === 'compact' ? 'compact' : 'big', (v) => { S.prefs.joinBtn = v; save(); document.dispatchEvent(new Event('join-btn-changed')); }))),
     section('Modo de entrada'), card(choiceCards([['vad', 'Atividade de voz', h('span.im-prev', icon('waves', 28), h('small', 'Fala e já sai'))], ['ptt', 'Push-to-talk', h('span.im-prev', icon('keyboard', 28), h('small', 'Segura a tecla para falar'))]], S.prefs.inputMode || 'vad', v => { S.prefs.inputMode = v; save(); voice.applyMute(); syncGlobalPtt(); }), h('div', { style: { marginTop: '12px' } }, pttBtn), hint(pttHint()),

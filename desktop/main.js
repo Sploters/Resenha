@@ -1,6 +1,7 @@
 const remote = require('./remote');
 const native = require('./native');
 const clipFlash = require('./clipflash');
+const { createSpeakOverlay } = require('./speakoverlay');
 const appAudio = require('./appaudio');
 const { createFrontWatch } = require('./frontwatch');
 let frontWatch = null; // janela coberta por um jogo em tela cheia (desktop/frontwatch.js)
@@ -206,7 +207,8 @@ function createWindow(forceShow) {
     win.webContents.send('win-state', { hidden, covered: !!front?.covered });
   };
   for (const ev of ['show', 'hide', 'minimize', 'restore']) win.on(ev, winState);
-  win.on('focus', () => { front?.focused(); winState(); win.flashFrame(false); }); // a Resenha veio para a frente: não espera a próxima leitura
+  win.on('focus', () => { front?.focused(); winState(); win.flashFrame(false); speakOverlay.refresh(); }); // a Resenha veio para a frente: não espera a próxima leitura
+  for (const ev of ['blur', 'minimize', 'hide', 'restore', 'show']) win.on(ev, () => speakOverlay.refresh()); // painel por cima do jogo só com a Resenha fora da frente
   win.webContents.on('did-finish-load', () => winState(true));
   const helper = process.platform === 'win32' ? appAudio.helperPath() : null;
   frontWatch?.stop(); frontWatch = null;
@@ -458,6 +460,11 @@ if (process.platform === 'win32') appAudio.watchWindows(async (list) => {
 ipcMain.on('set-badge', (_e, n) => setBadge(n));
 // menção ou mensagem direta com a janela em segundo plano: o ícone pisca na barra de tarefas até a Resenha voltar para a frente
 ipcMain.on('flash-frame', () => { if (win && !win.isFocused()) win.flashFrame(true); });
+// painel "quem está falando" por cima do jogo (desktop/speakoverlay.js, native/lc-audio/src/overlay.rs): some com a Resenha na frente
+const speakOverlay = createSpeakOverlay({ helper: () => appAudio.getHelper(), focused: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused(), log: (...a) => log('[painel]', ...a) });
+ipcMain.on('speak-overlay', (_e, s) => speakOverlay.set(s));
+ipcMain.on('speak-overlay-av', (_e, id, png) => speakOverlay.avatar(id, png));
+ipcMain.handle('speak-overlay-capable', () => speakOverlay.capable());
 // aviso de clipe capturado por cima do jogo (desktop/clipflash.js)
 ipcMain.on('clip-flash', (_e, o) => { if (o && typeof o === 'object') clipFlash.show({ ok: o.ok !== false, title: String(o.title || '').slice(0, 80), sub: String(o.sub || '').slice(0, 120), kind: o.kind === 'share' ? 'share' : undefined }, appAudio.getHelper()); });
 // controle remoto (desktop/remote.js): o renderer só chama start depois que o dono aceitou

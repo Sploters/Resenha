@@ -16,6 +16,8 @@
 //!                          0 para parar); avisa {"ev":"over","covered",...}. Para a transmissão que captura o monitor
 //!   watch {on}             liga/desliga o aviso {"ev":"windows","list":[...]} quando a lista de janelas muda
 //!   toast {ok,kind,title,sub}  aviso de clipe por cima do jogo, numa janela nativa (ver toast.rs); responde {"ms"} quando aparece
+//!   overlay {on,corner,only,people,note}  painel de quem está falando por cima do jogo (ver overlay.rs); responde {"shown"}
+//!   overlay_av {uid,png}   avatar de uma pessoa para o painel (PNG quadrado em base64)
 //!
 //! Os avisos vêm de eventos do Windows (SetWinEventHook, ver events.rs): janela criada/fechada/minimizada, troca da janela
 //! da frente. Uma conferência periódica lenta cobre o que não gera evento (troca de título, jogo que muda de tamanho).
@@ -82,7 +84,7 @@ pub fn run() {
         let Ok(req) = serde_json::from_str::<Value>(line) else { continue };
         let id = req["id"].clone();
         match req["op"].as_str().unwrap_or("") {
-            "hello" => reply(&id, Ok(json!({ "v": 1, "events": crate::events::NATIVE, "toast": crate::toast::available(), "fse": true, "over": true }))),
+            "hello" => reply(&id, Ok(json!({ "v": 1, "events": crate::events::NATIVE, "toast": crate::toast::available(), "overlay": crate::overlay::available(), "fse": true, "over": true }))),
             "probe" => reply(&id, Ok(crate::sys::probe())),
             "windows" => reply(&id, Ok(crate::sys::windows())),
             "fse" => reply(&id, Ok(crate::sys::fse())),
@@ -113,6 +115,8 @@ pub fn run() {
                 reply(&id, Ok(json!(true)));
             }
             "toast" => { std::thread::spawn(move || reply(&id, crate::toast::show(&req))); }
+            "overlay" => { std::thread::spawn(move || reply(&id, crate::overlay::set(&req))); }
+            "overlay_av" => reply(&id, crate::overlay::set_avatar(&req)),
             op => reply(&id, Err(format!("pedido desconhecido: {op}"))),
         }
     }

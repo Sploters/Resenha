@@ -31,6 +31,7 @@ use std::sync::Arc;
 mod events;
 mod serve;
 mod toast;
+mod overlay;
 
 pub const RATE: u32 = 48000;
 pub const CH: u16 = 2;
@@ -54,6 +55,12 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--toast-preview") {
         let s = args.get(i + 2).and_then(|v| v.parse().ok()).unwrap_or(2.0);
         if let Err(e) = toast::preview(args.get(i + 1).map(|s| s.as_str()).unwrap_or("toast.png"), s) { eprintln!("{e}"); std::process::exit(1); }
+        return;
+    }
+    #[cfg(not(windows))]
+    if let Some(i) = args.iter().position(|a| a == "--overlay-preview") {
+        let s = args.get(i + 2).and_then(|v| v.parse().ok()).unwrap_or(2.0);
+        if let Err(e) = overlay::preview(args.get(i + 1).map(|s| s.as_str()).unwrap_or("overlay.png"), s) { eprintln!("{e}"); std::process::exit(1); }
         return;
     }
     if has("--probe") { println!("{}", sys::probe()); return; }

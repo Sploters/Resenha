@@ -27,6 +27,8 @@ pub fn show(req: &Value) -> Result<Value, String> {
 pub fn available() -> bool { true }
 #[cfg(windows)]
 pub use win::show;
+#[cfg(windows)]
+pub(crate) use win::Text; // o painel de quem fala (overlay.rs) usa o mesmo texto
 
 // ---------- desenho (sem Windows: dá para testar) ----------
 /// pixels RGBA pré-multiplicados em f32
@@ -50,7 +52,7 @@ impl Canvas {
         out
     }
 }
-#[inline] fn cov(d: f32) -> f32 { (0.5 - d).clamp(0.0, 1.0) } // distância (px, negativa dentro) → cobertura com antisserrilhado
+#[inline] pub(crate) fn cov(d: f32) -> f32 { (0.5 - d).clamp(0.0, 1.0) } // distância (px, negativa dentro) → cobertura com antisserrilhado
 /// distância até a cápsula (retângulo com as pontas redondas, raio = metade da altura)
 pub fn capsule(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> f32 {
     let r = (y1 - y0) / 2.0; let cy = (y0 + y1) / 2.0;
@@ -86,7 +88,7 @@ pub fn glyph(kind: &str, ok: bool, x: f32, y: f32, cx: f32, cy: f32, u: f32) -> 
     d * u
 }
 
-fn rgb(hex: u32) -> [f32; 3] { [((hex >> 16) & 255) as f32 / 255.0, ((hex >> 8) & 255) as f32 / 255.0, (hex & 255) as f32 / 255.0] }
+pub(crate) fn rgb(hex: u32) -> [f32; 3] { [((hex >> 16) & 255) as f32 / 255.0, ((hex >> 8) & 255) as f32 / 255.0, (hex & 255) as f32 / 255.0] }
 
 /// a pílula inteira: sombra, fundo com borda, círculo colorido com o ícone e o texto (coberturas já desenhadas pelo GDI)
 pub fn paint(w: usize, h: usize, s: f32, ok: bool, kind: &str, (x0, y0, x1, y1): (f32, f32, f32, f32), (icx, cy, ir): (f32, f32, f32), tmask: &[f32], smask: &[f32]) -> Canvas {
@@ -187,9 +189,9 @@ mod win {
     }
 
     // ---------- texto: a Segoe UI desenhada pelo GDI em branco sobre preto vira a cobertura ----------
-    struct Text { dc: HDC, bmp: HBITMAP, old: HGDIOBJ, bits: *mut u8, w: i32, h: i32 }
+    pub(crate) struct Text { dc: HDC, bmp: HBITMAP, old: HGDIOBJ, bits: *mut u8, w: i32, h: i32 }
     impl Text {
-        unsafe fn new(w: i32, h: i32) -> Result<Text, String> {
+        pub(crate) unsafe fn new(w: i32, h: i32) -> Result<Text, String> {
             let dc = CreateCompatibleDC(None);
             let mut bi = BITMAPINFO::default();
             bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() };
@@ -199,20 +201,21 @@ mod win {
             let _ = SetBkMode(dc, TRANSPARENT); SetTextColor(dc, COLORREF(0x00FF_FFFF));
             Ok(Text { dc, bmp, old, bits: bits as *mut u8, w, h })
         }
-        unsafe fn font(px: f32, weight: i32) -> HFONT {
+        pub(crate) unsafe fn font(px: f32, weight: i32) -> HFONT {
             CreateFontW(-(px.round() as i32), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"))
         }
-        unsafe fn width(&self, f: HFONT, s: &[u16]) -> i32 {
+        pub(crate) unsafe fn width(&self, f: HFONT, s: &[u16]) -> i32 {
             let o = SelectObject(self.dc, f.into()); let mut sz = SIZE::default();
             let _ = GetTextExtentPoint32W(self.dc, s, &mut sz); SelectObject(self.dc, o); sz.cx
         }
         /// desenha `s` no retângulo (cortando com reticências) e devolve a cobertura 0..1 de cada pixel
-        unsafe fn draw(&self, f: HFONT, s: &[u16], mut r: RECT) -> Vec<f32> {
+        pub(crate) unsafe fn draw(&self, f: HFONT, s: &[u16], r: RECT) -> Vec<f32> { self.draw_many(f, &[(s, r)]) }
+        /// vários textos na mesma fonte de uma vez (os nomes do painel); a cobertura junta todos
+        pub(crate) unsafe fn draw_many(&self, f: HFONT, items: &[(&[u16], RECT)]) -> Vec<f32> {
             let n = (self.w * self.h) as usize;
             std::ptr::write_bytes(self.bits, 0, n * 4);
             let o = SelectObject(self.dc, f.into());
-            let mut s = s.to_vec();
-            DrawTextW(self.dc, &mut s, &mut r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS | DT_NOPREFIX);
+            for (s, r) in items { let mut s = s.to_vec(); let mut r = *r; DrawTextW(self.dc, &mut s, &mut r, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS | DT_NOPREFIX); }
             let _ = GdiFlush(); SelectObject(self.dc, o);
             let px = std::slice::from_raw_parts(self.bits, n * 4);
             (0..n).map(|i| px[i * 4 + 1] as f32 / 255.0).collect()

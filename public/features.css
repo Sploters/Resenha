@@ -3297,3 +3297,6 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .rpg-next { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sec); border: 1px solid var(--divider); border-left: 3px solid var(--brand, #5865f2); margin-bottom: 10px; }
 .rpg-next > div { flex: 1; min-width: 0; display: flex; flex-direction: column; } .rpg-next b { color: var(--header); }
 .rpg-recap { width: 100%; min-height: 220px; resize: vertical; font: inherit; line-height: 1.5; }
+/* Configurações → Voz e vídeo → Por cima do jogo (I1) */
+.ov-corner { padding: 8px 10px; background: var(--bg-tert); color: var(--text); border: 0; border-radius: 6px; outline: none; font-size: 14px; cursor: pointer; }
+.ov-corner:focus-visible { box-shadow: 0 0 0 2px var(--brand, #5865f2); }

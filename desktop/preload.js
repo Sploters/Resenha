@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   setBadge: (n) => ipcRenderer.send('set-badge', n),
   flashFrame: () => ipcRenderer.send('flash-frame'), // ícone piscando na barra de tarefas (desde a 1.0.40)
   clipFlash: (o) => ipcRenderer.send('clip-flash', o), // aviso de clipe por cima do jogo (desde a 1.0.24)
+  // painel "quem está falando" por cima do jogo (I1): estado da sala, avatar (PNG base64) e se o programa nativo sabe desenhar
+  speakOverlay: (s) => ipcRenderer.send('speak-overlay', s),
+  speakOverlayAvatar: (id, png) => ipcRenderer.send('speak-overlay-av', id, png),
+  speakOverlayCapable: () => ipcRenderer.invoke('speak-overlay-capable'),
   onHotkey: (cb) => ipcRenderer.on('hotkey', (_e, k) => cb(k)),
   // atalhos do soundboard no Windows (com o jogo em foco), só enquanto está numa chamada: [{ combo (e.code), id }]; o
   // atalho chega pelo onHotkey como 'sb:<id>' (desde a 1.0.53)
