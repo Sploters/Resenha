@@ -5,6 +5,7 @@ import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
 import { S, api, tryApi, user, member, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
 import { chName } from './chnames.js';
+import { friendServersBox } from './joinreq.js';
 import { sortable, reordering } from './reorder.js';
 import { setLfgGuild } from './lfg.js';
 import { track, flow } from './ux.js';
@@ -149,7 +150,7 @@ export function addServerModal() {
     const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', spellcheck: 'false' });
     const go2 = h('button.btn.block.green', { type: 'submit' }, 'Entrar no servidor');
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); const v = code.value.trim(); if (!v) { toast('Cole o convite que seu amigo mandou', true); return code.focus(); } go2.disabled = true; if (await joinInvite(v.replace(/[/#?]+$/, '').split('/').pop()) === false) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); } },
-      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link.')), go2));
+      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, ou peça para entrar logo abaixo.')), go2), friendServersBox());
     code.focus();
   }
   choose();

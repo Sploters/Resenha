@@ -5,13 +5,14 @@ import { undoImportModal } from './importer.js';
 import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
-import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImageUrl, inviteCodes, callCodes, stripInvites, clipLinkIds, stripClipLinks, inviteText, skeleton, plainTs } from './util.js';
+import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImageUrl, inviteCodes, callCodes, joinCodes, stripInvites, clipLinkIds, stripClipLinks, inviteText, skeleton, plainTs } from './util.js';
 import { S, isIgnored, toast, tryApi, user, guild, channelById, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
 import { track, stopTimer } from './ux.js';
 import { postHead } from './forum.js';
 import { callCard } from './callinvite.js';
+import { joinReqCard } from './joinreq.js';
 import { THEME_CODE_RE, decodeTheme, styleName, stripThemeCodes, themeText } from './themes.js';
 import { flaggedMap } from './mod.js';
 import { translationBlock } from './translate.js';
@@ -343,9 +344,9 @@ export function msgEl(m, prev) {
   } else if (typeof m.e2ee === 'string') { // protegida e não abriu aqui (trancada neste aparelho, chave apagada ou adulterada)
     el.append(h('div.body.e2-locked', h('span', m.content), m.e2ee === 'locked' && h('button.btn.link.sm', { onclick: () => unlockModal() }, 'Desbloquear')));
   } else if (m.content) {
-    const body = h('div.body'), shared = THEME_CODE_RE.test(m.content) && decodeTheme(m.content), invites = inviteCodes(m.content), calls = callCodes(m.content);
+    const body = h('div.body'), shared = THEME_CODE_RE.test(m.content) && decodeTheme(m.content), invites = inviteCodes(m.content), calls = callCodes(m.content), joins = joinCodes(m.content);
     let shown = shared ? stripThemeCodes(m.content) : m.content; // o código do tema não aparece, só o bloco
-    if (invites.length || calls.length) shown = stripInvites(shown); // o link do convite também vira só o cartão
+    if (invites.length || calls.length || joins.length) shown = stripInvites(shown); // o link do convite também vira só o cartão
     const clipIds = m.clip ? [] : clipLinkIds(shown); if (clipIds.length) shown = stripClipLinks(shown); // link de clipe: só o cartão
     if (m.poll || m.event) shown = ''; // enquete / anúncio de evento: o cartão mostra tudo
     if (m.clip) shown = ''; // clipe: o cartão mostra o título
@@ -356,6 +357,7 @@ export function msgEl(m, prev) {
     if (shared) body.append(themeCard(shared));
     for (const code of invites) body.append(inviteCard(code));
     for (const id of calls) body.append(callCard(id));
+    for (const id of joins) body.append(joinReqCard(id));
     for (const id of clipIds) body.append(clipEmbed(id, m));
     if (m.poll) body.append(pollCard(m));
     if (m.event) body.append(eventCard(m.event));

@@ -454,9 +454,12 @@ export const loadPublicOrigin = () => (pubP ||= fetch('/api/server-info').then(r
 const INVITE_G = /(?:https?:\/\/[^\s/]+|(?<![\w./]))\/invite\/([A-Za-z0-9_-]{4,32})\b/g;
 // convite para a chamada (/call/ID, criado pelo servidor): vira cartão com Entrar/Recusar
 const CALL_G = /(?:(?:📞|📺|🎮)\s*)?(?:https?:\/\/[^\s/]+|(?<![\w./]))\/call\/([A-Za-z0-9_-]{8,32})\b/gu;
+// pedido para entrar num servidor (/join/ID, I14): vira cartão com Aceitar/Recusar
+const JOIN_G = /(?:🚪\s*)?(?<![\w./])\/join\/([A-Za-z0-9_-]{8,32})\b/gu;
+export const joinCodes = (s) => [...new Set([...String(s || '').matchAll(JOIN_G)].map(m => m[1]))].slice(0, 3);
 export const callCodes = (s) => [...new Set([...String(s || '').matchAll(CALL_G)].map(m => m[1]))].slice(0, 3);
 export const inviteCodes = (s) => [...new Set([...String(s || '').matchAll(INVITE_G)].map(m => m[1]))].slice(0, 3);
-export const stripInvites = (s) => String(s || '').replace(INVITE_G, '').replace(CALL_G, '').replace(/[ \t]+$/gm, '').trim();
+export const stripInvites = (s) => String(s || '').replace(INVITE_G, '').replace(CALL_G, '').replace(JOIN_G, '').replace(/[ \t]+$/gm, '').trim();
 // link de clipe (…/#/clip/ID): aponta para o clipe, não para o arquivo, então vale mesmo depois de renomear; vira cartão no chat
 const CLIP_G = /(?:https?:\/\/[^\s/]+)?\/#\/clip\/(\d{1,24})\b/g;
 export const clipLinkIds = (s) => [...new Set([...String(s || '').matchAll(CLIP_G)].map(m => m[1]))].slice(0, 3);
@@ -464,7 +467,7 @@ export const stripClipLinks = (s) => String(s || '').replace(CLIP_G, '').replace
 export const clipLink = (id) => `${publicOrigin()}/#/clip/${id}`;
 // link direto do vídeo com o nome atual do clipe no fim (o servidor acha o arquivo pela primeira parte; o nome é o do download)
 export const clipVideoLink = (c) => publicOrigin() + c.url.replace(/\/[^/]*$/, '/') + encodeURIComponent(String(c.title || 'clipe').replace(/[\\/:*?"<>|#%]+/g, '_').slice(0, 80) + (c.url.includes('.mp4') ? '.mp4' : '.webm'));
-export const inviteText = (s) => String(s || '').replace(INVITE_G, '📨 Convite de servidor').replace(CALL_G, '📞 Convite para a chamada');
+export const inviteText = (s) => String(s || '').replace(INVITE_G, '📨 Convite de servidor').replace(CALL_G, '📞 Convite para a chamada').replace(JOIN_G, '🚪 Pedido para entrar no servidor');
 export const isImageUrl = (u) => /^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i.test(u);
 // mensagem só de emojis (até 27) mostra grande. Sem expressão com repetição dentro de repetição: a anterior,
 // ^(\s*(A|B)(…)*\s*){1,27}$, tinha várias formas de casar o mesmo texto e "😀 😀 … 😀 x" levava 22 s com 14 emojis

@@ -116,7 +116,8 @@ addCol('users', 'name_style', 'TEXT'); // estilo do nome: JSON { font, effect, c
 addCol('guilds', 'banner', 'TEXT');
 addCol('guilds', 'description', "TEXT DEFAULT ''");
 addCol('guilds', 'accent', 'TEXT');
-addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1'); // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
+addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1');
+addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
 addCol('messages', 'type', 'INTEGER DEFAULT 0');
 addCol('messages', 'fwd', 'TEXT'); // encaminhada: de onde veio (JSON: canal, servidor, mensagem, data, rótulo)
 addCol('messages', 'spoiler_by', 'TEXT'); // marcada como spoiler (por quem): conteúdo e anexos escondidos até clicar
@@ -267,5 +268,7 @@ CREATE INDEX IF NOT EXISTS idx_radar_members_user ON radar_members(user_id);
 CREATE TABLE IF NOT EXISTS radar_notes(id TEXT PRIMARY KEY, scout_id TEXT NOT NULL REFERENCES radar_scouts(id) ON DELETE CASCADE, author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, slot INTEGER, content TEXT NOT NULL, created_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_radar_notes ON radar_notes(scout_id, created_at);
 CREATE TABLE IF NOT EXISTS radar_cache(k TEXT PRIMARY KEY, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS join_requests(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, to_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, answered_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_join_requests_from ON join_requests(from_id, created_at);
 CREATE TABLE IF NOT EXISTS radar_peaks(puuid TEXT NOT NULL, queue TEXT NOT NULL, tier TEXT, rank TEXT, lp INTEGER, score INTEGER, seen_at INTEGER, first_seen INTEGER, PRIMARY KEY(puuid, queue));`);
 db.exec('PRAGMA optimize'); // o SQLite atualiza as estatísticas que usa para escolher os índices

@@ -91,5 +91,76 @@ export function mountInvites(app, d) {
   app.get('/api/call-invites', auth, wrap((req, res) => res.json(callInv.pendingFor(req.uid))));
   app.get('/api/call-invites/:id', auth, wrap((req, res) => { const r = callInv.read(req.params.id, req.uid); if (r.error && req.query.peek) return res.json({ gone: true }); callOut(res, r); })); // peek: cartão na DM (convites ficam na memória e somem ao reiniciar)
   app.post('/api/call-invites/:id/:action(accept|decline|cancel)', auth, wrap((req, res) => { const r = callInv.respond(req.params.id, req.uid, req.params.action); if (!r.error && req.params.action === 'accept') social.acted(req.uid); callOut(res, r); }));
+  // ---------- pedir para entrar no servidor de um amigo (I14) ----------
+  // Quem não tem convite vê os servidores onde há amigos seus (amizade aceita dos dois lados) e pede para entrar; o pedido
+  // chega como cartão na DM de um amigo que pode convidar, com Aceitar/Recusar. Recusar não avisa quem pediu (o cartão dele
+  // fica "Pedido enviado" até expirar, em 7 dias). Até 3 pedidos por dia; servidor com "aceitar pedidos" desligado some.
+  const JR_TTL = 7 * 864e5, JR_DAY = 3;
+  const friendsIn = (uid, gid) => all(`SELECT m.user_id id FROM members m JOIN relationships r1 ON r1.user_id=? AND r1.other_id=m.user_id AND r1.type=1
+    JOIN relationships r2 ON r2.user_id=m.user_id AND r2.other_id=? AND r2.type=1 WHERE m.guild_id=?`, uid, uid, gid).map(r => r.id);
+  const isMember = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
+  const isBanned = (gid, uid) => !!get('SELECT 1 x FROM bans WHERE guild_id=? AND user_id=?', gid, uid);
+  const jrState = (r) => (r.state === 'pending' && Date.now() - r.created_at > JR_TTL ? 'expired' : r.state);
+  const jrPub = (r, uid) => {
+    const g = get('SELECT id,name,icon FROM guilds WHERE id=?', r.guild_id), st = jrState(r);
+    // quem pediu não fica sabendo da recusa: vê "pendente" até expirar
+    return { id: r.id, guild: g || { id: r.guild_id, name: '?' }, from: userPub(r.from_id), to: userPub(r.to_id), state: uid === r.from_id && st === 'declined' ? (Date.now() - r.created_at > JR_TTL ? 'expired' : 'pending') : st,
+      created_at: r.created_at, members: get('SELECT COUNT(*) n FROM members WHERE guild_id=?', r.guild_id).n, member: isMember(r.guild_id, r.from_id) };
+  };
+  app.get('/api/join-requests/suggestions', auth, wrap((req, res) => {
+    const rows = all(`SELECT m.guild_id gid, COUNT(*) n FROM members m JOIN relationships r1 ON r1.user_id=? AND r1.other_id=m.user_id AND r1.type=1
+      JOIN relationships r2 ON r2.user_id=m.user_id AND r2.other_id=? AND r2.type=1 JOIN guilds g ON g.id=m.guild_id
+      WHERE g.join_requests<>0 AND m.guild_id NOT IN (SELECT guild_id FROM members WHERE user_id=?) AND m.guild_id NOT IN (SELECT guild_id FROM bans WHERE user_id=?)
+      GROUP BY m.guild_id ORDER BY n DESC LIMIT 12`, req.uid, req.uid, req.uid, req.uid);
+    const out = rows.map(r => {
+      const g = get('SELECT id,name,icon FROM guilds WHERE id=?', r.gid), fr = friendsIn(req.uid, r.gid);
+      const pend = all("SELECT * FROM join_requests WHERE guild_id=? AND from_id=? AND state IN ('pending','declined') ORDER BY created_at DESC LIMIT 1", r.gid, req.uid).find(x => Date.now() - x.created_at < JR_TTL);
+      return { guild: g, friends: fr.slice(0, 3).map(userPub), friend_count: fr.length, members: get('SELECT COUNT(*) n FROM members WHERE guild_id=?', r.gid).n,
+        can_ask: fr.some(f => canInvite(r.gid, f)), pending: pend ? pend.id : null };
+    });
+    res.json({ servers: out, left: Math.max(0, JR_DAY - get('SELECT COUNT(*) n FROM join_requests WHERE from_id=? AND created_at>?', req.uid, Date.now() - 864e5).n) });
+  }));
+  app.post('/api/guilds/:id/join-requests', auth, wrap((req, res) => {
+    const gid = String(req.params.id), g = get('SELECT * FROM guilds WHERE id=?', gid);
+    if (!g || g.join_requests === 0) return bad(res, 'Este servidor não aceita pedidos de entrada', 403);
+    if (isMember(gid, req.uid)) return bad(res, 'Você já está neste servidor', 400);
+    if (isBanned(gid, req.uid)) return bad(res, 'Você não pode pedir para entrar neste servidor', 403);
+    const fr = friendsIn(req.uid, gid).filter(f => canInvite(gid, f) && !get('SELECT 1 x FROM relationships WHERE ((user_id=? AND other_id=?) OR (user_id=? AND other_id=?)) AND type=2', f, req.uid, req.uid, f));
+    if (!fr.length) return bad(res, 'Nenhum amigo seu pode convidar para este servidor', 403);
+    const old = all("SELECT * FROM join_requests WHERE guild_id=? AND from_id=? AND state IN ('pending','declined') ORDER BY created_at DESC LIMIT 1", gid, req.uid).find(x => Date.now() - x.created_at < JR_TTL);
+    if (old) return res.json({ request: jrPub(old, req.uid), repeated: true });
+    if (get('SELECT COUNT(*) n FROM join_requests WHERE from_id=? AND created_at>?', req.uid, Date.now() - 864e5).n >= JR_DAY) return bad(res, `Você já fez ${JR_DAY} pedidos hoje. Tente de novo amanhã.`, 429);
+    { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
+    // para quem vai: o amigo escolhido (se pode convidar) ou o que falou com você mais recentemente
+    const want = String(req.body?.to || ''), to = fr.includes(want) ? want : fr[0];
+    const id = crypto.randomBytes(9).toString('base64url');
+    run('INSERT INTO join_requests(id,guild_id,from_id,to_id,state,created_at) VALUES(?,?,?,?,?,?)', id, gid, req.uid, to, 'pending', Date.now());
+    postDm(req.uid, to, `🚪 /join/${id}`);
+    res.json({ request: jrPub(get('SELECT * FROM join_requests WHERE id=?', id), req.uid) });
+  }));
+  app.get('/api/join-requests/:id', auth, wrap((req, res) => {
+    const r = get('SELECT * FROM join_requests WHERE id=?', String(req.params.id));
+    if (!r || (r.from_id !== req.uid && r.to_id !== req.uid)) return req.query.peek ? res.json({ gone: true }) : bad(res, 'Pedido não encontrado', 404);
+    res.json({ request: jrPub(r, req.uid) });
+  }));
+  app.post('/api/join-requests/:id/:action(accept|decline)', auth, wrap((req, res) => {
+    const r = get('SELECT * FROM join_requests WHERE id=?', String(req.params.id));
+    if (!r || r.to_id !== req.uid) return bad(res, 'Pedido não encontrado', 404);
+    const st = jrState(r);
+    if (st === 'expired') return bad(res, 'Este pedido expirou', 410);
+    if (st === 'accepted') return res.json({ request: jrPub(r, req.uid) });
+    if (req.params.action === 'decline') {
+      run("UPDATE join_requests SET state='declined', answered_at=? WHERE id=?", Date.now(), r.id);
+      dispatch([req.uid], 'JOIN_REQUEST_UPDATE', jrPub(get('SELECT * FROM join_requests WHERE id=?', r.id), req.uid)); // quem pediu não é avisado
+      return res.json({ request: jrPub(get('SELECT * FROM join_requests WHERE id=?', r.id), req.uid) });
+    }
+    if (!canInvite(r.guild_id, req.uid)) return bad(res, 'Você não pode mais convidar pessoas para este servidor', 403);
+    if (isBanned(r.guild_id, r.from_id)) return bad(res, 'Essa pessoa foi banida deste servidor', 403);
+    if (!isMember(r.guild_id, r.from_id)) { const why = lim.guildJoinOther(r.from_id); if (why) return bad(res, why, 409); joinGuild(r.guild_id, r.from_id); }
+    run("UPDATE join_requests SET state='accepted', answered_at=? WHERE id=?", Date.now(), r.id);
+    const done = get('SELECT * FROM join_requests WHERE id=?', r.id);
+    dispatch([r.to_id], 'JOIN_REQUEST_UPDATE', jrPub(done, r.to_id)); dispatch([r.from_id], 'JOIN_REQUEST_UPDATE', jrPub(done, r.from_id));
+    res.json({ request: jrPub(done, req.uid) });
+  }));
   return { callInv };
 }
