@@ -48,12 +48,6 @@ Fora daqui de propósito: o que já está decidido no CONCORRENTES.md e no check
 **Encaixe no código:** fichas, inimigos, iniciativa e permissões já estão em `server/rpg.js` (`view()` decide o que cada um vê); imagem pelas cenas (`scene.save`, `imgUrl`). Desenho e zoom podem reaproveitar a lógica de `public/board.js` (coordenadas de 0 a 1, zoom e arrastar). Operações novas `map.*` no mesmo `RPG_STATE`.
 **Riscos / dúvidas:** é grande; dá para fatiar em (1) imagem + tokens arrastáveis, (2) grade e régua, (3) névoa. A névoa não pode ir para o jogador como "imagem inteira com uma camada por cima" (dá para espiar): o servidor manda só o que foi revelado.
 
-### I5 · "Anteriormente na campanha" e a próxima sessão  — valor médio · esforço M
-**Para quem / quando:** começo de cada sessão de RPG, quando ninguém lembra o que aconteceu duas semanas atrás; e o "quando é a próxima?" que se perde no chat.
-**Como funciona:** ao abrir a mesa numa sala, o mestre vê um rascunho de "Anteriormente…" montado da última sessão: missões novas/concluídas, decisões, cenas mostradas, críticos e falhas críticas, inimigos derrotados. Ele edita e mostra para todos como uma cena (e posta no canal de cenas da campanha). No fim da sessão, botão "Marcar a próxima" abre o evento já preenchido (nome da campanha, sala, quem jogou) e o cartão do evento fica no topo da mesa.
-**Encaixe no código:** diário e registro já existem (`T.journal`, `log()` com `crit`/`fumble` em `server/rpg.js`); o corte "última sessão" pode usar `voice_sessions` (`server/routes/sessions.js`). Evento via o formulário de `public/events.js` com campos preenchidos, como o Bora já faz para "outro dia".
-**Riscos / dúvidas:** nada de IA: é um resumo por regras, então o texto fica de lista; o mestre precisa revisar. Guardar a ligação mesa ↔ evento para o "Entrar na sala" levar à sala certa.
-
 ### I7 · Torcida na transmissão  — valor médio · esforço M
 **Para quem / quando:** alguém transmitindo um lance (boss, clutch) e o resto assistindo: hoje a reação fica só na voz ou no chat ao lado, e quem joga em tela cheia não vê nada.
 **Como funciona:** no quadro de uma transmissão, uma barrinha de reações rápidas (🔥 😂 😱 👏 💀 e os emojis do servidor). O emoji sobe flutuando por cima do vídeo para todos que assistem, com o nome de quem mandou, e quem transmite vê a contagem num canto. Muitas reações em poucos segundos ("a call explodiu") podem acionar o clipe automático que já existe. Opção de desligar as animações (Acessibilidade).
