@@ -1,0 +1,109 @@
+// Início do Descobrir sem saltos: o esqueleto (carregando) e o aviso de erro ocupam o mesmo lugar e a mesma altura do
+// conteúdo, seção por seção, e a troca entre eles não muda o layout (CLS 0). As respostas de /api/discover/* são seguradas,
+// trocadas por erro ou por listas vazias no próprio navegador; as fontes de verdade são falsas e locais
+// (scripts/discover-mock.mjs). Também confere a seção "Para a turma" (só reserva espaço quando já apareceu antes) e as
+// imagens do 1º carrossel (sem lazy; a 1ª com prioridade alta). Desktop e celular; prints de cada estado em OUT.
+// Uso: node scripts/discover-shift-test.mjs   [OUT=.testshots/discover-shift]
+import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+import { ownServer } from './test-server.mjs';
+import { startDiscoverMock, discoverAccount } from './discover-mock.mjs';
+const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
+const OUT = process.env.OUT || '.testshots/discover-shift';
+fs.mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
+const mock = startDiscoverMock(4597);
+const BASE = await ownServer('dshift', 3396, 41196);
+fs.writeFileSync('./.testdata-dshift/discover.json', mock.conf);
+const token = await discoverAccount(BASE);
+const SUGS = { items: Array.from({ length: 4 }, (_, i) => ({ appid: 900 + i, title: `Sugestão ${i + 1}`, image: '', like: ['Jogo da Steam 1'], trending: i % 2 === 0, owners: 2, why_tags: ['RPG'], price: 'R$ 19,90' })), seeds: [{ title: 'Jogo da Steam 1' }] };
+const PERFIS = { desktop: { width: 1350, height: 940, deviceScaleFactor: 1 }, celular: { width: 412, height: 823, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true } };
+const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
+try {
+  for (const [perfil, vp] of Object.entries(PERFIS)) {
+    console.log(`  — ${perfil}`);
+    const ctx = await browser.createBrowserContext();
+    // mode: pass (rede), hold (segura até soltar), fail (502), empty (listas vazias); turma: sugestões falsas para a turma
+    const mode = { kind: 'pass', turma: false }, held = [];
+    const open = async () => {
+      const p = await ctx.newPage(); await p.setViewport(vp); p.setDefaultTimeout(20000);
+      p.on('pageerror', (e) => { console.log('  PAGEERROR', e.message); fails++; });
+      await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; window.__ls = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__ls.push(e.value); }).observe({ type: 'layout-shift', buffered: true }); }, token);
+      await p.setRequestInterception(true);
+      p.on('request', (q) => {
+        const u = q.url();
+        if (/\/api\/discover\//.test(u)) {
+          if (mode.kind === 'hold') return held.push(q);
+          if (mode.kind === 'fail') return q.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ items: [], error: 'Não consegui buscar agora. Tente de novo em instantes.' }) });
+          if (mode.kind === 'empty') return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) });
+        }
+        if (mode.turma && /\/suggestions$/.test(u)) return setTimeout(() => q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(SUGS) }).catch(() => { }), 2500);
+        q.continue().catch(() => { });
+      });
+      return p;
+    };
+    const release = (as) => { mode.kind = as; for (const q of held.splice(0)) { if (as === 'fail') q.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ items: [], error: 'Não consegui buscar agora. Tente de novo em instantes.' }) }).catch(() => { }); else if (as === 'empty') q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }).catch(() => { }); else q.continue().catch(() => { }); } };
+    // posição (topo) e altura de cada filho da página do Início (seções pela data-sec)
+    const rects = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#discoverview .dbodywrap > *')].map(e => [e.dataset.sec || e.classList[0], (r => [Math.round(r.top), Math.round(r.height)])(e.getBoundingClientRect())])));
+    const same = (a, b) => Object.keys(a).filter(k => k in b).every(k => Math.abs(a[k][0] - b[k][0]) <= 1 && Math.abs(a[k][1] - b[k][1]) <= 1);
+    const settle = async (p) => { await p.waitForFunction(() => !document.querySelector('#discoverview .dskel'), { timeout: 20000 }).catch(() => { }); await p.waitForNetworkIdle({ idleTime: 800, timeout: 15000 }).catch(() => { }); await sleep(600); };
+    const cls = (p) => p.evaluate(() => +window.__ls.reduce((a, b) => a + b, 0).toFixed(4));
+    const shot = (p, name) => p.screenshot({ path: `${OUT}/${perfil}-${name}.png` });
+    const open1 = async (as) => { if (as) mode.kind = as; const p = await open(); await p.goto(`${BASE}/#/@me/discover`); await p.waitForSelector('#discoverview .dhsec'); await sleep(400); return p; };
+
+    // 1. carregando → com dados: cada seção fica no mesmo lugar, com a mesma altura
+    let p = await open1('hold');
+    ok(await p.evaluate(() => document.querySelectorAll('#discoverview .drailwrap.dskel .drail').length >= 4 && !!document.querySelector('#discoverview .dpanels.dskel') && !document.querySelector('#discoverview .dgrid')), 'carregando: esqueletos no formato final (carrosséis e os painéis da Steam), sem a grade de 2 fileiras');
+    await shot(p, '1-carregando'); const r1 = await rects(p);
+    release('pass'); await settle(p);
+    await shot(p, '2-com-dados'); const r2 = await rects(p);
+    ok(['foryou', 'charts', 'deals', 'upcoming', 'tournaments', 'news'].every(k => k in r2), 'com dados: as seis seções', Object.keys(r2));
+    ok(same(r1, r2), 'esqueleto → conteúdo: mesmas posições e alturas', { carregando: r1, dados: r2 });
+    ok(await cls(p) === 0, 'esqueleto → conteúdo: nenhuma mudança de layout (CLS 0)', await cls(p));
+    // imagens do 1º carrossel ("Para você"): 3 sem lazy, a 1ª com prioridade alta; as dos outros carrosséis continuam lazy
+    const im = await p.evaluate(() => { const f = [...document.querySelectorAll('.dhsec[data-sec="foryou"] .drail img')], o = [...document.querySelectorAll('.dhsec[data-sec="news"] .drail img')]; return { eager: f.slice(0, 3).map(i => i.loading), high: f[0]?.fetchPriority, resto: f.slice(3).every(i => i.loading === 'lazy'), outros: o.every(i => i.loading === 'lazy' && i.fetchPriority !== 'high') }; });
+    ok(im.eager.length === 3 && im.eager.every(x => x === 'eager') && im.high === 'high' && im.resto && im.outros, 'imagens: 3 primeiras do "Para você" sem lazy (a 1ª com fetchpriority=high); o resto lazy', im);
+    // o molde fica fora do que procura cartões e de leitores de tela
+    ok(await p.evaluate(() => [...document.querySelectorAll('.dmold')].every(m => m.inert && m.getAttribute('aria-hidden') === 'true' && getComputedStyle(m).visibility === 'hidden' && !m.querySelector('.dcard'))), 'molde invisível, inerte e sem .dcard');
+    // as outras abas e o "Ver tudo" continuam como eram (grade)
+    const tab = async (n) => { await p.evaluate((x) => [...document.querySelectorAll('#discoverview .dtab')].find(t => t.textContent.includes(x)).click(), n); await settle(p); };
+    await tab('Notícias'); ok(await p.evaluate(() => document.querySelectorAll('#discoverview .dgrid .dcard').length === 12 && !document.querySelector('.dmold')), 'aba Notícias: grade de 12, sem molde'); await shot(p, '3-noticias');
+    await tab('Torneios'); ok(await p.evaluate(() => document.querySelectorAll('#discoverview .dgrid .dcard').length > 0), 'aba Torneios: grade'); await shot(p, '4-torneios');
+    await tab('Para você');
+    await p.evaluate(() => { const s = document.querySelector('.dhsec[data-sec="deals"]'); s.querySelector('.dmore').click(); }); await sleep(500);
+    await p.evaluate(() => document.querySelector('.dhsec[data-sec="deals"]').scrollIntoView()); await sleep(300);
+    ok(await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="deals"] .dgrid .dcard').length === 14), '"Ver tudo" das promoções: grade com as 14'); await shot(p, '5-ver-tudo');
+    await p.close();
+
+    // 2. carregando → erro: o aviso fica na caixa da seção, na mesma altura (a seção não encolhe)
+    p = await open1('hold'); const r3 = await rects(p);
+    release('fail'); await p.waitForFunction(() => document.querySelectorAll('#discoverview .dfail').length >= 5, { timeout: 15000 }).catch(() => { }); await sleep(600);
+    await shot(p, '6-erro'); const r4 = await rects(p);
+    ok(await p.evaluate(() => document.querySelectorAll('#discoverview .dfail .dempty .btn').length >= 5 && !!document.querySelector('.dframe .dempty .btn')), 'erro: "Tentar de novo" em cada fonte (carrosséis e Steam)');
+    ok(same(r3, r4), 'esqueleto → erro: mesmas posições e alturas', { carregando: r3, erro: r4 });
+    ok(await cls(p) === 0, 'esqueleto → erro: CLS 0', await cls(p));
+    await p.close();
+
+    // 3. vazio: na 1ª vez as seções reservadas somem (o aparelho achava que viriam); na 2ª, nada é reservado e não há salto
+    p = await open1('hold'); release('empty'); await settle(p); await shot(p, '7-vazio'); const c1 = await cls(p); await p.close();
+    p = await open1('empty'); await settle(p); const c2 = await cls(p);
+    ok(c2 === 0 && await p.evaluate(() => !document.querySelector('#discoverview .dskel') && /Nada sobre seus interesses/.test(document.querySelector('.dhsec[data-sec="foryou"]')?.textContent || '')), 'vazio de novo: sem esqueleto e sem salto (o aparelho lembra que veio vazio)', { primeira: c1, segunda: c2 });
+    await shot(p, '8-vazio-de-novo'); await p.close();
+    mode.kind = 'pass'; p = await open1(); await settle(p); await p.close(); // volta a lembrar das seções com conteúdo
+
+    // 4. "Para a turma": a 1ª vez neste aparelho não reserva (a seção entra quando chega); da 2ª em diante, reserva as linhas
+    mode.turma = true;
+    p = await open1('pass'); await settle(p); const t1 = await cls(p); const n1 = await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="turma"] .rt-sug').length); await p.close();
+    p = await open1('hold'); await sleep(300);
+    ok(await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="turma"] .dskel .rt-sug').length === 4), 'turma, 2ª vez: carregando já reserva as 4 linhas');
+    await shot(p, '9-turma-carregando'); const r5 = await rects(p);
+    release('pass'); await settle(p); await sleep(800); const r6 = await rects(p);
+    ok(n1 === 4 && same(r5, r6) && await cls(p) === 0, 'turma, 2ª vez: linhas no mesmo lugar e CLS 0', { primeiraVez: { linhas: n1, cls: t1 }, carregando: r5, dados: r6, cls: await cls(p) });
+    await shot(p, '10-turma'); await p.close();
+    await ctx.close();
+  }
+} catch (e) { console.log('  ERRO', e.stack); fails++; }
+await browser.close(); mock.close();
+console.log(fails ? `\n${fails} FALHA(S)` : '\nTUDO OK');
+process.exit(fails ? 1 : 0);

@@ -5,7 +5,8 @@ import { renderGuildEvents } from './events.js';
 import { renderGuildWishlist } from './games.js';
 import { h, icon, avatar, screenSkeleton } from './util.js';
 import { helpBtn } from './tips.js';
-import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick } from './state.js';
+import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick, prefetchDiscover } from './state.js';
+import { peekDiscoverTab } from './gamestabs.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
 import { playTogetherBtn } from './playtogether.js';
@@ -28,7 +29,9 @@ import { releaseStage, renderVoiceUI } from './stage.js';
 let discoverMod = null;
 const renderRadar = (main) => { main.replaceChildren(screenSkeleton('Radar')); return import('./radar.js').then(m => { if (S.view.kind === 'radar') m.renderRadar(main); }); }; // aba Radar da seção Jogos (scouting do Clash)
 const renderTrophies = (main) => { main.replaceChildren(screenSkeleton('Conquistas')); return import('./achievements.js').then(m => { if (S.view.kind === 'trophies') m.renderTrophies(main); }); }; // aba Conquistas da seção Jogos
-const renderDiscover = (main) => { main.replaceChildren(screenSkeleton('Descobrir')); return import('./discover.js').then(m => { discoverMod = m; if (S.view.kind === 'discover') m.renderDiscover(main); }); }; // não sobrescreve se a pessoa já saiu da tela
+// primeira abertura: as fontes do Descobrir são pedidas junto com o módulo (state.js prefetchDiscover); depois, o módulo
+// guarda as respostas por 5 min e decide sozinho quando pedir de novo
+const renderDiscover = (main) => { main.replaceChildren(screenSkeleton('Descobrir')); if (!discoverMod) prefetchDiscover(peekDiscoverTab()); return import('./discover.js').then(m => { discoverMod = m; if (S.view.kind === 'discover') m.renderDiscover(main); }); }; // não sobrescreve se a pessoa já saiu da tela
 // Caches que apontam para elementos de uma tela que já saiu (heap de uma sessão real, 2026-11-11): a linha guardada da
 // lista de membros segurava o #members antigo — e, por ele, o chat antigo inteiro (~600 elementos, mensagens de voz com
 // as barras e os ouvintes) —; o Descobrir segurava a própria tela depois de sair dela. Uma tela de cada vez, mas à toa.

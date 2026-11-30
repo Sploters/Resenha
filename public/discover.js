@@ -6,13 +6,13 @@
 // - Torneios: com filtro de região, jogo e prêmio.
 // O servidor busca as fontes (server/discover.js); aqui só mostramos.
 import { h, icon } from './util.js';
-import { S, api, tryApi, savePrefs, menu, modal, toast, guild, chCan, CH, isChatCh } from './state.js';
+import { S, api, tryApi, savePrefs, menu, modal, toast, guild, chCan, CH, isChatCh, DISCOVER_SOURCES } from './state.js';
 import { chName } from './chnames.js';
 import { gamesTabs, takeDiscoverTab } from './gamestabs.js';
 import { loadSuggestions, suggestionRow, openRetro } from './retro.js';
 
 const TABS = [['home', 'Para você'], ['news', 'Notícias'], ['tournaments', 'Torneios']];
-const ALL = ['charts', 'deals', 'upcoming', 'tournaments', 'news'];
+const ALL = DISCOVER_SOURCES; // as mesmas que a abertura já pede (state.js prefetchDiscover)
 const PER_PAGE = 12;
 const st = { tab: 'home', data: {}, loading: {}, error: {}, at: {}, root: null, srcFilter: null, game: null, prize: false, page: 1, open: {}, editInt: false };
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -38,9 +38,14 @@ let imgRetry = 0;
 const refreshImages = () => { const it = st.data.tournaments?.items || []; if (imgRetry < 2 && it.some(t => !t.image)) { imgRetry++; setTimeout(() => load('tournaments', true), 8000); } };
 
 // ---------- cartões ----------
-const img = (src, cls = '.dimg') => h('div' + cls, src ? h('img', { src, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null);
+// Cada cartão recebe `o` (opcional): { lead } nos 3 primeiros do "Para você", o 1º carrossel da tela. A imagem deles não é
+// lazy (lazy espera o layout e a checagem de visibilidade: ~0,3 s no celular) e a do 1º vai na frente na rede (fetchpriority):
+// é ela o maior elemento da abertura (LCP). As outras continuam lazy. Com Array.map, `o` chega como número e é ignorado.
+// A caixa da imagem já tem o tamanho certo antes de a imagem chegar (16:9 no CSS): não há salto quando ela carrega.
+const pic = (src, o) => h('img', { src, alt: '', loading: o?.lead ? 'eager' : 'lazy', fetchPriority: o?.first ? 'high' : null, referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() });
+const img = (src, o) => h('div.dimg', src ? pic(src, o) : null);
 const link = (url, ...kids) => h('a.dcard', { href: url, target: '_blank', rel: 'noopener noreferrer' }, ...kids);
-const why = (item) => { const m = matchOf(item); return m ? h('span.dwhy', icon('star', 12), m) : null; };
+const why = (item) => { const m = item.mold ? 'Interesse' : matchOf(item); return m ? h('span.dwhy', icon('star', 12), m) : null; };
 // ---------- levar para a turma (I13) ----------
 // botão dentro do cartão (que é um link): não abre o site
 const act = (label, ic, fn) => h('button.btn.grey.sm.dact', { type: 'button', onclick: (e) => { e.preventDefault(); e.stopPropagation(); fn(e); } }, icon(ic, 14), label);
@@ -67,10 +72,10 @@ function shareNews(n) {
     toast('Notícia mandada');
   } }]);
 }
-const newsCard = (n) => link(n.url, img(n.image),
+const newsCard = (n, o) => link(n.url, img(n.image, o),
   h('div.dbody', h('div.dmeta', h('b', n.source), n.date && h('span', ago(n.date)), why(n)), h('div.dtitle', n.title), n.summary && h('p.dsum', n.summary),
     h('div.dacts', act('Mandar no servidor', 'send', () => shareNews(n)))));
-const dealCard = (d) => link(d.url, img(d.image),
+const dealCard = (d, o) => link(d.url, img(d.image, o),
   h('div.dbody', h('div.dmeta', h('b', d.store), d.upcoming ? h('span', `grátis a partir de ${new Date(d.starts).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`) : d.ends && h('span', until(d.ends)), why(d)),
     h('div.dtitle', d.title),
     h('div.dprice', d.free ? h('span.dfree', d.upcoming ? 'Em breve grátis' : 'Grátis') : h('span.doff', `-${d.discount}%`),
@@ -92,25 +97,63 @@ const REGIONS = [['br', 'Brasil'], ['latam', 'Brasil e América Latina'], ['all'
 const region = () => (REGIONS.some(([k]) => k === S.prefs.discoverRegion) ? S.prefs.discoverRegion : 'br');
 const inRegion = (t) => { const r = region(); return r === 'all' || t.region === 'br' || (r === 'latam' && t.region === 'latam'); };
 const REGION_NAME = { br: 'Brasil', latam: 'América Latina', intl: 'Internacional' };
-const tourCard = (t) => link(t.url,
-  h('div.dimg.dtimg', t.image ? h('img', { src: t.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null, h('span.dtgame', t.game || 'Torneio'),
+const tourCard = (t, o) => link(t.url,
+  h('div.dimg.dtimg', t.image ? pic(t.image, o) : null, h('span.dtgame', t.game || 'Torneio'),
     h('span.dtwhen' + (t.starts && t.starts - Date.now() < 864e5 ? '.soon' : ''), icon('calendar', 12), when(t.starts))),
   h('div.dbody', h('div.dmeta', h('b', t.source), t.host && h('span', 'por ' + t.host), region() !== 'br' && REGION_NAME[t.region] && h('span.dreg', REGION_NAME[t.region]), why(t)),
     h('div.dtitle', t.title),
     h('div.dtags', t.mode && h('span', t.mode), t.slots > 0 && h('span', `${t.slots} vagas`), t.format && h('span', fmt(t.format))),
     h('div.dprice', t.prize ? h('span.dprize', icon('trophy', 13), t.prize) : null, t.free === true ? h('span.dfree', 'Inscrição grátis') : t.free === false ? h('span.dpaid', 'Inscrição paga') : null),
     h('div.dacts', act('Montar time', 'users', (e) => teamUp(e, t)))));
-const upCard = (u) => link(u.url, img(u.image),
+const upCard = (u, o) => link(u.url, img(u.image, o),
   h('div.dbody', h('div.dmeta', h('b', u.store), u.date && h('span', u.soon ? `Lança: ${u.date}` : u.date), why(u)), h('div.dtitle', u.title),
     u.tags?.length && h('div.dtags', u.tags.map(t => h('span', t)))));
 
 const grid = (items, card) => h('div.dgrid', items.map(card));
+const skelCard = () => h('div.dcard.skel', h('div.dimg'), h('div.dbody', h('i'), h('i'), h('i')));
+
+// ---------- espaço reservado: a tela não pula enquanto as fontes chegam ----------
+// Molde: um carrossel tem sempre a altura do cartão mais alto POSSÍVEL dos tipos que mostra, e não a do mais alto que veio.
+// Atrás dos cartões fica um cartão invisível de cada tipo (.dmold) com todos os campos e o texto no máximo de linhas (título
+// e resumo em 3; meta, etiquetas e preço em 1, no CSS). O esqueleto e o aviso de erro usam o mesmo molde: os três ocupam a
+// mesma altura, e a resposta de uma fonte não empurra o resto da página. Antes o esqueleto era uma grade de 2 fileiras no
+// lugar de um carrossel de 1, e a altura do carrossel mudava com o texto que vinha. Os cartões do molde levam a classe
+// .dmc no lugar de .dcard (o mesmo visual), para nada que procura cartões (testes, CSS de rolagem) contar com eles.
+const LONG = 'Texto de exemplo comprido o bastante para ocupar todas as linhas que este campo do cartão pode ter. '.repeat(3);
+const MOLD = {
+  deal: () => dealCard({ mold: 1, url: '#', store: 'Loja', ends: Date.now() + 864e5, title: LONG, discount: 50, old: 99, price: 49, currency: 'BRL' }),
+  tour: () => tourCard({ mold: 1, url: '#', source: 'Fonte', host: 'Organizador', title: LONG, game: 'Jogo', mode: '5v5', slots: 16, format: 'Formato', prize: 'Prêmio', free: true, starts: Date.now() + 864e5 }),
+  rise: () => riseCard({ mold: 1, url: '#', chart: 'sold', top: true, rank: 1, now: 1, title: LONG, tags: ['Gênero'], price: 'R$ 1', discount: 10, reviews: { pct: 90 } }),
+  up: () => upCard({ mold: 1, url: '#', store: 'Loja', date: 'Data', soon: true, title: LONG, tags: ['Gênero'] }),
+  news: () => newsCard({ mold: 1, url: '#', source: 'Fonte', date: Date.now(), title: LONG, summary: LONG }),
+};
+const KINDS = { foryou: Object.keys(MOLD), deals: ['deal'], upcoming: ['up'], tournaments: ['tour'], news: ['news'] };
+const moldOf = (...kids) => h('div.dmold', { inert: true, 'aria-hidden': 'true' }, ...kids);
+const railMold = (key) => { const m = moldOf(KINDS[key].map(k => { const c = MOLD[k](); c.classList.replace('dcard', 'dmc'); return c; })); m.classList.add('dcol'); return m; };
+// o mesmo formato sem os dados: esqueleto (sem box) ou o aviso de erro (box) na caixa do carrossel, com o molde dele
+const railFrame = (key) => (box) => h('div.drailwrap' + (box ? '.dfail' : '.dskel'), box || h('div.drail', { role: 'status', 'aria-busy': 'true', 'aria-label': 'Carregando' }, Array.from({ length: 3 }, skelCard)), railMold(key));
+
+// O que cada seção do Início mostrou da última vez fica guardado no aparelho (só o formato: se apareceu e, na turma, quantas
+// linhas). Carregando, a seção reserva o espaço só se da última vez apareceu. Sem histórico, as fontes reservam (quase
+// sempre vêm com algo) e a turma não (só aparece quando alguém do servidor compartilha o que joga).
+const SHAPE = 'lc_dshape';
+const shape = (() => { try { return JSON.parse(localStorage.getItem(SHAPE)) || {}; } catch { return {}; } })();
+const remember = (k, v) => { if (shape[k] === v) return; shape[k] = v; try { localStorage.setItem(SHAPE, JSON.stringify(shape)); } catch { } };
+const pending = (kind) => !!st.loading[kind] && !st.data[kind];
+const failed = (kind) => !pending(kind) && !!st.error[kind] && !st.data[kind];
 // no Início, uma fonte que respondeu sem nada some em vez de mostrar uma seção vazia (antes eram até cinco seguidas:
-// "Sem dados da Steam agora", "Nenhuma promoção…"). Carregando e erro continuam aparecendo
-const quiet = (kind, empty) => empty && !(st.loading[kind] && !st.data[kind]) && !(st.error[kind] && !st.data[kind]);
-function state(kind, items, empty) {
-  if (st.loading[kind] && !st.data[kind]) return h('div.dgrid', Array.from({ length: 6 }, () => h('div.dcard.skel', h('div.dimg'), h('div.dbody', h('i'), h('i'), h('i')))));
-  if (st.error[kind] && !st.data[kind]) return h('div.dempty', h('b', st.error[kind]), h('button.btn.grey', { onclick: () => load(kind, true) }, 'Tentar de novo'));
+// "Sem dados da Steam agora", "Nenhuma promoção…"). Erro continua aparecendo; carregando, aparece se da última vez veio algo
+function quiet(kind, empty) {
+  if (st.data[kind]) remember(kind, empty ? 0 : 1);
+  if (pending(kind)) return shape[kind] === 0;
+  return failed(kind) ? false : empty;
+}
+const retry = (kind) => h('div.dempty', h('b', st.error[kind]), h('button.btn.grey', { onclick: () => load(kind, true) }, 'Tentar de novo'));
+// carregando, erro ou vazio (null: há o que mostrar). `frame(box)` dá o formato da seção no Início: sem box, o esqueleto; com
+// box, o aviso de erro na altura do conteúdo. Sem frame (abas Notícias e Torneios, em grade): a grade de esqueleto
+function state(kind, items, empty, frame) {
+  if (pending(kind)) return frame ? frame() : h('div.dgrid', Array.from({ length: 6 }, skelCard));
+  if (failed(kind)) return frame ? frame(retry(kind)) : retry(kind);
   if (!items.length) return h('div.dempty', empty);
   return null;
 }
@@ -128,12 +171,12 @@ function section(key, ic, title, sub, total, body, opts = {}) {
 // carrossel horizontal: até 3 cartões visíveis, arrasta/rola para o lado, setas nas pontas
 const edges = (wrap) => { const r = wrap.querySelector('.drail'); if (!r) return; wrap.classList.toggle('atstart', r.scrollLeft < 4); wrap.classList.toggle('atend', r.scrollLeft + r.clientWidth >= r.scrollWidth - 4); };
 function rail(key, list, card) {
-  const items = list.slice(0, RAIL);
-  const r = h('div.drail', { 'data-rail': key, onscroll: (e) => edges(e.currentTarget.parentNode) }, items.map(card));
+  const items = list.slice(0, RAIL), lead = key === 'foryou'; // o "Para você" é o 1º carrossel da tela (imagens sem lazy)
+  const r = h('div.drail', { 'data-rail': key, onscroll: (e) => edges(e.currentTarget.parentNode) }, items.map((x, i) => card(x, lead && i < 3 ? { lead: true, first: i === 0 } : null)));
   const step = (d) => r.scrollBy({ left: d * (r.clientWidth + 14), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const wrap = h('div.drailwrap.atstart' + (items.length <= 3 ? '.atend' : ''),
     h('button.drailbtn.prev', { title: 'Anteriores', 'aria-label': 'Anteriores', onclick: () => step(-1) }, icon('chevl', 20)), r,
-    h('button.drailbtn.next', { title: 'Próximos', 'aria-label': 'Próximos', onclick: () => step(1) }, icon('chevr', 20)));
+    h('button.drailbtn.next', { title: 'Próximos', 'aria-label': 'Próximos', onclick: () => step(1) }, icon('chevr', 20)), railMold(key));
   requestAnimationFrame(() => edges(wrap));
   return wrap;
 }
@@ -193,13 +236,21 @@ const row = (g, right) => h('a.drow' + (matchOf(g) ? '.mine' : ''), { href: g.ur
   h('span.drank', String(g.rank)), h('div.dthumb', g.thumb ? h('img', { src: g.thumb, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null),
   h('div.dname', h('b', g.title), h('small', [g.tags?.slice(0, 2).join(' · '), g.reviews && `${g.reviews.pct}% positivas`].filter(Boolean).join(' · '))), h('div.dright', ...right));
 const panel = (ic, title, sub, list, right, n = 15) => h('section.dpanel', h('header', icon(ic, 18), h('b', title), sub && h('small', sub)), list.length ? h('div.drows', list.slice(0, n).map(g => row(g, right(g)))) : h('p.dnote', 'Sem dados agora.'));
-const riseCard = (g) => link(g.url, img(g.image),
+// "Na Steam": mais jogados e mais vendidos (n linhas cada). Sem dados (ch null): os mesmos dois painéis com 5 linhas falsas,
+// apagadas no CSS (.dskel) — o esqueleto tem a altura exata do conteúdo
+const FAKE_GAMES = Array.from({ length: 5 }, (_, i) => ({ rank: i + 1, url: '#', title: 'Jogo', tags: ['Gênero'], reviews: { pct: 90 }, now: 1e5, peak: 1e5, last: i + 1, weeks: 2, price: 'R$ 1' }));
+const chartPanels = (ch, n) => h('div.dpanels' + (ch ? '' : '.dskel'), ch ? null : { inert: true, 'aria-busy': 'true' },
+  panel('users', 'Mais jogados agora', 'jogadores agora · pico de hoje', ch ? ch.playing : FAKE_GAMES, (g) => [h('b', full(g.now)), h('small', 'pico ' + big(g.peak))], n),
+  panel('tag', 'Mais vendidos da semana', !ch || ch.country === 'BR' ? 'no Brasil' : '', ch ? ch.sellers : FAKE_GAMES, (g) => [trend(g.last, g.rank), h('div.dstack', priceTag(g), g.weeks > 1 && h('small', `${g.weeks} semanas na lista`))], n));
+const chartsFrame = (box) => (box ? h('div.dframe', box, moldOf(chartPanels(null, 5))) : chartPanels(null, 5));
+const riseCard = (g, o) => link(g.url, img(g.image, o),
   h('div.dbody', h('div.dmeta', h('b', g.chart === 'sold' ? 'Mais vendidos' : 'Mais jogados'), h('span', g.top ? `${g.rank}º${g.now ? ` · ${big(g.now)} jogando` : ''}` : g.last === -1 ? `estreou em ${g.rank}º` : `subiu ${g.last - g.rank} posições (agora ${g.rank}º)`), why(g)),
     h('div.dtitle', g.title), g.tags?.length && h('div.dtags', g.tags.map(t => h('span', t))), h('div.dprice', priceTag(g), g.reviews && h('small.drev', `${g.reviews.pct}% positivas`))));
 // "Para você": interesses (editar) + o que combina com eles nas três listas
+const BASE_SUGG = ['Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Indie', 'FPS', 'RPG'];
 async function suggestions() {
   const lfg = await api('GET', '/lfg/meta').catch(() => null);
-  return [...(lfg?.games || []).map(g => g.name), 'Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Indie', 'FPS', 'RPG'];
+  return [...(lfg?.games || []).map(g => g.name), ...BASE_SUGG];
 }
 let sugg = null;
 function interestsBox() {
@@ -214,11 +265,13 @@ function interestsBox() {
     h('div.dint-head', h('div', h('b', 'Seus interesses'), h('small', 'A seção "Para você" junta notícias, promoções, lançamentos, torneios e jogos em alta destes jogos ou assuntos.')),
       mine.length > 0 && h('button.btn.green.sm', { onclick: () => { st.editInt = false; draw(); } }, 'Pronto')),
     h('div.dchips', mine.map(i => h('span.dchip.on.rm', i, h('button', { title: 'Remover', onclick: () => setInterests(mine.filter(x => x !== i)) }, icon('x', 12)))), input),
-    sugg && h('div.dsugg', h('small', 'Sugestões:'), sugg.filter(s => !mine.some(m => norm(m) === norm(s))).slice(0, 12).map(s => h('button.dchip', { onclick: () => { st.editInt = true; setInterests([...mine, s]); } }, '+ ' + s))));
+    // sugestões numa linha só (rola para o lado): as fixas já aparecem e os jogos do mural entram quando chegam, sem a caixa
+    // mudar de altura (antes a linha inteira aparecia depois e empurrava a página)
+    h('div.dsugg', h('small', 'Sugestões:'), (sugg || BASE_SUGG).filter(s => !mine.some(m => norm(m) === norm(s))).slice(0, 12).map(s => h('button.dchip', { onclick: () => { st.editInt = true; setInterests([...mine, s]); } }, '+ ' + s))));
 }
 
 // cartão genérico do "Para você" (cada item usa o cartão do seu tipo)
-const mixCard = (x) => (x.kind === 'deal' ? dealCard : x.kind === 'tour' ? tourCard : x.kind === 'up' ? upCard : x.kind === 'news' ? newsCard : riseCard)(x);
+const mixCard = (x, o) => (x.kind === 'deal' ? dealCard : x.kind === 'tour' ? tourCard : x.kind === 'up' ? upCard : x.kind === 'news' ? newsCard : riseCard)(x, o);
 // cada seção do Início é montada sozinha (SECS[chave]()), para a resposta de uma fonte redesenhar só a seção dela
 const homeData = () => ({ ch: st.data.charts?.playing ? st.data.charts : null, deals: st.data.deals?.items || [], ups: st.data.upcoming?.items || [], news: st.data.news?.items || [], tours: (st.data.tournaments?.items || []).filter(inRegion) });
 // "Para a turma": jogos parecidos com o que a galera de um servidor mais joga, e em alta na Steam (server/routes/sessions.js
@@ -230,18 +283,25 @@ function loadTurma() {
   turma.loading = true; turma.gid = gid;
   loadSuggestions(gid).then(r => { turma.data = { gid, items: r?.items || [], seeds: r?.seeds || [] }; }).finally(() => { turma.loading = false; drawSoon('turma'); });
 }
+const FAKE_SUG = { title: 'Jogo', like: ['Jogo'], trending: true, owners: 2, why_tags: ['Gênero'], price: 'R$ 1' };
 const SECS = {
   turma() {
     const gid = turmaGid(); if (!gid) return null;
     loadTurma();
     const d = turma.data?.gid === gid ? turma.data : null, open = st.open.turma, guilds = [...S.guilds.values()];
-    if (d && !d.items.length) return null; // nada para sugerir (ninguém compartilha o que joga): a seção não aparece
+    // carregando: reserva as linhas que a turma deste servidor mostrou da última vez; se não apareceu (ou é a primeira vez
+    // neste aparelho), não reserva nada. Antes aparecia "Procurando jogos para a turma…" e, quando não vinha nada (o caso
+    // comum: ninguém compartilha o que joga), a seção sumia e a página subia
+    const was = shape['turma:' + gid] || 0;
+    if (d) remember('turma:' + gid, Math.min(d.items.length, 4));
+    if (d && !d.items.length) return null; // nada para sugerir: a seção não aparece
+    if (!d && !was) return null;
     const pick = guilds.length > 1 && h('select.dturma-g', { 'aria-label': 'Servidor', onchange: (e) => { turma.gid = e.target.value; turma.data = null; loadTurma(); drawSoon('turma'); } },
       guilds.map(g => h('option', { value: g.id, selected: g.id === gid }, g.name)));
     const seeds = d?.seeds?.slice(0, 3).map(x => x.title).join(', ');
-    const body = !d ? h('div.dturma', h('p.dnote', 'Procurando jogos para a turma…'))
-      : h('div.dturma', h('div.rt-sugs.dturma-list', ...d.items.slice(0, open ? 8 : 4).map(x => suggestionRow(x, { big: true }))),
-        h('div.dturma-foot', pick, h('button.btn.grey.sm', { onclick: () => openRetro(gid) }, icon('star', 14), 'Ver o Rewind da turma')));
+    const rows = d ? d.items.slice(0, open ? 8 : 4).map(x => suggestionRow(x, { big: true })) : Array.from({ length: was }, () => suggestionRow(FAKE_SUG, { big: true }));
+    const body = h('div.dturma', h('div.rt-sugs.dturma-list' + (d ? '' : '.dskel'), d ? null : { inert: true, 'aria-busy': 'true' }, ...rows),
+      h('div.dturma-foot', pick, h('button.btn.grey.sm', { onclick: () => openRetro(gid) }, icon('star', 14), 'Ver o Rewind da turma')));
     return section('turma', 'users', 'Para a turma', seeds ? `porque vocês jogam ${seeds}` : null, d?.items.length || 0, body, { shown: 4 });
   },
   // Para você: o que combina com os interesses; cada tipo numa fila e intercalados (promoção, torneio, Steam, lançamento, notícia...)
@@ -253,23 +313,29 @@ const SECS = {
     take(deals, 'deal'); take(tours, 'tour'); lists[lists.length - 1].splice(4); // no máximo 4 torneios (a aba Torneios tem todos)
     take([...(ch?.sellers || []).map(g => ({ ...g, chart: 'sold', top: true })), ...(ch?.playing || []).map(g => ({ ...g, chart: 'played', top: true }))], 'rise'); take(ups, 'up'); take(news.slice(0, 80), 'news');
     const mix = []; for (let i = 0; lists.some(l => l[i]); i++) for (const l of lists) if (l[i]) mix.push(l[i]);
-    return section('foryou', 'star', 'Para você', 'do que você escolheu', mix.length,
-      mix.length ? railOr('foryou', mix, mixCard) : ALL.some(k => st.loading[k] && !st.data[k]) ? state('news', [], '') : h('p.dnote', 'Nada sobre seus interesses agora. Volte mais tarde ou adicione outros jogos e assuntos.'));
+    // carregando sem nada ainda: o esqueleto do carrossel (o mesmo molde, a mesma altura); se da última vez não houve nada,
+    // o espaço do aviso. Antes era o esqueleto em grade de 2 fileiras, ou uma caixa vazia quando as notícias já tinham chegado
+    // fonte com erro e nada para mostrar: o aviso de erro na caixa do carrossel (não dá para dizer "nada sobre seus interesses")
+    const waiting = ALL.some(pending), bad = ALL.filter(failed), none = 'Nada sobre seus interesses agora. Volte mais tarde ou adicione outros jogos e assuntos.';
+    if (!waiting && !bad.length) remember('foryou', mix.length ? 1 : 0);
+    const body = mix.length ? railOr('foryou', mix, mixCard)
+      : waiting ? (shape.foryou === 0 ? h('p.dnote.dhold', { 'aria-hidden': 'true' }, none) : railFrame('foryou')())
+        : bad.length ? railFrame('foryou')(h('div.dempty', h('b', 'Não consegui buscar tudo agora.'), h('button.btn.grey', { onclick: () => bad.forEach(k => load(k, true)) }, 'Tentar de novo')))
+          : h('p.dnote', none);
+    return section('foryou', 'star', 'Para você', 'do que você escolheu', mix.length, body);
   },
   // Steam: mais jogados e mais vendidos lado a lado (5 de cada; "Ver tudo" mostra 15)
   charts() {
     const { ch } = homeData(), open = st.open.charts;
     if (quiet('charts', !ch)) return null;
-    const body = state('charts', ch ? [1] : [], 'Sem dados da Steam agora.') || h('div.dpanels',
-      panel('users', 'Mais jogados agora', 'jogadores agora · pico de hoje', ch.playing, (g) => [h('b', full(g.now)), h('small', 'pico ' + big(g.peak))], open ? 15 : 5),
-      panel('tag', 'Mais vendidos da semana', ch.country === 'BR' ? 'no Brasil' : '', ch.sellers, (g) => [trend(g.last, g.rank), h('div.dstack', priceTag(g), g.weeks > 1 && h('small', `${g.weeks} semanas na lista`))], open ? 15 : 5));
+    const body = state('charts', ch ? [1] : [], 'Sem dados da Steam agora.', chartsFrame) || chartPanels(ch, open ? 15 : 5);
     return section('charts', 'rocket', 'Na Steam', null, 15, body, { shown: 5 });
   },
   // Promoções: grátis primeiro; aberto separa Grátis / Em promoção
   deals() {
     const { deals } = homeData(), open = st.open.deals, free = deals.filter(d => d.free), paid = deals.filter(d => !d.free);
     if (quiet('deals', !deals.length)) return null;
-    const body = state('deals', deals, 'Nenhuma promoção encontrada agora.') || (open
+    const body = state('deals', deals, 'Nenhuma promoção encontrada agora.', railFrame('deals')) || (open
       ? [free.length && h('h4.dsub', icon('gift', 16), 'Grátis'), free.length && grid(free, dealCard), paid.length && h('h4.dsub', icon('tag', 16), 'Em promoção'), paid.length && grid(paid, dealCard)]
       : rail('deals', deals, dealCard));
     return section('deals', 'tag', 'Promoções', free.length ? `${free.length} grátis agora` : null, deals.length, body);
@@ -277,18 +343,18 @@ const SECS = {
   upcoming() {
     const { ups } = homeData();
     if (quiet('upcoming', !ups.length)) return null;
-    return section('upcoming', 'calendar', 'Lançamentos', 'em breve na Steam', ups.length, state('upcoming', ups, 'Nenhum lançamento na lista agora.') || railOr('upcoming', ups, upCard));
+    return section('upcoming', 'calendar', 'Lançamentos', 'em breve na Steam', ups.length, state('upcoming', ups, 'Nenhum lançamento na lista agora.', railFrame('upcoming')) || railOr('upcoming', ups, upCard));
   },
   tournaments() {
     const { tours } = homeData();
     if (quiet('tournaments', !tours.length)) return null;
     return section('tournaments', 'trophy', 'Torneios', region() === 'br' ? 'no Brasil' : region() === 'latam' ? 'Brasil e América Latina' : null, tours.length,
-      state('tournaments', tours, 'Nenhum torneio aberto na sua região agora.') || rail('tournaments', tours, tourCard), { tab: 'tournaments', tabLabel: `Ver todos (${tours.length})` });
+      state('tournaments', tours, 'Nenhum torneio aberto na sua região agora.', railFrame('tournaments')) || rail('tournaments', tours, tourCard), { tab: 'tournaments', tabLabel: `Ver todos (${tours.length})` });
   },
   news() {
     const { news } = homeData();
     if (quiet('news', !news.length)) return null;
-    return section('news', 'news', 'Últimas notícias', null, news.length, state('news', news, 'Nenhuma notícia por aqui.') || rail('news', news, newsCard), { tab: 'news', tabLabel: 'Ver todas' });
+    return section('news', 'news', 'Últimas notícias', null, news.length, state('news', news, 'Nenhuma notícia por aqui.', railFrame('news')) || rail('news', news, newsCard), { tab: 'news', tabLabel: 'Ver todas' });
   },
 };
 const ORDER = ['foryou', 'turma', 'charts', 'deals', 'upcoming', 'tournaments', 'news'];
@@ -322,7 +388,16 @@ function flush() {
   const secs = kinds.filter(k => SECS[k]); // a resposta de uma fonte também muda o "Para você"
   if (kinds.some(k => ALL.includes(k))) secs.unshift('foryou');
   if (wrap.querySelector(':scope > .dhome-empty')) return draw(); // chegou algo depois do aviso de "nada novo"
-  if (secs.length) patchSecs(wrap, [...new Set(secs)]);
+  if (secs.length) {
+    // o "Para você" (o 1º carrossel, onde fica o LCP) entra já e as outras seções depois, uma por tarefa: as imagens dele vão
+    // para a rede sem esperar a página inteira ser montada, e o quadro com elas não espera as outras seções (com as fontes
+    // chegando juntas, montar tudo de uma vez segurava a tela ~0,3 s num celular)
+    const keys = [...new Set(secs)], head = keys[0] === 'foryou' && keys.length > 1 && interests().length ? ['foryou'] : keys, tail = keys.slice(head.length);
+    patchSecs(wrap, head);
+    const next = () => { if (!wrap.isConnected) return; patchSecs(wrap, [tail.shift()]); if (tail.length) setTimeout(next); else if (!wrap.querySelector(':scope > section')) draw(); };
+    if (tail.length) setTimeout(next);
+    window.__discoverPatches = (window.__discoverPatches || 0) + 1; // para os testes contarem (uma vez por resposta)
+  }
   if (!wrap.querySelector(':scope > section')) draw(); // a última seção sumiu: redesenha para mostrar o aviso único
 }
 function patchSecs(wrap, keys) {
@@ -333,7 +408,6 @@ function patchSecs(wrap, keys) {
     else if (neu) { const after = ORDER.slice(ORDER.indexOf(k) + 1).map(x => wrap.querySelector(`:scope > section[data-sec="${x}"]`)).find(Boolean); wrap.insertBefore(neu, after || null); }
     if (neu) for (const r of neu.querySelectorAll('.drail')) if (st.sx?.[r.dataset.rail]) { r.scrollLeft = st.sx[r.dataset.rail]; edges(r.parentNode); }
   }
-  window.__discoverPatches = (window.__discoverPatches || 0) + 1; // para os testes contarem
 }
 function draw() {
   if (drawQ) { cancelAnimationFrame(drawQ); drawQ = 0; } dirty.clear(); drawAll = false;

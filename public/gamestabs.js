@@ -14,6 +14,7 @@ const PENDING = 'lc_disc_tab'; // aba do Descobrir pedida de fora dele (lida qua
 const LAST = { play: 'lc_tab_play', discover: 'lc_tab_disc' }; // última área aberta em cada aba de cima
 const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
 export const takeDiscoverTab = () => { try { const t = localStorage.getItem(PENDING); localStorage.removeItem(PENDING); return t; } catch { return null; } };
+export const peekDiscoverTab = () => ls.get(PENDING); // sem tirar (a pré-busca das fontes só quer saber qual aba vai abrir)
 const cur = { active: null, onDiscover: null }; // área aberta agora
 
 // abre uma área de Jogos de qualquer tela
