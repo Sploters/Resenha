@@ -5,6 +5,15 @@ O que foi aprovado, feito, descartado ou deixado para depois a partir dos relat�
 nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 
 ## Aprovados (a fazer)
+- I10 · Som de entrada na call — aprovado em 2026-11-30 (conjunto 1)
+- I8 · Apelido e nota só seus — aprovado em 2026-11-30 (conjunto 1)
+- I13 · Levar para a turma (torneio e notícia) — aprovado em 2026-11-30 (conjunto 1)
+- I14 · Pedir para entrar no servidor de um amigo — aprovado em 2026-11-30 (conjunto 2)
+- I15 · Anúncio de LFG em dois toques — aprovado em 2026-11-30 (conjunto 2)
+- I12 · Platinou! A turma fica sabendo — aprovado em 2026-11-30 (conjunto 3)
+- I9 · Rivalidades do grupo — aprovado em 2026-11-30 (conjunto 3)
+- I5 · "Anteriormente na campanha" e a próxima sessão — aprovado em 2026-11-30 (conjunto 4)
+- I1 · Quem está falando, por cima do jogo — aprovado em 2026-11-30 (conjunto 5)
 
 ## Feitos
 - V12 · Status personalizado em duas linhas — feito em 2026-11-29 (commit fb024a7)
@@ -49,4 +58,5 @@ nada do que está em "Descartados" volta. Veja `.claude/skills/radar/SKILL.md`.
 ## Descartados (não sugerir de novo)
 
 ## Depois
-- Ideias I1–I5 e I7–I9 (rodada 1) — 2026-11-29: o dono vai olhar com calma; não mexer nelas até ele decidir
+- Ideias I2–I4 e I7 (rodada 1) — 2026-11-29: o dono vai olhar com calma; não mexer nelas até ele decidir (I1, I5, I8 e I9 aprovadas em 30/11)
+- I11 · "Virar som" a partir do chat; I16 · Campeonato da turma — 2026-11-30: não entraram na lista aprovada
