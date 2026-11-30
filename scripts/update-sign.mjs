@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { message, asarMessage, PUBLIC_KEY } = require('../desktop/updatekey.js');
-const { nativesHash } = require('../desktop/overlay.js');
+const { nativesHash, NATIVES } = require('../desktop/overlay.js');
 // O segredo colado no GitHub costuma chegar estragado: quebras de linha viradas em espaços ou em "\n" literal, só o miolo
 // sem as linhas BEGIN/END, a linha de comentário do keygen junto. O OpenSSL só diz "DECODER routines::unsupported".
 // Aqui o texto é remontado como PEM; o que não dá para consertar vira uma explicação. Nunca imprime a chave. A segurança
@@ -53,9 +53,13 @@ if (cmd === 'keygen') {
   }
   const name = path.basename(a), size = fs.statSync(a).size, sha256 = sha256File(a);
   if (cmd === 'sign-asar') {
-    const [, , , , natDir, el] = process.argv;
+    // depois de sign-asar <asar> <versão>: a pasta dos nativos e o Electron (opcional). Antes pegava a versão como pasta.
+    const [natDir, el] = process.argv.slice(5);
     if (name !== `Resenha-app-${b}.asar`) { console.error(`nome esperado: Resenha-app-${b}.asar`); process.exit(1); }
     if (!natDir || !fs.existsSync(natDir)) { console.error('pasta dos programas nativos não encontrada: ' + natDir); process.exit(1); }
+    // nativesHash conta o .exe que falta como "-": a assinatura sairia com uma impressão que nenhuma instalação tem
+    const missing = NATIVES.filter(n => !fs.existsSync(path.join(natDir, n)));
+    if (missing.length) { console.error(`faltam programas nativos em ${natDir}: ${missing.join(', ')}`); process.exit(1); }
     const electron = el || require('../desktop/node_modules/electron/package.json').version, natives = nativesHash(natDir);
     const fields = { name, version: b, size, sha256, electron, natives };
     const sig = crypto.sign(null, Buffer.from(asarMessage(fields)), key).toString('base64');
