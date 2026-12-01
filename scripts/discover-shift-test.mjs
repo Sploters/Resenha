@@ -17,6 +17,11 @@ const mock = startDiscoverMock(4597);
 const BASE = await ownServer('dshift', 3396, 41196);
 fs.writeFileSync('./.testdata-dshift/discover.json', mock.conf);
 const token = await discoverAccount(BASE);
+// 2º servidor (o seletor da turma) e uma conta sem interesses (caixa de interesses aberta, com as sugestões)
+const g2 = await fetch(BASE + '/api/guilds', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify({ name: 'Outra turma' }) }).then(r => r.json());
+const tokenNoInt = await discoverAccount(BASE, { name: 'bia', warm: false, interests: [] });
+// sugestões sem motivo nem etiquetas (linhas mais curtas): as do 2º servidor, para a troca no seletor
+const PLAIN = { items: Array.from({ length: 4 }, (_, i) => ({ appid: 950 + i, title: `Simples ${i + 1}`, image: '', price: '' })), seeds: [] };
 const SUGS = { items: Array.from({ length: 4 }, (_, i) => ({ appid: 900 + i, title: `Sugestão ${i + 1}`, image: '', like: ['Jogo da Steam 1'], trending: i % 2 === 0, owners: 2, why_tags: ['RPG'], price: 'R$ 19,90' })), seeds: [{ title: 'Jogo da Steam 1' }] };
 const PERFIS = { desktop: { width: 1350, height: 940, deviceScaleFactor: 1 }, celular: { width: 412, height: 823, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true } };
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
@@ -26,10 +31,10 @@ try {
     const ctx = await browser.createBrowserContext();
     // mode: pass (rede), hold (segura até soltar), fail (502), empty (listas vazias); turma: sugestões falsas para a turma
     const mode = { kind: 'pass', turma: false }, held = [];
-    const open = async () => {
-      const p = await ctx.newPage(); await p.setViewport(vp); p.setDefaultTimeout(20000);
+    const open = async (tok = token, c = ctx) => {
+      const p = await c.newPage(); await p.setViewport(vp); p.setDefaultTimeout(20000);
       p.on('pageerror', (e) => { console.log('  PAGEERROR', e.message); fails++; });
-      await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; window.__ls = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__ls.push(e.value); }).observe({ type: 'layout-shift', buffered: true }); }, token);
+      await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; window.__ls = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__ls.push(e.value); }).observe({ type: 'layout-shift', buffered: true }); }, tok);
       await p.setRequestInterception(true);
       p.on('request', (q) => {
         const u = q.url();
@@ -38,7 +43,7 @@ try {
           if (mode.kind === 'fail') return q.respond({ status: 502, contentType: 'application/json', body: JSON.stringify({ items: [], error: 'Não consegui buscar agora. Tente de novo em instantes.' }) });
           if (mode.kind === 'empty') return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) });
         }
-        if (mode.turma && /\/suggestions$/.test(u)) return setTimeout(() => q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(SUGS) }).catch(() => { }), 2500);
+        if (mode.turma && /\/suggestions$/.test(u)) return setTimeout(() => q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(u.includes(g2.id) ? PLAIN : SUGS) }).catch(() => { }), 2500);
         q.continue().catch(() => { });
       });
       return p;
@@ -50,7 +55,7 @@ try {
     const settle = async (p) => { await p.waitForFunction(() => !document.querySelector('#discoverview .dskel'), { timeout: 20000 }).catch(() => { }); await p.waitForNetworkIdle({ idleTime: 800, timeout: 15000 }).catch(() => { }); await sleep(600); };
     const cls = (p) => p.evaluate(() => +window.__ls.reduce((a, b) => a + b, 0).toFixed(4));
     const shot = (p, name) => p.screenshot({ path: `${OUT}/${perfil}-${name}.png` });
-    const open1 = async (as) => { if (as) mode.kind = as; const p = await open(); await p.goto(`${BASE}/#/@me/discover`); await p.waitForSelector('#discoverview .dhsec'); await sleep(400); return p; };
+    const open1 = async (as, tok, c) => { if (as) mode.kind = as; const p = await open(tok, c); await p.goto(`${BASE}/#/@me/discover`); await p.waitForSelector('#discoverview .dhsec'); await sleep(400); return p; };
 
     // 1. carregando → com dados: cada seção fica no mesmo lugar, com a mesma altura
     let p = await open1('hold');
@@ -100,7 +105,27 @@ try {
     await shot(p, '9-turma-carregando'); const r5 = await rects(p);
     release('pass'); await settle(p); await sleep(800); const r6 = await rects(p);
     ok(n1 === 4 && same(r5, r6) && await cls(p) === 0, 'turma, 2ª vez: linhas no mesmo lugar e CLS 0', { primeiraVez: { linhas: n1, cls: t1 }, carregando: r5, dados: r6, cls: await cls(p) });
-    await shot(p, '10-turma'); await p.close();
+    await shot(p, '10-turma');
+    // 5. troca de servidor no seletor para um ainda não visto neste aparelho: a seção e o seletor ficam, com as linhas que
+    //    estavam na tela; as do outro servidor (sem motivo nem etiquetas) têm a mesma altura
+    const r7 = await rects(p), c0 = await cls(p);
+    const other = await p.evaluate(() => { const s = document.querySelector('.dhsec[data-sec="turma"] select.dturma-g'); if (!s) return null; const o = [...s.options].find(x => x.value !== s.value); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return o.value; });
+    await sleep(500);
+    const mid = await p.evaluate(() => ({ sel: !!document.querySelector('.dhsec[data-sec="turma"] select.dturma-g'), skel: document.querySelectorAll('.dhsec[data-sec="turma"] .dskel .rt-sug').length }));
+    await shot(p, '11-turma-troca'); const r8 = await rects(p);
+    await p.waitForFunction(() => !document.querySelector('.dhsec[data-sec="turma"] .dskel'), { timeout: 10000 }).catch(() => { }); await sleep(500); const r9 = await rects(p);
+    ok(other === g2.id && mid.sel && mid.skel === 4, 'turma, troca de servidor: a seção e o seletor ficam, com 4 linhas reservadas', mid);
+    ok(same(r7, r8) && same(r8, r9) && await cls(p) === c0, 'turma, troca de servidor: mesmas posições e alturas (linhas sem etiquetas também), sem salto', { antes: r7.turma, carregando: r8.turma, dados: r9.turma, cls: +(await cls(p) - c0).toFixed(4) });
+    await p.close();
+    mode.turma = false;
+    // 6. conta sem interesses (outro navegador: as preferências ficam no aparelho): a caixa já abre com as sugestões, todas
+    //    à vista (quebrando linha), e nada pula
+    const ctx2 = await browser.createBrowserContext();
+    p = await open1('pass', tokenNoInt, ctx2); await settle(p);
+    const sg = await p.evaluate(() => { const b = document.querySelector('#discoverview .dsugg'); if (!b) return null; const r = b.getBoundingClientRect(), c = [...b.querySelectorAll('.dchip')]; return { n: c.length, visiveis: c.filter(x => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.bottom <= r.bottom + 1; }).length, rola: b.scrollWidth > b.clientWidth + 1 }; });
+    ok(sg && sg.n >= 7 && sg.visiveis === sg.n && !sg.rola, 'sem interesses: todas as sugestões à vista, quebrando linha', sg);
+    ok(await cls(p) === 0, 'sem interesses: a caixa já abre com as sugestões (CLS 0)', await cls(p));
+    await shot(p, '12-sem-interesses'); await p.close(); await ctx2.close();
     await ctx.close();
   }
 } catch (e) { console.log('  ERRO', e.stack); fails++; }

@@ -1236,8 +1236,7 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dint-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; } #discoverview .dint-head b { color: var(--header); } #discoverview .dint-head small { color: var(--text-muted); }
 #discoverview .dint .dchips { margin-bottom: 8px; }
 #discoverview .dint-in { flex: 1; min-width: 200px; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--bg-tert); color: var(--header); }
-#discoverview .dsugg { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 90%, transparent); } /* uma linha (discover.js) */
-#discoverview .dsugg::-webkit-scrollbar { display: none; } #discoverview .dsugg > * { flex: none; } #discoverview .dsugg small { color: var(--text-muted); margin-right: 2px; } #discoverview .dsugg .dchip { padding: 3px 9px; font-size: 12px; }
+#discoverview .dsugg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #discoverview .dsugg small { color: var(--text-muted); margin-right: 2px; } #discoverview .dsugg .dchip { padding: 3px 9px; font-size: 12px; }
 #discoverview .dempty { margin: 50px auto; max-width: 440px; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; } #discoverview .dempty b { color: var(--header); font-size: 16px; }
 #discoverview .dnote { font-size: 12px; color: var(--text-muted); margin-top: 16px; }
 /* torneios */
@@ -1314,6 +1313,7 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview :is(.drail, .dmold) .dmeta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #discoverview :is(.drail, .dmold) :is(.dmeta > .dwhy, .dtags > span, .dprice > :not(.dprize)) { flex: none; }
 #discoverview :is(.drail, .dmold) .dprize { min-width: 0; flex: 0 1 auto; }
+:is(.dcard, .dmc) .dprize > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* prêmio longo: reticências (o texto direto num flex não as mostra) */
 #discoverview :is(.drail, .dmold) .dmeta > span:not(.dwhy) { flex-shrink: 4; } /* encolhe antes do nome da fonte ("por Organizador", data) */
 /* esqueletos com o formato do conteúdo: painéis da Steam e linhas da turma com linhas falsas, de texto apagado */
 #discoverview .dskel :is(.drow, .rt-sug), #discoverview .dskel :is(.drow, .rt-sug) * { color: transparent !important; }

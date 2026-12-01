@@ -53,9 +53,9 @@ export function startDiscoverMock(port, { slow = 0, imgSlow = 0 } = {}) {
 
 // conta pronta para abrir o Descobrir: um servidor (seção "Para a turma") e interesses (seção "Para você"); com warm, o
 // servidor já busca e guarda as fontes (em produção o cache dele quase sempre está cheio)
-export async function discoverAccount(base, { warm = true, interests = ['Estrela Cadente', 'RPG', 'VALORANT'] } = {}) {
+export async function discoverAccount(base, { name = 'alice', warm = true, interests = ['Estrela Cadente', 'RPG', 'VALORANT'] } = {}) {
   const call = (tok, m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
-  const acc = await call('', 'POST', '/register', { username: 'alice', password: 'Teste.senha-123' });
+  const acc = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' });
   await call(acc.token, 'POST', '/guilds', { name: 'Turma' });
   if (interests.length) await call(acc.token, 'PUT', '/me/settings', { settings: { discoverInterests: interests } });
   if (warm) { for (const k of ['news', 'deals', 'upcoming', 'tournaments', 'charts']) await call(acc.token, 'GET', '/discover/' + k); await sleep(1500); await call(acc.token, 'GET', '/discover/tournaments'); } // 2ª vez: com as imagens dos torneios

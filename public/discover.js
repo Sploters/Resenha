@@ -103,7 +103,7 @@ const tourCard = (t, o) => link(t.url,
   h('div.dbody', h('div.dmeta', h('b', t.source), t.host && h('span', 'por ' + t.host), region() !== 'br' && REGION_NAME[t.region] && h('span.dreg', REGION_NAME[t.region]), why(t)),
     h('div.dtitle', t.title),
     h('div.dtags', t.mode && h('span', t.mode), t.slots > 0 && h('span', `${t.slots} vagas`), t.format && h('span', fmt(t.format))),
-    h('div.dprice', t.prize ? h('span.dprize', icon('trophy', 13), t.prize) : null, t.free === true ? h('span.dfree', 'Inscrição grátis') : t.free === false ? h('span.dpaid', 'Inscrição paga') : null),
+    h('div.dprice', t.prize ? h('span.dprize', icon('trophy', 13), h('span', t.prize)) : null, t.free === true ? h('span.dfree', 'Inscrição grátis') : t.free === false ? h('span.dpaid', 'Inscrição paga') : null),
     h('div.dacts', act('Montar time', 'users', (e) => teamUp(e, t)))));
 const upCard = (u, o) => link(u.url, img(u.image, o),
   h('div.dbody', h('div.dmeta', h('b', u.store), u.date && h('span', u.soon ? `Lança: ${u.date}` : u.date), why(u)), h('div.dtitle', u.title),
@@ -247,10 +247,9 @@ const riseCard = (g, o) => link(g.url, img(g.image, o),
   h('div.dbody', h('div.dmeta', h('b', g.chart === 'sold' ? 'Mais vendidos' : 'Mais jogados'), h('span', g.top ? `${g.rank}º${g.now ? ` · ${big(g.now)} jogando` : ''}` : g.last === -1 ? `estreou em ${g.rank}º` : `subiu ${g.last - g.rank} posições (agora ${g.rank}º)`), why(g)),
     h('div.dtitle', g.title), g.tags?.length && h('div.dtags', g.tags.map(t => h('span', t))), h('div.dprice', priceTag(g), g.reviews && h('small.drev', `${g.reviews.pct}% positivas`))));
 // "Para você": interesses (editar) + o que combina com eles nas três listas
-const BASE_SUGG = ['Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Indie', 'FPS', 'RPG'];
 async function suggestions() {
   const lfg = await api('GET', '/lfg/meta').catch(() => null);
-  return [...(lfg?.games || []).map(g => g.name), ...BASE_SUGG];
+  return [...(lfg?.games || []).map(g => g.name), 'Steam', 'PlayStation', 'Xbox', 'Nintendo', 'Indie', 'FPS', 'RPG'];
 }
 let sugg = null;
 function interestsBox() {
@@ -265,9 +264,7 @@ function interestsBox() {
     h('div.dint-head', h('div', h('b', 'Seus interesses'), h('small', 'A seção "Para você" junta notícias, promoções, lançamentos, torneios e jogos em alta destes jogos ou assuntos.')),
       mine.length > 0 && h('button.btn.green.sm', { onclick: () => { st.editInt = false; draw(); } }, 'Pronto')),
     h('div.dchips', mine.map(i => h('span.dchip.on.rm', i, h('button', { title: 'Remover', onclick: () => setInterests(mine.filter(x => x !== i)) }, icon('x', 12)))), input),
-    // sugestões numa linha só (rola para o lado): as fixas já aparecem e os jogos do mural entram quando chegam, sem a caixa
-    // mudar de altura (antes a linha inteira aparecia depois e empurrava a página)
-    h('div.dsugg', h('small', 'Sugestões:'), (sugg || BASE_SUGG).filter(s => !mine.some(m => norm(m) === norm(s))).slice(0, 12).map(s => h('button.dchip', { onclick: () => { st.editInt = true; setInterests([...mine, s]); } }, '+ ' + s))));
+    sugg && h('div.dsugg', h('small', 'Sugestões:'), sugg.filter(s => !mine.some(m => norm(m) === norm(s))).slice(0, 12).map(s => h('button.dchip', { onclick: () => { st.editInt = true; setInterests([...mine, s]); } }, '+ ' + s))));
 }
 
 // cartão genérico do "Para você" (cada item usa o cartão do seu tipo)
@@ -276,7 +273,7 @@ const mixCard = (x, o) => (x.kind === 'deal' ? dealCard : x.kind === 'tour' ? to
 const homeData = () => ({ ch: st.data.charts?.playing ? st.data.charts : null, deals: st.data.deals?.items || [], ups: st.data.upcoming?.items || [], news: st.data.news?.items || [], tours: (st.data.tournaments?.items || []).filter(inRegion) });
 // "Para a turma": jogos parecidos com o que a galera de um servidor mais joga, e em alta na Steam (server/routes/sessions.js
 // /suggestions). Servidor: o aberto por último (ou o primeiro); com vários, dá para trocar ali mesmo.
-const turma = { gid: null, data: null, loading: false };
+const turma = { gid: null, data: null, loading: false, rows: 0 }; // rows: linhas da turma na tela agora (0: seção fora)
 const turmaGid = () => { const ids = [...S.guilds.keys()]; if (turma.gid && S.guilds.has(turma.gid)) return turma.gid; const v = S.view?.gid; return v && v !== '@me' && S.guilds.has(v) ? v : ids[0] || null; };
 function loadTurma() {
   const gid = turmaGid(); if (!gid || turma.loading || (turma.data && turma.data.gid === gid)) return;
@@ -291,9 +288,11 @@ const SECS = {
     const d = turma.data?.gid === gid ? turma.data : null, open = st.open.turma, guilds = [...S.guilds.values()];
     // carregando: reserva as linhas que a turma deste servidor mostrou da última vez; se não apareceu (ou é a primeira vez
     // neste aparelho), não reserva nada. Antes aparecia "Procurando jogos para a turma…" e, quando não vinha nada (o caso
-    // comum: ninguém compartilha o que joga), a seção sumia e a página subia
-    const was = shape['turma:' + gid] || 0;
+    // comum: ninguém compartilha o que joga), a seção sumia e a página subia. Trocou de servidor no seletor: a seção fica,
+    // com o seletor, e reserva as linhas que já estavam na tela
+    const was = shape['turma:' + gid] || turma.rows;
     if (d) remember('turma:' + gid, Math.min(d.items.length, 4));
+    turma.rows = d ? Math.min(d.items.length, open ? 8 : 4) : was;
     if (d && !d.items.length) return null; // nada para sugerir: a seção não aparece
     if (!d && !was) return null;
     const pick = guilds.length > 1 && h('select.dturma-g', { 'aria-label': 'Servidor', onchange: (e) => { turma.gid = e.target.value; turma.data = null; loadTurma(); drawSoon('turma'); } },
