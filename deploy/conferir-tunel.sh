@@ -20,7 +20,8 @@ fechada() { # $1 = endereço, $2 = descrição
 }
 # IPs do container em cada rede do Docker e o endereço público do túnel, lidos no servidor (só leitura)
 REDES=$(ssh -o BatchMode=yes "$TARGET" "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' resenha") || { echo "FALHA não consegui ler o container pelo ssh"; exit 1; }
-URL=$(ssh -o BatchMode=yes "$TARGET" "docker logs resenha-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1")
+# TUNEL_URL=https://...: endereço do túnel nomeado (domínio próprio); sem ela, o trycloudflare dos logs do túnel
+URL=${TUNEL_URL:-$(ssh -o BatchMode=yes "$TARGET" "docker logs resenha-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1")}
 [ -n "$(ssh -o BatchMode=yes "$TARGET" "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' resenha | grep '^TUNNEL_PORT=$PORTA\$'")" ] \
   || { echo "FALHA o container do Resenha não tem TUNNEL_PORT=$PORTA (o deploy novo já trocou o container?)"; FALHOU=1; }
 fechada "$IP" "IP do servidor"
@@ -28,7 +29,7 @@ N=0; for R in $REDES; do N=$((N + 1)); fechada "$R" "IP do container na rede Doc
 [ "$N" -ge 2 ] || { echo "FALHA o container está em $N rede(s) do Docker; esperado: a padrão e a resenha-tunel"; FALHOU=1; }
 C=$(codigo "http://$IP:3000/api/server-info")
 if [ "$C" = 200 ]; then echo "ok    porta 3000 pela VPN: responde"; else echo "FALHA porta 3000 pela VPN: http $C"; FALHOU=1; fi
-if [ -z "$URL" ]; then echo "FALHA não achei o endereço do túnel (docker logs resenha-tunnel)"; FALHOU=1
+if [ -z "$URL" ]; then echo "FALHA não achei o endereço trycloudflare nos logs do resenha-tunnel (túnel nomeado? rode com TUNEL_URL=https://seu-dominio)"; FALHOU=1
 else
   C=$(codigo "$URL/api/server-info" 20)
   if [ "$C" = 200 ]; then echo "ok    Cloudflare Tunnel responde: $URL"; else echo "FALHA Cloudflare Tunnel: http $C em $URL"; FALHOU=1; fi
