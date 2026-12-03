@@ -586,7 +586,7 @@ export class Voice {
     if (this.hold) { const p = this._preHold || {}; this.hold = false; this._preHold = null; this.muted = !!p.muted; this.deafened = !!p.deafened; } // a espera é só desta chamada
     this.stopRecovery();
     this.tunnelClose();
-    this._sfuTok = null; this.sfuClose();
+    this._sfuTok = null; this.sfuClose(); this._entryN = (this._entryN || 0) + 1; // entrada nova a partir daqui (onSignal)
     for (const uid of [...this.peers.keys()]) this.drop(uid);
     this.e2eeWorker?.terminate(); this.e2eeWorker = null; this.e2eeWorkerStats = null; this.e2ee = null; // chave da chamada protegida some junto
     this.micGraph?.dispose(); this.micGraph = null;
@@ -616,9 +616,15 @@ export class Voice {
     // envio cancelado ("queue stopped") não é falha de conexão nem vira erro na tela
     const tok = this._sfuTok = {}; this._sfuMode = !!sfu; this._gotJoined = true;
     if (sfu) this.sfuStart(sfu).catch(e => { if (this._sfuTok !== tok || this.channelId !== channel_id) return; console.warn('sfu', e); if (this.recovering || this._linkDown) return this.mediaReconnect('start_failed'); track('voice_fail', 'sfu_error'); cancelTimer('voice_connect'); this.error = 'Falha ao conectar a voz: ' + (e.message || e); this.onUpdate(); });
-    else Promise.all([this._micReady, encodersReady()]).then(() => { if (channel_id === this.channelId) for (const uid of peers) if (!this.peers.has(uid)) this.connect(uid, true); });
+    else {
+      const mark = this._leaves || 0;
+      // depois da espera (microfone e placa de vídeo): só a mesma entrada, e só quem não saiu da sala nesse meio-tempo
+      Promise.all([this._micReady, encodersReady()]).then(() => { if (this._sfuTok === tok && channel_id === this.channelId) for (const uid of peers) if (!this.peers.has(uid) && !this.leftSince(uid, mark)) this.connect(uid, true); });
+    }
   }
-  onPeerLeft({ user_id }) { this.drop(user_id); this.onUpdate(); }
+  onPeerLeft({ user_id }) { this._leaves = (this._leaves || 0) + 1; (this._leftAt ||= new Map()).set(user_id, this._leaves); this.drop(user_id); this.onUpdate(); }
+  // a pessoa saiu da sala depois da marca (mark = this._leaves no começo de uma espera)?
+  leftSince(uid, mark) { return (this._leftAt?.get(uid) || 0) > mark; }
 
   // ---------- SFU (mediasoup): um envio ao servidor, que repassa a todos ----------
   sfuReq(op, d = {}) {
@@ -635,7 +641,10 @@ export class Voice {
     this.pending.delete(rid); error ? p.reject(new Error(error)) : p.resolve(data);
   }
   async sfuStart({ rtpCapabilities }) {
+    const tok = this._sfuTok;
     const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
+    // saiu, trocou de sala ou a mídia recomeçou enquanto esperava a placa: esta entrada não vale mais
+    if (!tok || this._sfuTok !== tok) return;
     const cid = this.channelId, device = new Device();
     await device.load({ routerRtpCapabilities: rtpCapabilities });
     this._sfuCaps = rtpCapabilities;
@@ -862,7 +871,9 @@ export class Voice {
     if (!T?.ready || !caps || this._probing || this._linkDown) return false;
     this._probing = true; let t = null, ok = false;
     try {
-      const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]), device = new Device();
+      const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
+      if (this.tunnel !== T) return false; // saiu ou trocou de sala esperando a placa
+      const device = new Device();
       await device.load({ routerRtpCapabilities: caps });
       const info = await this.sfuReq('probe');
       if (this.tunnel !== T) return false;
@@ -1633,7 +1644,11 @@ export class Voice {
   }
   async onSignal({ from, data }) {
     if (!this.channelId || this.sfu) return;
-    if (!this.peers.has(from)) { await encodersReady(); if (!this.channelId || this.sfu) return; } // ver warmVideoEncoders
+    if (!this.peers.has(from)) { // ver warmVideoEncoders; depois da espera, só a mesma entrada e se a pessoa não saiu
+      const entry = this._entryN, mark = this._leaves || 0;
+      await encodersReady();
+      if (!this.channelId || this.sfu || this._entryN !== entry || this.leftSince(from, mark)) return;
+    }
     const p = this.connect(from, false), pc = p.pc;
     try {
       if (data.meta) {

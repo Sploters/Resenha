@@ -52,7 +52,7 @@ function fakeGpu() {
   const asks = fakeGpu(); clock = 0; const m = await load();
   let created = 0; globalThis.__Device = class { constructor() { created++; } async load() { throw new Error('fim do teste'); } };
   const v = new m.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
-  const st = v.sfuStart({ rtpCapabilities: {} }).catch(() => { });
+  const st = (v._sfuTok = {}, v.sfuStart({ rtpCapabilities: {} })).catch(() => { });
   let timerRan = false; setTimeout(() => { timerRan = true; }, 5); await new Promise((r) => setTimeout(r, 30));
   ok(created === 0 && timerRan, 'esperando a placa: nenhuma conexão criada e a página segue rodando', { created, timerRan });
   clock = 300; asks[0].res({ supported: true }); await st;
@@ -62,8 +62,35 @@ function fakeGpu() {
   fakeGpu(); clock = 0; globalThis.__cap = 40; const m = await load();
   let created = 0; globalThis.__Device = class { constructor() { created++; } async load() { throw new Error('fim do teste'); } };
   const v = new m.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
-  await v.sfuStart({ rtpCapabilities: {} }).catch(() => { });
+  await (v._sfuTok = {}, v.sfuStart({ rtpCapabilities: {} })).catch(() => { });
   ok(created === 1, 'sem resposta: entra depois do teto', created); delete globalThis.__cap;
+}
+// sala com SFU: entra, e no meio da espera pela placa sai (leave zera _sfuTok e channelId) ou troca de sala (_sfuTok novo)
+for (const [nome, mudar] of [['saiu', (v) => { v._sfuTok = null; v.channelId = null; }], ['trocou de sala', (v) => { v._sfuTok = {}; v.channelId = 'c2'; }]]) {
+  const asks = fakeGpu(); clock = 0; const m = await load();
+  let created = 0; globalThis.__Device = class { constructor() { created++; } async load() { throw new Error('fim do teste'); } };
+  const v = new m.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
+  v.onJoined({ channel_id: 'c1', peers: [], sfu: { rtpCapabilities: {} } }); await tick();
+  mudar(v); asks[0].res({ supported: true }); await tick(); await tick(); await tick();
+  ok(created === 0 && !v.sfu, `SFU, ${nome} esperando a placa: a entrada antiga não cria conexão nem this.sfu`, { created, sfu: !!v.sfu });
+}
+{ // P2P: entra numa sala com a e b; b sai durante a espera -> só conecta com a; e a mesma espera depois de sair não conecta ninguém
+  const asks = fakeGpu(); clock = 0; const m = await load();
+  const v = new m.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
+  const conn = []; v.connect = (uid, init) => { conn.push(uid + (init ? '>' : '<')); v.peers.set(uid, { pc: {} }); return v.peers.get(uid); };
+  v.onJoined({ channel_id: 'c1', peers: ['a', 'b'] }); v.onPeerLeft({ user_id: 'b' });
+  asks[0].res({ supported: true }); await tick(); await tick(); await tick();
+  ok(conn.join() === 'a>', 'P2P: quem saiu durante a espera fica de fora', conn);
+  // sinal (oferta) de c, que sai durante a espera; e de d, que fica
+  const m2 = await load(); const asks2 = fakeGpu(); const v2 = new m2.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v2.channelId = 'c1';
+  const conn2 = []; v2.connect = (uid) => { conn2.push(uid); v2.peers.set(uid, { pc: {} }); return v2.peers.get(uid); };
+  const s1 = v2.onSignal({ from: 'c', data: {} }).catch(() => { }), s2 = v2.onSignal({ from: 'd', data: {} }).catch(() => { });
+  v2.onPeerLeft({ user_id: 'c' }); asks2[0].res({ supported: true }); await s1; await s2;
+  ok(conn2.join() === 'd', 'P2P: sinal de quem saiu durante a espera não cria conexão', conn2);
+  const m3 = await load(); const asks3 = fakeGpu(); const v3 = new m3.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v3.channelId = 'c1';
+  const conn3 = []; v3.connect = (uid) => { conn3.push(uid); return { pc: {} }; };
+  const s3 = v3.onSignal({ from: 'e', data: {} }).catch(() => { }); v3._entryN = (v3._entryN || 0) + 1; asks3[0].res({ supported: true }); await s3;
+  ok(conn3.length === 0, 'P2P: saiu (entrada nova) durante a espera: sinal antigo não cria conexão', conn3);
 }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nencwarm-unit-test: tudo ok');
 process.exit(fails ? 1 : 0);
