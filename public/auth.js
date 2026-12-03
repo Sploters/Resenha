@@ -31,7 +31,7 @@ async function qrSvg(text) {
 function qrPanel(onToken) {
   const box = h('div.auth-qrbox'), title = h('h2', 'Entrar com QR Code'), sub = h('p');
   const col = h('div.auth-qr', box, title, sub);
-  let code = null, timer = null, dead = false;
+  let code = null, pollKey = null, timer = null, dead = false;
   const stop = () => { clearTimeout(timer); timer = null; };
   const idle = () => { title.textContent = 'Entrar com QR Code'; sub.replaceChildren('Leia com a ', h('b', 'câmera do celular'), ' em que você já entrou no Resenha para entrar na hora.'); };
   const expired = () => {
@@ -41,7 +41,10 @@ function qrPanel(onToken) {
   };
   const poll = async () => {
     if (dead || !col.isConnected) return stop();
-    const r = await api('GET', `/qr-login/${encodeURIComponent(code)}`).catch(() => null);
+    // a consulta leva o segredo que só este aparelho recebeu (cabeçalho, fora da URL; server/qrlogin.js). 401/403: o
+    // servidor não conhece mais o código (reiniciou, já entregou a chave): mostra "expirou"
+    const r = await fetch(`/api/qr-login/${encodeURIComponent(code)}`, { headers: { 'X-QR-Poll': pollKey }, cache: 'no-store' })
+      .then((x) => (x.status === 401 || x.status === 403 ? { state: 'expired' } : x.ok ? x.json() : null)).catch(() => null);
     if (dead || !col.isConnected) return;
     if (r?.state === 'approved' && r.token) { dead = true; return onToken(r.token); }
     if (r?.state === 'expired' || r?.state === 'canceled') return r.state === 'canceled' ? start(true) : expired();
@@ -57,7 +60,7 @@ function qrPanel(onToken) {
     const r = await api('POST', '/qr-login').catch(() => null);
     if (!col.isConnected) return;
     if (!r?.code) { box.className = 'auth-qrbox off'; box.replaceChildren(h('button.auth-qrnew', { onclick: () => start() }, icon('refresh', 22), h('span', 'Tentar de novo'))); sub.textContent = 'Não deu para gerar o QR Code agora.'; return; }
-    code = r.code;
+    code = r.code; pollKey = r.poll;
     const svg = await qrSvg(`${await loadPublicOrigin()}/qr/${code}`).catch(() => null); // o celular abre pelo endereço oficial
     if (!col.isConnected) return;
     box.className = 'auth-qrbox'; box.replaceChildren(svg || h('small', 'QR Code indisponível'));
