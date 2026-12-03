@@ -24,18 +24,25 @@ export function mountInvites(app, d) {
     run('INSERT INTO invites(code,guild_id,creator_id,created_at) VALUES(?,?,?,?)', code, req.params.id, req.uid, Date.now());
     res.json({ code });
   }));
-  // ver um convite: limite de códigos que não existem (quem testa códigos ao acaso erra quase todos; quem abre os
-  // convites do chat acerta). Sem login: 30 erros em 10 min por IP; com login: 100 por pessoa. Passou do limite: 429
-  // em qualquer código, existente ou não, até a janela andar (pentest ARTEX, achado 10: antes não havia limite)
+  // limite de códigos que não existem, para ver (GET) e para entrar (POST) juntos: quem testa códigos ao acaso erra quase
+  // todos; quem abre os convites do chat acerta. Sem login: 30 erros em 10 min por IP. Com login: 100 por pessoa e 100 por
+  // IP (contados à parte dos sem login: quem usa o chat não espera por causa de outra pessoa no mesmo IP; várias contas
+  // no mesmo IP dividem os 100). Passou do limite: 429 em qualquer código, existente ou não, até a janela andar (pentest
+  // ARTEX, achado 10: antes não havia limite; o POST de entrar ficou sem limite no 1º ajuste, QA)
   const peekMiss = new Map(); // chave -> [tempos dos erros]
   const PEEK_WIN = 600e3;
   setInterval(() => { const now = Date.now(); for (const [k, a] of peekMiss) if (!a.some(t => now - t < PEEK_WIN)) peekMiss.delete(k); }, PEEK_WIN).unref();
+  const missKeys = (req, me) => me ? [['u:' + me, 100], ['ipu:' + clientIp(req), 100]] : [['ip:' + clientIp(req), 30]];
+  const recent = (k, now) => (peekMiss.get(k) || []).filter(t => now - t < PEEK_WIN);
+  const tooMany = (keys, now) => keys.some(([k, n]) => recent(k, now).length >= n);
+  const miss = (keys, now) => { for (const [k] of keys) peekMiss.set(k, [...recent(k, now), now]); };
+  const TOO_MANY = 'Muitos convites inválidos em pouco tempo. Espere alguns minutos.';
   app.get('/api/invites/:code', wrap((req, res) => {
     const me = sessions.lookup((req.headers.authorization || '').replace(/^Bearer /, ''))?.user_id;
-    const mk = me ? 'u:' + me : 'ip:' + clientIp(req), now = Date.now(), misses = (peekMiss.get(mk) || []).filter(t => now - t < PEEK_WIN);
-    if (misses.length >= (me ? 100 : 30)) return bad(res, 'Muitos convites inválidos em pouco tempo. Espere alguns minutos.', 429);
+    const keys = missKeys(req, me), now = Date.now();
+    if (tooMany(keys, now)) return bad(res, TOO_MANY, 429);
     const i = get('SELECT i.*,g.name,g.icon,g.banner,g.accent FROM invites i JOIN guilds g ON g.id=i.guild_id WHERE code=?', req.params.code);
-    if (!i) { misses.push(now); peekMiss.set(mk, misses); return req.query.peek ? res.json({ gone: true }) : bad(res, 'Convite inválido ou expirado', 404); } // peek: cartão no chat (sem 404 no console)
+    if (!i) { miss(keys, now); return req.query.peek ? res.json({ gone: true }) : bad(res, 'Convite inválido ou expirado', 404); } // peek: cartão no chat (sem 404 no console)
     // online: conectados que não estão invisíveis (o cartão de convite mostra os dois números)
     const ms = all('SELECT u.id,u.status FROM members m JOIN users u ON u.id=m.user_id WHERE m.guild_id=?', i.guild_id);
     const online = ms.filter(u => conns.has(u.id) && u.status !== 'invisible').length;
@@ -46,8 +53,10 @@ export function mountInvites(app, d) {
     res.json({ code: i.code, guild: { id: i.guild_id, name: i.name, icon: i.icon, banner: i.banner, accent: i.accent }, members: ms.length, online, friends, games: d.activity.guildGames(i.guild_id) });
   }));
   app.post('/api/invites/:code', auth, wrap((req, res) => {
+    const keys = missKeys(req, req.uid), now = Date.now();
+    if (tooMany(keys, now)) return bad(res, TOO_MANY, 429);
     const i = get('SELECT * FROM invites WHERE code=?', req.params.code);
-    if (!i) return bad(res, 'Convite inválido ou expirado', 404);
+    if (!i) { miss(keys, now); return bad(res, 'Convite inválido ou expirado', 404); }
     if (get('SELECT 1 x FROM bans WHERE guild_id=? AND user_id=?', i.guild_id, req.uid)) return bad(res, 'Você foi banido deste servidor', 403);
     if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', i.guild_id, req.uid)) {
       { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }

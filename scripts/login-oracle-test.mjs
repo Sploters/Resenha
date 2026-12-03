@@ -2,7 +2,7 @@
 // - o login responde igual para conta que existe e que não existe (mesmos status e mensagens, também na espera);
 // - errar a senha de propósito trava só o IP de quem errou naquela conta: o dono entra de outro IP; o teto da conta
 //   (de todos os IPs juntos) é bem mais alto;
-// - POST /api/register e GET /api/invites/<código>?peek=1 têm limite (antes, tentativas ilimitadas).
+// - POST /api/register e os convites (ver: GET /api/invites/<código>; entrar: POST) têm limite (antes, tentativas ilimitadas).
 // IPs diferentes: CF-Connecting-IP vindo de um endereço confiável (TRUST_PROXY_FROM, server/clientip.js).
 // Uso: node scripts/login-oracle-test.mjs
 import { ownServer } from './test-server.mjs';
@@ -16,6 +16,8 @@ const login = (u, pw, ip) => call('POST', '/login', { username: u, password: pw 
 const PW = 'Teste.senha-123';
 const dono = await call('POST', '/register', { username: 'dono', password: PW }, '198.51.100.1');
 ok(dono.s === 200, 'conta do dono criada');
+const newAcct = async (u, ip) => (await fetch(BASE + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ username: u, password: PW }) }).then((r) => r.json())).token;
+const [atk1, atk2, amigo] = [await newAcct('atk1', '198.51.100.3'), await newAcct('atk2', '198.51.100.4'), await newAcct('amigo', '198.51.100.5')];
 const tok = (await fetch(BASE + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.1' }, body: JSON.stringify({ username: 'dono', password: PW }) }).then((r) => r.json())).token;
 
 console.log('conta que existe x que não existe');
@@ -46,5 +48,13 @@ let pk = []; for (let i = 0; i < 31; i++) pk.push((await call('GET', `/invites/Z
 ok(pk.slice(0, 30).every((s) => s === 200) && pk[30] === 429, 'convite: 30 códigos inexistentes em 10 min por IP, depois 429', { ultimas: pk.slice(-3) });
 ok((await call('GET', `/invites/${code}?peek=1`, null, '203.0.113.60')).s === 429, 'passou do limite: até o convite válido espera (não vira oráculo)');
 ok((await call('GET', `/invites/${code}?peek=1`, null, '203.0.113.60', tok)).s === 200, 'com login conta separado: quem usa o chat não é afetado');
+// entrar (POST) conta junto com ver (GET): antes do 2º ajuste, o POST não tinha limite (150 códigos errados = 150× 404)
+let jn = []; for (let i = 0; i < 101; i++) jn.push((await call('POST', `/invites/YY${1000 + i}`, null, '203.0.113.70', atk1)).s);
+ok(jn.slice(0, 100).every((s) => s === 404) && jn[100] === 429, 'entrar com código errado: 100 em 10 min por pessoa, depois 429', { ultimas: jn.slice(-3) });
+ok((await call('POST', `/invites/${code}`, null, '203.0.113.70', atk1)).s === 429, 'passou do limite: entrar com o convite válido também espera');
+ok((await call('GET', `/invites/${code}?peek=1`, null, '203.0.113.71', atk1)).s === 429, 'ver e entrar contam juntos (mesma pessoa, outro IP)');
+ok((await call('POST', `/invites/${code}`, null, '203.0.113.70', atk2)).s === 429, 'outra conta no mesmo IP: divide os 100 do IP');
+const fr = await call('POST', `/invites/${code}`, null, '203.0.113.80', amigo);
+ok(fr.s === 200, 'quem tem o convite, de outro IP, entra normalmente', fr);
 console.log(fails ? `\n${fails} FALHA(S)` : '\nlogin-oracle-test: tudo ok');
 process.exit(fails ? 1 : 0);
