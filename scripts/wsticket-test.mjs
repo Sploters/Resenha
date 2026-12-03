@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
 import fs from 'node:fs';
 import path from 'node:path';
+import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { ownServer } from './test-server.mjs';
 import { legacyTokenUntil } from '../server/wsticket.js';
@@ -81,6 +82,11 @@ console.log('servidor recém-atualizado (transição)');
   // outros caminhos com a chave na URL (endereço errado, página, API): nada disso pode ir para log
   await new Promise((res) => { const ws = new WebSocket(`${W2}/outro?token=${t}`); ws.on('error', res); ws.on('unexpected-response', res); ws.on('close', res); });
   for (const p of [`/?token=${t}`, `/api/nada?token=${t}`, `/api/users/@me?token=${t}`]) await fetch(B2 + p).catch(() => { });
+  // upgrade sem login com um endereço que nem vira URL: antes derrubava o servidor (erro fora do express) e imprimia a URL
+  const UPG = ['Host: x', 'Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version: 13'];
+  const raw = (target) => new Promise((res) => { const c = net.connect(3280, '127.0.0.1', () => c.write([`GET ${target} HTTP/1.1`, ...UPG, '', ''].join('\r\n'))); c.on('close', res); c.on('error', res); setTimeout(() => { c.destroy(); res(); }, 3000); });
+  await raw(`//[?token=${t}`); await raw('//['); await sleep(500);
+  ok(await fetch(B2 + '/api/server-info').then((r) => r.ok, () => false), 'upgrade com endereço que não vira URL ("//["): o servidor continua no ar');
   await sleep(1500); srv.kill(); await sleep(800);
   const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? files(path.join(d, e.name)) : [path.join(d, e.name)]);
   const leaks = files(D2).filter((p) => fs.readFileSync(p).includes(t));
