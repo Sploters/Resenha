@@ -1,14 +1,28 @@
 // WebSocket sem a chave da sessão na URL (server/wsticket.js, public/state.js wsTicket): /gateway e /voz-tunel recusam
 // ?token=<chave> (401) e abrem com um bilhete de uso único pedido com o cabeçalho Authorization (POST /api/ws-ticket):
 // vale uma vez, vence (aqui em 1,5 s), morre com a sessão. E o app de verdade conecta e reconecta só com bilhetes.
+// Transição (legacyTokenUntil): por 7 dias depois da atualização, ?token= ainda abre, para a página aberta antes dela
+// (código antigo) reconectar e receber a versão nova no READY; depois disso, 401.
 // Uso: node scripts/wsticket-test.mjs   (BROWSER=caminho do Chrome/Edge)
 import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
+import fs from 'node:fs';
 import { ownServer } from './test-server.mjs';
+import { legacyTokenUntil } from '../server/wsticket.js';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
-const BASE = await ownServer('wsticket', 3279, 41079, { WS_URL_TOKEN: '', WS_TICKET_MS: '1500' }); // como na instalação: ?token= desligado
+console.log('transição (data guardada na pasta de dados)');
+{
+  const dir = './.testdata-wsticket-t', D = 864e5, t0 = Date.UTC(2026, 0, 1);
+  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
+  ok(legacyTokenUntil(dir, { days: 7, now: t0 }) === t0 + 7 * D, 'primeira subida: vale 7 dias a partir de agora');
+  ok(fs.readFileSync(dir + '/ws-bilhete-desde', 'utf8') === String(t0), 'guarda a data da primeira subida');
+  ok(legacyTokenUntil(dir, { days: 7, now: t0 + 3 * D }) === t0 + 7 * D, 'reinícios depois não renovam o prazo');
+  ok(legacyTokenUntil(dir, { days: 0, now: t0 }) === 0, 'WS_TOKEN_TRANSICAO_DIAS=0: não vale');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+const BASE = await ownServer('wsticket', 3279, 41079, { WS_URL_TOKEN: '', WS_TOKEN_TRANSICAO_DIAS: '0', WS_TICKET_MS: '1500' }); // como na instalação, passada a transição: ?token= desligado
 const WSB = BASE.replace('http', 'ws');
 const call = async (m, p, tok) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: m === 'POST' && p === '/register' ? JSON.stringify({ username: 'ana', password: 'Teste.senha-123' }) : undefined }); return { s: r.status, cc: r.headers.get('cache-control') || '', j: await r.json().catch(() => ({})) }; };
 // abre o WebSocket: { s: 101 } abriu; { s: 401 } recusado; { s: 0 } caiu sem resposta HTTP
@@ -39,6 +53,23 @@ ok((await tryWs('/voz-tunel?ticket=inventado123')).s === 401, '/voz-tunel com bi
 const tok2 = (await fetch(BASE + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ana', password: 'Teste.senha-123' }) }).then((r) => r.json())).token;
 const t3 = await ticket(tok2); await call('POST', '/logout', tok2);
 ok((await tryWs(`/gateway?ticket=${t3}`)).s === 401, 'saiu da conta (sessão apagada): o bilhete pendente não abre');
+
+console.log('servidor recém-atualizado (transição)');
+{
+  const B2 = await ownServer('wsticket2', 3280, 41080, { WS_URL_TOKEN: '', WS_TOKEN_TRANSICAO_DIAS: '' });
+  const t = (await fetch(B2 + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bia', password: 'Teste.senha-123' }) }).then((r) => r.json())).token;
+  const W2 = B2.replace('http', 'ws');
+  // a página antiga abre /gateway?token=: tem que entrar e receber o READY com a versão da interface (public/uiupdate.js)
+  const ready = await new Promise((res) => {
+    const ws = new WebSocket(`${W2}/gateway?token=${t}&tab=velha`), done = (x) => { res(x); try { ws.terminate(); } catch { } };
+    ws.on('message', (m) => { const { t: k, d } = JSON.parse(m); if (k === 'READY') done({ s: 101, ui: d.ui }); });
+    ws.on('unexpected-response', (_q, r) => done({ s: r.statusCode })); ws.on('error', () => done({ s: 0 }));
+    setTimeout(() => done({ s: -1 }), 15000);
+  });
+  ok(ready.s === 101 && typeof ready.ui === 'string' && ready.ui.length > 0, 'página aberta antes da atualização: /gateway?token= entra e recebe a versão nova no READY', ready);
+  ok((await new Promise((res) => { const ws = new WebSocket(`${W2}/voz-tunel?token=${t}`), done = (x) => { res(x); try { ws.terminate(); } catch { } }; ws.on('unexpected-response', (_q, r) => done(r.statusCode)); ws.on('open', () => done(101)); ws.on('error', () => done(0)); })) !== 401, '/voz-tunel?token= passa do login na transição');
+  ok((await new Promise((res) => { const ws = new WebSocket(`${W2}/gateway?token=inventada`); ws.on('unexpected-response', (_q, r) => res(r.statusCode)); ws.on('open', () => { res(101); ws.terminate(); }); ws.on('error', () => res(0)); })) === 401, 'na transição, chave inventada continua 401');
+}
 
 console.log('app de verdade (navegador)');
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
