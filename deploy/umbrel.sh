@@ -10,6 +10,7 @@
 #   senão espera em segundo plano no servidor (pode fechar o terminal) e, pendente há mais de 24 h, entra de madrugada.
 #   FORCAR=1 sh deploy/umbrel.sh   troca na hora mesmo com chamada ativa (todos voltam sozinhos em segundos)
 #   TUNEL=0 sh deploy/umbrel.sh    não cria nem mexe no Cloudflare Tunnel (contêiner resenha-tunnel; ver deploy/servidor.sh)
+# Depois da troca do container (1º deploy com o túnel na porta interna), de um aparelho na VPN: sh deploy/conferir-tunel.sh
 set -e
 # O endereço do servidor não fica no repositório: passe como argumento ou crie deploy/servidor.conf
 # (ignorado pelo git) com a linha: SERVIDOR=usuario@ip-da-vpn
