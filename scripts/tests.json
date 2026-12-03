@@ -211,6 +211,8 @@
     "backup-unit-test": 2,
     "leaks-unit-test": 1,
     "voice-recover-unit-test": 5,
+    "readycheck-unit-test": 1,
+    "readycheck-test": 75,
     "encwarm-unit-test": 1,
     "talkmuted-unit-test": 1,
     "muted-talk-test": 45,
