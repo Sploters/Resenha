@@ -143,10 +143,17 @@ const pending = (kind) => !!st.loading[kind] && !st.data[kind];
 const failed = (kind) => !pending(kind) && !!st.error[kind] && !st.data[kind];
 // no Início, uma fonte que respondeu sem nada some em vez de mostrar uma seção vazia (antes eram até cinco seguidas:
 // "Sem dados da Steam agora", "Nenhuma promoção…"). Erro continua aparecendo; carregando, aparece se da última vez veio algo
+// Na 1ª vez (ou quando a fonte costumava vir com algo) o lugar dela já foi reservado nesta abertura (held). Vindo vazia:
+// espera as outras fontes no lugar; com todas respondidas, some — todas as vazias de uma vez — se embaixo não sobrou nada, ou
+// fica com o aviso na mesma altura se sumir puxaria para cima o que está embaixo. Na próxima abertura ela já não aparece
+const held = new Set();
+const shows = (k) => failed(k) || !emptyNow(k);
+const below = (k) => { const o = order(); return o.slice(o.indexOf(k) + 1).some(x => (x === 'turma' ? turma.rows > 0 : !pending(x) && shows(x))); }; // sobrou seção embaixo?
+const keep = (kind) => held.has(kind) && (ALL.some(pending) || below(kind));
 function quiet(kind, empty) {
   if (st.data[kind]) remember(kind, empty ? 0 : 1);
-  if (pending(kind)) return shape[kind] === 0;
-  return failed(kind) ? false : empty;
+  if (pending(kind)) { if (shape[kind] === 0) return true; held.add(kind); return false; }
+  return failed(kind) || !empty ? false : !keep(kind);
 }
 const retry = (kind) => h('div.dempty', h('b', st.error[kind]), h('button.btn.grey', { onclick: () => load(kind, true) }, 'Tentar de novo'));
 // carregando, erro ou vazio (null: há o que mostrar). `frame(box)` dá o formato da seção no Início: sem box, o esqueleto; com
@@ -154,7 +161,7 @@ const retry = (kind) => h('div.dempty', h('b', st.error[kind]), h('button.btn.gr
 function state(kind, items, empty, frame) {
   if (pending(kind)) return frame ? frame() : h('div.dgrid', Array.from({ length: 6 }, skelCard));
   if (failed(kind)) return frame ? frame(retry(kind)) : retry(kind);
-  if (!items.length) return h('div.dempty', empty);
+  if (!items.length) return !frame || !held.has(kind) ? h('div.dempty', empty) : ALL.some(pending) ? frame() : frame(h('div.dempty', h('b', empty)));
   return null;
 }
 
@@ -270,10 +277,13 @@ function interestsBox() {
 // cartão genérico do "Para você" (cada item usa o cartão do seu tipo)
 const mixCard = (x, o) => (x.kind === 'deal' ? dealCard : x.kind === 'tour' ? tourCard : x.kind === 'up' ? upCard : x.kind === 'news' ? newsCard : riseCard)(x, o);
 // cada seção do Início é montada sozinha (SECS[chave]()), para a resposta de uma fonte redesenhar só a seção dela
+const emptyNow = (k) => { const d = homeData(); return !(k === 'charts' ? d.ch : k === 'deals' ? d.deals.length : k === 'upcoming' ? d.ups.length : k === 'tournaments' ? d.tours.length : d.news.length); };
 const homeData = () => ({ ch: st.data.charts?.playing ? st.data.charts : null, deals: st.data.deals?.items || [], ups: st.data.upcoming?.items || [], news: st.data.news?.items || [], tours: (st.data.tournaments?.items || []).filter(inRegion) });
 // "Para a turma": jogos parecidos com o que a galera de um servidor mais joga, e em alta na Steam (server/routes/sessions.js
 // /suggestions). Servidor: o aberto por último (ou o primeiro); com vários, dá para trocar ali mesmo.
-const turma = { gid: null, data: null, loading: false, rows: 0 }; // rows: linhas da turma na tela agora (0: seção fora)
+// rows: linhas da turma na tela agora (0: seção fora). last: chegou depois de a página já estar montada e sem lugar reservado
+// (1ª vez neste aparelho): nesta abertura fica no fim, sem empurrar ninguém; da próxima, no lugar dela (2ª seção)
+const turma = { gid: null, data: null, loading: false, rows: 0, last: false };
 const turmaGid = () => { const ids = [...S.guilds.keys()]; if (turma.gid && S.guilds.has(turma.gid)) return turma.gid; const v = S.view?.gid; return v && v !== '@me' && S.guilds.has(v) ? v : ids[0] || null; };
 function loadTurma() {
   const gid = turmaGid(); if (!gid || turma.loading || (turma.data && turma.data.gid === gid)) return;
@@ -318,9 +328,9 @@ const SECS = {
     const waiting = ALL.some(pending), bad = ALL.filter(failed), none = 'Nada sobre seus interesses agora. Volte mais tarde ou adicione outros jogos e assuntos.';
     if (!waiting && !bad.length) remember('foryou', mix.length ? 1 : 0);
     const body = mix.length ? railOr('foryou', mix, mixCard)
-      : waiting ? (shape.foryou === 0 ? h('p.dnote.dhold', { 'aria-hidden': 'true' }, none) : railFrame('foryou')())
+      : waiting ? (shape.foryou === 0 && !held.has('foryou') ? h('p.dnote.dhold', { 'aria-hidden': 'true' }, none) : (held.add('foryou'), railFrame('foryou')()))
         : bad.length ? railFrame('foryou')(h('div.dempty', h('b', 'Não consegui buscar tudo agora.'), h('button.btn.grey', { onclick: () => bad.forEach(k => load(k, true)) }, 'Tentar de novo')))
-          : h('p.dnote', none);
+          : held.has('foryou') && below('foryou') ? railFrame('foryou')(h('div.dempty', none)) : h('p.dnote', none);
     return section('foryou', 'star', 'Para você', 'do que você escolheu', mix.length, body);
   },
   // Steam: mais jogados e mais vendidos lado a lado (5 de cada; "Ver tudo" mostra 15)
@@ -328,7 +338,7 @@ const SECS = {
     const { ch } = homeData(), open = st.open.charts;
     if (quiet('charts', !ch)) return null;
     const body = state('charts', ch ? [1] : [], 'Sem dados da Steam agora.', chartsFrame) || chartPanels(ch, open ? 15 : 5);
-    return section('charts', 'rocket', 'Na Steam', null, 15, body, { shown: 5 });
+    return section('charts', 'rocket', 'Na Steam', null, ch ? 15 : 0, body, { shown: 5 }); // sem dados (carregando, erro, vazio): sem "Ver tudo"
   },
   // Promoções: grátis primeiro; aberto separa Grátis / Em promoção
   deals() {
@@ -357,8 +367,9 @@ const SECS = {
   },
 };
 const ORDER = ['foryou', 'turma', 'charts', 'deals', 'upcoming', 'tournaments', 'news'];
+const order = () => (turma.last ? [...ORDER.filter(k => k !== 'turma'), 'turma'] : ORDER);
 function homeTab() {
-  const secs = ORDER.map(k => SECS[k]()).filter(Boolean);
+  const secs = order().map(k => SECS[k]()).filter(Boolean);
   // nenhuma fonte trouxe nada (e nada está carregando): um aviso só, com o botão de tentar de novo
   const none = !secs.length && h('div.dempty.dhome-empty', h('b', 'Nada novo por aqui agora'), h('p', 'As novidades de jogos não chegaram. Tente de novo em alguns minutos.'),
     h('button.btn.grey', { onclick: () => ALL.forEach(k => load(k, true)) }, 'Tentar de novo'));
@@ -388,23 +399,27 @@ function flush() {
   if (kinds.some(k => ALL.includes(k))) secs.unshift('foryou');
   if (wrap.querySelector(':scope > .dhome-empty')) return draw(); // chegou algo depois do aviso de "nada novo"
   if (secs.length) {
-    // o "Para você" (o 1º carrossel, onde fica o LCP) entra já e as outras seções depois, uma por tarefa: as imagens dele vão
-    // para a rede sem esperar a página inteira ser montada, e o quadro com elas não espera as outras seções (com as fontes
-    // chegando juntas, montar tudo de uma vez segurava a tela ~0,3 s num celular)
-    const keys = [...new Set(secs)], head = keys[0] === 'foryou' && keys.length > 1 && interests().length ? ['foryou'] : keys, tail = keys.slice(head.length);
-    patchSecs(wrap, head);
-    const next = () => { if (!wrap.isConnected) return; patchSecs(wrap, [tail.shift()]); if (tail.length) setTimeout(next); else if (!wrap.querySelector(':scope > section')) draw(); };
-    if (tail.length) setTimeout(next);
+    // o "Para você" (o 1º carrossel, onde fica o LCP) entra já e as outras seções depois, uma por quadro PINTADO: as imagens
+    // dele vão para a rede sem esperar a página inteira ser montada, e aparecem sem esperar as outras seções. As seções que
+    // somem (fonte vazia) saem todas junto com ele: uma de cada vez, cada saída puxaria as de baixo
+    if (!ALL.some(pending)) for (const k of held) if (k !== 'foryou' && !failed(k) && emptyNow(k)) secs.push(k);
+    const keys = [...new Set(secs)], gone = keys.filter(k => ALL.includes(k) && !pending(k) && !failed(k) && emptyNow(k));
+    const now = keys[0] === 'foryou' && keys.length > 1 && interests().length ? ['foryou', ...gone] : keys, tail = keys.filter(k => !now.includes(k));
+    patchSecs(wrap, now);
+    const next = () => { if (!wrap.isConnected) return; patchSecs(wrap, [tail.shift()]); if (tail.length) afterPaint(next); else if (!wrap.querySelector(':scope > section')) draw(); };
+    if (tail.length) afterPaint(next);
     window.__discoverPatches = (window.__discoverPatches || 0) + 1; // para os testes contarem (uma vez por resposta)
   }
   if (!wrap.querySelector(':scope > section')) draw(); // a última seção sumiu: redesenha para mostrar o aviso único
 }
+// depois do próximo quadro pintado; com a aba escondida (o navegador não pinta), em 0,2 s mesmo assim
+function afterPaint(fn) { let done = false; const go = () => { if (!done) { done = true; fn(); } }; requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 200); }
 function patchSecs(wrap, keys) {
   for (const k of keys) {
     const old = wrap.querySelector(`:scope > section[data-sec="${k}"]`), neu = SECS[k]?.();
     if (old && neu) old.replaceWith(neu);
     else if (old) old.remove();
-    else if (neu) { const after = ORDER.slice(ORDER.indexOf(k) + 1).map(x => wrap.querySelector(`:scope > section[data-sec="${x}"]`)).find(Boolean); wrap.insertBefore(neu, after || null); }
+    else if (neu) { if (k === 'turma') turma.last = true; const ord = order(), after = ord.slice(ord.indexOf(k) + 1).map(x => wrap.querySelector(`:scope > section[data-sec="${x}"]`)).find(Boolean); wrap.insertBefore(neu, after || null); }
     if (neu) for (const r of neu.querySelectorAll('.drail')) if (st.sx?.[r.dataset.rail]) { r.scrollLeft = st.sx[r.dataset.rail]; edges(r.parentNode); }
   }
 }
@@ -428,7 +443,7 @@ function draw() {
 export function release() { if (st.root && !st.root.isConnected) { st.root = null; dirty.clear(); drawAll = false; if (drawQ) { cancelAnimationFrame(drawQ); drawQ = 0; } } }
 export function renderDiscover(main) {
   { const t = takeDiscoverTab(); if (TABS.some(([k]) => k === t)) { st.tab = t; st.page = 1; } } // aba escolhida no mural de jogadores
-  st.root = h('div#discoverview'); main.replaceChildren(st.root); st.sy = 0; st.sx = {};
+  st.root = h('div#discoverview'); main.replaceChildren(st.root); st.sy = 0; st.sx = {}; held.clear(); turma.last = false;
   st.root.addEventListener('scroll', (e) => { const t = e.target; if (t.classList?.contains('dbodywrap')) st.sy = t.scrollTop; else if (t.dataset?.rail) st.sx[t.dataset.rail] = t.scrollLeft; }, { capture: true, passive: true });
   ensure(); draw();
   if (st.tab === 'home' && !interests().length) setTimeout(() => st.root?.querySelector('.dint-in')?.focus(), 0);

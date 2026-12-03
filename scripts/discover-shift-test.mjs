@@ -52,7 +52,7 @@ try {
     // posição (topo) e altura de cada filho da página do Início (seções pela data-sec)
     const rects = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#discoverview .dbodywrap > *')].map(e => [e.dataset.sec || e.classList[0], (r => [Math.round(r.top), Math.round(r.height)])(e.getBoundingClientRect())])));
     const same = (a, b) => Object.keys(a).filter(k => k in b).every(k => Math.abs(a[k][0] - b[k][0]) <= 1 && Math.abs(a[k][1] - b[k][1]) <= 1);
-    const settle = async (p) => { await p.waitForFunction(() => !document.querySelector('#discoverview .dskel'), { timeout: 20000 }).catch(() => { }); await p.waitForNetworkIdle({ idleTime: 800, timeout: 15000 }).catch(() => { }); await sleep(600); };
+    const settle = async (p) => { await p.waitForFunction(() => !document.querySelector('#discoverview .dskel:not(.dmold *)'), { timeout: 20000 }).catch(() => { }); await p.waitForNetworkIdle({ idleTime: 800, timeout: 15000 }).catch(() => { }); await sleep(600); };
     const cls = (p) => p.evaluate(() => +window.__ls.reduce((a, b) => a + b, 0).toFixed(4));
     const shot = (p, name) => p.screenshot({ path: `${OUT}/${perfil}-${name}.png` });
     const open1 = async (as, tok, c) => { if (as) mode.kind = as; const p = await open(tok, c); await p.goto(`${BASE}/#/@me/discover`); await p.waitForSelector('#discoverview .dhsec'); await sleep(400); return p; };
@@ -90,16 +90,28 @@ try {
     ok(await cls(p) === 0, 'esqueleto → erro: CLS 0', await cls(p));
     await p.close();
 
-    // 3. vazio: na 1ª vez as seções reservadas somem (o aparelho achava que viriam); na 2ª, nada é reservado e não há salto
+    // 3. vazio na 1ª visita deste aparelho (navegador limpo: as seções estavam reservadas), com as fontes respondendo uma a
+    //    uma, na ordem e ao contrário: as vazias somem juntas no fim, sem salto; na 2ª visita nada é reservado
+    const ids = (q) => q.url().split('/api/discover/')[1].split('?')[0];
+    // solta as fontes seguradas, uma a cada 250 ms; emp(fonte) diz quais vêm vazias
+    const trickle = async (emp, rev) => { mode.kind = 'pass'; const qs = held.splice(0); if (rev) qs.reverse(); for (const q of qs) { if (emp(ids(q))) q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }).catch(() => { }); else q.continue().catch(() => { }); await sleep(250); } };
+    const fresh = async (emp, rev, name, tok) => { const c = await browser.createBrowserContext(); const q = await open1('hold', tok, c); await trickle(emp, rev); await settle(q); if (name) await shot(q, name); const r = { cls: await cls(q), secs: await q.evaluate(() => [...document.querySelectorAll('#discoverview .dhsec')].map(s => s.dataset.sec + (s.querySelector('.dempty') ? ':aviso' : ''))), skel: await q.evaluate(() => document.querySelectorAll('#discoverview .dskel:not(.dmold *)').length) }; await q.close(); await c.close(); return r; };
+    for (const rev of [false, true]) { const r = await fresh(() => true, rev, rev ? null : '13-vazio-1a-visita'); ok(r.cls === 0 && !r.skel && r.secs.join() === 'foryou', `tudo vazio, 1ª visita${rev ? ' (ordem inversa)' : ''}: CLS 0 e só fica o aviso do "Para você"`, r); }
+    // uma fonte vazia no meio: ela fica com o aviso na mesma altura (sumir puxaria as de baixo); a última vazia some
+    for (const k of ['charts', 'deals', 'news']) { const r = await fresh(x => x === k, false, k === 'charts' ? '14-uma-fonte-vazia' : null); ok(r.cls === 0 && !r.skel && (k === 'news' ? !r.secs.some(x => /^news/.test(x)) : r.secs.includes(k + ':aviso')), `só ${k} vazia, 1ª visita: CLS 0 (${k === 'news' ? 'some, é a última' : 'fica o aviso'})`, r); }
     p = await open1('hold'); release('empty'); await settle(p); await shot(p, '7-vazio'); const c1 = await cls(p); await p.close();
+    ok(c1 === 0, 'vazio depois de ter vindo com conteúdo: CLS 0', c1);
     p = await open1('empty'); await settle(p); const c2 = await cls(p);
     ok(c2 === 0 && await p.evaluate(() => !document.querySelector('#discoverview .dskel') && /Nada sobre seus interesses/.test(document.querySelector('.dhsec[data-sec="foryou"]')?.textContent || '')), 'vazio de novo: sem esqueleto e sem salto (o aparelho lembra que veio vazio)', { primeira: c1, segunda: c2 });
     await shot(p, '8-vazio-de-novo'); await p.close();
     mode.kind = 'pass'; p = await open1(); await settle(p); await p.close(); // volta a lembrar das seções com conteúdo
 
-    // 4. "Para a turma": a 1ª vez neste aparelho não reserva (a seção entra quando chega); da 2ª em diante, reserva as linhas
+    // 4. "Para a turma": a 1ª vez neste aparelho não reserva e entra no fim da página, sem empurrar ninguém; da 2ª em diante,
+    //    reserva as linhas no lugar dela (2ª seção)
     mode.turma = true;
-    p = await open1('pass'); await settle(p); const t1 = await cls(p); const n1 = await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="turma"] .rt-sug').length); await p.close();
+    p = await open1('pass'); await settle(p); await p.waitForSelector('.dhsec[data-sec="turma"]', { timeout: 10000 }).catch(() => { }); await sleep(400); const t1 = await cls(p); const n1 = await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="turma"] .rt-sug').length);
+    const ord1 = await p.evaluate(() => [...document.querySelectorAll('#discoverview .dhsec')].map(s => s.dataset.sec)); await p.close();
+    ok(t1 === 0 && n1 === 4 && ord1.at(-1) === 'turma', 'turma, 1ª vez: entra no fim, com as 4 linhas e CLS 0', { cls: t1, ordem: ord1 });
     p = await open1('hold'); await sleep(300);
     ok(await p.evaluate(() => document.querySelectorAll('.dhsec[data-sec="turma"] .dskel .rt-sug').length === 4), 'turma, 2ª vez: carregando já reserva as 4 linhas');
     await shot(p, '9-turma-carregando'); const r5 = await rects(p);

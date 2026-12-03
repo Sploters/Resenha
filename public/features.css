@@ -1306,6 +1306,7 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dmold { visibility: hidden; pointer-events: none; }
 #discoverview .dmold.dcol { width: var(--dcol); display: grid; padding-bottom: 2px; } #discoverview .dmold.dcol > * { grid-area: 1 / 1; }
 #discoverview :is(.drailwrap, .dframe) > .dempty { margin: auto; align-self: center; }
+#discoverview .dframe > .dempty { margin: 48px auto; align-self: start; } /* a caixa da Steam é alta (735 px): o aviso fica no topo, à vista */
 #discoverview .dskel .drail { overflow: hidden; }
 /* no carrossel, cada campo do cartão tem no máximo as linhas do molde: meta, etiquetas e preço numa linha (o que não cabe sai
    com reticências ou cortado), título e resumo em 3 (já eram). Antes uma meta longa quebrava em 2 linhas e mudava a altura */
