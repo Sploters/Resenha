@@ -1,30 +1,34 @@
 // IP de quem fez o pedido, para os limites de tentativa (login, cadastro, QR Code).
-// Atrás do Cloudflare Tunnel (ou outro proxy na mesma máquina), todo pedido chega do próprio proxy: o servidor via todo
-// mundo com o mesmo IP, e 30 senhas erradas de UMA pessoa bloqueavam o login de TODAS por 15 minutos. O Cloudflare manda o
-// IP de verdade no cabeçalho CF-Connecting-IP (e outros proxies no X-Forwarded-For / X-Real-IP).
-// Só confia no cabeçalho quando a conexão vem da própria máquina ou da rede interna do Docker (onde roda o cloudflared):
-// quem chega direto (VPN, internet) não consegue inventar outro IP mandando o cabeçalho.
+// Atrás do Cloudflare Tunnel, todo pedido chega do próprio túnel: o servidor via todo mundo com o mesmo IP, e 30 senhas
+// erradas de UMA pessoa bloqueavam o login de TODAS por 15 minutos. O Cloudflare manda o IP de verdade no cabeçalho
+// CF-Connecting-IP (e sobrescreve o que o cliente mandar nele).
+// Só vale o cabeçalho de uma conexão que vem do túnel CONFIGURADO (docs/CONFIGURACAO.md):
+// - TUNNEL_PORT: porta interna só do túnel (deploy/servidor.sh: rede Docker privada entre o cloudflared e o Resenha, porta
+//   não publicada no servidor nem alcançável pela VPN). Vale pela porta em que a conexão chegou, não pelo endereço: no
+//   Umbrel o túnel (pela porta publicada) e a VPN chegavam do mesmo endereço, a entrada do Docker;
+// - TRUST_PROXY_FROM: endereços exatos do túnel, separados por vírgula (ex.: 127.0.0.1, cloudflared fora do Docker).
+// Antes ele valia para qualquer conexão da própria máquina ou da rede do Docker (172.16–31.x) e também nos cabeçalhos
+// X-Forwarded-For / X-Real-IP, e quem estava na VPN inventava um IP por tentativa e escapava do limite (pentest ARTEX,
+// achado 2). Sem configuração, vale só o IP da conexão.
 import net from 'node:net';
 
-const strip = (a) => String(a || '').replace(/^::ffff:/i, '');
-export function isLocalProxy(addr) {
-  const a = strip(addr);
-  if (a === '::1' || /^127\./.test(a)) return true;
-  // rede interna do Docker (172.16.0.0/12) e redes de contêiner comuns
-  const m = /^172\.(\d+)\./.exec(a); if (m && +m[1] >= 16 && +m[1] <= 31) return true;
-  if (/^(fd[0-9a-f]{2}:|fc[0-9a-f]{2}:)/i.test(a)) return true;
-  return false;
+const strip = (a) => String(a || '').trim().replace(/^::ffff:/i, '');
+let cfgRaw = null, cfgSet = new Set();
+function trusted() {
+  const raw = process.env.TRUST_PROXY === '0' ? '' : process.env.TRUST_PROXY_FROM || '';
+  if (raw !== cfgRaw) { cfgRaw = raw; cfgSet = new Set(raw.split(',').map(strip).filter((a) => net.isIP(a))); }
+  return cfgSet;
 }
-const header = (req) => {
-  const cf = req.headers['cf-connecting-ip'];
-  if (cf) return String(cf).trim();
-  const xr = req.headers['x-real-ip']; if (xr) return String(xr).trim();
-  const xf = req.headers['x-forwarded-for']; if (xf) return String(xf).split(',')[0].trim();
-  return null;
-};
+// a conexão vem do túnel configurado?
+export function isTrustedProxy(addr) { return trusted().has(strip(addr)); }
+// a conexão chegou pela porta interna do túnel?
+export function viaTunnelPort(req) {
+  const p = process.env.TRUST_PROXY === '0' ? 0 : Number(process.env.TUNNEL_PORT || 0);
+  return p > 0 && req.socket?.localPort === p;
+}
 export function clientIp(req) {
-  const raw = req.socket?.remoteAddress || '?';
-  if (!isLocalProxy(raw) || process.env.TRUST_PROXY === '0') return strip(raw) || '?';
-  const h = header(req);
-  return h && net.isIP(strip(h)) ? strip(h) : strip(raw) || '?';
+  const raw = strip(req.socket?.remoteAddress) || '?';
+  if (!viaTunnelPort(req) && !isTrustedProxy(raw)) return raw;
+  const cf = strip(req.headers['cf-connecting-ip']);
+  return net.isIP(cf) ? cf : raw;
 }

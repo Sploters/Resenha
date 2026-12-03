@@ -9,6 +9,9 @@
 # - a voz ou as dependências mudaram: troca o container sem conversa acontecendo (sozinho ou em silêncio não conta);
 #   senão espera em segundo plano no servidor (pode fechar o terminal) e, pendente há mais de 24 h, entra de madrugada.
 #   FORCAR=1 sh deploy/umbrel.sh   troca na hora mesmo com chamada ativa (todos voltam sozinhos em segundos)
+#   TUNEL=0 sh deploy/umbrel.sh    não mexe no Cloudflare Tunnel (contêiner resenha-tunnel) nem na porta interna
+#   TUNEL=criar sh deploy/umbrel.sh  cria o túnel rápido se não houver (o padrão só ajusta um túnel rápido existente)
+# Depois da troca do container (1º deploy com o túnel na porta interna), de um aparelho na VPN: sh deploy/conferir-tunel.sh
 set -e
 # O endereço do servidor não fica no repositório: passe como argumento ou crie deploy/servidor.conf
 # (ignorado pelo git) com a linha: SERVIDOR=usuario@ip-da-vpn
@@ -34,5 +37,5 @@ tar czf - Dockerfile README.md PRIVACIDADE.md SECURITY.md package.json package-l
   # limpa o código antigo para não sobrar arquivo removido/renomeado (os dados ficam em ~/resenha-data)
   cd ~/resenha && rm -rf deploy public server scripts && tar xzf -
   # o resto (montar a imagem, trocar só a interface ou o servidor inteiro, esperar chamada ativa) fica em deploy/servidor.sh
-  ESPERA_HORAS=${ESPERA_HORAS:-24} FUSO=${FUSO:-America/Sao_Paulo} sh deploy/servidor.sh instalar $IP $FORCAR
+  TUNEL=${TUNEL:-1} ESPERA_HORAS=${ESPERA_HORAS:-24} FUSO=${FUSO:-America/Sao_Paulo} sh deploy/servidor.sh instalar $IP $FORCAR
 "

@@ -446,6 +446,14 @@ const broadcastPresence = (uid) => { const t0 = performance.now(), to = sharedAu
 // ---------- HTTP ----------
 const app = express();
 app.disable('x-powered-by');
+// caminho com um trecho ".." (também codificado como %2e%2e) é recusado antes de qualquer rota ou arquivo. Nenhuma rota
+// do app usa isso, e "/files//../app.js" passava: a barra dupla deixava a rota /files sem casar, e o express.static do
+// fim (public/) resolvia o ".." e entregava o código original do cliente, com comentários (pentest ARTEX, achado 1)
+const DOTDOT = /(^|[\\/])\.\.([\\/]|$)/;
+app.use((req, res, next) => {
+  let p = req.path; try { p = decodeURIComponent(p); } catch { /* codificação inválida: confere o caminho cru */ }
+  return DOTDOT.test(p) || DOTDOT.test(req.path) ? res.sendStatus(404) : next();
+});
 mountSecurity(app, { publicDir: path.join(__dirname, '..', 'public') }); // CSP da página e cabeçalhos de segurança (server/security.js)
 // o corpo do envio de arquivo é o próprio arquivo: um .json anexado vai como application/json, e o leitor de JSON da API o
 // consumia antes da rota gravar (o anexo chegava com 0 bytes)
@@ -1560,6 +1568,15 @@ server.listen(PORT, HOST, () => {
       console.log('');
     });
     hs.on('error', (e) => console.error('HTTPS erro:', e.message));
+  }
+  // porta interna só do Cloudflare Tunnel (TUNNEL_PORT; deploy/servidor.sh: rede Docker privada, porta não publicada):
+  // só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (server/clientip.js)
+  const TUNNEL_PORT = Number(process.env.TUNNEL_PORT || 0);
+  if (TUNNEL_PORT > 0) {
+    const ts = http.createServer(app);
+    ts.on('upgrade', onUpgrade);
+    ts.on('error', (e) => console.error('porta do túnel erro:', e.message));
+    ts.listen(TUNNEL_PORT, HOST, () => console.log(`   porta interna do Cloudflare Tunnel: ${TUNNEL_PORT}`));
   }
 });
 

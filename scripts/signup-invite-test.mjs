@@ -8,7 +8,7 @@ import fs from 'node:fs';
 const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata-signup';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, TRUST_PROXY_FROM: '127.0.0.1,::1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (tok, m, p, b) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
 const reg = (n, code) => call('', 'POST', '/register', { username: n, password: 'Teste.senha-123', ...(code !== undefined ? { code } : {}) });
@@ -65,7 +65,7 @@ try {
   const su = await call(admin.token, 'POST', '/admin/site', { public_url: 'resenha.exemplo.com.br/qualquer/coisa' });
   ok(su.public_url === 'https://resenha.exemplo.com.br', 'sem https e com caminho: guarda só o domínio, em https', su);
   ok((await call('', 'GET', '/server-info')).public_url === 'https://resenha.exemplo.com.br', 'server-info informa o endereço oficial');
-  // ---- IP de verdade atrás do Cloudflare Tunnel (server/clientip.js) ----
+  // ---- IP de verdade atrás do Cloudflare Tunnel (server/clientip.js; o túnel deste teste é a própria máquina: TRUST_PROXY_FROM) ----
   const tryLogin = (ip, u, pw) => fetch(BASE + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ username: u, password: pw }) }).then(r => r.status);
   for (let i = 0; i < 31; i++) await tryLogin('203.0.113.7', 'naoexiste' + i, 'errada-123');
   ok(await tryLogin('203.0.113.7', 'amiga', 'Teste.senha-123') === 429, 'quem errou a senha 30 vezes fica bloqueado (pelo IP dele)');
