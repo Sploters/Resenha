@@ -6,7 +6,7 @@ As variáveis de ambiente ficam em [CONFIGURACAO.md](CONFIGURACAO.md).
 ## Requisitos
 - **Servidor:** Linux, Umbrel ou qualquer máquina com Docker. Sem Docker: Node.js >= 22.5 (usa `node:sqlite`) e `openssl`.
   No Docker/Umbrel já vem tudo no `Dockerfile`.
-- **Portas:** 3000 (HTTP) e 3443 (HTTPS) TCP; 40000 UDP+TCP (voz, `RTC_PORT`); 40001-40010 UDP (transmissão a 60/120 FPS
+- **Portas:** 3443 (HTTPS) TCP; a 3000 (HTTP, sem criptografia) não precisa ficar aberta para fora; 40000 UDP+TCP (voz, `RTC_PORT`); 40001-40010 UDP (transmissão a 60/120 FPS
   pelo app desktop, `RTC_NATIVE_PORTS`). Cada worker extra do SFU (`SFU_WORKERS`) usa mais uma porta a partir da 40011
   (`RTC_EXTRA_PORT`), que precisa estar aberta como a 40000.
 - **Bot de música:** yt-dlp e ffmpeg (a imagem Docker já traz; fora dela, ver [Bot de música](#bot-de-música)).
@@ -22,9 +22,10 @@ Os dados vão para `./data` (ou `DATA_DIR`).
 ## Rodar com Docker
 
     docker build -t resenha .
-    docker run -d --restart=always -p 3000:3000 -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -v ~/resenha-data:/data -e TLS_SAN=IP:<ip-vpn> -e RTC_ANNOUNCED_IP=<ip-vpn> resenha
+    docker run -d --restart=always -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -v ~/resenha-data:/data -e TLS_SAN=IP:<ip-vpn> -e RTC_ANNOUNCED_IP=<ip-vpn> resenha
 
 Para a transmissão a 60/120 FPS, publique também `-p 40001-40010:40001-40010/udp` (o `deploy/umbrel.sh` já faz).
+A 3000 (HTTP) não é publicada: só o `HEALTHCHECK` a usa, dentro do contêiner. Com um proxy HTTPS na mesma máquina, publique-a só para ela: `-p 127.0.0.1:3000:3000`.
 A imagem usa `/data` como pasta de dados e tem `HEALTHCHECK` em `/healthz`.
 
 Atualizar à mão: reconstrua a imagem e recrie o container com o mesmo volume (o banco migra sozinho).

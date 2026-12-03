@@ -39,6 +39,8 @@ hash_voz() {
   H=$(hash_de server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js package.json package-lock.json Dockerfile)
   # a porta do túnel é variável do container: mudar (ou o 1º deploy com ela) também troca o container
   [ "$TUNEL" != 0 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
+  # as portas publicadas também são do container: fechar a 3000 (achado 1 do pentest) troca o container
+  H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o resto do servidor (o app reinicia sozinho dentro do container)
@@ -104,9 +106,11 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   # IP do servidor na rede de casa: quem está na mesma rede liga a voz direto, sem VPN (server/sfu.js, porta 40050)
   LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   echo "IP na rede de casa: ${LAN:-nenhum}"
+  # a 3000 (HTTP, sem criptografia) não é publicada em nenhuma interface: só o healthcheck a usa, dentro do container.
+  # Quem entra pela VPN ou pela rede de casa usa a 3443 (HTTPS); o túnel usa a porta interna
   docker run -d --name resenha --restart=always \
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
-    -p 3000:3000 -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
+    -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
     -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
@@ -135,7 +139,7 @@ tunel() {
     # rápido = só --url, sem nada de túnel nomeado (run, token, hostname, nome, config ou credenciais; o nomeado também
     # pode ter --url, e apagá-lo perderia o token)
     if ! echo " $ARGS " | grep -q ' --url ' || echo " $ARGS " | grep -Eq ' (run|--token|--token-file|--hostname|--name|-n|--config|--credentials-file|--cred-file)[ =]'; then
-      echo "Cloudflare Tunnel: resenha-tunnel é um túnel nomeado (não é um túnel rápido só com --url) e não foi mexido. Para o IP de quem acessa valer no limite de login, ligue-o à rede (docker network connect resenha-tunel resenha-tunnel) e aponte o destino dele para $ALVO."
+      echo "Cloudflare Tunnel: resenha-tunnel é um túnel nomeado (não é um túnel rápido só com --url) e não foi mexido. Para o IP de quem acessa valer no limite de login, ligue-o à rede (docker network connect resenha-tunel resenha-tunnel) e aponte o destino dele para $ALVO. A porta 3000 não é mais publicada no servidor: um túnel que aponta para ela fica fora do ar até essa mudança."
       return 0
     fi
     REDES=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha-tunnel)
@@ -143,7 +147,8 @@ tunel() {
       echo "Cloudflare Tunnel: já aponta para a porta interna (endereço público mantido)."; return 0
     fi
   fi
-  docker pull -q "$IMG" >/dev/null 2>&1 || { echo "Cloudflare Tunnel: não consegui baixar a imagem; nada mudou no túnel (o próximo deploy tenta de novo)."; return 1; }
+  # sem baixar (registro fora do ar), a imagem que já está no servidor serve
+  docker pull -q "$IMG" >/dev/null 2>&1 || docker image inspect "$IMG" >/dev/null 2>&1 || { echo "Cloudflare Tunnel: não consegui baixar a imagem; nada mudou no túnel (o próximo deploy tenta de novo)."; return 1; }
   docker rm -f resenha-tunnel-novo >/dev/null 2>&1 || true
   if ! docker run -d --name resenha-tunnel-novo --restart=always --network resenha-tunel "$IMG" tunnel --no-autoupdate --url "$ALVO" >/dev/null; then
     docker rm -f resenha-tunnel-novo >/dev/null 2>&1 || true
@@ -157,6 +162,11 @@ tunel() {
   docker rm -f resenha-tunnel >/dev/null 2>&1 || true
   docker rename resenha-tunnel-novo resenha-tunnel
   echo "Cloudflare Tunnel na porta interna. Endereço público NOVO: $U"
+}
+# depois da troca do container: avisa se o túnel continua apontando para a 3000, que não é mais publicada
+aviso_3000() {
+  docker inspect -f '{{join .Args " "}}' resenha-tunnel 2>/dev/null | grep -q ':3000' || return 0
+  echo "AVISO: o Cloudflare Tunnel ainda aponta para a porta 3000, que não é mais publicada: o endereço público fica fora do ar. Rode o deploy de novo (com TUNEL=1, o padrão) para ele passar para a porta interna."
 }
 # troca pastas inteiras dentro do container (nada de arquivo velho sobrando): /app/<pasta> <- ~/resenha/<pasta>
 copiar_para_container() {
@@ -176,6 +186,7 @@ reiniciar_app() { # $1 = hash do app
 aplicar() { # $1 = tipo (voz|app), $2 = hash da voz, $3 = hash do app
   if [ "$1" = voz ]; then trocar_container "$2" "$3"; else reiniciar_app "$3"; fi
   tunel || true # depois da troca: o túnel passa para a porta interna
+  aviso_3000
 }
 
 case "$MODO" in
