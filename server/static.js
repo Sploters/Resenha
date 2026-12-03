@@ -43,8 +43,14 @@ const IMPORT_RE = /(\bfrom\s*|\bimport\s*)(['"])\.\/([\w.-]+\.js)\2/g;
 // import('./x.js') dinâmico (tela aberta sob demanda): também ganha ?v, mas NÃO entra no modulepreload da abertura
 const DYN_RE = /(\bimport\(\s*)(['"])\.\/([\w.-]+\.js)\2/g;
 
+// o nome no disco é exatamente o pedido (maiúsculas inclusive; o caminho real, sem atalhos)
+export function exactNameIn(file, rel, rootReal) {
+  try { return path.relative(rootReal, fs.realpathSync.native(file)).split(path.sep).join('/') === rel; } catch { return false; }
+}
+
 export function mountStatic(app, dir) {
   const root = path.resolve(dir);
+  const rootReal = fs.realpathSync.native(root), exactName = (file, rel) => exactNameIn(file, rel, rootReal);
   // Estado que depende dos arquivos de public/: montado na subida e de novo em reload() (atualização só da interface,
   // sem reiniciar o servidor: deploy/umbrel.sh troca public/ e manda SIGHUP; ver server/index.js)
   let V = '', mods = new Set(), graph = new Set(), vers = new Map(), deps = new Map(); // vers: arquivo -> versão dele
@@ -150,8 +156,12 @@ export function mountStatic(app, dir) {
     rel = path.relative(root, file).split(path.sep).join('/');
     const bf = bunFiles.get(rel); if (bf) return send(req, res, rel, true, bf);
     const old = prevEntry(rel, req.query.v);
-    if (!fs.existsSync(file) && !old) { // rota da interface (ex.: /@me): a página
-      if (!path.extname(rel)) return send(req, res, 'index.html', false) || next();
+    // só arquivo de verdade e com o nome exato: no Windows o disco ignora maiúsculas, e /APP.JS achava o app.js, mas fora
+    // da lista de módulos saía como está no disco, com comentários (QA). Pasta (ex.: /avatars/) é rota da interface: antes
+    // caía no index.html cru do disco, que carrega os módulos soltos (pentest ARTEX, achados 6 e 14)
+    const st = fs.statSync(file, { throwIfNoEntry: false });
+    if (!(st?.isFile() && exactName(file, rel)) && !old) { // rota da interface (ex.: /@me): a página
+      if (!path.extname(rel) || st?.isDirectory()) return send(req, res, 'index.html', false) || next();
       return next();
     }
     // página aberta antes de uma atualização da interface pedindo um módulo da versão dela (tela aberta sob demanda):
@@ -219,6 +229,8 @@ export function mountStatic(app, dir) {
   prewarm();
   return {
     get version() { return V; },
+    // a página da interface (a de produção, com os pacotes), para a rota final do server/index.js
+    sendIndex: (req, res) => send(req, res, 'index.html', false),
     // public/ mudou no disco: versão nova, tudo montado de novo. Devolve true se a versão mudou
     reload() {
       const before = V, beforeVers = vers, old = new Map([...cache].filter(([rel]) => !rel.includes('/') && /\.(js|css)$/.test(rel)));
