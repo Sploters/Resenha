@@ -223,6 +223,7 @@
     "signup-invite-test": 12,
     "security-artex-test": 8,
     "error-leak-test": 6,
+    "upgrade-invalido-test": 8,
     "qrlogin-test": 20,
     "static-bundle-test": 20,
     "gif-thumbs-test": 15,
