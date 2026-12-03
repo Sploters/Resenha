@@ -1,4 +1,5 @@
 import express from 'express';
+import { errorHandler } from './httperror.js';
 import { iceServers, refreshCf } from './turn.js';
 import { pipeTunnel } from './tunnelproxy.js';
 import http from 'node:http';
@@ -797,6 +798,7 @@ app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['htm
 // como mapa/script ("Unexpected token '<'")
 app.get(/\.(js|mjs|map|css|json|wasm|woff2?|png|jpe?g|gif|webp|svg|ico|txt)$/i, (req, res, next) => (/^\/(api|files|gateway)\//.test(req.path) ? next() : res.sendStatus(404)));
 app.get(/^\/(?!api|files|gateway).*/, (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+app.use(errorHandler); // por último: erro de qualquer rota, sem pilha nem caminhos do servidor na resposta (server/httperror.js)
 
 // ---------- Gateway (WebSocket) ----------
 const server = http.createServer(app);
