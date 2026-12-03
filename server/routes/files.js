@@ -61,12 +61,18 @@ export function mountFiles(app, d) {
     thumbs.stripRoute(req, res, await clipKeys(f));
   }));
   app.get('/files/:f/:name?', (req, res) => {
-    const f = path.basename(req.params.f), p = path.join(UPLOAD_DIR, f);
-    if (!fs.existsSync(p)) return res.sendStatus(404);
+    // só um arquivo direto da pasta de envios: o caminho final, já resolvido, tem que estar dentro dela (não depende da
+    // proteção interna do send). Os envios têm nome aleatório (hex + extensão): nome começando com "." não é envio
+    const f = path.basename(String(req.params.f || '')), root = path.resolve(UPLOAD_DIR), p = path.resolve(root, f);
+    if (!f || f.startsWith('.') || path.dirname(p) !== root) return res.sendStatus(404);
+    let st; try { st = fs.statSync(p); } catch { return res.sendStatus(404); }
+    if (!st.isFile()) return res.sendStatus(404);
     const mime = MIME[path.extname(f).toLowerCase()] || 'application/octet-stream';
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
     if (!SAFE_INLINE.test(mime) || req.query.download) res.attachment(req.params.name || f);
     res.type(mime); // depois do attachment(): ele troca o tipo pela extensão do nome (um .html/.svg voltava a ser text/html / image/svg+xml)
-    res.sendFile(f, { root: UPLOAD_DIR, dotfiles: 'allow' });
+    // pelo caminho resolvido; "allow" só porque a pasta de dados pode estar dentro de uma pasta com ponto (ex.: testes em
+    // ./.testdata-*): o próprio arquivo com ponto no começo já foi recusado acima
+    res.sendFile(p, { dotfiles: 'allow' });
   });
 }

@@ -446,6 +446,14 @@ const broadcastPresence = (uid) => { const t0 = performance.now(), to = sharedAu
 // ---------- HTTP ----------
 const app = express();
 app.disable('x-powered-by');
+// caminho com um trecho ".." (também codificado como %2e%2e) é recusado antes de qualquer rota ou arquivo. Nenhuma rota
+// do app usa isso, e "/files//../app.js" passava: a barra dupla deixava a rota /files sem casar, e o express.static do
+// fim (public/) resolvia o ".." e entregava o código original do cliente, com comentários (pentest ARTEX, achado 1)
+const DOTDOT = /(^|[\\/])\.\.([\\/]|$)/;
+app.use((req, res, next) => {
+  let p = req.path; try { p = decodeURIComponent(p); } catch { /* codificação inválida: confere o caminho cru */ }
+  return DOTDOT.test(p) || DOTDOT.test(req.path) ? res.sendStatus(404) : next();
+});
 mountSecurity(app, { publicDir: path.join(__dirname, '..', 'public') }); // CSP da página e cabeçalhos de segurança (server/security.js)
 // o corpo do envio de arquivo é o próprio arquivo: um .json anexado vai como application/json, e o leitor de JSON da API o
 // consumia antes da rota gravar (o anexo chegava com 0 bytes)

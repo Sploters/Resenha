@@ -94,7 +94,8 @@ Explicados em [ADMINISTRACAO.md](ADMINISTRACAO.md).
 | `ALERT_WEBHOOK` | Tópico do [ntfy](https://ntfy.sh) ou webhook de canal do Discord para os alertas chegarem no celular. |
 | `NTFY_URL` | Servidor do [ntfy](https://ntfy.sh) usado para os avisos no celular das pessoas ("Bora?" e convites para a call). Padrão `https://ntfy.sh`; use o seu se tiver um ntfy próprio. |
 | `PUBLIC_URL` | Endereço oficial do Resenha (ex.: `https://resenha.seudominio.com.br`). Prefira definir em Configurações → Administração → Convites de cadastro → Endereço oficial (vale na hora e fica acima desta variável). Vai nos links que o app gera (convites, QR Code, clipes) e nos avisos do celular. |
-| `TRUST_PROXY=0` | Não lê o IP de quem acessa nos cabeçalhos do Cloudflare/proxy (`CF-Connecting-IP`, `X-Forwarded-For`). Por padrão eles valem só quando a conexão vem da própria máquina ou da rede do Docker (onde roda o túnel). |
+| `TRUST_PROXY_FROM` | Endereço exato do Cloudflare Tunnel (`cloudflared`) visto pelo servidor, ou vários separados por vírgula. Exemplo: `127.0.0.1`, quando o `cloudflared` roda na mesma máquina, fora do Docker. Só nas conexões que vêm dele vale o IP de quem acessa mandado pelo Cloudflare no `CF-Connecting-IP`; o limite de senhas erradas passa a contar por pessoa. `X-Forwarded-For` e `X-Real-IP` nunca valem. Sem ela, vale o IP da conexão, e todos que chegam pelo mesmo túnel dividem um contador. Não use um endereço por onde também chega a VPN ou outro acesso direto: quem vier por ali poderia inventar um IP por tentativa e escapar do limite. |
+| `TRUST_PROXY=0` | Desliga o `TRUST_PROXY_FROM`: nenhum cabeçalho de IP vale. |
 | `ALERT_MS` | Limite do alerta de lentidão (padrão 1 s). |
 | `SLOW_MS` | Respostas acima disso vão para `<dados>/slow.log` (padrão 400 ms). |
 | `HEALTH_CPU_PCT`, `HEALTH_MEM_PCT`, `HEALTH_DISK_PCT` | Limites dos alertas de CPU (85%), memória livre (10%) e disco livre (10%). |
