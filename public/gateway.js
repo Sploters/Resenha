@@ -10,7 +10,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS } from './state.js';
+import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -182,10 +182,15 @@ async function probeNow(why) {
 }
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 30000) probeNow('sem resposta ao voltar à janela (PC dormiu?)'); });
-export function connect() {
+export async function connect() {
   clearTimeout(connect.t);
+  // a chave da sessão não vai na URL: um bilhete de uso único (public/state.js wsTicket). Duas chamadas seguidas (rede
+  // voltou + vez da tentativa): só a última abre a conexão
+  const n = connect.n = (connect.n || 0) + 1, ticket = await wsTicket();
+  if (n !== connect.n || !S.token) return;
+  clearTimeout(connect.t); // o onclose do socket antigo, chegando durante a espera do bilhete, agendou outra: esta já vai
   // resume=1: esta página caiu e está voltando com a chamada aberta; o servidor segura a sala até o VOICE_RESUME
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/gateway?token=${S.token}&tab=${tabId}${voice?.channelId ? '&resume=1' : ''}`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/gateway?ticket=${encodeURIComponent(ticket)}&tab=${tabId}${voice?.channelId ? '&resume=1' : ''}`);
   // numa queda de verdade (pacotes somem sem resposta) a tentativa pode ficar "abrindo" por muito tempo, e a próxima nem
   // começa: sem abrir em 6 s, desiste desta e tenta de novo (onclose)
   const opening = ws; clearTimeout(connect.open); connect.open = setTimeout(() => { if (ws === opening && opening.readyState === 0) { closeWhy ||= 'não abriu em 6 s'; opening.close(); } }, 6000);
@@ -273,7 +278,7 @@ export function onEvent(t, d) {
       setActivities(d.activities); // o servidor já filtrou pela privacidade (mesma regra dos eventos)
       if (!afterSnap) setTimeout(loadDeals, 1500); // promoções da wishlist (selo da caixa de entrada)
       if (!voice) { initBoard((t, d) => voice?.active && voice.send(t, d)); initCode((t, d) => voice?.active && voice.send(t, d)); }
-      if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); voice.entryFor = (cid) => entryPayload(channelById(cid)?.guild_id || '@me'); }
+      if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token, ticket: wsTicket }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); voice.entryFor = (cid) => entryPayload(channelById(cid)?.guild_id || '@me'); }
       voice.resolveDevices ||= resolveDevices; // aparelho religado/com id novo: volta o escolhido (o aviso de aparelho ligado só é ouvido a partir da 1ª chamada: voice.buildMic)
       // chamada numa conversa direta protegida: cifrada de ponta a ponta (cada quadro, public/e2ee-worker.js)
       voice.beforeJoin = async (cid) => {

@@ -245,6 +245,14 @@ export async function api(method, path, body) {
 }
 // id desta aba/janela (sobrevive ao F5): o servidor reconhece a conexão antiga da mesma aba (sai da sala de voz na hora)
 // e manda os avisos de "lido"/configurações só para os OUTROS aparelhos saberem de onde veio a mudança
+// bilhete de uso único (~30 s) para abrir o WebSocket sem pôr a chave da sessão na URL (server/wsticket.js). Sem rede ou
+// sem resposta em 6 s: '' (a conexão abre, o servidor recusa e a reconexão de sempre tenta de novo)
+export async function wsTicket() {
+  try {
+    const r = await fetch('/api/ws-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + (S.token || ''), 'X-LC-Tab': tabId }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
+    return r.ok ? String((await r.json()).ticket || '') : '';
+  } catch { return ''; }
+}
 export const tabId = (() => { try { let t = sessionStorage.getItem('lc_tab'); if (!t) sessionStorage.setItem('lc_tab', t = Math.random().toString(36).slice(2, 12)); return t; } catch { return Math.random().toString(36).slice(2, 12); } })();
 const MSG_PATH = /^\/channels\/(\d+)\/messages(?:\/\d+)?$/;
 async function request(method, path, body) {

@@ -221,6 +221,7 @@
     "signup-invite-test": 12,
     "security-artex-test": 8,
     "error-leak-test": 6,
+    "wsticket-test": 15,
     "static-bundle-test": 20,
     "gif-thumbs-test": 15,
     "bootcache-test": 25

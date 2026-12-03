@@ -1,6 +1,6 @@
 // Mesmo cenário do k6-resenha.js, em Node (para rodar onde não há k6): pessoas abrindo o app pelo WebSocket, carregando
 // mensagens, abrindo perfis e mandando mensagens; sobe para 100, segura, sobe para MAX e segura.
-// Uso: BASE=http://localhost:3000 MAX=1000 node scripts/load/node-load.mjs   (banco do seed.mjs; WORKERS=3 processos)
+// Uso: BASE=http://localhost:3000 MAX=1000 node scripts/load/node-load.mjs (servidor com WS_URL_TOKEN=1)   (banco do seed.mjs; WORKERS=3 processos)
 // Mostra a cada 15 s: pessoas online, READY, chamadas, entrega de mensagens e o servidor (event loop, CPU, memória).
 import { fork } from 'node:child_process';
 import fs from 'node:fs';

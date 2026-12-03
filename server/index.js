@@ -37,6 +37,7 @@ import { mountMediaFavs } from './mediafavs.js';
 import { mountImporter } from './importer.js';
 import { mountGifs } from './gifs.js';
 import { mountQrLogin } from './qrlogin.js';
+import { createWsTickets } from './wsticket.js';
 import { mountPerf } from './perf.js';
 import { mountUx, uxSeen, uxFirst } from './ux.js';
 import { mountLfg, GAMES as LFG_GAMES } from './lfg.js';
@@ -592,6 +593,9 @@ const { ipLimited } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS,
 mountSignup(app, { ...core, signup, site, ipLimited, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+// bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
+const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1';
+app.post('/api/ws-ticket', auth, (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ticket: wsTickets.issue((req.headers.authorization || '').replace(/^Bearer /, '')) }); });
 
 const { deleteAccount } = mountAccount(app, { ...core, cleanPos, cleanNameStyle, DEFAULT_AVATARS, broadcastPresence, userCache, dropViewers, sharedAudience, get activity() { return activity; } }); // a própria conta (server/routes/account.js)
 mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, modStopStream, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
@@ -810,7 +814,8 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20,
 const onUpgrade = (req, socket, head) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname !== '/gateway' && url.pathname !== '/voz-tunel') return socket.destroy();
-  const s = sessions.lookup(url.searchParams.get('token') || '');
+  // bilhete de uso único (server/wsticket.js); a chave da sessão na URL (?token=) só nos testes (WS_URL_TOKEN=1)
+  const s = sessions.lookup(wsTickets.take(url.searchParams.get('ticket')) || (WS_URL_TOKEN ? url.searchParams.get('token') || '' : ''));
   if (!s) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
   if (url.pathname === '/voz-tunel') { const vc = currentVoice(s.user_id); return void pipeTunnel(req, socket, head, s.user_id, { noVideo: !!(vc && voice.get(vc)?.get(s.user_id)?.noVideo) }).catch(() => socket.destroy()); } // voz pelo túnel (server/tunnelproxy.js)
   wss.handleUpgrade(req, socket, head, ws => { ws.uid = s.user_id; ws.tokenHash = s.hash; ws.tab = String(url.searchParams.get('tab') || '').slice(0, 40) || null; ws.resume = url.searchParams.get('resume') === '1'; wss.emit('connection', ws); });
