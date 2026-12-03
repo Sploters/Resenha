@@ -1,15 +1,20 @@
 // Entrar com QR Code: a tela de login (computador, app desktop) mostra um QR; o celular, já logado no Resenha, lê o QR
 // com a câmera, abre o endereço e confirma "Entrar no outro aparelho". Aí o computador recebe uma sessão nova.
-//   POST /api/qr-login                 -> { code, expires_at }        (tela de login; sem conta)
-//   GET  /api/qr-login/:code           -> { state, user?, token? }    (a tela de login consulta a cada ~1,5 s)
+//   POST /api/qr-login                 -> { code, poll, expires_at }  (tela de login; sem conta)
+//   GET  /api/qr-login/:code           -> { state, user?, token? }    (a tela de login consulta a cada ~1,5 s, com X-QR-Poll)
 //   POST /api/qr-login/:code/scan      -> { agent, created_at }       (celular logado abriu o link: mostra o pedido)
 //   POST /api/qr-login/:code/approve   -> {}                          (celular confirmou: cria a sessão)
 //   POST /api/qr-login/:code/cancel    -> {}                          (celular recusou)
 // Segurança: o código é aleatório (192 bits), vale 2 minutos, só um aparelho pode escanear, a aprovação é explícita
 // (mostra o aparelho que pediu) e a chave da sessão é entregue uma única vez a quem criou o código.
+// O código vai no QR (e na URL /qr/<código>); quem só viu o código (na rede, num print, no histórico) não consulta: a
+// consulta exige o segredo `poll`, criado junto e entregue só ao aparelho que pediu, no cabeçalho X-QR-Poll (fora da
+// URL). Sem ele: 401; errado ou código desconhecido: 403 (pentest ARTEX, achado 1). Depois da 1ª entrega da chave o
+// código morre. Nada aqui vai para cache (Cache-Control: no-store).
 import crypto from 'node:crypto';
 
 const TTL = 2 * 60 * 1000;
+const sameSecret = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
 
 export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession }) {
   const codes = new Map(); // code -> { created, expires, agent, state: pending|scanned|approved|canceled|done, uid, token }
@@ -22,19 +27,25 @@ export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, cl
     return os ? `${app} no ${os}` : app;
   };
 
+  app.use('/api/qr-login', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
   app.post('/api/qr-login', wrap((req, res) => {
     if (ipLimited(req, 'qr', 30, 60e3)) return bad(res, 'Muitas tentativas. Espere um minuto.', 429);
     sweep();
-    const code = crypto.randomBytes(24).toString('base64url'), now = Date.now();
-    codes.set(code, { created: now, expires: now + TTL, agent: device(req.headers['user-agent']), rawAgent: clean(req.headers['user-agent'], 200), state: 'pending' });
-    res.json({ code, expires_at: now + TTL });
+    const code = crypto.randomBytes(24).toString('base64url'), poll = crypto.randomBytes(24).toString('base64url'), now = Date.now();
+    codes.set(code, { created: now, expires: now + TTL, poll, agent: device(req.headers['user-agent']), rawAgent: clean(req.headers['user-agent'], 200), state: 'pending' });
+    res.json({ code, poll, expires_at: now + TTL });
   }));
 
-  // consulta da tela de login: quando aprovado, entrega a chave uma vez e o código deixa de valer
+  // consulta da tela de login (só com o segredo de quem criou o código): quando aprovado, entrega a chave uma vez e o
+  // código deixa de valer
   app.get('/api/qr-login/:code', wrap((req, res) => {
+    const secret = req.get('x-qr-poll');
+    if (!secret) return bad(res, 'Falta o segredo da consulta.', 401);
     const c = codes.get(req.params.code);
-    if (!c || (Date.now() > c.expires && c.state !== 'approved')) return res.json({ state: 'expired' });
-    if (c.state === 'approved') { c.state = 'done'; return res.json({ state: 'approved', token: c.token }); }
+    if (!c || !sameSecret(secret, c.poll)) return bad(res, 'Consulta não autorizada.', 403);
+    if (Date.now() > c.expires && c.state !== 'approved') return res.json({ state: 'expired' });
+    if (c.state === 'approved') { const token = c.token; c.state = 'done'; c.token = null; return res.json({ state: 'approved', token }); }
     if (c.state === 'done') return res.json({ state: 'expired' });
     res.json({ state: c.state, ...(c.state === 'scanned' ? { user: userPub(c.uid) } : {}) });
   }));

@@ -60,6 +60,7 @@ import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js'
 import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { voiceUpdate, renderVoiceUI, hasScreenOf } from './stage.js';
+import { initReadyCheck, onReadyCheck } from './readycheck.js';
 import { initVoiceRooms, onRoomDenied, onWhisperEvent, onTeamEvent, clearWhisperState } from './voicerooms.js';
 import { wsPings, wsPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
@@ -297,6 +298,7 @@ export function onEvent(t, d) {
       voice.fxLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId ? S.voice.get(uid)?.fx : null;
       voice.prioLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId && !!S.voice.get(uid)?.prio; // orador prioritário
       initVoiceRooms(voice, () => renderVoiceUI());
+      initReadyCheck(voice, () => renderVoiceUI());
       if (S.nativeOk === undefined) { S.nativeOk = null; voice.nativeCapable().then(r => { S.nativeOk = !!r.ok; S.nativeWhy = r.reason || ''; S.nativeCode = r.code || ''; }); }
       // tela cheia exclusiva confirmada pela captura (voice.watchFse): avisa uma vez por transmissão; não para nada
       voice.onFse = () => { if (!voice.fseToasted) { voice.fseToasted = true; toast('O jogo parece estar em tela cheia exclusiva e a captura não recebe a imagem. Mude para "Janela sem bordas" nas opções de vídeo do jogo. A transmissão continua; veja as opções em Ajustes da transmissão.', true); } renderVoiceUI(); };
@@ -494,6 +496,7 @@ export function onEvent(t, d) {
     case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': onRemoteEvent(t, d); break;
     case 'CALL_INVITE_UPDATE': onCallInviteUpdate(d); break;
     case 'JOIN_REQUEST_UPDATE': import('./joinreq.js').then(m => m.onJoinRequestUpdate(d)); break;
+    case 'READY_CHECK': case 'READY_CHECK_ERR': onReadyCheck(t, d); break; // "Todo mundo pronto?" (public/readycheck.js)
     case 'ROOM_LOBBY_ERR': toast(d.code === 'full' ? 'O lobby está cheio.' : 'Precisa de pelo menos 2 pessoas para sortear times.', true); break;
     case 'ROOM_STATE': if (d.channel_id === voice?.channelId) { if (d.code && !(S.room?.cid === d.channel_id && S.room.code)) codeSet(d.code); if (!d.code) codeReset(); if (!d.rpg) rpgReset(); if (d.rpg && !(S.room?.cid === d.channel_id && S.room.rpg)) S.focus = 'rpg'; const prevSpot = S.room?.cid === d.channel_id ? S.room.spot : null, prevLobby = S.room?.cid === d.channel_id ? S.room.lobby : null; S.room = { cid: d.channel_id, wb: d.wb, code: !!d.code, spot: d.spot || null, spotBy: d.spot_by || null, lobby: d.lobby || null, rpg: !!d.rpg }; if (JSON.stringify(prevLobby) !== JSON.stringify(d.lobby || null)) lobbyChanged(prevLobby, d.lobby || null); boardState(d.boards);
       if ((d.spot || null) !== prevSpot && S.prefs.followSpot !== false) { // destaque para todos: acompanha, a não ser que tenha desligado

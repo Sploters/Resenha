@@ -28,6 +28,7 @@ import { voice, $, gwSend, roomVoice } from './gateway.js';
 import { botTile } from './botmusic.js';
 import { handBadge, handsOf, toggleHand, whisperPicker, stopWhisper, togglePriority, canPriority, lowerHand, teamBadge, rivalOf, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
+import { readyButton, readyPanel } from './readycheck.js';
 import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
@@ -388,6 +389,7 @@ export function renderVoiceUI(speakOnly) {
     more(fxButton(24, true, '.solo-narrow')),
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
     more(handButton(ch)), // pedir a vez; clique direito: sussurrar e falar com prioridade (public/voicerooms.js)
+    more(readyButton(ch)), // "Todo mundo pronto?" com 3 ou mais na chamada (public/readycheck.js)
     h('button.roundbtn.solo-narrow.more-narrow', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => openSoundboard(e.currentTarget, voice, { openSettings: (k) => openSettings(k, ctxSettings()) }) }, icon('soundboard', 24)),
     // transmitindo: a bola vermelha da ponta vira "Parar transmissão" (mesmo tamanho das outras) no lugar do "Sair da chamada";
     // para sair da chamada continua o botão do painel de voz (ou parar a transmissão e o Sair volta aqui)
@@ -403,6 +405,7 @@ export function renderVoiceUI(speakOnly) {
   // botão de layout no topo do palco (à direita): mostra o layout atual e abre o painel com as miniaturas
   const slot = document.getElementById('vc-layout-slot');
   if (slot) slot.replaceChildren(...(inRoom && allTiles > 1 ? [h('button#vc-layout' + (document.querySelector('.layoutpop') ? '.open' : ''), { title: 'Mudar o layout do palco', onclick: layoutMenu }, icon('layout', 18), h('span', STAGE_LAYOUTS.find(l => l.id === layout).label), icon('chevdown', 14))] : []));
+  { const rp = inRoom && readyPanel(); if (rp) bar.append(rp); } // cartão do "Todo mundo pronto?" acima da barra
   if (hasScreen) bar.append(h('button.partbtn' + (S.hideMembers ? '.membershid' : ''), { title: S.hideMembers ? 'Mostrar participantes' : 'Ocultar participantes', onclick: () => { S.hideMembers = !S.hideMembers; renderVoiceUI(); } }, icon('caret', 16), icon('users', 18)));
   for (const t of screens) { const sid = t.dataset.sid; if (sid && sid !== S.me.id) voice.setStreamLayer(sid, focusTile && t !== focusTile ? 0 : screens.length > 2 && !focusTile ? 1 : 2); } // miniaturas e grades cheias pedem a camada menor
   const rest = focusTile ? tiles.filter(t => t !== focusTile) : tiles;
