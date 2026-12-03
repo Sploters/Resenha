@@ -48,34 +48,47 @@ export function passwordProblem(pw, username = '') {
 }
 
 // ---- tentativas de login erradas ----
+// Conta + IP: 5 erradas e começa a espera crescente (30 s, 1 min, 2 min… até 15 min) só para ESTE IP nesta conta. Antes
+// a espera era da conta inteira: qualquer um errava 5 vezes de propósito e o dono (o admin) não entrava mais de lugar
+// nenhum (pentest ARTEX, achado 7). Por IP (qualquer conta): 30 em 15 min e o IP espera 15 min.
+// Conta, de todos os IPs juntos: teto bem mais alto (ACCT_ALL em 1 h) para força bruta distribuída; travar o admin
+// assim exige dezenas de IPs.
+// A resposta não diz se a conta existe: o mesmo 401 e a mesma mensagem de espera para conta que existe e que não
+// existe (contam igual) e o mesmo tempo (o scrypt roda mesmo sem conta, server/routes/auth.js).
 const ACCT_FREE = 5, ACCT_BASE = 30e3, ACCT_MAX = 15 * 60e3, ACCT_WINDOW = 60 * 60e3;
+const ACCT_ALL = 60, ACCT_ALL_LOCK = 15 * 60e3;
 const IP_MAX = 30, IP_WINDOW = 15 * 60e3, IP_LOCK = 15 * 60e3;
-const acct = new Map(); // nome (minúsculo) -> { n, last, until }
+const acct = new Map(); // `${nome}\n${ip}` -> { n, last, until }
+const acctAll = new Map(); // nome -> { at: [tempos], until }
 const ipf = new Map(); // ip -> { at: [tempos], until }
 const fmtWait = (ms) => ms >= 60e3 ? `${Math.ceil(ms / 60e3)} min` : `${Math.ceil(ms / 1e3)} s`;
-// antes de conferir a senha: devolve a mensagem de espera ou null
+const ak = (ip, username) => norm(username) + '\n' + ip;
+// antes de conferir a senha: devolve a mensagem de espera ou null (a mesma para qualquer motivo)
 export function loginBlocked(ip, username) {
-  const now = Date.now(), a = acct.get(norm(username)), i = ipf.get(ip);
-  if (i?.until > now) return `Muitas tentativas erradas daqui. Tente de novo em ${fmtWait(i.until - now)}.`;
-  if (a?.until > now) return `Muitas tentativas erradas nesta conta. Tente de novo em ${fmtWait(a.until - now)}.`;
-  return null;
+  const now = Date.now(), until = Math.max(ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, acctAll.get(norm(username))?.until || 0);
+  return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}.` : null;
 }
+const bump = (m, k, now, window, max, lock) => {
+  const x = m.get(k) || { at: [], until: 0 }; x.at = x.at.filter(t => now - t < window); x.at.push(now);
+  if (x.at.length >= max) { x.until = now + lock; x.at = []; }
+  m.set(k, x);
+};
 export function loginFailed(ip, username) {
-  const now = Date.now(), k = norm(username);
+  const now = Date.now(), k = ak(ip, username);
   let a = acct.get(k); if (!a || now - a.last > ACCT_WINDOW) a = { n: 0, last: 0, until: 0 };
   a.n++; a.last = now; if (a.n >= ACCT_FREE) a.until = now + Math.min(ACCT_MAX, ACCT_BASE * 2 ** (a.n - ACCT_FREE));
   acct.set(k, a);
-  const i = ipf.get(ip) || { at: [], until: 0 }; i.at = i.at.filter(t => now - t < IP_WINDOW); i.at.push(now);
-  if (i.at.length >= IP_MAX) { i.until = now + IP_LOCK; i.at = []; }
-  ipf.set(ip, i);
+  bump(acctAll, norm(username), now, ACCT_WINDOW, ACCT_ALL, ACCT_ALL_LOCK);
+  bump(ipf, ip, now, IP_WINDOW, IP_MAX, IP_LOCK);
 }
-export function loginOk(username) { acct.delete(norm(username)); }
+export function loginOk(ip, username) { acct.delete(ak(ip, username)); }
 setInterval(() => {
   const now = Date.now();
   for (const [k, a] of acct) if (now - a.last > ACCT_WINDOW && a.until < now) acct.delete(k);
   for (const [k, i] of ipf) if (i.until < now && !i.at.some(t => now - t < IP_WINDOW)) ipf.delete(k);
+  for (const [k, i] of acctAll) if (i.until < now && !i.at.some(t => now - t < ACCT_WINDOW)) acctAll.delete(k);
 }, 600e3).unref();
-export const _loginState = { acct, ipf }; // para os testes
+export const _loginState = { acct, acctAll, ipf }; // para os testes
 
 // ---- sessões ----
 export function initSessions({ db, all, get, run, onRevoke }) {

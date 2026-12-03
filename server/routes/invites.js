@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { createCallInvites } from '../callinvites.js';
 import { pruneHits } from '../limits.js';
+import { clientIp } from '../clientip.js';
 
 export function mountInvites(app, d) {
   const { auth, wrap, bad, all, get, run, lim, P, can, audit, dispatch, userPub, pubUser, statusFor, platformsFor, conns, voice, sessions, privacy, social, joinGuild, postDm } = d;
@@ -23,15 +24,23 @@ export function mountInvites(app, d) {
     run('INSERT INTO invites(code,guild_id,creator_id,created_at) VALUES(?,?,?,?)', code, req.params.id, req.uid, Date.now());
     res.json({ code });
   }));
+  // ver um convite: limite de códigos que não existem (quem testa códigos ao acaso erra quase todos; quem abre os
+  // convites do chat acerta). Sem login: 30 erros em 10 min por IP; com login: 100 por pessoa. Passou do limite: 429
+  // em qualquer código, existente ou não, até a janela andar (pentest ARTEX, achado 10: antes não havia limite)
+  const peekMiss = new Map(); // chave -> [tempos dos erros]
+  const PEEK_WIN = 600e3;
+  setInterval(() => { const now = Date.now(); for (const [k, a] of peekMiss) if (!a.some(t => now - t < PEEK_WIN)) peekMiss.delete(k); }, PEEK_WIN).unref();
   app.get('/api/invites/:code', wrap((req, res) => {
+    const me = sessions.lookup((req.headers.authorization || '').replace(/^Bearer /, ''))?.user_id;
+    const mk = me ? 'u:' + me : 'ip:' + clientIp(req), now = Date.now(), misses = (peekMiss.get(mk) || []).filter(t => now - t < PEEK_WIN);
+    if (misses.length >= (me ? 100 : 30)) return bad(res, 'Muitos convites inválidos em pouco tempo. Espere alguns minutos.', 429);
     const i = get('SELECT i.*,g.name,g.icon,g.banner,g.accent FROM invites i JOIN guilds g ON g.id=i.guild_id WHERE code=?', req.params.code);
-    if (!i) return req.query.peek ? res.json({ gone: true }) : bad(res, 'Convite inválido ou expirado', 404); // peek: cartão no chat (sem 404 no console)
+    if (!i) { misses.push(now); peekMiss.set(mk, misses); return req.query.peek ? res.json({ gone: true }) : bad(res, 'Convite inválido ou expirado', 404); } // peek: cartão no chat (sem 404 no console)
     // online: conectados que não estão invisíveis (o cartão de convite mostra os dois números)
     const ms = all('SELECT u.id,u.status FROM members m JOIN users u ON u.id=m.user_id WHERE m.guild_id=?', i.guild_id);
     const online = ms.filter(u => conns.has(u.id) && u.status !== 'invisible').length;
     // com login: quais amigos seus já estão lá (antes de entrar). Só amigos aceitos dos dois lados; quem esconde a presença de
     // você continua aparecendo como membro (amizade não é presença), mas offline
-    const me = sessions.lookup((req.headers.authorization || '').replace(/^Bearer /, ''))?.user_id;
     const friends = me ? all(`SELECT u.* FROM members m JOIN users u ON u.id=m.user_id JOIN relationships r1 ON r1.user_id=? AND r1.other_id=m.user_id AND r1.type=1
     JOIN relationships r2 ON r2.user_id=m.user_id AND r2.other_id=? AND r2.type=1 WHERE m.guild_id=? LIMIT 50`, me, me, i.guild_id).map(u => ({ ...pubUser(u), status: statusFor(me, u), platforms: platformsFor(me, u) })) : [];
     res.json({ code: i.code, guild: { id: i.guild_id, name: i.name, icon: i.icon, banner: i.banner, accent: i.accent }, members: ms.length, online, friends, games: d.activity.guildGames(i.guild_id) });
