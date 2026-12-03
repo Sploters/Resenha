@@ -211,6 +211,7 @@
     "backup-unit-test": 2,
     "leaks-unit-test": 1,
     "voice-recover-unit-test": 5,
+    "encwarm-unit-test": 1,
     "talkmuted-unit-test": 1,
     "muted-talk-test": 45,
     "voice-sessions-unit-test": 1,

@@ -28,7 +28,29 @@ export function prewarmVoice(prefs) {
   };
   // 4 s depois da abertura: antes o "ocioso" chegava em ~1 s e os 41 KB disputavam a rede com as fotos da tela inicial
   setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(go, { timeout: 8000 }), 4000);
+  warmVideoEncoders(); // já na abertura: a placa pode levar mais de 10 s para responder (abaixo)
 }
+
+// Codificadores de vídeo da placa: na 1ª conexão de mídia da sessão o Chromium pergunta à placa de vídeo quais
+// codificadores por hardware ela tem e, até a resposta chegar, cada passo síncrono da conexão (criar a conexão, cada
+// canal de áudio/vídeo) PARA A PÁGINA INTEIRA por até 3 s. No app do Windows (Electron 45, placa AMD com driver de 2022)
+// a placa levava ~14 s para responder: entrar na chamada travava o app ~12 s, só na 1ª vez (depois a resposta fica
+// guardada). A mesma pergunta pelo mediaCapabilities não trava a página: feita na abertura, a resposta costuma já ter
+// chegado quando a pessoa entra; se não chegou, a entrada espera por ela sem travar (no Edge chega em menos de 1 s).
+// Não muda codec nenhum: os do servidor (Opus, VP8, H264) são os mesmos com ou sem a resposta.
+let encWarm;
+export function warmVideoEncoders() {
+  if (encWarm) return encWarm;
+  const mc = typeof navigator !== 'undefined' && navigator.mediaCapabilities;
+  if (!mc?.encodingInfo) return (encWarm = Promise.resolve());
+  const ask = () => mc.encodingInfo({ type: 'webrtc', video: { contentType: 'video/VP8', width: 1280, height: 720, bitrate: 2e6, framerate: 30 } }).catch(() => { });
+  const t0 = performance.now();
+  // o Chromium desiste da pergunta em 10 s; se a placa ainda não tinha respondido, pergunta de novo (volta quando ela responder)
+  return (encWarm = ask().then(() => (performance.now() - t0 > 9000 ? ask() : undefined)));
+}
+// antes de criar uma conexão de mídia: espera a resposta da placa sem travar a página (no máximo 20 s; depois segue
+// como antes, travando só o que faltar)
+export const encodersReady = () => Promise.race([warmVideoEncoders(), new Promise((r) => setTimeout(r, 20000))]);
 
 export const NOISE_MODES = {
   off: 'Nenhuma',
@@ -594,7 +616,7 @@ export class Voice {
     // envio cancelado ("queue stopped") não é falha de conexão nem vira erro na tela
     const tok = this._sfuTok = {}; this._sfuMode = !!sfu; this._gotJoined = true;
     if (sfu) this.sfuStart(sfu).catch(e => { if (this._sfuTok !== tok || this.channelId !== channel_id) return; console.warn('sfu', e); if (this.recovering || this._linkDown) return this.mediaReconnect('start_failed'); track('voice_fail', 'sfu_error'); cancelTimer('voice_connect'); this.error = 'Falha ao conectar a voz: ' + (e.message || e); this.onUpdate(); });
-    else (this._micReady || Promise.resolve()).then(() => { if (channel_id === this.channelId) for (const uid of peers) if (!this.peers.has(uid)) this.connect(uid, true); });
+    else Promise.all([this._micReady, encodersReady()]).then(() => { if (channel_id === this.channelId) for (const uid of peers) if (!this.peers.has(uid)) this.connect(uid, true); });
   }
   onPeerLeft({ user_id }) { this.drop(user_id); this.onUpdate(); }
 
@@ -613,7 +635,7 @@ export class Voice {
     this.pending.delete(rid); error ? p.reject(new Error(error)) : p.resolve(data);
   }
   async sfuStart({ rtpCapabilities }) {
-    const { Device } = await import('/vendor/msc/mediasoup-client.js');
+    const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
     const cid = this.channelId, device = new Device();
     await device.load({ routerRtpCapabilities: rtpCapabilities });
     this._sfuCaps = rtpCapabilities;
@@ -840,7 +862,7 @@ export class Voice {
     if (!T?.ready || !caps || this._probing || this._linkDown) return false;
     this._probing = true; let t = null, ok = false;
     try {
-      const { Device } = await import('/vendor/msc/mediasoup-client.js'), device = new Device();
+      const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]), device = new Device();
       await device.load({ routerRtpCapabilities: caps });
       const info = await this.sfuReq('probe');
       if (this.tunnel !== T) return false;
@@ -1611,6 +1633,7 @@ export class Voice {
   }
   async onSignal({ from, data }) {
     if (!this.channelId || this.sfu) return;
+    if (!this.peers.has(from)) { await encodersReady(); if (!this.channelId || this.sfu) return; } // ver warmVideoEncoders
     const p = this.connect(from, false), pc = p.pc;
     try {
       if (data.meta) {
