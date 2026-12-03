@@ -658,6 +658,18 @@ setInterval(reportActive, 15e3);
 // página fechando (app fechado, aba fechada, F5): avisa o servidor que é saída de verdade (código 4000) e ele tira da
 // sala na hora. Queda de rede não passa por aqui: o servidor segura a sala uns segundos esperando a volta (voice.resume)
 addEventListener('pagehide', () => { if (voice?.channelId && ws?.readyState === 1) try { ws.close(4000, 'saindo'); } catch { } });
+// voltar/avançar do navegador com a página guardada inteira (bfcache): o Chrome fechava o WebSocket sozinho ao guardar
+// ("Page entered Back-Forward Cache" como erro no console) e, na volta, o onclose mostrava a faixa amarela e só
+// reconectava depois de 0,5–1,5 s, contando como queda. Fora de chamada, a página fecha a conexão aqui, sem aviso, e
+// abre outra na hora em que volta (o READY novo traz o que mudou). Em chamada, segue o caminho de cima (saída 4000).
+let bfcacheClosed = false;
+addEventListener('pagehide', (e) => {
+  if (!e.persisted || voice?.channelId || !ws || ws.readyState > 1) return;
+  clearTimeout(connect.t); clearTimeout(connect.open);
+  const cur = ws; cur.onclose = cur.onmessage = null; try { cur.close(1000, 'bfcache'); } catch { }
+  bfcacheClosed = true;
+});
+addEventListener('pageshow', (e) => { if (!e.persisted || !bfcacheClosed) return; bfcacheClosed = false; if (S.token) connect(); });
 // ---- reputação: limite de envio aplicado pela comunidade ----
 const softmuteUntil = (gid) => { const t = gid && member(gid, S.me.id)?.softmute_until; return t && t > Date.now() ? t : 0; };
 export function renderSoftmute() {

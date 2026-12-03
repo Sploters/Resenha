@@ -103,5 +103,27 @@ try {
   const r = await p.evaluate(() => ({ cid: window.__lc.S.view.cid, draft: document.querySelector('#composer textarea')?.value }));
   ok(r.cid === c1, 'depois de recarregar volta para o mesmo canal', r.cid);
   ok(r.draft === 'rascunho que não pode sumir', 'e o rascunho continua no campo', r.draft);
+
+  // ---- 5) bfcache: ir para outra página e voltar pelo Voltar do navegador (a página volta inteira, sem recarregar) ----
+  // o Chrome fechava o WebSocket ao guardar a página (erro no console) e, na volta, aparecia a faixa amarela e a
+  // reconexão esperava 0,5–1,5 s; agora a página fecha a conexão ela mesma e abre outra na hora (public/gateway.js)
+  const q = await browser.newPage(), qerr = [];
+  q.on('console', m => { if (m.type() === 'error' && /WebSocket/.test(m.text())) qerr.push(m.text().slice(0, 120)); });
+  q.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  await q.evaluateOnNewDocument((t) => {
+    localStorage.lc_token = t; const W = window.WebSocket; window.__ws = [];
+    window.WebSocket = class extends W { constructor(...x) { super(...x); window.__ws.push({ s: this, at: performance.now() }); } };
+    addEventListener('pageshow', (e) => { if (e.persisted) window.__back = performance.now(); });
+    new MutationObserver(() => { if (document.getElementById('reconnect')) window.__banner = true; }).observe(document, { childList: true, subtree: true });
+  }, a.token);
+  await q.goto(BASE + '/#/@me'); await q.waitForFunction(() => window.__lc?.S?.synced, { timeout: 30000 });
+  await q.goto(BASE + '/manifest.webmanifest'); await sleep(1000);
+  await q.goBack();
+  const bf = await q.waitForFunction(() => window.__back && window.__ws.length > 1 && window.__ws.at(-1).s.readyState === 1, { timeout: 10000, polling: 50 })
+    .then(() => q.evaluate(() => ({ ms: Math.round(window.__ws.at(-1).at - window.__back), abertos: window.__ws.filter(w => w.s.readyState === 1).length, faixa: !!window.__banner })))
+    .catch(() => q.evaluate(() => ({ voltouDoBfcache: !!window.__back, sockets: window.__ws?.length, faixa: !!window.__banner })));
+  ok(bf.ms != null && bf.ms < 300 && bf.abertos === 1 && !bf.faixa, 'voltar do bfcache: reconecta na hora, uma conexão só, sem a faixa amarela', bf);
+  ok(!qerr.length, 'sem erro de WebSocket no console ao guardar a página no bfcache', qerr);
+  await q.close();
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser.close(); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
