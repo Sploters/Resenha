@@ -126,6 +126,9 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
 # - túnel rápido já na porta interna e na rede resenha-tunel: mantém (o endereço público não muda);
 # - senão: baixa a imagem, sobe o novo com outro nome e só tira o antigo depois que o novo ganhou endereço. Se algo falhar,
 #   o antigo continua. Recriar um túnel rápido (trycloudflare) troca o endereço público: o novo aparece no fim do deploy.
+# rápido = só --url, sem nada de túnel nomeado (run, token, hostname, nome, config ou credenciais; o nomeado também pode
+# ter --url, e apagá-lo perderia o token)
+tunel_rapido() { echo " $ARGS " | grep -q ' --url ' && ! echo " $ARGS " | grep -Eq ' (run|--token|--token-file|--hostname|--name|-n|--config|--credentials-file|--cred-file)[ =]'; }
 tunel() {
   [ "$TUNEL" = 0 ] && return 0
   ALVO="http://resenha:$TUNEL_PORTA"; IMG=cloudflare/cloudflared:latest
@@ -136,9 +139,7 @@ tunel() {
     [ "$TUNEL" = criar ] || { echo "Cloudflare Tunnel: não há contêiner resenha-tunnel e nenhum túnel foi criado (para criar um túnel público: TUNEL=criar)."; return 0; }
   else
     ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel)
-    # rápido = só --url, sem nada de túnel nomeado (run, token, hostname, nome, config ou credenciais; o nomeado também
-    # pode ter --url, e apagá-lo perderia o token)
-    if ! echo " $ARGS " | grep -q ' --url ' || echo " $ARGS " | grep -Eq ' (run|--token|--token-file|--hostname|--name|-n|--config|--credentials-file|--cred-file)[ =]'; then
+    if ! tunel_rapido; then
       echo "Cloudflare Tunnel: resenha-tunnel é um túnel nomeado (não é um túnel rápido só com --url) e não foi mexido. Para o IP de quem acessa valer no limite de login, ligue-o à rede (docker network connect resenha-tunel resenha-tunnel) e aponte o destino dele para $ALVO. A porta 3000 não é mais publicada no servidor: um túnel que aponta para ela fica fora do ar até essa mudança."
       return 0
     fi
@@ -163,10 +164,22 @@ tunel() {
   docker rename resenha-tunnel-novo resenha-tunnel
   echo "Cloudflare Tunnel na porta interna. Endereço público NOVO: $U"
 }
-# depois da troca do container: avisa se o túnel continua apontando para a 3000, que não é mais publicada
+# depois da troca do container: avisa quando o túnel não chega mais ao Resenha (a 3000 não é publicada; com TUNEL=0 o
+# container novo também sai sem a porta interna). Num túnel nomeado o destino pode estar no painel do Cloudflare ou numa
+# config, que daqui não se vê: sempre manda conferir à mão (com TUNEL=1 o próprio tunel() já avisou)
 aviso_3000() {
-  docker inspect -f '{{join .Args " "}}' resenha-tunnel 2>/dev/null | grep -q ':3000' || return 0
-  echo "AVISO: o Cloudflare Tunnel ainda aponta para a porta 3000, que não é mais publicada: o endereço público fica fora do ar. Rode o deploy de novo (com TUNEL=1, o padrão) para ele passar para a porta interna."
+  docker inspect resenha-tunnel >/dev/null 2>&1 || return 0
+  ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel)
+  if ! tunel_rapido; then
+    [ "$TUNEL" = 0 ] && echo "AVISO: resenha-tunnel é um túnel nomeado. Confira à mão o destino dele: a porta 3000 não é mais publicada e, com TUNEL=0, o container também não tem a porta interna. Se o destino for uma delas, o endereço público está fora do ar."
+    return 0
+  fi
+  if echo "$ARGS" | grep -q ':3000'; then
+    echo "AVISO: o Cloudflare Tunnel ainda aponta para a porta 3000, que não é mais publicada: o endereço público fica fora do ar. Rode o deploy de novo (com TUNEL=1, o padrão) para ele passar para a porta interna."
+  elif [ "$TUNEL" = 0 ] && echo "$ARGS" | grep -q ":$TUNEL_PORTA"; then
+    echo "AVISO: o Cloudflare Tunnel usa a porta interna, e com TUNEL=0 o container novo sai sem ela: o endereço público fica fora do ar. Rode o deploy de novo com TUNEL=1 (o padrão)."
+  fi
+  return 0
 }
 # troca pastas inteiras dentro do container (nada de arquivo velho sobrando): /app/<pasta> <- ~/resenha/<pasta>
 copiar_para_container() {

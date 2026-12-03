@@ -31,7 +31,7 @@ try {
   logs) echo "https://novo-endereco.trycloudflare.com" ;;
   inspect)
     case "$*" in
-      *Args*resenha-tunnel) if [ -f "$LOGF.novo" ]; then echo "tunnel --no-autoupdate --url http://resenha:3001"; else echo "tunnel --url http://192.0.2.1:3000"; fi ;;
+      *Args*resenha-tunnel) if [ -f "$LOGF.novo" ]; then echo "tunnel --no-autoupdate --url http://resenha:3001"; else echo "\${ARGS_TUNEL:-tunnel --url http://192.0.2.1:3000}"; fi ;;
       *Env*resenha) echo TUNNEL_PORT=3001 ;;
       *Networks*resenha) echo "bridge resenha-tunel " ;;
       *Networks*resenha-tunnel) echo "bridge " ;;
@@ -56,6 +56,12 @@ exit 0`);
   }
   ok(/AVISO.*porta 3000/.test(deploy({ TUNEL: '1', FALHA: '1' }).out), 'o túnel novo não subiu: avisa que o antigo aponta para a 3000 fechada');
   ok(/não consegui baixar a imagem[\s\S]*AVISO.*porta 3000/.test(deploy({ TUNEL: '1', SEM_IMAGEM: '1' }).out), 'sem a imagem do túnel: não mexe nele e avisa');
+  const av = (ARGS_TUNEL, TUNEL) => deploy({ ARGS_TUNEL, TUNEL }).out;
+  for (const a of ['tunnel --no-autoupdate run --token x', 'tunnel --config /c.yml run', 'tunnel --url http://192.0.2.1:3000 run --token x']) {
+    ok(/AVISO.*túnel nomeado.*à mão/.test(av(a, '0')) && !/TUNEL=1/.test(av(a, '0')), `nomeado com TUNEL=0: manda conferir o destino à mão (${a})`);
+    const o = av(a, '1'); ok(/túnel nomeado.*não foi mexido.*3000/.test(o) && !/Rode o deploy de novo/.test(o), `nomeado com TUNEL=1: avisa e não manda rodar com TUNEL=1 (${a})`, o);
+  }
+  ok(/AVISO.*porta interna.*TUNEL=1/.test(av('tunnel --url http://resenha:3001', '0')), 'rápido na porta interna com TUNEL=0: avisa que o túnel cai');
 
   // ---------- deploy/conferir-tunel.sh ----------
   // curl falso: cada porta responde 200 se estiver em ABERTAS; ssh falso: portas publicadas em PUB
