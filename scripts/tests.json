@@ -122,6 +122,7 @@
     "desktop-test": 8,
     "deals-test": 25,
     "discover-test": 23,
+    "discover-shift-test": 50,
     "e2ee-test": 26,
     "events-test": 20,
     "extras-test": 44,

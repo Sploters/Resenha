@@ -1215,17 +1215,17 @@ html.anim .appupd { animation: lc-pop .25s cubic-bezier(.2, .9, .3, 1.15); }
 #discoverview .dsec { display: flex; align-items: center; gap: 8px; margin: 22px 0 12px; font-size: 16px; color: var(--header); } #discoverview .dsec svg { fill: currentColor; color: var(--interactive); }
 #discoverview .dsec:first-child { margin-top: 4px; }
 #discoverview .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-.dcard { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: var(--bg-sec, #2b2d31); border: 1px solid var(--divider, #3f4147); color: inherit; text-decoration: none; transition: border-color .12s, transform .12s; min-width: 0; }
+:is(.dcard, .dmc) { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; background: var(--bg-sec, #2b2d31); border: 1px solid var(--divider, #3f4147); color: inherit; text-decoration: none; transition: border-color .12s, transform .12s; min-width: 0; }
 .dcard:hover { border-color: color-mix(in srgb, var(--brand, #5865f2) 50%, var(--divider, #3f4147)); text-decoration: none; }
-.dcard .dimg { aspect-ratio: 16 / 9; background: var(--bg-tert, #1e1f22); overflow: hidden; } .dcard .dimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.dcard .dbody { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.dcard .dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--text-muted); } .dcard .dmeta b { color: var(--interactive); font-weight: 700; }
-.dcard .dtitle { color: var(--header); font-weight: 650; font-size: 15px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.dcard .dsum { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.dcard .dwhy { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 10px; background: color-mix(in srgb, var(--brand, #5865f2) 22%, transparent); color: var(--header); font-weight: 600; } .dcard .dwhy svg { fill: currentColor; }
-.dcard .dprice { display: flex; align-items: center; gap: 8px; margin-top: 2px; } .dcard .dprice s { color: var(--text-muted); font-size: 13px; } .dcard .dprice b { color: var(--header); font-size: 15px; }
-.dcard .doff, .dcard .dfree { padding: 2px 7px; border-radius: 5px; font-weight: 800; font-size: 13px; background: #23a55a; color: #fff; } .dcard .dfree { background: var(--brand, #5865f2); }
-.dcard .dtags { display: flex; flex-wrap: wrap; gap: 4px; } .dcard .dtags span { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--bg-tert); color: var(--text-muted); }
+:is(.dcard, .dmc) .dimg { aspect-ratio: 16 / 9; background: var(--bg-tert, #1e1f22); overflow: hidden; } :is(.dcard, .dmc) .dimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+:is(.dcard, .dmc) .dbody { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+:is(.dcard, .dmc) .dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--text-muted); } :is(.dcard, .dmc) .dmeta b { color: var(--interactive); font-weight: 700; }
+:is(.dcard, .dmc) .dtitle { color: var(--header); font-weight: 650; font-size: 15px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.dcard, .dmc) .dsum { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.dcard, .dmc) .dwhy { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 10px; background: color-mix(in srgb, var(--brand, #5865f2) 22%, transparent); color: var(--header); font-weight: 600; } :is(.dcard, .dmc) .dwhy svg { fill: currentColor; }
+:is(.dcard, .dmc) .dprice { display: flex; align-items: center; gap: 8px; margin-top: 2px; } :is(.dcard, .dmc) .dprice s { color: var(--text-muted); font-size: 13px; } :is(.dcard, .dmc) .dprice b { color: var(--header); font-size: 15px; }
+:is(.dcard, .dmc) .doff, :is(.dcard, .dmc) .dfree { padding: 2px 7px; border-radius: 5px; font-weight: 800; font-size: 13px; background: #23a55a; color: #fff; } :is(.dcard, .dmc) .dfree { background: var(--brand, #5865f2); }
+:is(.dcard, .dmc) .dtags { display: flex; flex-wrap: wrap; gap: 4px; } :is(.dcard, .dmc) .dtags span { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--bg-tert); color: var(--text-muted); }
 .dcard.skel { pointer-events: none; } .dcard.skel .dbody i { display: block; height: 10px; border-radius: 4px; background: var(--bg-tert); } .dcard.skel .dbody i:nth-child(2) { width: 80%; } .dcard.skel .dbody i:nth-child(3) { width: 55%; }
 html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; }
 #discoverview .dchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
@@ -1240,14 +1240,14 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dempty { margin: 50px auto; max-width: 440px; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 8px; } #discoverview .dempty b { color: var(--header); font-size: 16px; }
 #discoverview .dnote { font-size: 12px; color: var(--text-muted); margin-top: 16px; }
 /* torneios */
-.dcard .dtimg { position: relative; background: var(--bg-tert); }
-.dcard .dtimg img { position: absolute; inset: 0; }
-.dcard .dtgame, .dcard .dtwhen { position: absolute; left: 8px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(0,0,0,.62); display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dcard .dtgame { top: 8px; } .dcard .dtwhen { bottom: 8px; } .dcard .dtwhen svg { fill: currentColor; flex: none; } .dcard .dtwhen.soon { background: #23a55a; }
-.dcard .dprize { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; font-weight: 700; font-size: 13px; background: color-mix(in srgb, #f0b232 22%, transparent); color: #f0b232; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dcard .dprize svg { fill: currentColor; flex: none; }
-.dcard .dpaid { padding: 2px 7px; border-radius: 5px; font-weight: 700; font-size: 13px; background: var(--bg-tert); color: var(--text-muted); }
-.dcard .dprice { flex-wrap: wrap; }
-.dcard .dacts { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; } .dcard .dacts .dact { gap: 6px; }
+:is(.dcard, .dmc) .dtimg { position: relative; background: var(--bg-tert); }
+:is(.dcard, .dmc) .dtimg img { position: absolute; inset: 0; }
+:is(.dcard, .dmc) .dtgame, :is(.dcard, .dmc) .dtwhen { position: absolute; left: 8px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(0,0,0,.62); display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.dcard, .dmc) .dtgame { top: 8px; } :is(.dcard, .dmc) .dtwhen { bottom: 8px; } :is(.dcard, .dmc) .dtwhen svg { fill: currentColor; flex: none; } :is(.dcard, .dmc) .dtwhen.soon { background: #23a55a; }
+:is(.dcard, .dmc) .dprize { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 5px; font-weight: 700; font-size: 13px; background: color-mix(in srgb, #f0b232 22%, transparent); color: #f0b232; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(.dcard, .dmc) .dprize svg { fill: currentColor; flex: none; }
+:is(.dcard, .dmc) .dpaid { padding: 2px 7px; border-radius: 5px; font-weight: 700; font-size: 13px; background: var(--bg-tert); color: var(--text-muted); }
+:is(.dcard, .dmc) .dprice { flex-wrap: wrap; }
+:is(.dcard, .dmc) .dacts { display: flex; gap: 6px; margin-top: auto; padding-top: 6px; } :is(.dcard, .dmc) .dacts .dact { gap: 6px; }
 #discoverview .dcount { font-size: 11px; font-weight: 700; opacity: .7; margin-left: 2px; } #discoverview .dsec .dcount { font-size: 12px; color: var(--text-muted); }
 #discoverview .dchip.dtoggle svg { fill: currentColor; }
 #discoverview .dsites { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
@@ -1258,7 +1258,7 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dsite-games { display: flex; flex-wrap: wrap; gap: 6px; } #discoverview .dsite-games .dchip { text-decoration: none; padding: 3px 10px; font-size: 12px; }
 #discoverview .dlabel { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-right: 2px; } #discoverview .dlabel svg { fill: currentColor; }
 #discoverview .dregions { margin-bottom: 8px; }
-.dcard .dreg { padding: 0 6px; border-radius: 4px; background: var(--bg-tert); font-size: 11px; }
+:is(.dcard, .dmc) .dreg { padding: 0 6px; border-radius: 4px; background: var(--bg-tert); font-size: 11px; }
 /* tendências (números da Steam) */
 #discoverview .dstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
 #discoverview .dstat { padding: 12px 14px; border-radius: 10px; background: var(--bg-sec); border: 1px solid var(--divider); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1283,10 +1283,10 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dtr { font-size: 12px; font-weight: 800; min-width: 34px; text-align: center; } #discoverview .dtr.up { color: #23a55a; } #discoverview .dtr.down { color: #f23f43; } #discoverview .dtr.same { color: var(--text-muted); }
 #discoverview .dtr.new { padding: 1px 6px; border-radius: 4px; background: var(--brand, #5865f2); color: #fff; font-size: 11px; }
 #discoverview .dpr { display: inline-flex; align-items: center; gap: 5px; color: var(--header); font-weight: 600; } #discoverview .dpr .doff { padding: 1px 5px; border-radius: 4px; background: #23a55a; color: #fff; font-size: 11px; font-weight: 800; }
-.dcard .drev { color: var(--text-muted); font-size: 12px; }
+:is(.dcard, .dmc) .drev { color: var(--text-muted); font-size: 12px; }
 /* Início: seções compactas com "Ver mais" */
 #discoverview .dhsec { margin-bottom: 26px; }
-#discoverview .dhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-width: 0; } #discoverview .dhead > svg { fill: currentColor; color: var(--interactive); flex: none; }
+#discoverview .dhead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-width: 0; min-height: 27px; } /* a altura do "Ver tudo": com ou sem ele (carregando), o cabeçalho não muda */ #discoverview .dhead > svg { fill: currentColor; color: var(--interactive); flex: none; }
 #discoverview .dhead b { color: var(--header); font-size: 17px; white-space: nowrap; } #discoverview .dhead small { color: var(--text-muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #discoverview .dhead .spacer { flex: 1; }
 #discoverview .dmore { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; background: var(--bg-sec); color: var(--interactive); font-weight: 600; font-size: 13px; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
 #discoverview .dmore:hover { color: var(--header); background: var(--bg-mod-hover); } #discoverview .dmore svg { fill: currentColor; }
@@ -1297,17 +1297,40 @@ html.anim .dcard.skel { animation: lc-fade 1.2s ease-in-out infinite alternate; 
 #discoverview .dchip.sm { padding: 2px 9px; font-size: 12px; white-space: nowrap; cursor: default; }
 #discoverview .dint-head { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 12px; } #discoverview .dint-head > div { display: flex; flex-direction: column; gap: 2px; }
 #discoverview .dint { margin-bottom: 16px; }
-/* carrossel horizontal do Início: 3 cartões visíveis, rola para o lado */
-#discoverview .drailwrap { position: relative; }
-#discoverview .drail { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 28px) / 3); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
+/* carrossel horizontal do Início: 3 cartões visíveis, rola para o lado. A caixa (.drailwrap) é uma grade de uma célula: o
+   carrossel e o molde (.dmold, discover.js) ficam um sobre o outro e a altura é a do maior dos dois, a do molde. O esqueleto
+   (.dskel) e o aviso de erro (.dfail) usam a mesma caixa e o mesmo molde: carregando, com erro ou com dados, mesma altura */
+#discoverview .drailwrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); --dcol: calc((100% - 28px) / 3); }
+#discoverview .drailwrap > :not(.drailbtn), #discoverview .dframe > * { grid-area: 1 / 1; min-width: 0; }
+#discoverview .dframe { display: grid; grid-template-columns: minmax(0, 1fr); }
+#discoverview .dmold { visibility: hidden; pointer-events: none; }
+#discoverview .dmold.dcol { width: var(--dcol); display: grid; padding-bottom: 2px; } #discoverview .dmold.dcol > * { grid-area: 1 / 1; }
+#discoverview :is(.drailwrap, .dframe) > .dempty { margin: auto; align-self: center; }
+#discoverview .dframe > .dempty { margin: 48px auto; align-self: start; } /* a caixa da Steam é alta (735 px): o aviso fica no topo, à vista */
+#discoverview .dskel .drail { overflow: hidden; }
+/* no carrossel, cada campo do cartão tem no máximo as linhas do molde: meta, etiquetas e preço numa linha (o que não cabe sai
+   com reticências ou cortado), título e resumo em 3 (já eram). Antes uma meta longa quebrava em 2 linhas e mudava a altura */
+#discoverview :is(.drail, .dmold) :is(.dmeta, .dtags, .dprice) { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+#discoverview :is(.drail, .dmold) .dmeta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#discoverview :is(.drail, .dmold) :is(.dmeta > .dwhy, .dtags > span, .dprice > :not(.dprize)) { flex: none; }
+#discoverview :is(.drail, .dmold) .dprize { min-width: 0; flex: 0 1 auto; }
+:is(.dcard, .dmc) .dprize > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* prêmio longo: reticências (o texto direto num flex não as mostra) */
+#discoverview :is(.drail, .dmold) .dmeta > span:not(.dwhy) { flex-shrink: 4; } /* encolhe antes do nome da fonte ("por Organizador", data) */
+/* esqueletos com o formato do conteúdo: painéis da Steam e linhas da turma com linhas falsas, de texto apagado */
+#discoverview .dskel :is(.drow, .rt-sug), #discoverview .dskel :is(.drow, .rt-sug) * { color: transparent !important; }
+#discoverview .dskel :is(.drank, .dname > *, .dright > b, .dright > small, .dstack > *, .dtr, .rt-sug-t > *, .rt-sug-p > *) { background: var(--bg-tert); border-radius: 4px; }
+#discoverview .dskel .doff { background: none; } #discoverview .dskel :is(.drow, .rt-sug) svg { visibility: hidden; }
+html.anim #discoverview :is(.dpanels.dskel .drows, .dturma-list.dskel) { animation: lc-fade 1.2s ease-in-out infinite alternate; }
+#discoverview .dhold { visibility: hidden; }
+#discoverview .drail { display: grid; grid-auto-flow: column; grid-auto-columns: var(--dcol); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
 #discoverview .drail::-webkit-scrollbar { display: none; }
 #discoverview .drail > .dcard { scroll-snap-align: start; }
 #discoverview .drailbtn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider); background: color-mix(in srgb, var(--bg-sec, #2b2d31) 92%, transparent); color: var(--header); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: opacity .15s; }
 #discoverview .drailbtn svg { fill: currentColor; } #discoverview .drailbtn:hover { background: var(--bg-mod-hover, #404249); }
 #discoverview .drailbtn.prev { left: -12px; } #discoverview .drailbtn.next { right: -12px; }
 #discoverview .drailwrap.atstart .drailbtn.prev, #discoverview .drailwrap.atend .drailbtn.next { opacity: 0; pointer-events: none; }
-@media (max-width: 1000px) { #discoverview .drail { grid-auto-columns: calc((100% - 14px) / 2); } }
-@media (max-width: 700px) { #discoverview .drail { grid-auto-columns: 82%; } #discoverview .drailbtn { display: none; } }
+@media (max-width: 1000px) { #discoverview .drailwrap { --dcol: calc((100% - 14px) / 2); } }
+@media (max-width: 700px) { #discoverview .drailwrap { --dcol: 82%; } #discoverview .drailbtn { display: none; } }
 /* páginas das notícias */
 #discoverview .dpager { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 22px; }
 #discoverview .dpg { display: inline-flex; align-items: center; gap: 4px; min-width: 34px; height: 34px; justify-content: center; padding: 0 10px; border: 1px solid var(--divider); border-radius: 8px; background: var(--bg-sec); color: var(--interactive); font-weight: 600; font-size: 13px; cursor: pointer; }

@@ -222,6 +222,15 @@ export function prefetch(paths) {
   for (const path of paths) if (!pre.has(path)) { const p = request('GET', path); p.catch(() => { }); pre.set(path, { at: Date.now(), p }); }
 }
 const takePre = (path) => { const x = pre.get(path); if (!x) return null; pre.delete(path); return Date.now() - x.at < PRE_MS ? x.p : null; };
+// fontes do Descobrir (discover.js). Na primeira abertura da tela (ou com o app abrindo direto nela), os pedidos saem junto
+// com o download do módulo dela, sem esperar ele chegar e rodar: ~0,2 s a menos no celular até a imagem maior da tela (o LCP),
+// que vem dessas respostas. Aba Notícias ou Torneios: só a fonte dela. Sem interesses, também as sugestões da caixa de
+// interesses (/lfg/meta): chegando junto, a caixa já aparece inteira, sem crescer e empurrar a página depois
+export const DISCOVER_SOURCES = ['charts', 'deals', 'upcoming', 'tournaments', 'news'];
+export const prefetchDiscover = (tab) => {
+  if (tab === 'news' || tab === 'tournaments') return prefetch(['/discover/' + tab]);
+  prefetch([...DISCOVER_SOURCES.map(k => '/discover/' + k), ...(S.prefs.discoverInterests?.length ? [] : ['/lfg/meta'])]);
+};
 export async function api(method, path, body) {
   if (method === 'GET') {
     const hit = short.get(path); if (hit && Date.now() - hit.at < SHORT_MS) return structuredClone(hit.data);

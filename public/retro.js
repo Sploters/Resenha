@@ -33,7 +33,9 @@ export function suggestionRow(x, { big = false } = {}) {
   const why = [x.like?.length && 'parecido com ' + x.like.join(' e '), x.trending && 'em alta na Steam', x.owners && `${x.owners} da turma já ${x.owners === 1 ? 'tem' : 'têm'}`].filter(Boolean).join(' · ');
   return h('button.rt-sug' + (big ? '.big' : ''), { type: 'button', title: [x.title, why, x.why_tags?.join(', ')].filter(Boolean).join('\n'), onclick: () => peopleModal(x.appid, x.title) },
     h('span.rt-sug-img', (x.thumb || x.image) && h('img', { src: x.thumb || x.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() })),
-    h('span.rt-sug-t', h('b', x.title), h('small', why), big && x.why_tags?.length ? h('small.rt-sug-tags', x.why_tags.join(' · ')) : null),
+    // grande (Descobrir, "Para a turma"): sempre 3 linhas, mesmo sem motivo ou etiquetas, para a linha ter a altura do
+    // esqueleto que reservou o lugar dela (discover.js)
+    h('span.rt-sug-t', h('b', x.title), h('small', why || (big ? '\u00a0' : '')), big ? h('small.rt-sug-tags', x.why_tags?.length ? x.why_tags.join(' · ') : '\u00a0') : null),
     h('span.rt-sug-p', x.trending && h('span.rt-hot', icon('fire', 12), 'em alta'), h('small', x.free ? 'Gratuito' : x.discount ? `-${x.discount}% ${x.price}` : x.price || '')));
 }
 

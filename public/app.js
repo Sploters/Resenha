@@ -23,7 +23,7 @@ import './upload.js';
 import './backoff.js';
 import { loadPublicOrigin } from './util.js';
 import './timestamp.js';
-import { S, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch } from './state.js';
+import { S, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
 import './voice.js';
 import { playSound } from './sounds.js';
 import './music.js';
@@ -45,7 +45,7 @@ import './ptt.js';
 import { initRemote } from './remote.js';
 import './polls.js';
 import { initLfg, openLfgCreate } from './lfg.js';
-import './gamestabs.js';
+import { peekDiscoverTab } from './gamestabs.js';
 import { initIntents, openIntentModal } from './intents.js';
 import { initBora } from './bora.js';
 import { initVoiceWatch } from './voicewatch.js';
@@ -145,5 +145,6 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   // depois do READY já saem (state.js prefetch) e a tela monta com o último READY guardado (public/bootcache.js)
   connect();
   prefetch(['/me/settings', '/bora', '/intents', '/call-invites']); e2eePrefetch(); latestDesktop();
+  if (/^#\/@me\/discover\/?$/.test(location.hash)) prefetchDiscover(peekDiscoverTab()); // abrindo direto no Descobrir: as fontes dele também
   bootFromSnapshot();
 })();
