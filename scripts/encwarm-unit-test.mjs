@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const tick = () => new Promise((r) => setTimeout(r, 0));
 // placa falsa: cada pergunta fica pendente até o teste responder (avançando o relógio)
 function fakeGpu() {
-  const asks = []; navigator = { mediaCapabilities: { encodingInfo: () => new Promise((res, rej) => asks.push({ res, rej })) } };
+  const asks = []; globalThis.navigator = { mediaCapabilities: { encodingInfo: () => new Promise((res, rej) => asks.push({ res, rej })) } };
   return asks;
 }
 
@@ -40,8 +40,8 @@ function fakeGpu() {
   ok(done, 'termina quando a placa responde');
 }
 { // 3) navegador sem mediaCapabilities, ou que recusa o tipo "webrtc": segue sem erro
-  navigator = {}; let m = await load(); await m.warmVideoEncoders(); ok(true, 'sem mediaCapabilities: resolve na hora');
-  navigator = { mediaCapabilities: { encodingInfo: () => Promise.reject(new TypeError('tipo não suportado')) } };
+  globalThis.navigator = {}; let m = await load(); await m.warmVideoEncoders(); ok(true, 'sem mediaCapabilities: resolve na hora');
+  globalThis.navigator = { mediaCapabilities: { encodingInfo: () => Promise.reject(new TypeError('tipo não suportado')) } };
   m = await load(); await m.warmVideoEncoders(); ok(true, 'pergunta recusada: resolve sem erro');
 }
 { // 4) a abertura do app já pergunta (não espera os 4 s do resto do pré-carregamento)
