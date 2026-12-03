@@ -3323,3 +3323,26 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 /* Configurações → Voz e vídeo → Por cima do jogo (I1) */
 .ov-corner { padding: 8px 10px; background: var(--bg-tert); color: var(--text); border: 0; border-radius: 6px; outline: none; font-size: 14px; cursor: pointer; }
 .ov-corner:focus-visible { box-shadow: 0 0 0 2px var(--brand, #5865f2); }
+
+/* "Todo mundo pronto?" (public/readycheck.js): cartão acima da barra da chamada; com ele aberto a barra não some */
+#stage > .bar:has(.rcbox) { opacity: 1 !important; transform: none !important; pointer-events: auto !important; }
+#stage .bar .rcbox { position: absolute; left: 50%; bottom: calc(100% + 28px); transform: translateX(-50%); width: 420px; max-width: calc(100% - 16px); box-sizing: border-box; z-index: 5; padding: 12px 14px; border-radius: 12px; background: var(--bg-float, #111214); color: var(--text-normal, #dbdee1); box-shadow: 0 8px 24px rgba(0,0,0,.45); text-align: left; }
+.rcbox .rc-head { display: flex; align-items: center; gap: 8px; }
+.rcbox .rc-head b { flex: 1; font-size: 15px; }
+.rcbox .rc-left { font-weight: 700; font-variant-numeric: tabular-nums; color: #f0b232; }
+.rcbox .rc-x { display: flex; padding: 2px; border: 0; background: none; color: inherit; opacity: .7; cursor: pointer; }
+.rcbox .rc-x:hover { opacity: 1; }
+.rcbox .rc-sub { margin-top: 2px; font-size: 12px; opacity: .75; }
+.rcbox .rc-bar { height: 4px; margin: 8px 0 0; overflow: hidden; border-radius: 2px; background: rgba(128,128,128,.25); }
+.rcbox .rc-bar i { display: block; height: 100%; background: #f0b232; transition: width .25s linear; }
+.rcbox .rc-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 128px; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.rcbox .rc-list li { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 9px; border-radius: 12px; font-size: 13px; background: rgba(128,128,128,.18); }
+.rcbox .rc-list li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rcbox .rc-list li small { font-size: 11px; opacity: .8; }
+.rcbox .rc-list li.rc-yes { background: rgba(35,165,90,.22); color: #3ba55d; }
+.rcbox .rc-list li.rc-no { background: rgba(242,63,66,.2); color: #f04747; }
+.rcbox .rc-list li.rc-none { font-style: italic; opacity: .85; }
+.rcbox .rc-ans { display: flex; gap: 8px; margin-top: 10px; }
+.rcbox .rc-ans .btn { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; }
+.rcbox .rc-ans .btn.on { box-shadow: 0 0 0 2px currentColor inset; }
+.rcbox.done.allin { box-shadow: 0 0 0 2px #3ba55d, 0 8px 24px rgba(0,0,0,.45); }

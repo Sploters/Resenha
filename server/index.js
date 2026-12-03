@@ -49,6 +49,7 @@ import { mountReminders } from './reminders.js';
 import { mountScheduled } from './scheduled.js';
 import { mountDrafts } from './drafts.js';
 import { createLobby } from './lobby.js';
+import { createReadyCheck } from './readycheck.js';
 import { createRpg } from './rpg.js';
 import { imageSize } from './imgsize.js';
 import { createSbLimiter } from './sblimit.js';
@@ -120,6 +121,7 @@ const actState = (c) => { const a = actOf(c); return { channel_id: c, wb: a.wb, 
 // Mesa de RPG (server/rpg.js): cada um recebe a sua visão (o mestre vê inimigos escondidos e rolagens secretas)
 const rpg = createRpg({ db, get, run, all });
 const roomIds = (c) => [...(voice.get(c)?.keys() || [])].filter(id => !isBotUser(id));
+const ready = createReadyCheck({ members: roomIds, roomSend }); // "Todo mundo pronto?" da sala (server/readycheck.js)
 // a mesa escreve nos canais da campanha (rolagens, cenas, personagens) em nome de quem fez: só no mesmo servidor da sala
 // e só se essa pessoa pode mandar mensagem (e anexar, quando vai imagem) naquele canal
 function rpgPost(voiceCid, p) {
@@ -902,8 +904,8 @@ function leaveVoice(uid, cid, reason) {
   const hadTeam = !!m.get(uid).team;
   for (const x of m.get(uid).whisper || []) if (m.get(x)) send(m.get(x).ws, 'VOICE_WHISPER', { channel_id: cid, from: uid, on: false }); // sussurro acaba ao sair
   remote.onLeave(uid); // controle remoto acaba antes de qualquer outra coisa
-  m.delete(uid); dropWatching(uid, cid); if (!m.size) { voice.delete(cid); roomStart.delete(cid); acts.delete(cid); }
-  else { const a = acts.get(cid); let ch = lobby.onLeave(a, uid); if (a?.spot && (a.spot.slice(2) === uid)) { a.spot = a.spotBy = null; ch = true; } if (ch) roomSend(cid, 'ROOM_STATE', actState(cid)); } // quem estava em destaque saiu; a fila do lobby anda
+  m.delete(uid); dropWatching(uid, cid); if (!m.size) { voice.delete(cid); roomStart.delete(cid); acts.delete(cid); ready.drop(cid); }
+  else { ready.onLeave(cid, uid); const a = acts.get(cid); let ch = lobby.onLeave(a, uid); if (a?.spot && (a.spot.slice(2) === uid)) { a.spot = a.spotBy = null; ch = true; } if (ch) roomSend(cid, 'ROOM_STATE', actState(cid)); } // quem estava em destaque saiu; a fila do lobby anda; sai da lista do "Todo mundo pronto?"
   sfuLeave(cid, uid);
   if (hadTeam) syncTeams(cid);
   const ch = get('SELECT * FROM channels WHERE id=?', cid);
@@ -1057,7 +1059,7 @@ function pushDevices(uid) {
 // O app normal fica bem abaixo (VOICE_STATE: cliques seguidos já se juntam no app; TYPING: 1 a cada 3 s).
 const WS_RATE = {
   VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
-  TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_WHISPER: [4, 12], VOICE_TEAM: [4, 12], VOICE_HAND: [2, 10], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
+  TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_WHISPER: [4, 12], VOICE_TEAM: [4, 12], VOICE_HAND: [2, 10], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
   REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], WATCH: [12, 40],
 };
 const WS_ALL = [300, 600];
@@ -1190,6 +1192,7 @@ wss.on('connection', (ws) => {
           musicOnJoin(ch.id, ws);
           watch.onVoiceJoin(uid, ch.id);
           if (acts.has(ch.id)) { if (!isBotUser(uid) && lobby.onJoin(acts.get(ch.id), uid)) roomSend(ch.id, 'ROOM_STATE', actState(ch.id)); else send(ws, 'ROOM_STATE', actState(ch.id)); pushRpg(ch.id, uid); }
+          { const rs = ready.state(ch.id); if (rs) send(ws, 'READY_CHECK', rs); } // verificação em andamento: vê, mas não entra nela
           for (const k of watchers.keys()) if (k.startsWith(ch.id + ':')) pushViewers(ch.id, k.slice(ch.id.length + 1));
           if (!sfuEnabled()) break;
           sfuJoin(ch.id, uid, sfuNotify(ch.id, uid)).then(sfu => {
@@ -1384,6 +1387,12 @@ wss.on('connection', (ws) => {
           if (!st?.hand || (who !== uid && !vrooms.canLowerHands(ch, uid))) break;
           st.hand = 0; dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(c, who, st), guild_id: ch.guild_id });
           if (who !== uid) send(st.ws, 'VOICE_HAND_LOWERED', { channel_id: c, by: uid });
+          break;
+        }
+        case 'READY_CHECK': { // "Todo mundo pronto?" (server/readycheck.js): só quem está na chamada, por esta conexão
+          const c = currentVoice(uid), st = c && voice.get(c).get(uid);
+          const r = !st || st.ws !== ws ? 'notin' : ready.op(c, uid, d || {});
+          if (r) send(ws, 'READY_CHECK_ERR', { code: r });
           break;
         }
         case 'VOICE_WHISPER': { // sussurro: { to: [uids da mesma sala] } começa (ou troca os alvos); { to: null } acaba
