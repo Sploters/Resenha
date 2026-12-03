@@ -85,5 +85,5 @@ export function setupDesktop() {
   desktop?.setSettings?.(desktopHotkeys());
   // soundboard no Windows: atalhos registrados só enquanto está numa chamada (confere a cada 2 s; só reenvia se mudar)
   setInterval(() => syncSoundKeys(voice), 2000); document.addEventListener('sb-changed', () => syncSoundKeys(voice));
-  desktop?.onHotkey?.((k) => { if (typeof k === 'string' && k.startsWith('sb:')) return playSoundById(k.slice(3), voice); if (k === 'mute') voiceToggle('mute'); if (k === 'deafen') voiceToggle('deaf'); if (k === 'clip') clipHotkey(); if (k === 'share') shareHotkey(); });
+  desktop?.onHotkey?.((k) => { if (typeof k === 'string' && k.startsWith('sb:')) return playSoundById(k.slice(3), voice); if (k === 'mute') voiceToggle('mute'); if (k === 'deafen') voiceToggle('deaf'); if (k === 'clip') clipHotkey(); if (k === 'share') shareHotkey(); if (k === 'leave') voice?.leave(); }); // leave: botão "Sair da chamada" da miniatura (desktop/thumbar.js), o mesmo do botão do app
 }

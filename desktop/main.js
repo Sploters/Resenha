@@ -17,6 +17,8 @@ const overlay = require('./overlay');
 // versão que está rodando: a recebida por diferença (boot.js carregou o app.asar da pasta de dados) ou a instalada
 const appVersion = () => global.__resenhaOverlay?.version || app.getVersion();
 const updReady = require('./updready');
+// botões Silenciar / Ensurdecer / Sair na miniatura da barra de tarefas durante uma chamada (só Windows; desktop/thumbar.js)
+const thumbar = require('./thumbar').create({ getWin: () => liveWin(), send: (k) => liveWin()?.webContents.send('hotkey', k), nativeImage });
 
 // O app se chamava LocalCord: na primeira abertura depois da troca de nome, a pasta de dados antiga (servidor salvo,
 // login, configurações) passa a se chamar Resenha. Se não der para renomear agora (arquivo em uso), usa a antiga e tenta
@@ -184,6 +186,7 @@ function createWindow(forceShow) {
   win.removeMenu(); Menu.setApplicationMenu(null);
   // a página recarregou, navegou ou travou: a sessão no servidor já acabou, então o controle remoto desarma aqui também
   for (const ev of ['did-navigate', 'render-process-gone', 'unresponsive']) win.webContents.on(ev, () => { remote.stop(); if (ev !== 'unresponsive') native.stop(); });
+  for (const ev of ['did-navigate', 'render-process-gone']) win.webContents.on(ev, () => thumbar.set(null)); // a chamada acabou junto com a página
   const CSS = 'html.lc-fs #lc-titlebar{display:none} html.lc-desk .fsbox video{will-change:auto;transform:none} :fullscreen{margin:0!important;border:0!important;border-radius:0!important;transform:none!important;animation:none!important} html.lc-desk #app{margin-top:28px;height:calc(100vh - 28px)} html.lc-desk #settings{top:28px} html.lc-desk #settings .close{top:40px} body.lc-connect{padding-top:28px} #lc-titlebar{position:fixed;top:0;left:0;right:0;height:28px;z-index:2147483000;-webkit-app-region:drag;background:#1e1f22;display:flex;align-items:center;padding-left:12px;font:600 12px "Segoe UI",sans-serif;color:#b5bac1;user-select:none}#lc-upd{display:none;-webkit-app-region:no-drag;margin-left:auto;margin-right:150px;width:28px;height:20px;padding:0;border:0;border-radius:4px;background:#248046;color:#fff;cursor:pointer;align-items:center;justify-content:center}#lc-upd:hover{background:#1a6334}#lc-upd.on{display:flex}#lc-upd svg{width:14px;height:14px;fill:currentColor}';
   win.webContents.on('dom-ready', () => {
     win.webContents.insertCSS(CSS).catch(() => { });
@@ -230,6 +233,7 @@ function createWindow(forceShow) {
     if (k === 'alt' || k === 'f12' || k === 'f11' || (i.control && i.shift && ['i', 'j', 'c'].includes(k))) e.preventDefault();
   });
   win.on('show', closeSplash);
+  win.on('show', () => thumbar.apply()); // voltou da bandeja: o Windows esquece os botões da miniatura ao esconder
   win.once('ready-to-show', () => { win.setIcon(icon()); // reaplica o ícone (janela criada escondida às vezes ficava sem ícone na barra de tarefas)
     if (!isStartHidden() || forceShow) win.show(); });
   win.on('close', (e) => {
@@ -458,6 +462,7 @@ if (process.platform === 'win32') appAudio.watchWindows(async (list) => {
   if (st && k !== lastSrcState) { lastSrcState = k; win.webContents.send('source-state', st); }
 });
 ipcMain.on('set-badge', (_e, n) => setBadge(n));
+ipcMain.on('call-buttons', (_e, st) => thumbar.set(st)); // { muted, deafened } em chamada; null fora dela
 // menção ou mensagem direta com a janela em segundo plano: o ícone pisca na barra de tarefas até a Resenha voltar para a frente
 ipcMain.on('flash-frame', () => { if (win && !win.isFocused()) win.flashFrame(true); });
 // painel "quem está falando" por cima do jogo (desktop/speakoverlay.js, native/lc-audio/src/overlay.rs): some com a Resenha na frente

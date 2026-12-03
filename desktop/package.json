@@ -42,7 +42,9 @@
       "updatekey.js",
       "updready.js",
       "watchwin.js",
-      "watchbridge.js"
+      "watchbridge.js",
+      "thumbar.js",
+      "build/thumb-*.png"
     ],
     "win": {
       "target": [
