@@ -134,13 +134,16 @@ export function mountStatic(app, dir) {
   app.use((req, res, next) => {
     // montando a interface (subida ou atualização): .js/.css e a página esperam (fração de segundo; a página precisa dos
     // nomes dos pacotes)
-    if (warm && !/^\/(api|files|gateway)(\/|$)/.test(req.path)) return void warm.then(() => serve(req, res, next));
+    // .catch: um erro aqui dentro virava promessa rejeitada sem tratamento e derrubava o servidor (GET /%zz logo depois
+    // de subir); agora vai para o tratador de erros (server/httperror.js)
+    if (warm && !/^\/(api|files|gateway)(\/|$)/.test(req.path)) return void warm.then(() => serve(req, res, next)).catch(next);
     serve(req, res, next);
   });
   function serve(req, res, next) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     if (/^\/(api|files|gateway)(\/|$)/.test(req.path)) return next();
-    let rel = decodeURIComponent(req.path).replace(/^\/+/, '');
+    let rel;
+    try { rel = decodeURIComponent(req.path).replace(/^\/+/, ''); } catch { return res.status(400).type('text/plain; charset=utf-8').send('Pedido inválido'); } // endereço malformado (ex.: /%zz)
     if (rel === '' || rel === 'index.html') return send(req, res, 'index.html', false) || next();
     const file = path.resolve(root, rel);
     if (!file.startsWith(root + path.sep)) return next();
