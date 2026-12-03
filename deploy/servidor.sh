@@ -132,8 +132,10 @@ tunel() {
     [ "$TUNEL" = criar ] || { echo "Cloudflare Tunnel: não há contêiner resenha-tunnel e nenhum túnel foi criado (para criar um túnel público: TUNEL=criar)."; return 0; }
   else
     ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel)
-    if ! echo " $ARGS " | grep -q ' --url '; then
-      echo "Cloudflare Tunnel: resenha-tunnel não é um túnel rápido (--url) e não foi mexido. Para o IP de quem acessa valer no limite de login, ligue-o à rede (docker network connect resenha-tunel resenha-tunnel) e aponte o destino dele para $ALVO."
+    # rápido = só --url, sem nada de túnel nomeado (run, token, hostname, nome, config ou credenciais; o nomeado também
+    # pode ter --url, e apagá-lo perderia o token)
+    if ! echo " $ARGS " | grep -q ' --url ' || echo " $ARGS " | grep -Eq ' (run|--token|--token-file|--hostname|--name|-n|--config|--credentials-file|--cred-file)[ =]'; then
+      echo "Cloudflare Tunnel: resenha-tunnel é um túnel nomeado (não é um túnel rápido só com --url) e não foi mexido. Para o IP de quem acessa valer no limite de login, ligue-o à rede (docker network connect resenha-tunel resenha-tunnel) e aponte o destino dele para $ALVO."
       return 0
     fi
     REDES=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha-tunnel)
