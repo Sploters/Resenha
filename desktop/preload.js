@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   appAudioScreen: true, // sabe o modo 'screen' (áudio só dos programas da tela transmitida)
   setBadge: (n) => ipcRenderer.send('set-badge', n),
   flashFrame: () => ipcRenderer.send('flash-frame'), // ícone piscando na barra de tarefas (desde a 1.0.40)
+  setCallButtons: (st) => ipcRenderer.send('call-buttons', st ? { muted: !!st.muted, deafened: !!st.deafened } : null), // botões na miniatura da barra de tarefas (desktop/thumbar.js)
   clipFlash: (o) => ipcRenderer.send('clip-flash', o), // aviso de clipe por cima do jogo (desde a 1.0.24)
   // painel "quem está falando" por cima do jogo (I1): estado da sala, avatar (PNG base64) e se o programa nativo sabe desenhar
   speakOverlay: (s) => ipcRenderer.send('speak-overlay', s),

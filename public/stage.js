@@ -17,6 +17,7 @@ import { startBuffer, stopBuffer, stopAllBuffers, pruneBuffers, clipping, saveCl
 import { openShareClip } from './myclips.js';
 import { syncThrottle } from './lite.js';
 import { syncGlobalPtt } from './ptt.js';
+import { syncCallButtons } from './thumbar.js';
 import { controlling as remoteControlling } from './remote.js';
 import { watchTile, watchVoiceChanged } from './watch.js';
 import { toggle as uiToggle } from './ui.js';
@@ -266,7 +267,7 @@ function autoClosed() {
 // Antes cada um redesenhava a lista lateral e o palco inteiros na hora (~400 elementos por vez).
 let vuiQ = 0; // 1 = só as falas, 2 = completo
 export function voiceUpdate(speakOnly) {
-  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); } // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
+  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
   const want = speakOnly ? 1 : 2; if (vuiQ >= want) return;
   const first = !vuiQ; vuiQ = want;
   if (first) queueMicrotask(() => { const k = vuiQ; vuiQ = 0; renderVoiceUI(k === 1); if (k !== 1) { applyCamFlow(); watchVoiceChanged(); } }); // câmera nova com a sala fora da tela também pausa
