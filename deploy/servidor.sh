@@ -22,6 +22,12 @@ MODO=$1; IP=$2
 EST=$HOME/.resenha-deploy; mkdir -p "$EST"
 F=$HOME/resenha-data/em-chamada.json
 ESPERA_HORAS=${ESPERA_HORAS:-24}; FUSO=${FUSO:-America/Sao_Paulo}
+# Cloudflare Tunnel (cloudflared, contêiner resenha-tunnel) numa rede Docker só dele com o Resenha (resenha-tunel): chega
+# pela porta interna TUNEL_PORTA, que não é publicada no servidor nem alcançável pela VPN, e só nela o servidor aceita o
+# IP de quem acessa mandado pelo Cloudflare (server/clientip.js). Antes o túnel entrava pela porta 3000 publicada, do
+# mesmo endereço que a VPN, e quem estava na VPN escapava do limite de senhas erradas (pentest ARTEX, achado 2).
+# TUNEL=0: não cria nem mexe no túnel (instalação sem Cloudflare Tunnel)
+TUNEL=${TUNEL:-1}; TUNEL_PORTA=3001
 
 hash_de() { (cd "$HOME/resenha" && find "$@" -type f 2>/dev/null | LC_ALL=C sort | xargs sha1sum | sha1sum | cut -c1-40); }
 # o que só muda com o container novo: o processo da voz, o SFU, as dependências e a imagem
@@ -29,6 +35,8 @@ hash_de() { (cd "$HOME/resenha" && find "$@" -type f 2>/dev/null | LC_ALL=C sort
 # com o container novo, então mudar o arquivo também conta como "a voz mudou" (sem o arquivo o hash fica igual ao de antes)
 hash_voz() {
   H=$(hash_de server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js package.json package-lock.json Dockerfile)
+  # a porta do túnel é variável do container: mudar (ou o 1º deploy com ela) também troca o container
+  [ "$TUNEL" = 1 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o resto do servidor (o app reinicia sozinho dentro do container)
@@ -74,6 +82,8 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   COOKIES=; [ -f "$HOME/resenha-data/cookies.txt" ] && COOKIES='-e YTDLP_COOKIES=/data/cookies.txt'
   STEAM=; [ -f "$HOME/resenha-steam.env" ] && STEAM="--env-file $HOME/resenha-steam.env"
   VOZ=; [ -f "$HOME/resenha-voz.env" ] && VOZ="--env-file $HOME/resenha-voz.env" # TURN etc. (docs/TURN.md)
+  # porta interna do túnel: só na rede resenha-tunel (sem -p, não fica aberta no servidor nem na VPN)
+  TUN=; if [ "$TUNEL" = 1 ]; then TUN="-e TUNNEL_PORT=$TUNEL_PORTA"; docker network inspect resenha-tunel >/dev/null 2>&1 || docker network create resenha-tunel >/dev/null; fi
   # docker stop (não rm -f, que mata na hora): o servidor avisa os apps que está atualizando antes de fechar
   docker stop -t 10 resenha >/dev/null 2>&1 || true
   # cópia do banco com o servidor JÁ parado (fechou o banco com checkpoint: resenha.db inteiro, -wal vazio). Antes era
@@ -96,10 +106,29 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     -p 3000:3000 -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN resenha >/dev/null
+  [ "$TUNEL" = 1 ] && docker network connect resenha-tunel resenha
   echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
   sleep 4
   docker logs resenha 2>&1 | head -3
+  [ "$TUNEL" = 1 ] && tunel
+  return 0
+}
+# o contêiner do túnel: só é recriado se não existe ou se não está como deve (rede resenha-tunel, apontando para a porta
+# interna). Recriar um túnel rápido (trycloudflare) troca o endereço público: o novo aparece no fim do deploy
+tunel() {
+  ALVO="http://resenha:$TUNEL_PORTA"
+  ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel 2>/dev/null || true)
+  REDES=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha-tunnel 2>/dev/null || true)
+  if [ "$(docker inspect -f '{{.State.Running}}' resenha-tunnel 2>/dev/null)" = true ] && [ "$REDES" = "resenha-tunel " ] && echo " $ARGS " | grep -q " --url $ALVO "; then
+    echo "Cloudflare Tunnel: já aponta para a porta interna (endereço público mantido)."
+    return 0
+  fi
+  docker rm -f resenha-tunnel >/dev/null 2>&1 || true
+  docker run -d --name resenha-tunnel --restart=always --network resenha-tunel cloudflare/cloudflared:latest \
+    tunnel --no-autoupdate --url "$ALVO" >/dev/null
+  U=; for _ in $(seq 1 30); do U=$(docker logs resenha-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1); [ -n "$U" ] && break; sleep 1; done
+  echo "Cloudflare Tunnel recriado na porta interna. Endereço público NOVO: ${U:-ainda não apareceu (veja: docker logs resenha-tunnel)}"
 }
 # troca pastas inteiras dentro do container (nada de arquivo velho sobrando): /app/<pasta> <- ~/resenha/<pasta>
 copiar_para_container() {

@@ -1569,6 +1569,15 @@ server.listen(PORT, HOST, () => {
     });
     hs.on('error', (e) => console.error('HTTPS erro:', e.message));
   }
+  // porta interna só do Cloudflare Tunnel (TUNNEL_PORT; deploy/servidor.sh: rede Docker privada, porta não publicada):
+  // só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (server/clientip.js)
+  const TUNNEL_PORT = Number(process.env.TUNNEL_PORT || 0);
+  if (TUNNEL_PORT > 0) {
+    const ts = http.createServer(app);
+    ts.on('upgrade', onUpgrade);
+    ts.on('error', (e) => console.error('porta do túnel erro:', e.message));
+    ts.listen(TUNNEL_PORT, HOST, () => console.log(`   porta interna do Cloudflare Tunnel: ${TUNNEL_PORT}`));
+  }
 });
 
 // Encerramento: o mediasoup registra os próprios ouvintes de SIGTERM/SIGINT (só fecha o worker), o que desliga
