@@ -211,6 +211,8 @@
     "backup-unit-test": 2,
     "leaks-unit-test": 1,
     "voice-recover-unit-test": 5,
+    "readycheck-unit-test": 1,
+    "readycheck-test": 75,
     "encwarm-unit-test": 1,
     "talkmuted-unit-test": 1,
     "muted-talk-test": 45,
@@ -222,6 +224,7 @@
     "security-artex-test": 8,
     "error-leak-test": 6,
     "login-oracle-test": 8,
+    "qrlogin-test": 20,
     "static-bundle-test": 20,
     "gif-thumbs-test": 15,
     "bootcache-test": 25
