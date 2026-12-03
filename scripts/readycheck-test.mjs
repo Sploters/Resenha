@@ -2,7 +2,8 @@
 // mais na chamada; a pergunta chega a todos com som (menos para quem perguntou e para quem está ensurdecido); Sim e Não
 // aparecem ao vivo; com todos respondendo termina na hora; no tempo esgotado quem não respondeu fica "Não respondeu"
 // (diferente de "Não"); quem sai no meio sai da lista; quem entra no meio só acompanha; o servidor recusa quem não está na
-// chamada e menos de 3 pessoas. Capturas (desktop e celular) em .testshots/readycheck.
+// chamada e menos de 3 pessoas. Também: quem cai ~1 s bem no fim recebe o resultado na volta; se o fim se perder, o cartão
+// fecha sozinho depois do prazo; quem entra depois do fim não vê o resultado antigo. Capturas em .testshots/readycheck.
 // Uso: node scripts/readycheck-test.mjs   (BROWSER=caminho do Chrome/Edge)
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -24,6 +25,14 @@ async function page(u, mobile = false) {
     localStorage.lc_token = t;
     // sons tocados (os do app são sintetizados: conta os osciladores criados) e erros do "Todo mundo pronto?"
     window.__osc = 0; const AC = window.AudioContext; if (AC) { const co = AC.prototype.createOscillator; AC.prototype.createOscillator = function (...a) { window.__osc++; return co.apply(this, a); }; }
+    // queda de rede simulada: __lost perde tudo o que chega (rede caiu sem fechar); __dropRC perde só os READY_CHECK
+    const W = window.WebSocket; window.__ws = []; window.__lost = false; window.__dropRC = false;
+    window.WebSocket = function (...x) {
+      const s = new W(...x); window.__ws.push(s);
+      s.addEventListener('message', (e) => { if (window.__lost || (window.__dropRC && /"t":"READY_CHECK"/.test(e.data))) e.stopImmediatePropagation(); });
+      return s;
+    };
+    window.WebSocket.prototype = W.prototype; Object.assign(window.WebSocket, { OPEN: 1, CLOSED: 3, CONNECTING: 0, CLOSING: 2 });
   }, u.tok);
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap', { timeout: 120000 });
   // avisos (toast) na tela: as recusas do servidor (READY_CHECK_ERR) aparecem como aviso
@@ -79,9 +88,17 @@ try {
   pa1 = await panel(pa);
   ok(pa1.items.includes('yes:beto') && pa1.items.includes('wait:caio'), 'Sim do Beto aparece ao vivo para a Ana', pa1.items);
   await shot(pa, 'desktop-2-parcial'); await shot(pb, 'celular-2-parcial');
+  // a conexão do Beto cai ~1 s e a verificação termina nesse meio-tempo: na volta (VOICE_RESUME) ele recebe o fim
+  await pb.evaluate(() => { window.__lost = true; }); await sleep(300);
   await answer(pc, false); await sleep(700);
   pa1 = await panel(pa);
   ok(pa1.done && pa1.title === '2 de 3 prontos' && pa1.items.includes('no:caio'), 'todos responderam: termina na hora com o resultado', pa1);
+  const nWs = await pb.evaluate(() => { window.__lost = false; window.__ws.at(-1).close(); return window.__ws.length; }); // o app percebe a queda e reconecta
+  await pb.waitForFunction((n) => window.__ws.length > n && window.__ws.at(-1).readyState === 1, { timeout: 30000 }, nWs)
+    .catch(async () => ok(false, 'Beto reconecta depois da queda', await pb.evaluate(() => ({ ws: window.__ws.map((s) => s.url.slice(-12) + ':' + s.readyState), voice: window.__lc.voice?.channelId }))));
+  await sleep(1200);
+  pb1 = await panel(pb);
+  ok(pb1?.done && pb1.title === '2 de 3 prontos' && pb1.items.includes('no:caio'), 'Beto caiu ~1 s bem no fim: na volta vê o resultado (não fica preso esperando)', pb1);
   await shot(pa, 'desktop-3-resultado'); await shot(pb, 'celular-3-resultado');
   await wsSend(pc, { answer: 'yes' }); await sleep(400);
   ok(await gotErr(pc, 'closed'), 'responder depois do fim é recusado (closed)');
@@ -98,12 +115,20 @@ try {
   ok(pd1 && !pd1.canAnswer && !pd1.items.some((i) => i.includes('duda')), 'Duda entrou no meio: vê, mas não entra nem responde', pd1);
   await wsSend(pd, { answer: 'yes' }); await sleep(400);
   ok(await gotErr(pd, 'notincluded'), 'servidor recusa a resposta de quem entrou no meio (notincluded)');
+  await pd.evaluate(() => { window.__dropRC = true; }); // a Duda não recebe o fim (perdido): o cartão dela fecha sozinho
   await pa.waitForFunction(() => document.querySelector('#stage .rcbox.done'), { timeout: 35000 });
   pa1 = await panel(pa);
   ok(pa1.items.includes('none:ana (você)') && pa1.items.includes('yes:beto') && !pa1.items.some((i) => i.startsWith('no:')), 'tempo esgotado: quem não respondeu fica "Não respondeu" (não "Não")', pa1.items);
   ok(pa1.title === '1 de 2 prontos', 'resultado do tempo esgotado', pa1.title);
   await shot(pa, 'desktop-4-tempo-esgotado'); await shot(pb, 'celular-4-tempo-esgotado');
-  await sleep(8500);
+  ok(/^[01] s$/.test((await panel(pd))?.left || ''), 'Duda sem o fim: o cartão chega a "0 s"', await panel(pd));
+  await sleep(3800);
+  ok(!(await panel(pd)) && await pd.evaluate(() => { const b = document.querySelector('#stage .rc-btn'); return !!b && !b.disabled; }), 'o prazo passou sem resultado: o cartão da Duda fecha sozinho e o botão volta', await panel(pd));
+  await pd.evaluate(() => { window.__dropRC = false; });
+  // quem entra depois do fim não vê o resultado antigo
+  await join(pc, g.id, vch.id); await sleep(800);
+  ok(!(await panel(pc)), 'Caio entra depois do fim: não aparece o resultado antigo', await panel(pc));
+  await sleep(4000);
   ok(!(await panel(pa)), 'o resultado some depois de alguns segundos');
   const errs = await Promise.all([pa, pb].map((p) => p.evaluate((re) => window.__rcErr.filter((t) => new RegExp(re).test(t)), 'pronto|pessoas|chamada|terminou|pergunta')));
   ok(errs[1].length === 0 && errs[0].every((t) => /pelo menos 3 pessoas/.test(t)), 'sem outras recusas para quem usou do jeito certo', errs);

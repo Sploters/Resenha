@@ -49,7 +49,7 @@ import { mountReminders } from './reminders.js';
 import { mountScheduled } from './scheduled.js';
 import { mountDrafts } from './drafts.js';
 import { createLobby } from './lobby.js';
-import { createReadyCheck } from './readycheck.js';
+import { createReadyCheck, READY_RESULT_MS } from './readycheck.js';
 import { createRpg } from './rpg.js';
 import { imageSize } from './imgsize.js';
 import { createSbLimiter } from './sblimit.js';
@@ -1192,7 +1192,7 @@ wss.on('connection', (ws) => {
           musicOnJoin(ch.id, ws);
           watch.onVoiceJoin(uid, ch.id);
           if (acts.has(ch.id)) { if (!isBotUser(uid) && lobby.onJoin(acts.get(ch.id), uid)) roomSend(ch.id, 'ROOM_STATE', actState(ch.id)); else send(ws, 'ROOM_STATE', actState(ch.id)); pushRpg(ch.id, uid); }
-          { const rs = ready.state(ch.id); if (rs) send(ws, 'READY_CHECK', rs); } // verificação em andamento: vê, mas não entra nela
+          { const rs = ready.state(ch.id); if (rs) send(ws, 'READY_CHECK', rs); } // só a verificação aberta: vê, mas não entra nela
           for (const k of watchers.keys()) if (k.startsWith(ch.id + ':')) pushViewers(ch.id, k.slice(ch.id.length + 1));
           if (!sfuEnabled()) break;
           sfuJoin(ch.id, uid, sfuNotify(ch.id, uid)).then(sfu => {
@@ -1359,6 +1359,7 @@ wss.on('connection', (ws) => {
           clearTimeout(st.dropT); st.dropT = null; st.ws = ws;
           send(ws, 'VOICE_RESUMED', { channel_id: c, ok: true });
           remote.resync(uid); // jogar junto / controle: o app perdeu o estado das sessões na queda
+          send(ws, 'READY_CHECK', ready.state(c, READY_RESULT_MS) || { channel_id: c, none: true }); // "Todo mundo pronto?": o fim pode ter chegado na queda
           break;
         }
         case 'VOICE_LEAVE': { const c = currentVoice(uid); if (c) leaveVoice(uid, c); break; }

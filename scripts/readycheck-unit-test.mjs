@@ -1,7 +1,7 @@
 // "Todo mundo pronto?" (server/readycheck.js), só a lógica, com relógio falso: quem pode perguntar, respostas, fim quando
 // todos respondem, prazo esgotado ("não respondeu" diferente de "Não"), quem sai no meio, quem entra no meio, anti-spam.
 // Uso: node scripts/readycheck-unit-test.mjs
-import { createReadyCheck, READY_MS, READY_COOLDOWN_MS } from '../server/readycheck.js';
+import { createReadyCheck, READY_MS, READY_COOLDOWN_MS, READY_RESULT_MS } from '../server/readycheck.js';
 let fails = 0;
 const ok = (c, msg, extra) => { console.log((c ? '  ok   ' : '  FAIL ') + msg + (extra !== undefined ? '  ' + JSON.stringify(extra) : '')); if (!c) fails++; };
 let t = 1000; const timers = new Map(); let tid = 0;
@@ -37,7 +37,14 @@ advance(READY_MS - 1); ok(!rc.state('s1').done && rc.state('s1').left_ms === 1, 
 advance(1);
 const end = last();
 ok(end.done && end.left_ms === 0 && end.missing.join() === 'duda' && end.answers.ana === 'no' && !end.answers.duda, 'prazo acabou: duda "não respondeu", ana "Não"', end);
-advance(READY_COOLDOWN_MS);
+// quem entra depois do fim não vê o resultado antigo; quem volta de uma queda vê o fim recente (até READY_RESULT_MS)
+ok(rc.state('s1') === null, 'entrar na chamada logo depois do fim: não recebe o resultado (só verificação aberta)');
+advance(3000);
+const back = rc.state('s1', READY_RESULT_MS);
+ok(back?.done && back.id === id2 && back.ended_ms === 3000 && back.missing.join() === 'duda', 'voltar de uma queda 3 s depois do fim: recebe o fim, com quanto tempo faz', back);
+advance(READY_RESULT_MS - 3000);
+ok(rc.state('s1', READY_RESULT_MS) === null && rc.state('s1') === null, `${READY_RESULT_MS / 1000} s depois do fim: ninguém recebe mais o resultado`);
+advance(READY_COOLDOWN_MS - READY_RESULT_MS);
 ok(rc.op('s1', 'ana', { start: true }) === null, 'depois de 10 s ana pergunta de novo');
 rc.drop('s1'); ok(rc.state('s1') === null && timers.size === 0, 'sala vazia: a verificação some e o prazo é cancelado');
 // quem perguntou e mais um saem: segue aberta com quem ficou, até responder ou o prazo
@@ -45,7 +52,7 @@ room.s2 = ['x', 'y', 'z']; rc.op('s2', 'x', { start: true }); const n = sent.len
 for (const u of ['x', 'y']) rc.onLeave('s2', u);
 ok(!last().done && last().members.join() === 'z' && sent.length === n + 2, 'saem 2 de 3 (inclusive quem perguntou): segue aberta só com z', last());
 ok(rc.op('s2', 'z', { answer: 'yes' }) === null && last().done && last().missing.length === 0, 'z responde: termina');
-rc.onLeave('s2', 'z'); ok(rc.state('s2').done, 'sair depois do fim não reabre nem apaga o resultado');
+rc.onLeave('s2', 'z'); ok(rc.state('s2', READY_RESULT_MS)?.done && rc.state('s2') === null, 'sair depois do fim não reabre nem apaga o resultado');
 room.s3 = ['p', 'q', 'r']; rc.op('s3', 'p', { start: true }); for (const u of ['p', 'q', 'r']) rc.onLeave('s3', u);
 ok(rc.state('s3') === null, 'todos saem da lista: a verificação some');
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
