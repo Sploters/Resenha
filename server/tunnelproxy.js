@@ -23,7 +23,9 @@ export async function pipeTunnel(req, socket, head, uid, { noVideo = false } = {
   const { tunnelSig } = await import('./voztunnel.js');
   const up = net.connect(tg.port, '127.0.0.1');
   up.setNoDelay(true); socket.setNoDelay(true);
-  const lines = [`${req.method} ${req.url} HTTP/1.1`];
+  // sem a query: o bilhete (ou, na transição, a chave da sessão: server/wsticket.js) não passa para o processo do túnel,
+  // que confere a pessoa pelos cabeçalhos x-lc-* abaixo
+  const lines = [`${req.method} ${req.url.split('?')[0]} HTTP/1.1`];
   for (let i = 0; i < req.rawHeaders.length; i += 2) if (!/^x-lc-/i.test(req.rawHeaders[i])) lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
   lines.push(`x-lc-uid: ${uid}`, `x-lc-sig: ${tunnelSig(tg.key, uid)}`, `x-lc-novideo: ${noVideo ? 1 : 0}`);
   up.write(lines.join('\r\n') + '\r\n\r\n');
