@@ -107,6 +107,12 @@ try {
   await sleep(500);
   await pb.evaluate(() => window.__lc.voice.send('READY_CHECK', { start: true })); await sleep(800);
   ok((await panel(pa))?.items.length === 3 && !(await panel(pa)).done, 'nova verificação (Beto perguntou)');
+  // Ana olha um canal de texto por 4 s e volta: a contagem continua andando (antes congelava até alguém responder)
+  const tch = await pa.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find((x) => x.type === 0)?.id, g.id);
+  await pa.evaluate((gid, c) => window.__lc.go(gid, c), g.id, tch); await sleep(4000);
+  await pa.evaluate((gid, c) => window.__lc.go(gid, c), g.id, vch.id); await sleep(600);
+  const l1 = parseInt((await panel(pa))?.left); await sleep(3000); const l2 = parseInt((await panel(pa))?.left);
+  ok(l1 > 0 && l2 <= l1 - 2, 'voltou de outro canal: a contagem continua andando', { antes: l1, depois3s: l2 });
   await pc.evaluate(() => window.__lc.voice.leave()); await sleep(1000);
   pa1 = await panel(pa);
   ok(pa1.items.length === 2 && !pa1.items.some((i) => i.includes('caio')), 'Caio saiu da chamada: saiu da lista', pa1.items);

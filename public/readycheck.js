@@ -69,6 +69,7 @@ export function readyButton(ch) {
 export function readyPanel() {
   if (!rc) return null;
   if (!voiceRef?.active || rc.channel_id !== voiceRef.channelId || stale()) { clear(); return null; } // saiu da chamada, ou o fim não chegou
+  if (!rc.done) startTick(); // a contagem para sem o cartão na tela (outro canal aberto): volta junto com ele
   const me = S.me.id, gid = channelById(rc.channel_id)?.guild_id, inList = rc.members.includes(me), mine = rc.answers[me];
   const yes = rc.members.filter(u => rc.answers[u] === 'yes').length, no = rc.members.filter(u => rc.answers[u] === 'no').length, wait = rc.members.length - yes - no;
   const who = rc.by === me ? 'Você perguntou' : `${nameOf(rc.by, gid)} perguntou`;
