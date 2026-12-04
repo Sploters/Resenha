@@ -96,7 +96,7 @@ exit 0`);
   fake('curl', `for a; do case "$a" in http*) u=$a ;; esac; done
 case "$u" in *resenha.io*) [ "$FIXO_FORA" = 1 ] && { printf 000; exit 7; }; printf 200 ;; *trycloudflare*|*:3443/*) printf 200 ;; *) printf 000; exit 7 ;; esac`);
   r = run(['deploy/conferir-tunel.sh', 'umbrel@192.0.2.1']);
-  ok(r.code === 0 && /ok    Cloudflare Tunnel responde: https:\/\/resenha\.io/.test(r.out) && /ok    Cloudflare Tunnel responde: https:\/\/reserva-x\.trycloudflare\.com/.test(r.out), 'conferir-tunel: confere o link fixo (da config) e o de reserva', r.out);
+  ok(r.code === 0 && /ok {4}Cloudflare Tunnel responde: https:\/\/resenha\.io/.test(r.out) && /ok {4}Cloudflare Tunnel responde: https:\/\/reserva-x\.trycloudflare\.com/.test(r.out), 'conferir-tunel: confere o link fixo (da config) e o de reserva', r.out);
   r = run(['deploy/conferir-tunel.sh', 'umbrel@192.0.2.1'], { FIXO_FORA: '1' });
   ok(r.code === 1 && /FALHA Cloudflare Tunnel: http 000 em https:\/\/resenha\.io/.test(r.out), 'conferir-tunel: link fixo fora do ar → falha', r.out);
 
