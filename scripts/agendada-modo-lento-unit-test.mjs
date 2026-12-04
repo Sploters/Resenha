@@ -154,6 +154,26 @@ T = g.send_at + RETRY_MS + 1e3; tick();
 ok(pending(g.id)?.error === 'Muitas mensagens. Espere um pouco.', 'passou dos 10 min: falha como antes');
 forced.delete('clivre');
 
+console.log('esperou o modo lento e, ao liberar, levou "rápido demais": os 10 min contam de quando liberou');
+chan('csolta', 3600);
+sendAs('ana', 'csolta', { content: 'antes' });
+const sl = await schedule('csolta', 'solta depois', 2 * M);
+T = sl.send_at + 30 * M; tick();
+ok(waiting(sl.id), '30 min esperando o modo lento');
+run('UPDATE channels SET slowmode=0 WHERE id=?', 'csolta');
+forced.set('csolta', { error: 'Você está enviando mensagens rápido demais' });
+T += M; tick();
+ok(waiting(sl.id), 'desligou e a tentativa levou "rápido demais": continua na fila (o horário dela já tem 31 min)', pending(sl.id)?.error);
+T += 8 * M; tick();
+ok(waiting(sl.id), '8 min depois de liberar: ainda tenta');
+forced.delete('csolta'); T += 15e3; tick();
+ok(!pending(sl.id) && sentText('csolta', 'solta depois'), 'o limite passou: sai');
+const sl2 = await schedule('csolta', 'sempre rápido demais', 2 * M);
+forced.set('csolta', { error: 'Você está enviando mensagens rápido demais' });
+T = sl2.send_at + RETRY_MS + 1e3; tick();
+ok(pending(sl2.id)?.error === 'Você está enviando mensagens rápido demais', 'sem modo lento no caminho: os 10 min continuam contando do horário');
+forced.delete('csolta');
+
 console.log('"mandar agora" com o modo lento ainda correndo');
 chan('cmanual', 300);
 sendAs('ana', 'cmanual', { content: 'antes' });

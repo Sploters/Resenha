@@ -91,7 +91,9 @@ export function mountScheduled(app, d) {
       run('UPDATE scheduled_messages SET tries=tries+1, retry_at=? WHERE id=?', now() + Math.min(SLOW_RETRY_MS, Math.max(1, +r.data.retry_after || 1) * 1000), s.id);
       return r;
     }
-    if (!manual && !slow && r.status === 429 && now() - s.send_at < RETRY_MS) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
+    // outro 429 ("rápido demais"…): 10 min contados do horário ou, se ela esperou o modo lento, de quando ele liberou
+    // (desligar o modo lento com várias na fila solta todas de uma vez; as que passam do limite tentam de novo)
+    if (!manual && !slow && r.status === 429 && now() - (s.retry_at || s.send_at) < RETRY_MS) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
     run('UPDATE scheduled_messages SET error=? WHERE id=?', why, s.id);
     pushList(s.user_id);
     if (!manual) dispatch([s.user_id], 'SCHEDULED_FAILED', { ...obj(get('SELECT * FROM scheduled_messages WHERE id=?', s.id)) });
