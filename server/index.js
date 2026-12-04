@@ -813,7 +813,9 @@ const HTTPS_PORT = Number(process.env.HTTPS_PORT || 3443);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20,
   perMessageDeflate: process.env.WS_DEFLATE === '0' ? false : { threshold: 1024, concurrencyLimit: 4, serverMaxWindowBits: 13, zlibDeflateOptions: { level: 4, memLevel: 7 } } });
 const onUpgrade = (req, socket, head) => {
-  const url = new URL(req.url, 'http://x');
+  // endereço que não vira URL: fecha a conexão sem registrar nada. Fora do express não há tratador de erro: o erro
+  // derrubava o app inteiro e saía impresso com o endereço pedido
+  let url; try { url = new URL(req.url, 'http://x'); } catch { return socket.destroy(); }
   if (url.pathname !== '/gateway' && url.pathname !== '/voz-tunel') return socket.destroy();
   const s = sessions.lookup(url.searchParams.get('token') || '');
   if (!s) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy(); }
