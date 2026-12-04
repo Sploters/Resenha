@@ -281,6 +281,11 @@ function showOutage(q) {
   win.loadFile(path.join(__dirname, 'queda.html'), { query: { server: cfg.server || '', official: srv.OFFICIAL, ...q } });
 }
 const reloads = queda.reloadGuard(); // servidor responde mas a página falha de novo: no máximo 2 recargas por minuto
+// servidor que aceita a conexão e nunca responde (nem erro, nem página): nenhum evento de carga chega e a janela ficava em
+// branco. Navegação da página principal para o servidor sem resposta em LOAD_MS: a mesma conferência (createWindow)
+const LOAD_MS = (process.env.LC_TEST_APPDATA && +process.env.LC_TEST_LOAD_MS) || 15e3;
+let loadWatch = null;
+const stopLoadWatch = () => { clearTimeout(loadWatch); loadWatch = null; };
 let trouble = null;
 // a página principal falhou, voltou com erro HTTP ou não é o app: confere o servidor (algumas tentativas) e
 // - respondeu: recarrega (o tropeço passou) — ou, com keepIfApp, não faz nada;
@@ -397,6 +402,18 @@ function createWindow(forceShow) {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   const sameServer = (url) => { try { return new URL(url).origin === new URL(cfg.server).origin; } catch { return false; } };
   win.webContents.on('will-navigate', (e, url) => { if (!sameServer(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
+  // começou a abrir uma página do servidor: sem resposta (did-navigate) nem falha (did-fail-load) no prazo, confere
+  win.webContents.on('did-start-navigation', (e, u, inPlace, isMain) => {
+    const url = e?.url ?? u, main = e?.isMainFrame ?? isMain, same = e?.isSameDocument ?? inPlace;
+    if (!main || same) return;
+    stopLoadWatch();
+    if (!sameServer(url)) return;
+    loadWatch = setTimeout(() => { loadWatch = null; if (win && !win.isDestroyed()) serverTrouble(`o servidor não respondeu em ${LOAD_MS / 1000} s`); }, LOAD_MS);
+  });
+  // respondeu, falhou ou parou de carregar (o -3 é a troca por outra navegação, que já armou o próprio prazo)
+  for (const ev of ['did-navigate', 'did-stop-loading']) win.webContents.on(ev, stopLoadWatch);
+  win.webContents.on('did-fail-load', (_e, code, _d, _u, isMain) => { if (isMain && code !== -3) stopLoadWatch(); });
+  win.on('closed', stopLoadWatch);
   win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => {
     if (!isMain || code === -3 || url.startsWith('file:')) return;
     if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }

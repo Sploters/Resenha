@@ -5,11 +5,13 @@
 // 3) nome que não existe (DNS) e a internet também sem resposta: não culpa o servidor nem oferece o resenha.io
 // 4) servidor saudável com tropeço (502 nas primeiras respostas): abre normalmente, sem tela de queda
 // 5) página do app aberta com o /api/server-info falhando: a página fica (nunca é trocada)
+// 6) servidor que aceita a conexão e nunca responde (nenhum evento de carga): prazo da navegação e depois a tela de queda
 // Nada vai à internet: a "prova de internet" (o resenha.io respondendo) é um servidor local (LC_TEST_OFFICIAL_PROBE).
 // Uso: node scripts/queda-desktop-test.mjs   (no Linux, com xvfb)
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -37,9 +39,9 @@ function fake(port, mode) {
 }
 const probe = fake(3471, 'alive'); // "o resenha.io respondeu" = a internet funciona
 let run = 0;
-async function openApp(server, { probeUrl = 'http://127.0.0.1:3471' } = {}) {
+async function openApp(server, { probeUrl = 'http://127.0.0.1:3471', env: more = {} } = {}) {
   run++; const appdata = `${process.cwd()}/${DIR}/app${run}`, port = 9340 + run;
-  const env = { ...process.env, XDG_CONFIG_HOME: appdata, APPDATA: appdata, LC_TEST_APPDATA: appdata, LC_TEST_SERVER: server, LC_TEST_OFFICIAL_PROBE: probeUrl, LC_TEST_NO_UPDATE: '1' };
+  const env = { ...process.env, XDG_CONFIG_HOME: appdata, APPDATA: appdata, LC_TEST_APPDATA: appdata, LC_TEST_SERVER: server, LC_TEST_OFFICIAL_PROBE: probeUrl, LC_TEST_NO_UPDATE: '1', ...more };
   const proc = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${appdata}/ud`], { stdio: 'ignore', env });
   let browser; for (let i = 0; i < 40 && !browser; i++) { await sleep(500); try { browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }); } catch { } }
   const close = async () => { try { await browser?.disconnect(); } catch { } proc.kill(); await sleep(800); };
@@ -123,6 +125,16 @@ try {
   const urls5 = (await a.browser.pages()).map((x) => x.url());
   ok(!!app5 && urls5.some((u) => u.startsWith('http://127.0.0.1:3475')) && !urls5.some((u) => u.includes('queda.html')), 'a página do app fica (quem está numa chamada não sai por um tropeço)', urls5);
   await a.close(); noInfo.srv.close();
+
+  console.log('6) servidor que aceita a conexão e nunca responde');
+  const socks = new Set(), hang = net.createServer((c) => { socks.add(c); c.on('error', () => { }); c.on('close', () => socks.delete(c)); }).listen(3476, '127.0.0.1');
+  const t6 = Date.now();
+  a = await openApp('http://127.0.0.1:3476', { env: { LC_TEST_LOAD_MS: '3000' } });
+  p = await outage(a.browser, 60000);
+  const v6 = p && await view(p);
+  ok(!!p && v6.kind === 'down' && /saiu do ar/.test(v6.title), `sem resposta nenhuma: tela "saiu do ar" (em ${Math.round((Date.now() - t6) / 1000)} s), não a janela em branco`, v6 || (await a.browser.pages()).map((x) => x.url()));
+  if (p) ok(v6.mainIsOfficial && v6.other === 'Outro host' && v6.retry === 'Tentar de novo', 'com as mesmas opções', v6);
+  await a.close(); for (const c of socks) c.destroy(); hang.close();
 } catch (e) { console.log('  EXCEÇÃO', e.message); fails++; }
 probe.srv.close();
 console.log(fails ? `\n${fails} FALHA(S)` : '\nQUEDA DESKTOP OK');
