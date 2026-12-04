@@ -7,7 +7,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const electronPath = require('../desktop/node_modules/electron');
 // o app guarda servidor e login em <appData>/Resenha (desktop/main.js) e ignora --user-data-dir: aponta appData para .testdata3
-const testAppData = { XDG_CONFIG_HOME: process.cwd() + '/.testdata3/appdata', APPDATA: process.cwd() + '/.testdata3/appdata' };
+// (no Windows o Electron ignora APPDATA: LC_TEST_APPDATA, lido pelo main.js, garante que o teste nunca use o app instalado)
+const testAppData = { XDG_CONFIG_HOME: process.cwd() + '/.testdata3/appdata', APPDATA: process.cwd() + '/.testdata3/appdata', LC_TEST_APPDATA: process.cwd() + '/.testdata3/appdata' };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 fs.rmSync('.testdata3', { recursive: true, force: true }); fs.rmSync('.testdata2', { recursive: true, force: true });
@@ -22,6 +23,10 @@ try {
   ok(!!page, 'tela de conexão apareceu (sem servidor configurado)');
   await page.screenshot({ path: '.testshots/10-desktop-connect.png' });
   await page.bringToFront(); await page.$eval('#addr', e => { e.value = 'localhost:3222'; }); await page.click('#go');
+  // host novo (hosts recentes, desktop/connect.html): mostra o endereço achado e só conecta depois de confirmar
+  const add = await page.waitForSelector('#add:not([hidden])', { timeout: 15000 }).catch(() => null);
+  ok(!!add && (await page.$eval('#add', e => e.textContent)).includes('http://localhost:3222'), 'host novo: pede confirmação mostrando o endereço');
+  if (add) await add.click();
   let app2; for (let i = 0; i < 30; i++) { await sleep(400); app2 = (await browser.pages()).find(p => p.url().startsWith('http://localhost:3222')); if (app2) break; }
   ok(!!app2, 'conectou ao servidor e carregou o cliente');
   await app2.waitForSelector('#auth .auth-card', { timeout: 8000 });

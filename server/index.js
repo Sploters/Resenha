@@ -37,6 +37,7 @@ import { mountMediaFavs } from './mediafavs.js';
 import { mountImporter } from './importer.js';
 import { mountGifs } from './gifs.js';
 import { mountQrLogin } from './qrlogin.js';
+import { mountHandoff } from './handoff.js';
 import { createWsTickets, legacyTokenUntil } from './wsticket.js';
 import { mountPerf } from './perf.js';
 import { mountUx, uxSeen, uxFirst } from './ux.js';
@@ -595,6 +596,7 @@ const { ipLimited } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS,
 mountSignup(app, { ...core, signup, site, ipLimited, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
 const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1', WS_TOKEN_UNTIL = legacyTokenUntil(DATA_DIR);
 app.post('/api/ws-ticket', auth, (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ ticket: wsTickets.issue((req.headers.authorization || '').replace(/^Bearer /, '')) }); });

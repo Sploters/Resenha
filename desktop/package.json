@@ -44,6 +44,7 @@
       "watchwin.js",
       "watchbridge.js",
       "thumbar.js",
+      "servidor.js",
       "build/thumb-*.png"
     ],
     "win": {

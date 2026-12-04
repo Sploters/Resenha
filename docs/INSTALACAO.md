@@ -99,7 +99,16 @@ deploy. Requer o SFU de voz ativo. Variáveis em [CONFIGURACAO.md](CONFIGURACAO.
 ## App desktop (Windows)
 - **Baixar:** cada mudança em `desktop/` (ou nos programas nativos em `native/`) na `main` gera uma release no GitHub com `Resenha-Setup-<versão>.exe`
   (instalador) e `Resenha-Portable-<versão>.exe`. O servidor também entrega o instalador em `/desktop/download/<instalador>`.
-- **Primeiro uso:** o app pede o endereço do servidor (IP da VPN).
+- **Primeiro uso:** o app mostra a tela de escolha: "Servidor oficial (resenha.io)", a um clique, ou "Outro host" (domínio,
+  IP ou nome da VPN de um servidor próprio; o app confere o endereço e explica o erro). Host novo só entra depois de
+  confirmar o domínio mostrado (em punycode, se tiver acento). Os já usados ficam em **Hosts recentes**, para ninguém
+  redigitar o endereço e cair num host parecido: o resenha.io fixo no topo com o selo "Oficial" (só para essa origem
+  exata) e os outros com o endereço completo e o aviso "servidor de terceiros". Cada host tem o próprio login; remover um
+  da lista apaga também o login e os dados guardados dele. Endereços antigos do oficial já migrados não aparecem. Se a
+  página de um servidor pedir a troca de host, o app pergunta antes, mostrando o endereço completo (em punycode) e o aviso
+  de terceiros; sem a confirmação, nada muda. Para mudar depois: Configurações →
+  Trocar servidor, ou o ícone da bandeja → Trocar servidor. Quem tinha salvo um endereço antigo do servidor oficial passa
+  sozinho para o resenha.io ([CONFIGURACAO.md](CONFIGURACAO.md#endereço-oficial-e-endereços-antigos)).
 - **Atualizar:** os apps procuram a versão nova ao abrir e de hora em hora e mostram "Atualizar agora / Depois"; só
   instalam o que tem a assinatura certa. Com o repositório privado, o servidor precisa de uma chave somente leitura
   (`github-token.txt` na pasta de dados ou `GITHUB_TOKEN`). Detalhes, versão mínima para entrar nas calls e relatório de
