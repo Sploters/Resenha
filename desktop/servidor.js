@@ -94,4 +94,21 @@ function checkInput(input) {
   return { ok: true, value: scheme ? u.origin : u.host };
 }
 
-module.exports = { OFFICIAL, OLD_TUNNEL, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, checkInput };
+// Hosts recentes (T7) na tela de escolha: acesso rápido para ninguém redigitar o endereço e cair num host falso ou
+// parecido. O oficial fica sempre no topo (a tela o desenha à parte; o selo "Oficial" vale só para a origem exata
+// https://resenha.io). Aqui ficam só os outros, mais recente primeiro, como origem completa (domínio com acento sai em
+// punycode, como o new URL() normaliza). Endereços antigos já migrados para o oficial não entram.
+const MAX_RECENT = 8;
+function recentList({ recent = [], migrated = [], current = '' } = {}) {
+  const out = [], skip = new Set((Array.isArray(migrated) ? migrated : []).map(originOf));
+  for (const u of [...(Array.isArray(recent) ? recent : []), current]) {
+    const o = originOf(u);
+    if (!o || o === OFFICIAL || skip.has(o) || out.includes(o)) continue;
+    out.push(o);
+  }
+  return out.slice(0, MAX_RECENT);
+}
+const addRecent = (recent, url) => { const o = originOf(url); const rest = recentList({ recent }).filter((x) => x !== o); return o && o !== OFFICIAL ? [o, ...rest].slice(0, MAX_RECENT) : rest; };
+const removeRecent = (recent, url) => { const o = originOf(url); return recentList({ recent }).filter((x) => x !== o); };
+
+module.exports = { OFFICIAL, OLD_TUNNEL, MAX_RECENT, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, checkInput, recentList, addRecent, removeRecent };

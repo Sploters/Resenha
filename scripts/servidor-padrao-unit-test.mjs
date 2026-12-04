@@ -91,50 +91,99 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   good('umbrel', 'umbrel'); good('http://[::1]:3000', 'http://[::1]:3000');
   badIn('', /Digite o endereço/); badIn('   ', /Digite o endereço/); badIn('meu servidor', /espaços/); badIn('ftp://x.com', /https:\/\//);
   badIn('https://user:senha@x.com', /usuário e a senha/); badIn('-x.com', /inválido/); badIn('a..b', /inválido/); badIn('x_y.com', /inválido/); badIn('https://', /inválido/);
+  good('exämple.com', 'xn--exmple-cua.com');
+
+  // hosts recentes (T7): sem o oficial (fica fixo à parte), sem os endereços antigos já migrados, origem completa
+  const T7 = ['https://b.exemplo:3443', 'https://exämple.com', 'https://resenha.io', 'lixo', 'https://b.exemplo:3443/x', 'https://velho.trycloudflare.com'];
+  let rl = srv.recentList({ recent: T7, migrated: ['https://velho.trycloudflare.com'], current: 'https://salvo.exemplo' });
+  ok(JSON.stringify(rl) === JSON.stringify(['https://b.exemplo:3443', 'https://xn--exmple-cua.com', 'https://salvo.exemplo']), 'recentes: sem o oficial, sem repetição, sem lixo, sem o endereço já migrado; com o servidor salvo; em punycode', rl);
+  rl = srv.recentList({ recent: [], current: 'https://resenha.io' });
+  ok(rl.length === 0, 'só o oficial: nenhum recente (o oficial nunca entra na lista removível)');
+  rl = srv.addRecent(['https://a.exemplo', 'https://b.exemplo'], 'https://b.exemplo/convite/x');
+  ok(JSON.stringify(rl) === JSON.stringify(['https://b.exemplo', 'https://a.exemplo']), 'usar de novo um host: ele vai para o topo', rl);
+  ok(JSON.stringify(srv.addRecent(['https://a.exemplo'], 'https://resenha.io')) === JSON.stringify(['https://a.exemplo']), 'o oficial não entra nos recentes');
+  ok(srv.addRecent(Array.from({ length: 20 }, (_, i) => `https://h${i}.exemplo`), 'https://novo.exemplo').length === srv.MAX_RECENT, `no máximo ${srv.MAX_RECENT} recentes`);
+  ok(JSON.stringify(srv.removeRecent(['https://a.exemplo', 'https://b.exemplo'], 'https://a.exemplo')) === JSON.stringify(['https://b.exemplo']), 'remover tira só aquele host');
 }
 
-// ---------- desktop/connect.html: tela de escolha (roda o script da página com um DOM falso) ----------
+// ---------- desktop/connect.html: tela de escolha e hosts recentes (roda o script da página com um DOM falso) ----------
 {
   const html = read('desktop/connect.html'), script = (html.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
   const srv = exists('desktop/servidor.js') ? require('../desktop/servidor.js') : null;
-  const page = (query, found) => {
-    const els = {}, calls = { test: [], save: [] }; let focused = null;
+  const tick = () => new Promise((r) => setTimeout(r, 20));
+  const textOf = (e) => (e ? (e.textContent || '') + (e.children || []).map(textOf).join(' ') : '');
+  const page = (query, found, { removeHost } = {}) => {
+    const els = {}, calls = { test: [], save: [], remove: [] }; let focused = null;
+    const mk = (props) => ({ textContent: '', value: '', className: '', title: '', disabled: false, hidden: false, on: {}, children: [], ...props,
+      addEventListener(t, f) { this.on[t] = f; }, focus() { focused = this.id || this.title || this.className; },
+      append(...c) { this.children.push(...c); }, replaceChildren(...c) { this.children = c; } });
     for (const id of [...html.matchAll(/\bid="([\w-]+)"/g)].map((m) => m[1])) {
-      els[id] = { id, textContent: '', value: '', className: '', disabled: false, hidden: /\bhidden\b/.test(html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`))?.[0] || ''), on: {},
-        addEventListener(t, f) { this.on[t] = f; }, focus() { focused = this.id; } };
+      const tag = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`))?.[0] || '';
+      els[id] = mk({ id, hidden: /\bhidden\b/.test(tag) });
     }
     const lcDesktop = {
       testServer: async (input) => { calls.test.push(input); if (srv) { const c = srv.checkInput(input); if (!c.ok) return { error: c.error }; } return found(input); },
       saveServer: async (url) => { calls.save.push(url); return true; },
+      removeHost: async (url) => { calls.remove.push(url); return removeHost ? removeHost(url) : []; },
     };
-    vm.runInNewContext(script, { document: { getElementById: (id) => els[id] || null }, location: { search: '?' + new URLSearchParams(query) }, URLSearchParams, lcDesktop, console });
-    return { els, calls, focused: () => focused };
+    vm.runInNewContext(script, { document: { getElementById: (id) => els[id] || null, createElement: (tag) => mk({ tag }) }, location: { search: '?' + new URLSearchParams(query) }, URLSearchParams, lcDesktop, console });
+    const rows = () => (els.hosts?.children || []).map((r) => ({ pick: r.children[0], del: r.children[1], text: textOf(r) }));
+    return { els, calls, rows, focused: () => focused };
   };
-  const up = (u) => ({ url: /^https?:\/\//.test(u) ? u.replace(/\/+$/, '') : 'https://' + u, name: 'Resenha' });
-  let p = page({ current: '', official: 'https://resenha.io' }, up);
-  ok(p.els.official && /Servidor oficial \(resenha\.io\)/.test(p.els.official.textContent), 'primeira abertura: botão "Servidor oficial (resenha.io)"', p.els.official?.textContent);
+  const up = (u) => ({ url: srv ? (srv.originOf(/^https?:\/\//.test(u) ? u : 'https://' + u)) : u, name: 'Resenha' });
+  const O = 'https://resenha.io';
+  let p = page({ current: '', official: O }, up);
+  ok(p.els.offname?.textContent === 'resenha.io' && /id="official"[^>]*>[\s\S]{0,120}class="badge">Oficial</.test(html), 'oficial no topo: resenha.io com o selo "Oficial"', p.els.offname?.textContent);
   ok(p.focused() === 'official', 'primeira abertura: o servidor oficial já vem selecionado (Enter conecta)');
-  ok(p.els.addr && /outro host/i.test(html) && p.els.prev?.hidden === true, 'campo "Outro host"; sem endereço anterior, sem o botão de voltar');
+  ok(p.els.addr && /outro host/i.test(html) && p.els.recent?.hidden === true && p.rows().length === 0, 'primeira abertura: campo "Outro host" e nenhum host recente');
   await p.els.official?.on.click?.();
-  ok(p.calls.test.join() === 'https://resenha.io' && p.calls.save.join() === 'https://resenha.io', 'um clique no oficial: testa e salva https://resenha.io', p.calls);
-  p = page({ official: 'https://resenha.io' }, () => null);
+  ok(p.calls.test.join() === O && p.calls.save.join() === O, 'um clique no oficial: testa e salva https://resenha.io, sem pedir confirmação', p.calls);
+  p = page({ official: O }, () => null);
   await p.els.official?.on.click?.();
   ok(p.calls.save.length === 0 && /servidor oficial \(resenha\.io\) não respondeu/i.test(p.els.msg?.textContent) && /err/.test(p.els.msg?.className) && !p.els.official.disabled, 'oficial fora do ar: erro claro, nada salvo, botões liberados', p.els.msg?.textContent);
-  p = page({ official: 'https://resenha.io' }, up);
+  p = page({ official: O }, up);
   p.els.addr.value = ''; await p.els.go?.on.click?.();
   ok(p.calls.save.length === 0 && /Digite o endereço/.test(p.els.msg?.textContent) && /err/.test(p.els.msg?.className), 'outro host vazio: erro claro', p.els.msg?.textContent);
   p.els.addr.value = 'ftp://x.com'; await p.els.go?.on.click?.();
   ok(p.calls.save.length === 0 && /https:\/\//.test(p.els.msg?.textContent), 'outro host inválido: erro claro', p.els.msg?.textContent);
-  p.els.addr.value = 'meu.exemplo.com'; p.els.addr?.on.keydown?.({ key: 'Enter' }); await new Promise((r) => setTimeout(r, 20));
-  ok(p.calls.save.join() === 'https://meu.exemplo.com', 'outro host válido (Enter): procura e salva o endereço encontrado', p.calls);
-  p = page({ official: 'https://resenha.io' }, () => null);
+  p = page({ official: O }, () => null);
   p.els.addr.value = 'meu.exemplo.com'; await p.els.go?.on.click?.();
   ok(p.calls.save.length === 0 && /Nenhum servidor Resenha encontrado/.test(p.els.msg?.textContent), 'outro host sem servidor: erro claro', p.els.msg?.textContent);
-  p = page({ current: 'https://resenha.io', official: 'https://resenha.io', previous: 'https://x.trycloudflare.com' }, up);
-  ok(p.els.prev?.hidden === false && /x\.trycloudflare\.com/.test(p.els.prev.textContent) && p.els.addr.value === '', 'trocar servidor depois da migração: botão para usar o endereço anterior', p.els.prev);
-  p.els.prev?.on.click?.(); ok(p.els.addr.value === 'https://x.trycloudflare.com', 'o botão preenche o outro host com o endereço anterior');
-  p = page({ current: 'https://100.64.1.2:3443', official: 'https://resenha.io' }, up);
-  ok(p.els.addr.value === 'https://100.64.1.2:3443' && p.focused() === 'addr', 'trocar servidor com outro host salvo: o campo vem preenchido');
+
+  // T7.5: host novo só entra depois de confirmar o domínio mostrado
+  p = page({ official: O }, up);
+  p.els.addr.value = 'meu.exemplo.com'; p.els.addr?.on.keydown?.({ key: 'Enter' }); await tick();
+  ok(p.calls.save.length === 0 && p.els.add?.hidden === false && /https:\/\/meu\.exemplo\.com/.test(p.els.add.textContent) && /https:\/\/meu\.exemplo\.com/.test(p.els.msg?.textContent) && /terceiros/.test(p.els.msg.textContent), 'host novo: não conecta direto; mostra o domínio e o aviso de terceiros para confirmar', { add: p.els.add, msg: p.els.msg?.textContent });
+  await p.els.add?.on.click?.();
+  ok(p.calls.save.join() === 'https://meu.exemplo.com' && p.els.add.hidden === true, 'confirmou: salva o host mostrado', p.calls);
+  p = page({ official: O }, up);
+  p.els.addr.value = 'meu.exemplo.com'; await p.els.go?.on.click?.(); p.els.addr.value = 'outro.exemplo.com'; p.els.addr.on.input?.(); await p.els.add?.on.click?.();
+  ok(p.calls.save.length === 0 && p.els.add.hidden === true, 'mudou o endereço depois de achar: a confirmação anterior perde o valor', p.calls);
+  p = page({ official: O }, up);
+  p.els.addr.value = 'exämple.com'; await p.els.go?.on.click?.();
+  ok(p.calls.test[0] === 'exämple.com' && /https:\/\/xn--exmple-cua\.com/.test(p.els.add?.textContent) && !/ä/.test(p.els.add?.textContent), 'domínio com caractere especial: confirmação em punycode', p.els.add?.textContent);
+  p = page({ official: O }, up);
+  p.els.addr.value = 'resenha.io'; await p.els.go?.on.click?.();
+  ok(p.calls.save.join() === O && p.els.add?.hidden === true, 'digitou resenha.io: é o oficial, conecta sem a confirmação de terceiros', p.calls);
+
+  // T7.1, T7.2, T7.4: lista com o oficial fixo e os hosts recentes
+  const H = ['https://xn--exmple-cua.com', 'https://100.64.1.2:3443', 'https://resenha.io.evil.com'];
+  p = page({ current: H[1], official: O, hosts: JSON.stringify([O, ...H]) }, up, { removeHost: (u) => H.filter((x) => x !== u) });
+  let rows = p.rows();
+  ok(p.els.recent?.hidden === false && rows.length === 3 && rows.map((r) => r.pick?.title).join() === H.join(), 'hosts recentes: só os de terceiros (o oficial fica fixo à parte, nunca duplicado)', rows.map((r) => r.text));
+  ok(rows.every((r) => /servidor de terceiros/.test(r.text) && !/Oficial/.test(r.text)), 'cada host recente mostra "servidor de terceiros" e nunca o selo "Oficial" (nem resenha.io.evil.com)', rows.map((r) => r.text));
+  ok(rows[0].text.includes('https://xn--exmple-cua.com') && rows[1].text.includes('https://100.64.1.2:3443'), 'endereço completo, com porta e em punycode', rows.map((r) => r.text));
+  ok(p.els.addr.value === '', 'servidor salvo já está na lista: o campo não vem preenchido');
+  await rows[1].pick.on.click();
+  ok(p.calls.test.join() === H[1] && p.calls.save.join() === H[1], 'um clique num host recente: conecta sem redigitar e sem pedir confirmação de novo', p.calls);
+  p = page({ official: O, hosts: JSON.stringify(H) }, up, { removeHost: (u) => H.filter((x) => x !== u) });
+  rows = p.rows();
+  await rows[0].del.on.click();
+  ok(p.calls.remove.length === 0 && /Confirmar/.test(rows[0].del.textContent) && /login guardado/.test(p.els.msg?.textContent), 'remover: o primeiro clique só pede confirmação (avisa que apaga o login)', { del: rows[0].del.textContent, msg: p.els.msg?.textContent });
+  await rows[0].del.on.click();
+  ok(p.calls.remove.join() === H[0] && p.rows().length === 2 && !p.rows().some((r) => r.pick.title === H[0]) && /apagado/.test(p.els.msg?.textContent), 'remover confirmado: pede ao app para tirar e apagar o login, e a lista se redesenha', { calls: p.calls, msg: p.els.msg?.textContent });
+  ok(!/id="official"[^>]*>[\s\S]{0,200}Remover/.test(html) && !/removeHost\(OFFICIAL\)/.test(script), 'o oficial não tem botão de remover');
+  ok(!/lcDesktop\.(useOfficial|removeHost)\([^)]*\)[\s\S]{0,40}saveServer/.test(script) && !/token|localStorage/.test(script), 'a tela de escolha não lê nem passa sessão de um host para outro');
 }
 
 // ---------- desktop/main.js e preload.js: ligações (sem Electron, pelo código) ----------
@@ -149,6 +198,17 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   ok(/sendSync\('take-store', location\.origin\)/.test(pre) && /localStorage\.getItem\(k\) === null\) localStorage\.setItem\(k, v\)/.test(pre), 'preload grava só o que ainda não existe no oficial');
   ok(/useOfficial: \(o\) => ipcRenderer\.invoke\('use-official'/.test(pre), 'a página tem lcDesktop.useOfficial');
   ok(/cfg\.keepServer = srv\.originOf\(url\)/.test(main), 'outro host escolhido à mão fica guardado como escolha (não migra sozinho)');
+  // T7: hosts recentes
+  const rm = main.match(/ipcMain\.handle\('remove-host'[\s\S]*?\n\}\);/)?.[0] || '';
+  ok(/e\.sender !== liveWin\(\)\?\.webContents \|\| !String\(e\.sender\.getURL\(\)\)\.startsWith\('file:'\)\) return null/.test(rm), 'remover host: só a tela de escolha (arquivo local) pode pedir, nunca a página de um servidor');
+  ok(/if \(!o \|\| o === srv\.OFFICIAL\) return hostsList\(\)/.test(rm), 'remover host: o oficial nunca sai');
+  ok(/session\.defaultSession\.clearStorageData\(\{ origin: o \}\)/.test(rm), 'remover host: apaga o login e os dados guardados daquela origem exata');
+  ok(/srv\.originOf\(cfg\.server\) === o\) cfg\.server = ''/.test(rm), 'remover o host salvo: a próxima abertura volta à tela de escolha');
+  ok(/removeHost: \(url\) => ipcRenderer\.invoke\('remove-host', url\)/.test(pre), 'a tela de escolha tem lcDesktop.removeHost');
+  const sv = main.match(/ipcMain\.handle\('save-server'[\s\S]*?\n\}\);/)?.[0] || '';
+  ok(/^\s*pendingStore = null;/m.test(sv) && /cfg\.recentHosts = srv\.addRecent\(cfg\.recentHosts, url\)/.test(sv), 'escolher um host: nada de outro host vem junto, e ele entra nos recentes');
+  ok(/cfg\.migratedOrigins = \[\.\.\.new Set\(\[\.\.\.\(cfg\.migratedOrigins \|\| \[\]\), srv\.originOf\(from\)\]\)\]/.test(main) && /cfg\.recentHosts = srv\.removeRecent\(cfg\.recentHosts, from\)/.test(main), 'migração: o endereço antigo sai dos recentes e não volta');
+  ok(/hosts: JSON\.stringify\(hostsList\(\)\)/.test(main) && /srv\.recentList\(\{ recent: cfg\.recentHosts, migrated: cfg\.migratedOrigins, current: cfg\.server \}\)/.test(main), 'a tela de escolha recebe os recentes sem os migrados');
 }
 
 // ---------- server/handoff.js: passagem de sessão com código de uso único ----------

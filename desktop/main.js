@@ -192,6 +192,9 @@ function readOld(origin) {
 let pendingStore = null, movedNotice = null;
 function applyOfficial(from, store, why) {
   cfg.migratedFrom = { from: srv.originOf(from), at: Date.now(), session: !!store };
+  // endereço antigo já migrado: sai dos hosts recentes e não volta para lá (T7)
+  cfg.migratedOrigins = [...new Set([...(cfg.migratedOrigins || []), srv.originOf(from)])].slice(-20);
+  cfg.recentHosts = srv.removeRecent(cfg.recentHosts, from);
   cfg.server = srv.OFFICIAL; delete cfg.keepServer; delete cfg.serverIp; saveCfg();
   pendingStore = store && Object.keys(store).length ? { origin: srv.OFFICIAL, store } : null;
   movedNotice = { session: !!pendingStore };
@@ -222,9 +225,11 @@ function showMovedNotice() {
 // ---------- janela ----------
 function showConnect(error) {
   if (!win) createWindow(true);
-  const previous = cfg.migratedFrom?.from && cfg.migratedFrom.from !== cfg.server ? cfg.migratedFrom.from : '';
-  win.loadFile(path.join(__dirname, 'connect.html'), { query: { current: cfg.server, error: error || '', official: srv.OFFICIAL, previous } });
+  win.loadFile(path.join(__dirname, 'connect.html'), { query: { current: cfg.server, error: error || '', official: srv.OFFICIAL, hosts: JSON.stringify(hostsList()) } });
 }
+// hosts recentes da tela de escolha (fora o oficial, que a tela põe fixo no topo); o servidor salvo de quem já usava o app
+// entra também
+const hostsList = () => srv.recentList({ recent: cfg.recentHosts, migrated: cfg.migratedOrigins, current: cfg.server });
 function loadServer() {
   if (!cfg.server) return showConnect();
   trustedHosts.add(serverHost());
@@ -619,6 +624,19 @@ ipcMain.handle('use-official', (e, o) => {
     loadServer(); return { ok: true, why: d.why };
   })().finally(() => { asking = null; }));
 });
+// tela de escolha: tirar um host dos recentes apaga também o login e tudo que o app guardou dessa origem (armazenamento,
+// cookies, cache de páginas). O oficial não sai. Só a própria tela de escolha (arquivo local) pode pedir. Devolve a lista
+ipcMain.handle('remove-host', async (e, url) => {
+  if (e.sender !== liveWin()?.webContents || !String(e.sender.getURL()).startsWith('file:')) return null;
+  const o = srv.originOf(url);
+  if (!o || o === srv.OFFICIAL) return hostsList();
+  cfg.recentHosts = srv.removeRecent(cfg.recentHosts, o);
+  if (srv.originOf(cfg.server) === o) cfg.server = ''; // era o salvo: a próxima abertura volta à tela de escolha
+  if (cfg.keepServer === o) delete cfg.keepServer;
+  saveCfg();
+  try { await session.defaultSession.clearStorageData({ origin: o }); log('host removido dos recentes; dados apagados:', o); } catch (err) { log('host removido; falha ao apagar os dados', o, err.message); }
+  return hostsList();
+});
 // a página do oficial pede (uma vez) o que veio do endereço antigo; preload.js grava só o que ainda não existe
 ipcMain.on('take-store', (e, origin) => {
   const p = pendingStore;
@@ -627,9 +645,16 @@ ipcMain.on('take-store', (e, origin) => {
 });
 ipcMain.handle('save-server', async (_e, url) => {
   cfg.server = url;
+  // sessão e senha nunca passam de um host para outro: o que veio de uma migração só vale para ela (applyOfficial)
+  pendingStore = null;
   // outro host escolhido à mão na tela de escolha: a pessoa quer este; mesmo que seja um endereço antigo do servidor
-  // oficial, o app não o troca sozinho pelo resenha.io (só com o clique em "Ir para", na página)
-  if (srv.kind(url) === 'official') delete cfg.keepServer; else { cfg.keepServer = srv.originOf(url); pendingStore = null; }
+  // oficial, o app não o troca sozinho pelo resenha.io (só com o clique em "Ir para", na página). Entra nos hosts recentes
+  if (srv.kind(url) === 'official') delete cfg.keepServer;
+  else {
+    cfg.keepServer = srv.originOf(url);
+    cfg.recentHosts = srv.addRecent(cfg.recentHosts, url);
+    if (cfg.migratedOrigins) cfg.migratedOrigins = cfg.migratedOrigins.filter((o) => o !== srv.originOf(url)); // escolhido de novo à mão
+  }
   // guarda o certificado que a pessoa acabou de confirmar (autoassinado); válido de verdade não precisa
   const p = probed.get((() => { try { return new URL(url).origin; } catch { return ''; } })());
   if (p) {
