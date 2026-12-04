@@ -8,7 +8,7 @@ import { createClipStats } from '../clipstats.js';
 import { trimWebm, keyframeTimes } from '../../public/webm.js';
 
 export function mountClips(app, d) {
-  const { auth, wrap, wrapA, bad, clean, db, all, get, run, newId, P, can, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, getUser, userPub, audit, unlinkIfUnused, UPLOAD_DIR } = d;
+  const { auth, wrap, wrapA, bad, clean, db, all, get, run, newId, P, can, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, getUser, userPub, audit, unlinkIfUnused, UPLOAD_DIR } = d;
   // ---------- Galeria de clipes ----------
   const CLIP_URL = /^\/files\/[a-f0-9]{24}\.(webm|mp4)\/[^/]{1,300}$/; // devolvido pelo /api/upload
   // engajamento (visualizações qualificadas, curtidas, compartilhamentos, retenção), ranking semanal e recomendações: server/clipstats.js
@@ -51,6 +51,7 @@ export function mountClips(app, d) {
     title = title || `Clipe de ${who}`;
     const mid = newId(), now = Date.now();
     run('INSERT INTO messages(id,channel_id,author_id,content,created_at,attachments) VALUES(?,?,?,?,?,?)', mid, ch.id, uid, `🎬 Clipe de ${secs}s da transmissão de ${who}`, now, JSON.stringify([{ url, name, size, type: url.endsWith('.mp4') ? 'video/mp4' : 'video/webm' }]));
+    slow.mark(ch, uid);
     run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', uid, ch.id, mid);
     const cid = newId();
     run('INSERT INTO clips(id,guild_id,channel_id,message_id,author_id,streamer_id,title,url,size,secs,has_audio,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', cid, ch.guild_id, ch.id, mid, uid, streamer, title, url, size, secs, audio ? 1 : 0, now);
@@ -66,6 +67,7 @@ export function mountClips(app, d) {
     const url = String(req.body.url || ''), secs = Math.max(1, Math.min(600, Math.round(+req.body.secs || 0)));
     if (!CLIP_URL.test(url) || !fs.existsSync(path.join(UPLOAD_DIR, url.split('/')[2]))) return bad(res, 'Vídeo do clipe inválido');
     const streamer = req.body.streamer_id && getUser(String(req.body.streamer_id)) ? String(req.body.streamer_id) : null;
+    { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal (o clipe vira mensagem no chat)
     res.json(createClip(req.uid, ch, { url, name: clean(req.body.name, 200) || 'clipe.webm', size: Math.max(0, +req.body.size || 0), secs, streamer, title: clean(req.body.title, 100), audio: req.body.has_audio !== false }));
   }));
   // quadros-chave de um clipe (onde um corte pode começar), calculados uma vez por arquivo
@@ -94,6 +96,7 @@ export function mountClips(app, d) {
     const fname = crypto.randomBytes(12).toString('hex') + '.webm', secs = Math.max(1, Math.round((r.endMs - r.startMs) / 1000));
     await fs.promises.writeFile(path.join(UPLOAD_DIR, fname), r.bytes);
     const name = `clipe-${secs}s-cortado.webm`, streamer = c.streamer_id && getUser(c.streamer_id) ? c.streamer_id : null;
+    { const left = slow.wait(ch, req.uid); if (left) { fs.promises.unlink(path.join(UPLOAD_DIR, fname)).catch(() => { }); return slow.refuse(res, left); } } // modo lento: conferido logo antes de postar (depois dos await)
     res.json({ ...createClip(req.uid, ch, { url: `/files/${fname}/${name}`, name, size: r.bytes.length, secs, streamer, title: clean(req.body.title, 100) || (c.title + ' (cortado)').slice(0, 100), audio: !!c.has_audio }), start_ms: r.startMs, end_ms: r.endMs });
   }));
   // lista da galeria do servidor: todos | meus | favoritos, busca no título/nome, mais novos primeiro, 30 por página

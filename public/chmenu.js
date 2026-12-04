@@ -14,6 +14,7 @@ import { roomSettingsFields, roomTeamItems } from './voicerooms.js';
 import { playInviteModal } from './callinvite.js';
 import { openInNewTab } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
+import { SLOW_STEPS, slowLabel } from './slowmode.js';
 // "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
 export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
 // Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:
@@ -153,11 +154,15 @@ export function channelSettings(g, c) {
   };
   if (manageRoles) draw();
   const room = c.type === 2 ? roomSettingsFields(c) : null; // limite de pessoas e senha da sala
+  // modo lento (public/slowmode.js, server/slowmode.js): intervalo entre mensagens de cada pessoa; quem modera não tem limite
+  const slowSel = [0, 2, 5, 11, 15, 16, 17].includes(c.type) && h('select', [...new Set([...SLOW_STEPS, c.slowmode || 0])].sort((a, b) => a - b)
+    .map(v => h('option', { value: String(v), selected: v === (c.slowmode || 0) }, v ? slowLabel(v) : 'Desligado')));
   const folder = cat ? folderFields(g, c) : null; // cor, ícone e canais dentro
   folder?.bindName(name);
   const body = h('div', h('label.f', cat ? 'Nome da categoria' : 'Nome do canal', name),
     room?.el, folder?.el,
     (cat || [0, 2, 5, 15, 16, 17].includes(c.type)) && h('label.f', cat ? 'Descrição' : 'Tópico', topic),
+    slowSel && h('label.f', 'Modo lento', slowSel, h('small.mut', { style: { display: 'block', marginTop: '4px' } }, 'Tempo que cada pessoa espera entre uma mensagem e a próxima neste canal. Quem modera não tem limite.')),
     parentSel && h('label.f', 'Categoria', parentSel),
     manageRoles && h('div.f', h('div.chp-title', 'Permissões'), cat && h('small.mut', { style: { display: 'block', marginBottom: '8px' } }, 'Valem para todos os canais sincronizados desta categoria.'), permBox));
   if (parentSel) parentSel.addEventListener('change', () => { if (synced) { const pc = parentCat(); if (pc) ows = load(pc.id); else { synced = false; ows = load(c.id); } draw(); } });
@@ -165,6 +170,7 @@ export function channelSettings(g, c) {
     [{ label: 'Excluir', cls: 'red', fn: async () => { if (await confirmBox(cat ? 'Excluir categoria' : 'Excluir canal', `Excluir ${c.name}?${cat ? ' Os canais dela ficam sem categoria.' : ''}`, 'Excluir')) await tryApi('DELETE', `/channels/${c.id}`); } }, { label: 'Cancelar', cls: 'link' },
      { label: 'Salvar', fn: async () => {
        const patch = { name: name.value, topic: topic.value, ...(room ? room.patch() : {}), ...(folder ? folder.patch() : {}) }; if (parentSel) patch.parent_id = parentSel.value || null;
+       if (slowSel && +slowSel.value !== (c.slowmode || 0)) patch.slowmode = +slowSel.value;
        if (!await tryApi('PATCH', `/channels/${c.id}`, patch)) return false;
        if (folder && !await folder.applyKids(c.id)) return false;
        if (manageRoles && wantSync && parentCat()) { if (!await tryApi('PUT', `/channels/${c.id}/perms`, { sync: true })) return false; }

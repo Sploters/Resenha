@@ -85,6 +85,7 @@ import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
 import { mountPolls } from './routes/polls.js';
 import { mountClips } from './routes/clips.js';
+import { createSlowMode } from './slowmode.js';
 import { mountDms } from './routes/dms.js';
 import { mountUsers } from './routes/users.js';
 import { mountTranslate } from './routes/translate.js';
@@ -132,7 +133,7 @@ function rpgPost(voiceCid, p) {
   if (!vc || !ch || ch.guild_id !== vc.guild_id || [1, 2, 4, 11, 15, 17].includes(ch.type) || !chp.chCan(ch, p.uid, CH.SEND)) return;
   // as mesmas travas do chat (castigo, regras não aceitas, rápido demais, envio limitado pela reputação): barrado, a
   // rolagem vale na mesa, só não vai para o canal
-  if (timedOut(ch.guild_id, p.uid) || onbSvc?.mustAccept(ch.guild_id, p.uid) || reputation.slowWait(ch.guild_id, p.uid) || !rateOk(p.uid)) return;
+  if (timedOut(ch.guild_id, p.uid) || onbSvc?.mustAccept(ch.guild_id, p.uid) || reputation.slowWait(ch.guild_id, p.uid) || slow.wait(ch, p.uid) || !rateOk(p.uid)) return; // modo lento do canal: idem
   const atts = [];
   if (p.img && isFileUrl(p.img) && chp.chCan(ch, p.uid, CH.ATTACH)) {
     const fname = path.basename(p.img.split('/')[2] || ''), fp = path.join(UPLOAD_DIR, fname), ext = (/\.(\w+)$/.exec(fname)?.[1] || '').toLowerCase();
@@ -144,6 +145,7 @@ function rpgPost(voiceCid, p) {
   const content = p.img && !atts.length && /^https:\/\//.test(p.img) ? `${p.content}\n${p.img}` : p.content;
   const mid = newId();
   run('INSERT INTO messages(id,channel_id,author_id,content,created_at,attachments) VALUES(?,?,?,?,?,?)', mid, ch.id, p.uid, content, Date.now(), JSON.stringify(atts));
+  slow.mark(ch, p.uid);
   run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', p.uid, ch.id, mid);
   dispatch(channelAudience(ch), 'MESSAGE_CREATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', mid)), guild_id: ch.guild_id, mentions: [] });
 }
@@ -582,7 +584,10 @@ const msglog = mountMsgLog(app, { auth, wrap, bad, db, all, get, run, newId, can
 // essa entrada vale uma vez, por 30 s, só para aquela sala. Ao sair, não volta mais (a sala nem aparece para ela)
 const movePass = new Map();
 const allowMove = (uid, cid) => { movePass.set(uid, { cid, until: Date.now() + 30e3 }); setTimeout(() => { if (movePass.get(uid)?.cid === cid && movePass.get(uid).until <= Date.now()) movePass.delete(uid); }, 31e3).unref(); };
+// modo lento por canal (server/slowmode.js): quem modera não tem limite
+const slow = createSlowMode({ get, exempt: (gid, uid) => can(gid, uid, P.ADMIN | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.MODERATE) });
 const core = {
+  slow,
   allowMove,
   msglog, vrooms,
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
@@ -654,8 +659,8 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
-const forum = mountForum(app, { auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
+eventsSvc = mountEvents(app, { slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+const forum = mountForum(app, { slow, auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
 mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
 mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channelAudience, canAccessChannel, can, P, userPub, clean, audit }); // histórico do Discord

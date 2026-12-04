@@ -12,6 +12,7 @@ import { translateOutgoing } from './translate.js';
 import { protectFiles, encryptFile } from './e2ee.js';
 import { renderSchedBar } from './scheduled.js';
 import { $, gwSend, renderSoftmute } from './gateway.js';
+import { slowLeft, slowLabel, slowSent, slowRefused, renderSlowBar } from './slowmode.js';
 import { freePostTop } from './mainview.js';
 import { renderMessages, msgEl } from './chat.js';
 import { plusMenu } from './msgcards.js';
@@ -134,7 +135,7 @@ export function composer(ch, label) {
   extrasBtn.addEventListener('mouseenter', () => { if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
   extrasBtn.addEventListener('mouseleave', () => { if (cxOpen()) cxLater(); });
   extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
-  const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
+  const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
     h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn) }, icon('plus', 24)), fileIn, ta, cnt,
       extrasBtn));
   // ir para a primeira mensagem: canto de baixo, logo acima do campo; só aparece depois de rolar para cima
@@ -144,7 +145,7 @@ export function composer(ch, label) {
   // para quando a pessoa rola
   topBtn.classList.add('nofade'); setTimeout(() => topBtn.classList.remove('nofade'), 1500);
   setTimeout(() => {
-    renderReplyBar(); renderPendingPrev(); renderSoftmute(); renderSchedBar(); if (ta.value) { grow(); count(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    renderReplyBar(); renderPendingPrev(); renderSoftmute(); renderSlowBar(); renderSchedBar(); if (ta.value) { grow(); count(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // sala de voz: o chat não pega o foco sozinho, senão a tecla de push-to-talk (uma letra, por padrão V) vira texto
     // em vez de abrir o microfone; para escrever, é só clicar no campo
     if (ch.type !== 2) ta.focus();
@@ -282,6 +283,8 @@ async function sendMsg(ta, ch) {
   let content = ta.value; const atts = S.pending.filter(p => p.state === 'ok');
   if (S.pending.some(p => p.state === 'up')) return toast('Aguarde o envio dos anexos…');
   if (!content.trim() && !atts.length) return;
+  // modo lento: antes da hora não envia; o texto e os anexos ficam onde estão (public/slowmode.js)
+  { const left = slowLeft(ch); if (left) { renderSlowBar(); return toast(`Modo lento: espere ${slowLabel(left)} para mandar outra mensagem neste canal. O texto continua no campo.`, true); } }
   const typed = content; content = resolveMentions(ta, content);
   if (S.prefs.cleanLinks !== false) content = cleanLinks(content); // tira utm_*, fbclid, si=… dos links
   if (/^\$[a-z]{2,3}(-[A-Z]{2})?\s/.test(content)) {
@@ -294,10 +297,12 @@ async function sendMsg(ta, ch) {
   try {
     const t0 = performance.now(), r = await api('POST', `/channels/${ch.id}/messages`, body); freePending(sent); dropGhost(ghost);
     timing('msg_send', performance.now() - t0); // telemetria: do Enter até o servidor confirmar
+    slowSent(ch);
     if (r?.slow_wait && ch.guild_id) { (S.slowUntil ||= {})[ch.guild_id] = Date.now() + r.slow_wait * 1000; renderSoftmute(); } // limitado: mostra quando pode mandar a próxima
   }
   catch (e) { // falhou: devolve o texto e os anexos (antes os anexos sumiam)
     dropGhost(ghost); toast(e.message, true); ta.value = typed; saveDraft(ch.id, typed);
+    if (e.data?.slowmode) slowRefused(ch, e.data.retry_after); // modo lento: o texto já voltou ao campo (acima)
     if (e.data?.softmute && ch.guild_id) { (S.slowUntil ||= {})[ch.guild_id] = Date.now() + e.data.retry_after * 1000; renderSoftmute(); }
     if (S.view.cid === ch.id) { S.pending = [...sent, ...S.pending]; renderPendingPrev(); } else freePending(sent);
   }

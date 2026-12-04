@@ -290,6 +290,7 @@
     "sharekey-test": 8,
     "side-blank-menu-test": 6,
     "signup-invite-test": 6,
+    "slowmode-test": 45,
     "smoke-test": 1,
     "speaking-server-test": 43,
     "speaking-ssrc-test": 28,

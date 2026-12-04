@@ -10,7 +10,7 @@ import { uxFirst } from '../ux.js';
 import { linksOf } from '../media.js';
 
 export function mountMessages(app, d) {
-  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
+  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
   // Messages
   app.get('/api/channels/:id/messages', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
@@ -152,6 +152,7 @@ export function mountMessages(app, d) {
     if (!rateOk(req.uid)) return bad(res, 'Você está enviando mensagens rápido demais', 429);
     { const wait = reputation.slowWait(ch.guild_id, req.uid); // soft-mute da reputação: 1 mensagem a cada N segundos
       if (wait) return res.status(429).json({ error: `Envio limitado pela comunidade: espere ${wait >= 60 ? Math.ceil(wait / 60) + ' min' : wait + ' s'} para a próxima mensagem`, retry_after: wait, softmute: true }); }
+    { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal (server/slowmode.js); recusada não reinicia o contador
     const mc = messageContent(req.body.content, ch); if (mc.error) return bad(res, mc.error);
     const content = mc.content; // protegida (e2ee:…): o servidor guarda e repassa sem conseguir ler (server/e2ee.js)
     const atts = (Array.isArray(req.body.attachments) ? req.body.attachments : []).slice(0, 10)
@@ -195,6 +196,7 @@ export function mountMessages(app, d) {
     const id = newId();
     run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
       id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
+    slow.mark(ch, req.uid); // no mesmo trecho síncrono da conferência: dois envios ao mesmo tempo não passam juntos
     if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
     const row = get('SELECT * FROM messages WHERE id=?', id);
     const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
