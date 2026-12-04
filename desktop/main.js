@@ -7,7 +7,7 @@ const { createFrontWatch } = require('./frontwatch');
 let frontWatch = null; // janela coberta por um jogo em tela cheia (desktop/frontwatch.js)
 const updSplash = require('./updsplash');
 const srv = require('./servidor'); // servidor oficial (resenha.io), migração dos endereços antigos e tela de escolha
-const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -661,7 +661,20 @@ ipcMain.on('take-store', (e, origin) => {
   if (p && e.sender === liveWin()?.webContents && origin === p.origin) { pendingStore = null; e.returnValue = p.store; return; }
   e.returnValue = null;
 });
-ipcMain.handle('save-server', async (_e, url) => {
+ipcMain.handle('save-server', async (e, url) => {
+  const w = liveWin();
+  if (!w || e.sender !== w.webContents) return false;
+  // só a tela de escolha local (arquivo do app) troca direto. A página de um servidor só troca com a confirmação da pessoa
+  // (srv.switchPrompt: domínio em punycode e aviso de terceiros); sem ela, nada muda
+  if (!String(e.sender.getURL()).startsWith('file:')) {
+    const p = srv.switchPrompt(url);
+    if (!p) return false;
+    if (p.origin === srv.originOf(cfg.server)) return true; // já é este: nada a trocar
+    const { response } = await dialog.showMessageBox(w, { type: 'warning', title: 'Trocar de servidor', message: p.message, detail: p.detail, buttons: p.buttons, defaultId: 0, cancelId: 0, noLink: true });
+    log('servidor: a página pediu a troca para', p.origin, response === 1 ? '-> confirmada' : '-> cancelada');
+    if (response !== 1) return false;
+    url = p.origin;
+  }
   cfg.server = url;
   // sessão e senha nunca passam de um host para outro: o que veio de uma migração só vale para ela (applyOfficial)
   pendingStore = null;

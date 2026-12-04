@@ -146,4 +146,19 @@ function recentList({ recent = [], migrated = [], current = '' } = {}) {
 const addRecent = (recent, url) => { const o = originOf(url); const rest = recentList({ recent }).filter((x) => x !== o); return o && o !== OFFICIAL ? [o, ...rest].slice(0, MAX_RECENT) : rest; };
 const removeRecent = (recent, url) => { const o = originOf(url); return recentList({ recent }).filter((x) => x !== o); };
 
-module.exports = { OFFICIAL, OLD_TUNNEL, MAX_RECENT, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, carrySession, checkInput, recentList, addRecent, removeRecent };
+// Troca de servidor pedida pela PÁGINA de um servidor (lcDesktop.saveServer fora da tela de escolha local): só com a
+// confirmação da pessoa, como o "Adicionar" da tela de escolha (T7): o endereço completo em punycode e, se não for a
+// origem exata https://resenha.io, o aviso de servidor de terceiros. Devolve o texto da pergunta, ou null (endereço
+// inválido: nada muda). A tela de escolha local (file:) troca sem esta pergunta: ela já confirmou o host novo.
+function switchPrompt(url) {
+  const o = originOf(url); if (!o) return null;
+  const official = o === OFFICIAL;
+  return {
+    origin: o, official, buttons: ['Cancelar', official ? 'Trocar para o oficial' : `Trocar para ${o}`],
+    message: official ? `Trocar para o servidor oficial (${o})?` : `Trocar para ${o}?`,
+    detail: (official ? 'Este é o servidor oficial do Resenha.' : `É um servidor de terceiros, não o oficial (${OFFICIAL}). Confira o endereço letra por letra antes de entrar com a sua conta: um endereço parecido pode ser um servidor falso.`)
+      + ' O pedido veio da página do servidor aberto agora. Se você não pediu esta troca, clique em Cancelar: nada muda.',
+  };
+}
+
+module.exports = { OFFICIAL, OLD_TUNNEL, MAX_RECENT, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, carrySession, checkInput, recentList, addRecent, removeRecent, switchPrompt };

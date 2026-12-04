@@ -163,7 +163,8 @@ contêiner (o link fixo cai por alguns segundos).
 recria sem `TUNEL=criar`. Para voltar só ao rápido: `docker rm -f resenha-tunnel-fixo` (o link fixo sai do ar).
 
 ## Endereço oficial e endereços antigos
-Com o endereço oficial definido (`PUBLIC_URL`, que o deploy tira do link fixo, ou o campo do painel de administração), o
+Com o endereço oficial definido (`PUBLIC_URL`, que o deploy tira do link fixo, ou o campo "Endereço oficial" do painel de
+administração, que vale acima do `PUBLIC_URL` quando preenchido: confira-o antes do deploy), o
 servidor o informa em `/api/server-info` (`public_url`) e:
 - **Convites e links** (`/invite/<código>` de servidor, `/convite/<código>` de cadastro, links de canal, mensagem e clipe)
   saem com ele, de qualquer endereço em que a pessoa esteja. Servidores sem endereço oficial continuam usando o endereço
@@ -173,8 +174,11 @@ servidor o informa em `/api/server-info` (`public_url`) e:
   redireciona sozinho, e o convite só aparece se o oficial responder naquela hora: o endereço antigo continua sendo o
   acesso de reserva. Quem está logado continua logado: a página antiga gera um código de uso único (60 s,
   `POST /api/session-handoff`, `server/handoff.js`) que vai no fragmento da URL (`#handoff=…`, que o navegador não manda a
-  servidor nenhum), e o oficial o troca por uma sessão nova e o apaga da URL na hora (`public/official.js`). A chave da
-  sessão nunca vai na URL; a sessão do endereço antigo continua valendo.
+  servidor nenhum). O oficial o apaga da URL na hora e pergunta "Entrar como <nome> (@usuário)?" (`POST
+  /api/session-handoff/peek`, que não gasta o código); só com o sim troca o código por uma sessão nova; com o "Não", o
+  código é descartado (`/discard`) e a pessoa entra com a própria conta. Quem já está logado no oficial nunca troca de
+  conta por um link (o código é descartado). Assim, um link com o código de outra conta não loga ninguém nela sem ver o
+  nome (`public/official.js`). A chave da sessão nunca vai na URL; a sessão do endereço antigo continua valendo.
 - **No app desktop** (desde a versão com a tela de escolha), quem tem salvo um endereço antigo passa sozinho para o
   oficial, com um aviso curto e o botão "Usar outro host" (`desktop/servidor.js`):
   - túnel `trycloudflare.com`: decidido ao abrir. Se ele responde e se declara o oficial, o app troca e tenta levar a

@@ -3,8 +3,8 @@
 //   ir ao oficial. Não redireciona sozinho: o endereço antigo continua sendo o acesso de reserva. O convite só aparece se
 //   o oficial responder agora (sem isso, nada muda) e nunca no próprio oficial (sem loop).
 // - "Ir para resenha.io" leva o mesmo link (convite /invite/… ou /convite/…) e, para quem está logado, um código de uso
-//   único no fragmento (#handoff=…, que não vai a servidor nenhum): no oficial, a página troca o código por uma sessão e o
-//   apaga da URL (server/handoff.js). A chave da sessão nunca vai na URL, e o código só é gerado em página HTTPS.
+//   único no fragmento (#handoff=…, que não vai a servidor nenhum): no oficial, a página apaga o código da URL, pergunta
+//   "Entrar como <conta>?" e só com o sim troca o código por uma sessão (server/handoff.js). A chave da sessão nunca vai na URL, e o código só é gerado em página HTTPS.
 // - O destino é sempre o endereço oficial que o servidor informa (public_url): nada da URL aberta escolhe para onde ir
 //   (sem redirecionamento aberto). Do link só passam um caminho de convite (/invite/…, /convite/…) e uma tela do app (#/…).
 // - No app desktop com a função (lcDesktop.useOfficial, desktop/main.js), a página pede a troca sozinha ao abrir: o app
@@ -40,14 +40,43 @@ export function readHandoff(hash) {
   return { code: m[1], to: ROUTE.test(to) ? to : '' };
 }
 
-// no boot da página oficial: troca o código por uma sessão (se ainda não houver uma) e tira o código da URL na hora
-export async function takeHandoff(S, { loc = location, hist = history, storage = localStorage, fetchFn = fetch } = {}) {
+// "Entrar como <conta>?" antes de criar a sessão (um link com o código de outra conta não loga ninguém nela sem a pessoa
+// ver o nome). who = { username, display_name }. Resolve true só no clique em "Entrar como @…"
+export function askAccount(who, { doc = document } = {}) {
+  return new Promise((resolve) => {
+    const el = (tag, css, text) => { const e = doc.createElement(tag); if (css) e.style.cssText = css; if (text) e.textContent = text; return e; };
+    const name = who.display_name && who.display_name !== who.username ? `${who.display_name} (@${who.username})` : `@${who.username}`;
+    const back = el('div', 'position:fixed;inset:0;z-index:2147482001;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:16px');
+    back.id = 'lc-handoff'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-labelledby', 'lc-handoff-t');
+    const card = el('div', 'background:#313338;color:#dbdee1;border-radius:8px;padding:24px;max-width:440px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.5);font:15px/1.45 "Segoe UI","Noto Sans",sans-serif');
+    const title = el('h2', 'margin:0 0 10px;color:#f2f3f5;font-size:20px;overflow-wrap:anywhere', `Entrar como ${name}?`); title.id = 'lc-handoff-t';
+    const p = el('p', 'margin:0 0 18px', 'Este link entra nessa conta aqui, sem senha. Se não foi você que clicou agora em "Ir para" no endereço antigo, ou se a conta não é sua, clique em "Não": nada muda e você entra com a sua conta.');
+    const row = el('div', 'display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end');
+    const btn = (text, primary) => el('button', `border:0;border-radius:4px;padding:10px 16px;font:inherit;cursor:pointer;color:#fff;background:${primary ? '#5865f2' : '#4e5058'};overflow-wrap:anywhere`, text);
+    const no = btn('Não', false), yes = btn(`Entrar como @${who.username}`, true);
+    const end = (v) => { back.remove(); resolve(v); };
+    no.onclick = () => end(false); yes.onclick = () => end(true);
+    row.append(no, yes); card.append(title, p, row); back.append(card); doc.body.append(back);
+    no.focus(); // o padrão (Enter) é o seguro: não entrar
+  });
+}
+
+// no boot da página oficial: tira o código da URL na hora, pergunta "Entrar como …?" e só então troca o código por uma
+// sessão. Já logado aqui: nunca troca de conta por um link (o código é descartado e a sessão daqui fica).
+// Recusou, ou o código não vale mais: descarta e a pessoa entra com a própria conta.
+export async function takeHandoff(S, { loc = location, hist = history, storage = localStorage, fetchFn = fetch, ask = askAccount } = {}) {
   const h = readHandoff(loc.hash);
   if (!h) return false;
   try { hist.replaceState(null, '', loc.pathname + loc.search + h.to); } catch { /* sem history: segue */ }
-  if (S.token) return false; // já logado aqui: a sessão daqui vale; o código vence sozinho em 60 s
+  const post = (what) => fetchFn(`/api/session-handoff/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: h.code }) });
+  const drop = async () => { try { await post('discard'); } catch { /* vence sozinho em 60 s */ } };
+  if (S.token) { await drop(); return false; }
   try {
-    const r = await fetchFn('/api/session-handoff/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: h.code }) });
+    const p = await post('peek');
+    const who = p.ok ? await p.json() : null;
+    if (!who || typeof who.username !== 'string' || !who.username) return false;
+    if (!(await ask(who))) { await drop(); return false; }
+    const r = await post('redeem');
     const j = r.ok ? await r.json() : null;
     if (!j || typeof j.token !== 'string' || !j.token) return false;
     S.token = j.token; try { storage.setItem('lc_token', j.token); } catch { /* sem armazenamento: vale nesta aba */ }

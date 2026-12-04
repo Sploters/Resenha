@@ -250,6 +250,19 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   ok(/removeHost: \(url\) => ipcRenderer\.invoke\('remove-host', url\)/.test(pre), 'a tela de escolha tem lcDesktop.removeHost');
   const sv = main.match(/ipcMain\.handle\('save-server'[\s\S]*?\n\}\);/)?.[0] || '';
   ok(/^\s*pendingStore = null;/m.test(sv) && /cfg\.recentHosts = srv\.addRecent\(cfg\.recentHosts, url\)/.test(sv), 'escolher um host: nada de outro host vem junto, e ele entra nos recentes');
+  // a página de um servidor (lcDesktop.saveServer fora da tela de escolha local) só troca o host com a confirmação
+  const ask = sv.indexOf('srv.switchPrompt(url)'), set = sv.indexOf('cfg.server = url;');
+  ok(/if \(!w \|\| e\.sender !== w\.webContents\) return false;/.test(sv) && /if \(!String\(e\.sender\.getURL\(\)\)\.startsWith\('file:'\)\) \{/.test(sv) && ask > 0 && set > ask
+    && /dialog\.showMessageBox\(w, \{[^}]*defaultId: 0, cancelId: 0/.test(sv) && /if \(response !== 1\) return false;\s*url = p\.origin;/.test(sv), 'página de um servidor pedindo a troca: pergunta antes (Cancelar é o padrão) e, sem confirmação, nada muda');
+  const srv = exists('desktop/servidor.js') ? require('../desktop/servidor.js') : { switchPrompt: () => undefined };
+  for (const u of ['https://exämple.com:8443/x?y', 'https://resenha.io.evil.com']) {
+    const p = srv.switchPrompt(u);
+    ok(p && !p.official && /servidor de terceiros/.test(p.detail) && p.message.includes(p.origin) && p.buttons[0] === 'Cancelar' && /^https:\/\/[\x21-\x7e]+$/.test(p.origin), `troca pedida pela página (${u}): endereço completo em punycode e aviso de terceiros`, p);
+  }
+  ok(srv.switchPrompt('https://exämple.com:8443/x')?.origin ==='https://xn--exmple-cua.com:8443', 'domínio com acento aparece em punycode');
+  const offp = srv.switchPrompt('https://resenha.io/convite/abc');
+  ok(offp?.official && offp.origin === 'https://resenha.io' && !/terceiros/.test(offp.detail), 'origem exata do oficial: sem aviso de terceiros (mas ainda pergunta)', offp);
+  for (const u of ['javascript:alert(1)', 'file:///c:/x', '', 'nada']) ok(srv.switchPrompt(u) === null, `troca pedida pela página para endereço inválido (${u || 'vazio'}): nada muda`);
   ok(/cfg\.migratedOrigins = \[\.\.\.new Set\(\[\.\.\.\(cfg\.migratedOrigins \|\| \[\]\), srv\.originOf\(from\)\]\)\]/.test(main) && /cfg\.recentHosts = srv\.removeRecent\(cfg\.recentHosts, from\)/.test(main), 'migração: o endereço antigo sai dos recentes e não volta');
   ok(/hosts: JSON\.stringify\(hostsList\(\)\)/.test(main) && /srv\.recentList\(\{ recent: cfg\.recentHosts, migrated: cfg\.migratedOrigins, current: cfg\.server \}\)/.test(main), 'a tela de escolha recebe os recentes sem os migrados');
 }
@@ -261,10 +274,11 @@ if (!exists('server/handoff.js')) { ok(false, 'server/handoff.js existe'); } els
   const routes = [], app = { use: (p, f) => routes.push({ use: true, p, fns: [f] }), post: (p, ...fns) => routes.push({ p, fns }) };
   const bad = (res, error, code = 400) => res.status(code).json({ error });
   const auth = (req, res, next) => (req.headers.authorization === 'Bearer T1' ? ((req.uid = 'u1'), next()) : bad(res, 'Não autenticado', 401));
-  mountHandoff(app, { auth, wrap: (f) => f, bad, ipLimited: () => false, clean: (s) => String(s || '').slice(0, 200), createSession: (uid, agent) => { sessions.push({ uid, agent }); return 'nova-' + uid + '-' + sessions.length; }, handoff: createHandoff({ now: () => now }) });
+  mountHandoff(app, { auth, wrap: (f) => f, bad, ipLimited: () => false, clean: (s) => String(s || '').slice(0, 200), createSession: (uid, agent) => { sessions.push({ uid, agent }); return 'nova-' + uid + '-' + sessions.length; },
+    whoIs: (uid) => (uid === 'u1' ? { username: 'ana', display_name: 'Ana', password_hash: 'x' } : null), handoff: createHandoff({ now: () => now }) });
   const call = async (p, { body, token } = {}) => {
     const req = { path: p, body, headers: { 'user-agent': 'Teste', ...(token ? { authorization: 'Bearer ' + token } : {}) } };
-    const res = { code: 200, headers: {}, body: null, set(k, v) { this.headers[k] = v; return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    const res = { code: 200, headers: {}, body: null, set(k, v) { this.headers[k] = v; return this; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } };
     const chain = routes.filter((r) => (r.use ? p.startsWith(r.p) : r.p === p)).flatMap((r) => r.fns);
     const run = async (i) => { if (i < chain.length) await chain[i](req, res, () => run(i + 1)); };
     await run(0); return res;
@@ -284,7 +298,20 @@ if (!exists('server/handoff.js')) { ok(false, 'server/handoff.js existe'); } els
   ok(r.code === 410 && sessions.length === 1, 'código vencido (60 s): recusado', r);
   for (const b of [{}, { code: 'curto' }, { code: 'x'.repeat(30) + '!' }, { code: 123 }]) ok((await call('/api/session-handoff/redeem', { body: b })).code === 400, `código malformado recusado (${JSON.stringify(b)})`);
   ok((await call('/api/session-handoff/redeem', { body: { code: 'a'.repeat(32) } })).code === 410, 'código desconhecido recusado');
-  ok(/mountHandoff\(app, \{ auth, wrap, bad, ipLimited, clean, createSession: sessions\.create \}\)/.test(read('server/index.js')), 'o servidor monta a rota');
+  // "Entrar como …?": a página vê a conta do código sem gastá-lo; recusou, o código é descartado
+  const c3 = (await call('/api/session-handoff', { token: 'T1' })).body.code;
+  r = await call('/api/session-handoff/peek', { body: { code: c3 } });
+  ok(r.code === 200 && r.body?.username === 'ana' && r.body.display_name === 'Ana' && Object.keys(r.body).length === 2 && sessions.length === 1, '"Entrar como …?": mostra só o nome da conta do código, sem criar sessão', r);
+  ok((await call('/api/session-handoff/peek', { body: { code: c3 } })).code === 200, 'ver a conta não gasta o código');
+  r = await call('/api/session-handoff/discard', { body: { code: c3 } });
+  ok(r.code === 204, 'respondeu "Não": o código é descartado', r);
+  r = await call('/api/session-handoff/redeem', { body: { code: c3 } });
+  ok(r.code === 410 && sessions.length === 1, 'código descartado não vira sessão', r);
+  ok((await call('/api/session-handoff/peek', { body: { code: c3 } })).code === 410, 'código descartado nem mostra mais a conta');
+  const c4 = (await call('/api/session-handoff', { token: 'T1' })).body.code; now += 61e3;
+  ok((await call('/api/session-handoff/peek', { body: { code: c4 } })).code === 410, 'código vencido: não mostra a conta');
+  ok((await call('/api/session-handoff/peek', { body: { code: 'curto' } })).code === 400 && (await call('/api/session-handoff/discard', { body: { code: 123 } })).code === 400, 'peek e discard recusam código malformado');
+  ok(/mountHandoff\(app, \{ auth, wrap, bad, ipLimited, clean, createSession: sessions\.create, whoIs: \(uid\) => \{ const u = getUser\(uid\); return u \? \{ username: u\.username, display_name: u\.display_name \} : null; \} \}\)/.test(read('server/index.js')), 'o servidor monta a rota (e o "Entrar como" mostra só usuário e nome)');
 }
 
 // ---------- public/official.js: convite no endereço antigo, destino, código no fragmento ----------
@@ -302,19 +329,23 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
   ok(t === `https://resenha.io/#handoff=${code}&to=${encodeURIComponent('#/123/456')}`, 'logado: o código vai no fragmento (nunca a chave da sessão)', t);
   ok(o.officialTarget({ pub: P, handoff: 'curto<script>' }) === 'https://resenha.io/' && o.officialTarget({ pub: P, hash: '#"><img>' }) === 'https://resenha.io/', 'código ou tela malformados ficam de fora');
   ok(JSON.stringify(o.readHandoff(`#handoff=${code}&to=${encodeURIComponent('#/1/2')}`)) === JSON.stringify({ code, to: '#/1/2' }) && o.readHandoff('#/1/2') === null, 'lê o código e a tela do fragmento');
-  const take = async (S, ok2 = true) => {
-    const seen = { fetch: [], replaced: null, stored: null };
+  const take = async (S, ok2 = true, answer = true) => {
+    const seen = { fetch: [], replaced: null, stored: null, asked: [] };
     const r = await o.takeHandoff(S, { loc: { hash: `#handoff=${code}&to=${encodeURIComponent('#/1/2')}`, pathname: '/invite/abc123', search: '' }, hist: { replaceState: (_s, _t, u) => { seen.replaced = u; } },
-      storage: { setItem: (k, v) => { seen.stored = [k, v]; } }, fetchFn: async (u, opt) => { seen.fetch.push([u, JSON.parse(opt.body)]); return { ok: ok2, json: async () => ({ token: 'nova' }) }; } });
-    return { r, ...seen };
+      storage: { setItem: (k, v) => { seen.stored = [k, v]; } }, ask: async (who) => { seen.asked.push(who); return answer; },
+      fetchFn: async (u, opt) => { seen.fetch.push([u, JSON.parse(opt.body)]); const what = u.split('/').pop(); return { ok: ok2, json: async () => (what === 'peek' ? { username: 'ana', display_name: 'Ana' } : { token: 'nova' }) }; } });
+    return { r, ...seen, urls: seen.fetch.map((f) => f[0].replace('/api/session-handoff/', '')).join(',') };
   };
   let S = { token: null }, x = await take(S);
-  ok(x.r && S.token === 'nova' && x.stored?.join() === 'lc_token,nova' && x.fetch[0]?.[0] === '/api/session-handoff/redeem' && x.fetch[0][1].code === code, 'no oficial: troca o código por uma sessão e guarda', x);
+  ok(x.r && S.token === 'nova' && x.stored?.join() === 'lc_token,nova' && x.urls === 'peek,redeem' && x.fetch.every((f) => f[1].code === code), 'no oficial: mostra a conta, a pessoa confirma e só então o código vira sessão', x);
+  ok(x.asked.length === 1 && x.asked[0].username === 'ana', 'pergunta "Entrar como …?" com a conta do código ANTES de criar a sessão', x.asked);
   ok(x.replaced === '/invite/abc123#/1/2', 'o código sai da URL na hora (fica o convite e a tela)', x.replaced);
+  S = { token: null }; x = await take(S, true, false);
+  ok(!x.r && S.token === null && x.stored === null && x.urls === 'peek,discard', 'respondeu "Não" (link de outra conta): nenhuma sessão, e o código é descartado', x);
   S = { token: 'ja-logado' }; x = await take(S);
-  ok(!x.r && x.fetch.length === 0 && S.token === 'ja-logado' && x.replaced === '/invite/abc123#/1/2', 'já logado no oficial: não usa o código e não muda a sessão', x);
+  ok(!x.r && x.urls === 'discard' && x.asked.length === 0 && S.token === 'ja-logado' && x.stored === null && x.replaced === '/invite/abc123#/1/2', 'já logado no oficial: nunca troca de conta por um link (o código é descartado e a sessão fica)', x);
   S = { token: null }; x = await take(S, false);
-  ok(!x.r && S.token === null && x.stored === null, 'código recusado (vencido): fica sem sessão e pede login', x);
+  ok(!x.r && S.token === null && x.stored === null && x.asked.length === 0 && x.urls === 'peek', 'código recusado (vencido): nem pergunta, fica sem sessão e pede login', x);
 
   // app desktop novo no endereço antigo: pede a troca sozinho; o convite só aparece se o app não trocou
   const fakeWin = (desk) => ({ location: { origin: 'https://x.trycloudflare.com', host: 'x.trycloudflare.com', pathname: '/', hash: '' }, localStorage: { getItem: () => null, setItem() { } }, sessionStorage: { getItem: () => null }, lcDesktop: desk });
@@ -357,6 +388,15 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
   ok(g.shown && g.calls.length === 0 && g.href === 'https://resenha.io/', 'página http: não gera código (a pessoa entra de novo no oficial)', g);
   g = await clickGo('https:', null);
   ok(g.calls.length === 0 && g.href === 'https://resenha.io/', 'sem estar logado: vai sem código', g);
+  // a pergunta "Entrar como …?" de verdade (DOM falso): mostra o nome e o @usuário como texto; "Não" recusa, o outro aceita
+  for (const [label, want] of [['Não', false], ['Entrar como @ana', true]]) {
+    const doc = fakeDoc();
+    const pr = o.askAccount({ username: 'ana', display_name: '<img src=x onerror=alert(1)>' }, { doc });
+    const t = doc.els.find((e) => e.tag === 'h2'), b = doc.els.find((e) => e.tag === 'button' && e.textContent === label);
+    b?.onclick?.();
+    const got = await pr;
+    ok(got === want && t?.textContent === 'Entrar como <img src=x onerror=alert(1)> (@ana)?' && !('innerHTML' in (t || {})), `"Entrar como …?": nome e @usuário como texto; "${label}" -> ${want}`, { got, title: t?.textContent });
+  }
   // app desktop numa instalação com endereço oficial próprio: o app responde 'other'; o clique abre a troca de servidor e
   // nunca pede a troca para o resenha.io
   {
