@@ -273,7 +273,9 @@ if (!exists('server/handoff.js')) { ok(false, 'server/handoff.js existe'); } els
   let now = 1e12; const sessions = [];
   const routes = [], app = { use: (p, f) => routes.push({ use: true, p, fns: [f] }), post: (p, ...fns) => routes.push({ p, fns }) };
   const bad = (res, error, code = 400) => res.status(code).json({ error });
-  const auth = (req, res, next) => (req.headers.authorization === 'Bearer T1' ? ((req.uid = 'u1'), next()) : bad(res, 'Não autenticado', 401));
+  // chave longa: com "T1", o código aleatório de 32 caracteres às vezes continha "T1" por acaso e o teste falhava (~0,8%)
+  const TOK = 'chave-da-sessao-do-teste-que-nao-cabe-no-codigo-0123456789';
+  const auth = (req, res, next) => (req.headers.authorization === 'Bearer ' + TOK ? ((req.uid = 'u1'), next()) : bad(res, 'Não autenticado', 401));
   mountHandoff(app, { auth, wrap: (f) => f, bad, ipLimited: () => false, clean: (s) => String(s || '').slice(0, 200), createSession: (uid, agent) => { sessions.push({ uid, agent }); return 'nova-' + uid + '-' + sessions.length; },
     whoIs: (uid) => (uid === 'u1' ? { username: 'ana', display_name: 'Ana', password_hash: 'x' } : null), handoff: createHandoff({ now: () => now }) });
   const call = async (p, { body, token } = {}) => {
@@ -285,21 +287,21 @@ if (!exists('server/handoff.js')) { ok(false, 'server/handoff.js existe'); } els
   };
   let r = await call('/api/session-handoff');
   ok(r.code === 401 && sessions.length === 0, 'sem estar logado: não gera código', r);
-  r = await call('/api/session-handoff', { token: 'T1' });
+  r = await call('/api/session-handoff', { token: TOK });
   const code = r.body?.code;
   ok(r.code === 200 && /^[\w-]{32}$/.test(code || '') && r.headers['Cache-Control'] === 'no-store', 'logado: código aleatório de uso único, sem cache', r);
-  ok(!JSON.stringify(r.body).includes('T1'), 'o código não contém a chave da sessão');
+  ok(!JSON.stringify(r.body).includes(TOK), 'o código não contém a chave da sessão');
   r = await call('/api/session-handoff/redeem', { body: { code } });
   ok(r.code === 200 && r.body?.token === 'nova-u1-1' && sessions[0]?.agent === 'Teste', 'no oficial: o código vira uma sessão NOVA da mesma conta', r);
   r = await call('/api/session-handoff/redeem', { body: { code } });
   ok(r.code === 410 && sessions.length === 1, 'o mesmo código não vale duas vezes', r);
-  const c2 = (await call('/api/session-handoff', { token: 'T1' })).body.code; now += 61e3;
+  const c2 = (await call('/api/session-handoff', { token: TOK })).body.code; now += 61e3;
   r = await call('/api/session-handoff/redeem', { body: { code: c2 } });
   ok(r.code === 410 && sessions.length === 1, 'código vencido (60 s): recusado', r);
   for (const b of [{}, { code: 'curto' }, { code: 'x'.repeat(30) + '!' }, { code: 123 }]) ok((await call('/api/session-handoff/redeem', { body: b })).code === 400, `código malformado recusado (${JSON.stringify(b)})`);
   ok((await call('/api/session-handoff/redeem', { body: { code: 'a'.repeat(32) } })).code === 410, 'código desconhecido recusado');
   // "Entrar como …?": a página vê a conta do código sem gastá-lo; recusou, o código é descartado
-  const c3 = (await call('/api/session-handoff', { token: 'T1' })).body.code;
+  const c3 = (await call('/api/session-handoff', { token: TOK })).body.code;
   r = await call('/api/session-handoff/peek', { body: { code: c3 } });
   ok(r.code === 200 && r.body?.username === 'ana' && r.body.display_name === 'Ana' && Object.keys(r.body).length === 2 && sessions.length === 1, '"Entrar como …?": mostra só o nome da conta do código, sem criar sessão', r);
   ok((await call('/api/session-handoff/peek', { body: { code: c3 } })).code === 200, 'ver a conta não gasta o código');
@@ -308,7 +310,7 @@ if (!exists('server/handoff.js')) { ok(false, 'server/handoff.js existe'); } els
   r = await call('/api/session-handoff/redeem', { body: { code: c3 } });
   ok(r.code === 410 && sessions.length === 1, 'código descartado não vira sessão', r);
   ok((await call('/api/session-handoff/peek', { body: { code: c3 } })).code === 410, 'código descartado nem mostra mais a conta');
-  const c4 = (await call('/api/session-handoff', { token: 'T1' })).body.code; now += 61e3;
+  const c4 = (await call('/api/session-handoff', { token: TOK })).body.code; now += 61e3;
   ok((await call('/api/session-handoff/peek', { body: { code: c4 } })).code === 410, 'código vencido: não mostra a conta');
   ok((await call('/api/session-handoff/peek', { body: { code: 'curto' } })).code === 400 && (await call('/api/session-handoff/discard', { body: { code: 123 } })).code === 400, 'peek e discard recusam código malformado');
   ok(/mountHandoff\(app, \{ auth, wrap, bad, ipLimited, clean, createSession: sessions\.create, whoIs: \(uid\) => \{ const u = getUser\(uid\); return u \? \{ username: u\.username, display_name: u\.display_name \} : null; \} \}\)/.test(read('server/index.js')), 'o servidor monta a rota (e o "Entrar como" mostra só usuário e nome)');

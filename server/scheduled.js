@@ -4,8 +4,10 @@
 // campo mostra as agendadas daquele canal (editar, mandar agora, cancelar).
 //
 // Regras: até MAX_PENDING agendadas por pessoa, de 1 min a 30 dias; só texto (anexos ficam para depois); se o envio
-// falhar por limite de velocidade, tenta de novo nos próximos minutos; se falhar por regra (perdeu a permissão, saiu do
-// servidor…), fica na lista com o motivo e a pessoa é avisada (SCHEDULED_FAILED).
+// falhar por limite de velocidade, tenta de novo nos próximos minutos (no modo lento do canal, espera o intervalo inteiro
+// dele, até 6 h, e sai assim que liberar ou o modo lento for desligado); se falhar por regra (perdeu a permissão, saiu do
+// servidor…), fica na lista com o motivo e a pessoa é avisada (SCHEDULED_FAILED). "Mandar agora" barrado pelo modo
+// lento só responde 429: a agendada continua no horário dela.
 //
 // Rotas:
 //   GET    /api/scheduled                         as minhas (com o canal)
@@ -17,7 +19,8 @@
 export const MAX_PENDING = 50, MAX_MS = 30 * 864e5, MAX_LEN = 4000, RETRY_MS = 10 * 60e3;
 
 export function mountScheduled(app, d) {
-  const { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs, now = () => Date.now(), log = console.log } = d;
+  // slowOf(canal) = intervalo do modo lento que vale para o canal, em segundos (0 = desligado; server/slowmode.js)
+  const { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs, slowOf = () => 0, now = () => Date.now(), log = console.log } = d;
   const MIN_MS = +process.env.SCHEDULED_MIN_MS || 60e3, TICK_MS = +process.env.SCHEDULED_TICK_MS || 15e3; // só os testes mudam (scripts/scheduled-test.mjs)
   db.exec(`CREATE TABLE IF NOT EXISTS scheduled_messages(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, content TEXT NOT NULL, reply_to TEXT, send_at INTEGER NOT NULL,
@@ -78,8 +81,11 @@ export function mountScheduled(app, d) {
   function deliver(s, manual = false) {
     const r = sendAs(s.user_id, s.channel_id, { content: s.content, ...(s.reply_to ? { reply_to: s.reply_to, reply_ping: s.reply_ping !== 0 } : {}) });
     if (r.status === 200) { run('DELETE FROM scheduled_messages WHERE id=?', s.id); pushList(s.user_id); return r; }
-    const why = r.data?.error || 'Não deu para enviar';
-    if (!manual && r.status === 429 && now() - s.send_at < RETRY_MS) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
+    const why = r.data?.error || 'Não deu para enviar', slow = r.status === 429 && r.data?.slowmode === true;
+    if (manual && slow) return r; // "mandar agora" cedo demais: avisa e mantém a agendada como estava
+    // modo lento: a janela cresce com o intervalo do canal (lido agora: mudou ou desligou no meio, vale o novo)
+    const limit = RETRY_MS + (slow ? Math.max(0, +slowOf(s.channel_id) || 0) * 1000 : 0);
+    if (!manual && r.status === 429 && now() - s.send_at < limit) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
     run('UPDATE scheduled_messages SET error=? WHERE id=?', why, s.id);
     pushList(s.user_id);
     if (!manual) dispatch([s.user_id], 'SCHEDULED_FAILED', { ...obj(get('SELECT * FROM scheduled_messages WHERE id=?', s.id)) });
