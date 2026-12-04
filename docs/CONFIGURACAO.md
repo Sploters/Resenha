@@ -129,7 +129,7 @@ com endereço fixo, ao lado do rápido, que fica de reserva. Os dois chegam ao R
 **O login à mão**, no terminal do Umbrel, se preferir (é o mesmo que o passo `login` faz):
 
     mkdir -p ~/resenha-tunnel && chmod 700 ~/resenha-tunnel
-    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nonroot -v ~/resenha-tunnel:/home/nonroot/.cloudflared cloudflare/cloudflared:2026.12.0 tunnel login
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/cf -v ~/resenha-tunnel:/cf/.cloudflared cloudflare/cloudflared:2026.12.0 tunnel login
     chmod 600 ~/resenha-tunnel/cert.pem
 
 Ele mostra um link `https://dash.cloudflare.com/argotunnel?...` e espera. Abra-o, entre na conta e escolha o domínio:

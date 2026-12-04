@@ -186,11 +186,13 @@ aviso_3000() {
 }
 # link fixo (túnel nomeado do deploy/tunel-fixo.sh, contêiner resenha-tunnel-fixo): o deploy não mexe nele. Ele chega
 # ao Resenha pelo nome "resenha" na rede resenha-tunel, que vale também para o container novo. Só mostra o endereço e
-# avisa se ele parou.
+# avisa se ele parou ou se o Resenha saiu da rede (container trocado com TUNEL=0).
 tunel_fixo() {
   docker inspect resenha-tunnel-fixo >/dev/null 2>&1 || return 0
   H=$(sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.yml" 2>/dev/null | head -n 1)
-  if [ "$(docker inspect -f '{{.State.Running}}' resenha-tunnel-fixo)" = true ]; then
+  if ! docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha 2>/dev/null | grep -q 'resenha-tunel '; then
+    echo "AVISO: o container do Resenha não está na rede resenha-tunel (TUNEL=0?): o link fixo https://${H:-?} não chega a ele. Rode o deploy de novo com TUNEL=1 (o padrão)."
+  elif [ "$(docker inspect -f '{{.State.Running}}' resenha-tunnel-fixo)" = true ]; then
     echo "Link fixo: https://${H:-?} (resenha-tunnel-fixo; não foi mexido)."
   else
     echo "AVISO: o link fixo (resenha-tunnel-fixo) está parado: https://${H:-?} fica fora do ar. Para subir: sh deploy/tunel-fixo.sh subir"
@@ -216,6 +218,7 @@ aplicar() { # $1 = tipo (voz|app), $2 = hash da voz, $3 = hash do app
   if [ "$1" = voz ]; then trocar_container "$2" "$3"; else reiniciar_app "$3"; fi
   tunel || true # depois da troca: o túnel passa para a porta interna
   aviso_3000
+  if [ "$1" = voz ]; then tunel_fixo; fi # o container foi trocado: confere de novo se o link fixo ainda chega a ele
 }
 
 case "$MODO" in

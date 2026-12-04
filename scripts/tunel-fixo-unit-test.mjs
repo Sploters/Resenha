@@ -36,12 +36,15 @@ case "$1" in
   logs) case "$*" in *fixo*) echo "INF Registered tunnel connection connIndex=0 location=gru01" ;; *) echo https://reserva-x.trycloudflare.com ;; esac ;;
   inspect) case "$*" in
       *Running*resenha-tunnel-fixo) [ "$FIXO_PARADO" = 1 ] && echo false || echo true ;;
-      *Networks*) echo "172.17.0.2 172.18.0.2 " ;;
+      *IPAddress*) echo "172.17.0.2 172.18.0.2 " ;;
+      *Networks*) [ "$FORA_DA_REDE" = 1 ] && echo "bridge " || echo "bridge resenha-tunel " ;;
       *Env*) echo TUNNEL_PORT=3001 ;;
       *resenha-tunnel-fixo) [ -f "$LOGF.fixo" ] || exit 1 ;;
     esac ;;
   port) echo "3443/tcp -> 0.0.0.0:3443" ;;
   run) case "$*" in
+      # como na imagem de verdade: /home/nonroot é 0700 do usuário dela, e o contêiner roda com o usuário do servidor
+      *"/home/nonroot"*) echo "open /home/nonroot/.cloudflared: permission denied" >&2; exit 1 ;;
       *" tunnel login"*) echo "Please open the following URL and log in with your Cloudflare account: https://dash.cloudflare.com/argotunnel?aud=&callback=x"; [ "$SEM_AUTORIZAR" = 1 ] || printf CERT >"$P/cert.pem" ;;
       *" tunnel create "*) printf '{"AccountTag":"a","TunnelSecret":"s","TunnelID":"${ID}"}' >"$P/tunel.json"; echo "Created tunnel resenha with id ${ID}" ;;
       *" route dns "*) if [ "$ROTA" = existe ] && ! echo "$*" | grep -q -- --overwrite-dns; then echo "Failed to add route: code: 1003, reason: Failed to create record resenha.io with err An A, AAAA, or CNAME record with that host already exists." >&2; exit 1; fi
@@ -62,7 +65,7 @@ exit 0`);
   r = passo(['login']);
   const lg = r.docker.find((l) => / tunnel login/.test(l)) || '';
   ok(r.code === 0 && /dash\.cloudflare\.com\/argotunnel/.test(r.out) && ler('cert.pem') === 'CERT', 'login: mostra o link de autorização e o cert.pem fica no servidor (~/resenha-tunnel)', r);
-  ok(/^run --rm /.test(lg) && /--user \d+:\d+ /.test(lg) && / -e HOME=\/home\/nonroot /.test(lg) && /resenha-tunnel:\/home\/nonroot\/\.cloudflared /.test(lg) && /cloudflare\/cloudflared:\d{4}\.\d+\.\d+ tunnel login$/.test(lg), 'login: cloudflared de uma vez só, sem root, versão fixa', lg);
+  ok(/^run --rm /.test(lg) && /--user \d+:\d+ /.test(lg) && / -e HOME=\/cf /.test(lg) && /resenha-tunnel:\/cf\/\.cloudflared /.test(lg) && /cloudflare\/cloudflared:\d{4}\.\d+\.\d+ tunnel login$/.test(lg), 'login: cloudflared de uma vez só, sem root, versão fixa', lg);
   if (posix) ok(modo('cert.pem') === '600' && (fs.statSync(D).mode & 0o777).toString(8) === '700', 'login: pasta 700 e cert.pem 600');
 
   // ---------- criar ----------
@@ -78,7 +81,7 @@ exit 0`);
   if (posix) ok(modo('config.yml') === '600' && modo('tunel.json') === '600', 'criar: config e credencial 600');
   fs.rmSync(D, { recursive: true, force: true });
   passo(['login']); r = passo(['criar', 'Resenha.IO'], { MANTER_CERT: '1' });
-  ok(r.code === 0 && r.docker.some((l) => new RegExp(` tunnel create --credentials-file /home/nonroot/\\.cloudflared/tunel\\.json resenha$`).test(l)) && r.docker.some((l) => new RegExp(` tunnel route dns ${ID} resenha\\.io$`).test(l)), 'criar: cria o túnel "resenha" e aponta o domínio (minúsculo), sem trocar registro', r.docker);
+  ok(r.code === 0 && r.docker.some((l) => new RegExp(` tunnel create --credentials-file /cf/\\.cloudflared/tunel\\.json resenha$`).test(l)) && r.docker.some((l) => new RegExp(` tunnel route dns ${ID} resenha\\.io$`).test(l)), 'criar: cria o túnel "resenha" e aponta o domínio (minúsculo), sem trocar registro', r.docker);
   ok(ler('cert.pem') === 'CERT' && /MANTER_CERT=1/.test(r.out), 'MANTER_CERT=1: guarda o cert.pem e avisa', r.out);
   r = run(['deploy/tunel-fixo.sh', 'criar', 'resenha io', 'umbrel@192.0.2.1']);
   ok(r.code === 1 && /Informe o domínio/.test(r.out) && r.docker.length === 0, 'criar com domínio inválido: para antes do servidor', r);
@@ -89,7 +92,7 @@ exit 0`);
   r = passo(['subir']);
   const up = r.docker.find((l) => /--name resenha-tunnel-fixo/.test(l)) || '';
   ok(r.code === 0 && /Link fixo no ar: https:\/\/resenha\.io/.test(r.out), 'subir: o link fixo fica no ar e mostra o endereço', r);
-  ok(/^run -d --name resenha-tunnel-fixo --restart=always --network resenha-tunel --user \d+:\d+ -v \S+resenha-tunnel:\/etc\/cloudflared:ro cloudflare\/cloudflared:\d{4}\.\d+\.\d+ tunnel --no-autoupdate --config \/etc\/cloudflared\/config\.yml run$/.test(up), 'subir: restart always, rede resenha-tunel, sem root, pasta só leitura, versão fixa', up);
+  ok(/^run -d --name resenha-tunnel-fixo --restart=always --network resenha-tunel --user \d+:\d+ -e HOME=\/tmp -v \S+resenha-tunnel:\/etc\/cloudflared:ro cloudflare\/cloudflared:\d{4}\.\d+\.\d+ tunnel --no-autoupdate --config \/etc\/cloudflared\/config\.yml run$/.test(up), 'subir: restart always, rede resenha-tunel, sem root, pasta só leitura, versão fixa', up);
   ok(!r.docker.some((l) => /resenha-tunnel( |$)/.test(l.replace(/resenha-tunnel-fixo/g, '').replace(/resenha-tunnel:/g, ''))), 'subir: não mexe no túnel rápido de reserva (resenha-tunnel)', r.docker);
 
   // ---------- conferir-tunel.sh: lê o domínio da config e confere os dois ----------
@@ -108,6 +111,9 @@ case "$u" in *resenha.io*) [ "$FIXO_FORA" = 1 ] && { printf 000; exit 7; }; prin
   ok(r.code === 0 && /Link fixo: https:\/\/resenha\.io \(resenha-tunnel-fixo; não foi mexido\)/.test(r.out) && !r.docker.some((l) => /^(run|rm|stop|kill)/.test(l)), 'servidor.sh: mostra o link fixo e não mexe nele', r);
   r = run([sh(path.join(TMP, 'fixo.sh'))], { FIXO_PARADO: '1' });
   ok(/AVISO: o link fixo .* está parado: https:\/\/resenha\.io/.test(r.out) && /tunel-fixo\.sh subir/.test(r.out), 'servidor.sh: avisa quando o link fixo está parado', r.out);
+  r = run([sh(path.join(TMP, 'fixo.sh'))], { FORA_DA_REDE: '1' });
+  ok(/AVISO: o container do Resenha não está na rede resenha-tunel .*https:\/\/resenha\.io.*TUNEL=1/.test(r.out), 'servidor.sh: avisa quando o container trocado saiu da rede (TUNEL=0) e o link fixo não chega', r.out);
+  ok(/aviso_3000\n {2}if \[ "\$1" = voz \]; then tunel_fixo; fi/.test(src), 'servidor.sh: confere o link fixo de novo depois da troca do container');
   fs.rmSync(path.join(TMP, 'docker.log.fixo'), { force: true });
   r = run([sh(path.join(TMP, 'fixo.sh'))]);
   ok(r.code === 0 && r.out === '', 'servidor.sh sem link fixo: não diz nada', r);

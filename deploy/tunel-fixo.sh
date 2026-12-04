@@ -31,8 +31,9 @@ ssh "$TARGET" "PASSO=$PASSO DOMINIO=$DOMINIO NOME=$NOME IMG=$IMG SOBRESCREVER=${
 set -e
 D=$HOME/resenha-tunnel
 mkdir -p "$D"; chmod 700 "$D"
-# cloudflared de uma vez só, com o usuário do servidor; a pasta entra no lugar da ~/.cloudflared da imagem
-cf() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/nonroot -v "$D:/home/nonroot/.cloudflared" "$IMG" tunnel "$@"; }
+# cloudflared de uma vez só, com o usuário do servidor. A HOME da imagem (/home/nonroot) é 0700 do usuário dela e não
+# abre para outro: HOME=/cf, e a pasta entra como /cf/.cloudflared, onde o login grava o cert.pem
+cf() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/cf -v "$D:/cf/.cloudflared" "$IMG" tunnel "$@"; }
 case "$PASSO" in
 login)
   if [ -f "$D/cert.pem" ]; then echo "O login já foi feito (há um cert.pem em ~/resenha-tunnel). Próximo passo: criar <domínio>"; exit 0; fi
@@ -45,7 +46,7 @@ login)
 criar)
   [ -f "$D/cert.pem" ] || { echo "Falta o login: rode antes  sh deploy/tunel-fixo.sh login"; exit 1; }
   if [ -f "$D/tunel.json" ]; then echo "O túnel já foi criado antes (~/resenha-tunnel/tunel.json): uso o mesmo."
-  else cf create --credentials-file /home/nonroot/.cloudflared/tunel.json "$NOME"; fi
+  else cf create --credentials-file /cf/.cloudflared/tunel.json "$NOME"; fi
   chmod 600 "$D/tunel.json"
   ID=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]*\)".*/\1/p' "$D/tunel.json")
   [ -n "$ID" ] || { echo "Não achei o ID do túnel em ~/resenha-tunnel/tunel.json"; exit 1; }
@@ -79,7 +80,8 @@ subir)
   docker network inspect resenha-tunel >/dev/null 2>&1 || { echo "A rede resenha-tunel não existe: rode o deploy (sh deploy/umbrel.sh) antes."; exit 1; }
   docker pull -q "$IMG" >/dev/null 2>&1 || docker image inspect "$IMG" >/dev/null 2>&1 || { echo "Não consegui baixar a imagem $IMG; nada mudou."; exit 1; }
   docker rm -f resenha-tunnel-fixo >/dev/null 2>&1 || true
-  docker run -d --name resenha-tunnel-fixo --restart=always --network resenha-tunel --user "$(id -u):$(id -g)" \
+  # HOME=/tmp: a da imagem não abre para o usuário do servidor (ver cf acima)
+  docker run -d --name resenha-tunnel-fixo --restart=always --network resenha-tunel --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -v "$D:/etc/cloudflared:ro" "$IMG" tunnel --no-autoupdate --config /etc/cloudflared/config.yml run >/dev/null
   H=$(sed -n 's/^ *- hostname: *//p' "$D/config.yml" | head -n 1)
   OK=; for _ in $(seq 1 30); do docker logs resenha-tunnel-fixo 2>&1 | grep -q 'Registered tunnel connection' && { OK=1; break; }; sleep 1; done
