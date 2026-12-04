@@ -62,6 +62,7 @@ export function mountAdmin(app, d) {
     const u = target(req, res); if (!u) return;
     const pw = tempPassword(), salt = crypto.randomBytes(16).toString('hex');
     run('UPDATE users SET pass_hash=?, salt=? WHERE id=?', hashPw(pw, salt), salt, u.id);
+    run('DELETE FROM login_devices WHERE user_id=?', u.id); // senha nova: os códigos de aparelho antigos não valem mais
     const ended = sessions.revoke(u.id);
     log(req.uid, 'password', u); res.json({ password: pw, ended });
   }));

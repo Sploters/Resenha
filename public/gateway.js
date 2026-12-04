@@ -10,7 +10,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS } from './state.js';
+import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -264,6 +264,7 @@ export function onEvent(t, d) {
       const fromSnap = !!d.__snap, afterSnap = !fromSnap && snapBoot && !live;
       const wasReady = ready && !afterSnap; // conexão nova depois de uma que caiu (não a primeira abertura)
       if (d.now) S.clockOff = d.now - Date.now(); // relógio do servidor - o deste aparelho (cronômetro da chamada vem com a hora do servidor)
+      if (!fromSnap) keepLoginDevice(d.user.username); // código do aparelho para o login (public/state.js)
       S.me = d.user; S.users.set(d.user.id, d.user); S.ice = d.ice; S.unread = d.unread; S.mentions = {}; S.devices = []; S.desktopMin = d.desktop_min || null;
       if (!fromSnap) onUiVersion(d.ui); // interface nova no servidor desde que esta página abriu? (public/uiupdate.js)
       latestDesktop().then(v => { if (v && v !== S.desktopLatest) { S.desktopLatest = v; renderSide(); if (voice?.active) renderVoiceUI(); scanOutdated(); } });

@@ -14,4 +14,5 @@ if (!u) { console.log(`Usuário "${username}" não encontrado.`); process.exit(1
 const salt = crypto.randomBytes(16).toString('hex'), hash = crypto.scryptSync(pw, salt, 64).toString('hex');
 db.prepare('UPDATE users SET pass_hash=?, salt=? WHERE id=?').run(hash, salt, u.id);
 const n = db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id).changes;
+db.prepare('DELETE FROM login_devices WHERE user_id=?').run(u.id); // os códigos de aparelho conhecido também deixam de valer
 console.log(`Senha de ${u.username} redefinida. ${n} sessão(ões) encerrada(s).`);
