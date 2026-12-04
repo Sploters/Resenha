@@ -11,6 +11,8 @@ TARGET=${1:-$SERVIDOR}
 ssh "$TARGET" 'sh -s' <<'REMOTO'
 TS=""
 if command -v tailscale >/dev/null 2>&1; then TS="tailscale"
+# sem o programa, a Tailscale é o container do app: sem acesso ao Docker, sai com 3 (a instrução sai do lado de cá)
+elif ! docker ps -q >/dev/null 2>&1; then exit 3
 else C=$(docker ps --format "{{.Names}} {{.Image}}" 2>/dev/null | grep -i tailscale | head -1 | cut -d" " -f1); [ -n "$C" ] && TS="docker exec $C tailscale"; fi
 if [ -z "$TS" ]; then echo "Não encontrei a Tailscale no Umbrel (nem o programa, nem o container do app)."; exit 1; fi
 echo ""
@@ -37,3 +39,7 @@ echo "    Umbrel (ou ative o UPnP). 'PortMapping' vazio e 'MappingVariesByDestIP
 echo "  - Quem continuar em RELAY: o problema é a rede dessa pessoa (roteador/operadora com NAT restrito, CGNAT)."
 echo "    UPnP ligado no roteador dela costuma resolver."
 REMOTO
+R=$?
+# 3 = sem acesso ao Docker no servidor: a conferência comum diz o motivo e o que fazer
+if [ "$R" = 3 ]; then . "$(dirname "$0")/acesso-docker.sh"; conferir_docker "$TARGET" || exit 1; fi
+exit "$R"

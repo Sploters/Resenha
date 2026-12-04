@@ -12,6 +12,8 @@
 [ -f "$(dirname "$0")/servidor.conf" ] && . "$(dirname "$0")/servidor.conf"
 TARGET=${1:-$SERVIDOR}
 [ -n "$TARGET" ] || { echo "Informe o servidor: sh $0 usuario@ip-da-vpn  (ou crie deploy/servidor.conf com SERVIDOR=usuario@ip)"; exit 1; }
+. "$(dirname "$0")/acesso-docker.sh"
+conferir_docker "$TARGET" -o BatchMode=yes || exit 1
 IP=${TARGET#*@}; PORTA=3001; FALHOU=0
 codigo() { curl -sk -o /dev/null -m "${2:-5}" -w '%{http_code}' "$1" 2>/dev/null; }
 fechada() { # $1 = endereço, $2 = porta, $3 = descrição
