@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   appMetrics: () => ipcRenderer.invoke('app-metrics'), // [{ type, service, cpu (%), mem (bytes) }] (Configurações → Modo leve) // { http: bytes, limitMB } (Configurações → Armazenamento)
   relaunch: () => ipcRenderer.invoke('relaunch'),
   changeServer: () => ipcRenderer.invoke('change-server'),
+  retryServer: () => ipcRenderer.invoke('outage-retry'), // tela "servidor saiu do ar" (desktop/queda.html): confere de novo e abre se ele voltou
   // página num endereço antigo do servidor oficial: troca o servidor salvo pelo oficial e leva a sessão quando o endereço
   // atual confirma que é o oficial (public/official.js). { auto: true } = sozinha ao abrir. Devolve { ok, why }
   useOfficial: (o) => ipcRenderer.invoke('use-official', { auto: !!o?.auto }),

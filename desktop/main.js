@@ -7,7 +7,9 @@ const { createFrontWatch } = require('./frontwatch');
 let frontWatch = null; // janela coberta por um jogo em tela cheia (desktop/frontwatch.js)
 const updSplash = require('./updsplash');
 const srv = require('./servidor'); // servidor oficial (resenha.io), migração dos endereços antigos e tela de escolha
-const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen, dialog } = require('electron');
+const queda = require('./queda'); // servidor salvo fora do ar: conferência e tela própria (desktop/queda.html)
+const ghUpd = require('./ghupdate'); // atualização pelo GitHub: API e, sem ela (limite 403), o download direto
+const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen, dialog, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -246,6 +248,72 @@ function showConnect(error) {
 // hosts recentes da tela de escolha (fora o oficial, que a tela põe fixo no topo); o servidor salvo de quem já usava o app
 // entra também
 const hostsList = () => srv.recentList({ recent: cfg.recentHosts, migrated: cfg.migratedOrigins, current: cfg.server });
+// ---------- servidor salvo fora do ar (regras em desktop/queda.js) ----------
+// prova de que a internet funciona: o resenha.io responde (nos testes, um endereço local: só com LC_TEST_APPDATA)
+const OFFICIAL_PROBE = (process.env.LC_TEST_APPDATA && process.env.LC_TEST_OFFICIAL_PROBE) || srv.OFFICIAL;
+// o servidor responde de fato? /api/server-info com o JSON do Resenha. Certificado: válido de verdade ou o autoassinado que
+// a pessoa confirmou (cfg.certPins); outro certificado não conta como "o servidor respondeu"
+function alive(origin) {
+  return new Promise((resolve) => {
+    let u; try { u = new URL('/api/server-info', origin); } catch { return resolve(false); }
+    const lib = u.protocol === 'https:' ? https : http, pin = u.protocol === 'https:' ? cfg.certPins?.[u.hostname] : null;
+    let done = false; const end = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = lib.get(u, { timeout: 4000, rejectUnauthorized: !pin, headers: { 'User-Agent': `Resenha/${appVersion()}`, Accept: 'application/json' } }, (res) => {
+        if (pin) { let fp = null; try { fp = res.socket.authorized ? pin : fpOfDer(res.socket.getPeerCertificate().raw); } catch { } if (fp !== pin) { res.destroy(); return end(false); } }
+        let b = ''; res.on('data', (d) => { b += d; if (b.length > 1e5) res.destroy(); });
+        res.on('end', () => end(queda.isResenhaInfo(res.statusCode, b))); res.on('error', () => end(false)); res.on('close', () => end(false));
+      });
+      req.on('error', () => end(false)); req.on('timeout', () => { req.destroy(); end(false); });
+    } catch { end(false); }
+  });
+}
+// a página aberta na janela é o app do Resenha (e não uma página de erro da Cloudflare, de roteador…)?
+const IS_APP_JS = "!!(document.querySelector('meta[name=\"apple-mobile-web-app-title\"][content=\"Resenha\"]')||(window.__lc&&window.__lc.S))";
+async function pageIsApp(origin) {
+  const w = liveWin(); if (!w) return false;
+  let here = ''; try { here = new URL(w.webContents.getURL()).origin; } catch { }
+  if (here !== origin) return false;
+  try { return !!(await w.webContents.executeJavaScript(IS_APP_JS)); } catch { return false; }
+}
+function showOutage(q) {
+  if (!win) createWindow(true);
+  win.loadFile(path.join(__dirname, 'queda.html'), { query: { server: cfg.server || '', official: srv.OFFICIAL, ...q } });
+}
+const reloads = queda.reloadGuard(); // servidor responde mas a página falha de novo: no máximo 2 recargas por minuto
+let trouble = null;
+// a página principal falhou, voltou com erro HTTP ou não é o app: confere o servidor (algumas tentativas) e
+// - respondeu: recarrega (o tropeço passou) — ou, com keepIfApp, não faz nada;
+// - não respondeu: mostra a tela de queda, que diz por quê (servidor fora, sem internet…). Nunca troca de servidor.
+// show: mostra "Conectando…" já (a página quebrou); keepIfApp: a página carregada pode ser o app (nunca é trocada)
+function serverTrouble(why, { show = true, keepIfApp = false, retry = false } = {}) {
+  if (trouble) return trouble;
+  const server = cfg.server, origin = srv.originOf(server);
+  if (!origin) { showConnect(); return Promise.resolve(); }
+  log('servidor: conferindo', origin, '-', why);
+  if (show) showOutage({ kind: 'checking' });
+  if (retry) reloads.reset();
+  return (trouble = (async () => {
+    const r = await queda.checkHealth(() => alive(origin), { stop: () => cfg.server !== server });
+    if (r.up === null) return; // a pessoa trocou de servidor no meio
+    if (r.up) {
+      log('servidor: respondeu na tentativa', r.tries, '-', origin);
+      if (keepIfApp && !show) return;
+      if (reloads.take()) return loadServer();
+      const v = queda.outageView({ server, serverUp: true, pageBroken: true });
+      log('servidor: responde, mas a página falhou de novo:', origin);
+      return showOutage({ kind: v.kind, title: v.title, text: v.text });
+    }
+    if (keepIfApp && await pageIsApp(origin)) { log('servidor: não respondeu, mas a página aberta é o app: fica', origin); return; }
+    const isOfficial = origin === srv.OFFICIAL;
+    const officialUp = isOfficial ? false : await alive(OFFICIAL_PROBE);
+    if (cfg.server !== server) return;
+    const v = queda.outageView({ server, serverUp: false, officialUp, online: net.isOnline() });
+    log('servidor: fora do ar', origin, '->', v.kind, `(${r.tries} tentativas; oficial ${officialUp ? 'respondeu' : 'não respondeu'})`);
+    showOutage({ kind: v.kind, title: v.title, text: v.text, go: v.goOfficial ? '1' : '' });
+  })().catch((e) => log('servidor: conferência falhou', e.message)).finally(() => { trouble = null; }));
+}
+
 function loadServer() {
   if (!cfg.server) return showConnect();
   trustedHosts.add(serverHost());
@@ -333,7 +401,23 @@ function createWindow(forceShow) {
     if (!isMain || code === -3 || url.startsWith('file:')) return;
     if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }
     if (certMismatch && certMismatch === serverHost()) { certMismatch = ''; return showConnect(`O certificado de segurança de ${cfg.server} mudou. Se o servidor foi reinstalado ou o certificado foi trocado, confirme o endereço de novo; se não, alguém pode estar se passando pelo servidor.`); }
-    showConnect(`Não foi possível carregar ${cfg.server} (${desc}).`);
+    if (!sameServer(url)) return showConnect(`Não foi possível carregar ${cfg.server} (${desc}).`);
+    // DNS, tempo esgotado, sem rede…: confere antes de concluir (um tropeço recarrega; queda vira a tela própria)
+    serverTrouble(`a página não carregou (${desc})`);
+  });
+  // a página principal do servidor chegou com erro HTTP (o túnel morto da Cloudflare: 1016/530; 502…): mesma conferência
+  win.webContents.on('did-navigate', (_e, url, code) => {
+    if (code >= 400 && sameServer(url)) serverTrouble(`a página voltou com HTTP ${code}`);
+  });
+  // carregou com 200, mas pode não ser o app (página de erro de um túnel ou roteador): se não for o app e o servidor não
+  // responder, a tela de queda. Uma página do app nunca é trocada (keepIfApp)
+  win.webContents.on('did-finish-load', () => {
+    let here = ''; try { here = new URL(win.webContents.getURL()).origin; } catch { }
+    if (!here || here !== srv.originOf(cfg.server)) return;
+    win.webContents.executeJavaScript(IS_APP_JS).then((isApp) => {
+      if (queda.needsCheck({ isApp: !!isApp })) serverTrouble('a página carregada não é o app do Resenha', { show: false, keepIfApp: true });
+      else reloads.reset(); // abriu o app: as recargas voltam a valer
+    }).catch(() => { });
   });
   // tempos da abertura (main.log): rede (DNS, conexão, 1º byte) e quando a página ficou pronta
   win.webContents.once('dom-ready', () => log('abertura', ms(), 'ms: página montada'));
@@ -620,6 +704,11 @@ ipcMain.handle('relaunch', () => {
   app.relaunch(); app.exit(0); return true;
 });
 ipcMain.handle('change-server', () => { showConnect(); return true; });
+// "Tentar de novo" da tela de queda (desktop/queda.html, arquivo local): confere de novo e, se o servidor responder, abre
+ipcMain.handle('outage-retry', (e) => {
+  if (e.sender !== liveWin()?.webContents || !String(e.sender.getURL()).startsWith('file:')) return false;
+  serverTrouble('a pessoa pediu para tentar de novo', { retry: true }); return true;
+});
 // endereço digitado em "Outro host": { error } com a explicação, null (nenhum servidor Resenha ali) ou { url, name }
 ipcMain.handle('test-server', async (_e, input) => { const c = srv.checkInput(input); if (!c.ok) return { error: c.error }; return resolveServer(c.value); });
 // a página de um endereço antigo do servidor oficial pediu a troca (public/official.js): sozinha ao abrir ({ auto: true })
@@ -723,9 +812,18 @@ const getJson = (url, hops = 5) => new Promise((resolve) => {
   try {
     httpsGet(url, reqOpts(url, 'application/json'), (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops > 0) { res.resume(); return resolve(getJson(new URL(res.headers.location, url).href, hops - 1)); }
+      // resposta que não é 200 fica registrada (antes o 403 do limite da API do GitHub passava em silêncio, como "sem versão nova")
+      if (res.statusCode !== 200) log('atualização: resposta', res.statusCode, String(url).slice(0, 120), res.statusCode === 403 && res.headers['x-ratelimit-remaining'] === '0' ? '(limite de consultas da API do GitHub esgotado neste IP)' : '');
       let b = ''; res.on('data', d => { b += d; if (b.length > 1e6) { res.destroy(); resolve(null); } }); res.on('end', () => { try { resolve(res.statusCode === 200 ? JSON.parse(b) : null); } catch { resolve(null); } });
       res.on('close', () => resolve(null)); res.on('aborted', () => resolve(null));
     }).on('error', (e) => { log('atualização: pedido falhou', String(url).slice(0, 120), e.message); resolve(null); }).on('timeout', function () { this.destroy(new Error('tempo esgotado')); }).on('close', () => resolve(null));
+  } catch (e) { log('atualização:', e.message); resolve(null); }
+});
+// endereço para onde uma página redireciona, sem seguir (github.com/<repo>/releases/latest -> .../releases/tag/v<versão>)
+const getLocation = (url) => new Promise((resolve) => {
+  try {
+    httpsGet(url, reqOpts(url, 'text/html'), (res) => { res.resume(); resolve(res.statusCode >= 300 && res.statusCode < 400 && res.headers.location ? String(res.headers.location) : null); })
+      .on('error', (e) => { log('atualização: pedido falhou', String(url).slice(0, 120), e.message); resolve(null); }).on('timeout', function () { this.destroy(new Error('tempo esgotado')); });
   } catch (e) { log('atualização:', e.message); resolve(null); }
 });
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
@@ -743,11 +841,9 @@ async function doCheckUpdate() {
     // só o app.asar (atualização por diferença), quando o servidor oferece: desktop/overlay.js
     if (found && r.asar?.url && r.asar.signature) found.asar = { url: new URL(r.asar.url, cfg.server).href, name: String(r.asar.name || ''), signature: r.asar.signature };
   } else if (cfg.server) log('atualização: o servidor não é HTTPS; procurando direto no GitHub');
-  if (!found) {
-    const rel = await getJson(`https://api.github.com/repos/${REPO}/releases/latest`);
-    const asset = rel?.assets?.find(a => /^Resenha-Setup-.*\.exe$/i.test(a.name)), sig = asset && rel.assets.find(a => a.name === asset.name + '.sig');
-    if (rel?.tag_name && asset) found = { version: String(rel.tag_name).replace(/^v/i, ''), url: asset.browser_download_url, name: asset.name, sigUrl: sig?.browser_download_url || null };
-  }
+  // GitHub: a API e, se ela não responder (403 do limite por IP), a página de releases + download direto (desktop/ghupdate.js).
+  // A assinatura é conferida igual nos dois caminhos (prepareUpdate)
+  if (!found) found = await ghUpd.findGithubUpdate({ repo: REPO, getJson, getLocation, log });
   if (found && !/^\d+\.\d+\.\d+$/.test(found.version)) return;
   // o nome do arquivo vem de fora: só o formato esperado (vai para a pasta temporária e é executado)
   // e tem de ser o desta versão (Resenha-Setup-<versão>.exe): sem barra, "..", nem outro nome
@@ -983,7 +1079,8 @@ app.whenReady().then(() => {
   if (srv.migratable(cfg.server)) migrateOld().catch((e) => { log('servidor: migração falhou', e.message); return false; }).finally(loadServer);
   else loadServer();
   setTimeout(() => { buildTray(); registerHotkeys(); }, 0);
-  setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3600e3);
+  // testes que não tratam da atualização (LC_TEST_NO_UPDATE, só com LC_TEST_APPDATA): sem baixar o instalador do GitHub à toa
+  if (!(process.env.LC_TEST_APPDATA && process.env.LC_TEST_NO_UPDATE)) { setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3600e3); }
   setTimeout(detectGpu, 5000);
   if (process.env.LC_TEST_SERVER && !cfg.server) { cfg.server = process.env.LC_TEST_SERVER; trustedHosts.add(serverHost()); loadServer(); }
 });

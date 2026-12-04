@@ -45,6 +45,9 @@
       "watchbridge.js",
       "thumbar.js",
       "servidor.js",
+      "queda.js",
+      "queda.html",
+      "ghupdate.js",
       "build/thumb-*.png"
     ],
     "win": {
