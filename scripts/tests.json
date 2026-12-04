@@ -224,6 +224,7 @@
     "security-artex-test": 8,
     "error-leak-test": 6,
     "wsticket-test": 15,
+    "upgrade-invalido-test": 8,
     "qrlogin-test": 20,
     "static-bundle-test": 20,
     "gif-thumbs-test": 15,
