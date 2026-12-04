@@ -1,5 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// o app acabou de passar de um endereço antigo do servidor oficial para o resenha.io (desktop/main.js, migração): a sessão
+// e as preferências que estavam guardadas no endereço antigo entram aqui antes de a página começar, só o que ainda não
+// existe nesta origem. O main só entrega à janela principal e à origem certa, uma vez.
+try {
+  const s = ipcRenderer.sendSync('take-store', location.origin);
+  if (s && typeof s === 'object') for (const [k, v] of Object.entries(s)) if (typeof v === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, v);
+} catch { /* nada para trazer */ }
+
 contextBridge.exposeInMainWorld('lcDesktop', {
   isDesktop: true,
   getSources: () => ipcRenderer.invoke('get-sources'),
@@ -42,6 +50,9 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   appMetrics: () => ipcRenderer.invoke('app-metrics'), // [{ type, service, cpu (%), mem (bytes) }] (Configurações → Modo leve) // { http: bytes, limitMB } (Configurações → Armazenamento)
   relaunch: () => ipcRenderer.invoke('relaunch'),
   changeServer: () => ipcRenderer.invoke('change-server'),
+  // página num endereço antigo do servidor oficial: troca o servidor salvo pelo oficial e leva a sessão quando o endereço
+  // atual confirma que é o oficial (public/official.js). { auto: true } = sozinha ao abrir. Devolve { ok, why }
+  useOfficial: (o) => ipcRenderer.invoke('use-official', { auto: !!o?.auto }),
   testServer: (input) => ipcRenderer.invoke('test-server', input),
   getUpdate: () => ipcRenderer.invoke('get-update'),
   checkUpdate: () => ipcRenderer.invoke('check-update'), // procura e baixa já (desde a 1.0.28)

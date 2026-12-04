@@ -22,8 +22,9 @@ import { initGames } from './games.js';
 import './upload.js';
 import './backoff.js';
 import { loadPublicOrigin } from './util.js';
+import { inviteOfficial, takeHandoff } from './official.js';
 import './timestamp.js';
-import { S, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
+import { S, api, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
 import './voice.js';
 import { playSound } from './sounds.js';
 import './music.js';
@@ -139,7 +140,9 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   // /convite/<código>: código de cadastro (server/signup.js). Guardado na aba para valer mesmo indo e voltando de "Entrar"
   const sc = location.pathname.match(/^\/convite\/([\w-]{4,40})\/?$/);
   if (sc) { try { sessionStorage.setItem('lc_signup', sc[1]); } catch { /* sem armazenamento: vale só nesta tela */ window.__lcSignup = sc[1]; } history.replaceState(null, '', '/' + location.hash); }
-  loadPublicOrigin(); // endereço oficial para os links que o app gera (util.js)
+  // endereço oficial para os links que o app gera (util.js); aberto por um endereço antigo: convite para ir ao oficial
+  loadPublicOrigin().then((pub) => inviteOfficial({ pub, S, api })).catch(() => { });
+  await takeHandoff(S); // chegou do endereço antigo com #handoff=…: continua logado aqui (public/official.js)
   if (!S.token) return showAuth(pendingInvite || sc ? 'register' : 'login');
   // a conexão (WebSocket) pelo túnel leva de 0,3 s a 1,3 s para abrir: enquanto isso, os pedidos que o app sempre faz
   // depois do READY já saem (state.js prefetch) e a tela monta com o último READY guardado (public/bootcache.js)

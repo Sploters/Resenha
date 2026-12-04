@@ -11,36 +11,65 @@
   h1 { margin: 0 0 6px; text-align: center; color: #f2f3f5; font-size: 24px; } p.sub { text-align: center; color: #b5bac1; margin: 0 0 22px; }
   label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #b5bac1; margin-bottom: 8px; }
   input { width: 100%; padding: 12px; background: #1e1f22; border: 0; border-radius: 4px; color: inherit; font-size: 16px; outline: none; } input:focus { outline: 1px solid #5865f2; }
-  button { width: 100%; margin-top: 16px; padding: 12px; background: #5865f2; color: #fff; border: 0; border-radius: 4px; font-size: 16px; cursor: pointer; } button:hover { background: #4752c4; } button:disabled { opacity: .5; }
-  .msg { min-height: 22px; margin-top: 12px; font-size: 14px; } .err { color: #f23f43; } .ok { color: #23a559; } small { color: #949ba4; display: block; margin-top: 8px; line-height: 1.4; }
+  button { width: 100%; padding: 12px; color: #fff; border: 0; border-radius: 4px; font-size: 16px; cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
+  #official { background: #5865f2; font-weight: 600; } #official:hover:not(:disabled) { background: #4752c4; }
+  #go { margin-top: 12px; background: #4e5058; } #go:hover:not(:disabled) { background: #6d6f78; }
+  .or { display: flex; align-items: center; gap: 10px; margin: 22px 0 16px; color: #949ba4; font-size: 12px; text-transform: uppercase; } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: #3f4147; }
+  #prev { width: auto; padding: 0; margin-top: 8px; background: none; color: #00a8fc; font-size: 13px; text-align: left; } #prev:hover { text-decoration: underline; }
+  .msg { min-height: 22px; margin-top: 14px; font-size: 14px; } .err { color: #f23f43; } .ok { color: #23a559; } small { color: #949ba4; display: block; margin-top: 8px; line-height: 1.4; }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>Resenha</h1>
-  <p class="sub">Conecte-se ao seu servidor</p>
-  <label for="addr">Endereço do servidor</label>
-  <input id="addr" placeholder="ex.: 100.x.y.z ou meu-servidor.tailnet.ts.net" autofocus>
-  <small>Use o IP/nome do servidor na sua VPN (Tailscale, Hamachi, Radmin). A porta e o HTTPS são detectados automaticamente.</small>
-  <button id="go">Conectar</button>
-  <div class="msg" id="msg"></div>
+  <p class="sub">Escolha o servidor</p>
+  <button id="official">Servidor oficial (resenha.io)</button>
+  <small>Recomendado: funciona de qualquer lugar, sem VPN.</small>
+  <div class="or">ou</div>
+  <label for="addr">Outro host</label>
+  <input id="addr" placeholder="ex.: meu-servidor.com ou 100.64.0.1" spellcheck="false" autocomplete="off">
+  <button id="prev" hidden></button>
+  <small>Um servidor Resenha próprio, pelo domínio ou pela VPN (Tailscale, Hamachi, Radmin). A porta e o HTTPS são detectados automaticamente.</small>
+  <button id="go">Conectar a outro host</button>
+  <div class="msg" id="msg" role="status"></div>
 </div>
 <script>
-  const q = new URLSearchParams(location.search), addr = document.getElementById('addr'), msg = document.getElementById('msg'), btn = document.getElementById('go');
-  addr.value = q.get('current') || '';
-  if (q.get('error')) { msg.textContent = q.get('error'); msg.className = 'msg err'; }
-  let trustNew = '';
-  async function connect() {
-    btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Procurando servidor…';
-    const r = await lcDesktop.testServer(addr.value);
-    if (!r) { msg.className = 'msg err'; msg.textContent = 'Servidor não encontrado. Verifique o endereço e se a VPN está conectada.'; btn.disabled = false; return; }
+  // Tela de escolha do servidor (desktop/main.js, showConnect): na primeira abertura e em "Trocar servidor".
+  // "Servidor oficial" conecta com um clique; "Outro host" confere o endereço (desktop/servidor.js, checkInput) e procura o
+  // servidor. Parâmetros: official, current (servidor salvo), previous (de onde o app migrou), error.
+  const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+  const addr = $('addr'), msg = $('msg'), go = $('go'), off = $('official'), prev = $('prev');
+  const OFFICIAL = q.get('official') || 'https://resenha.io', offHost = OFFICIAL.replace(/^https?:\/\//, '');
+  const current = q.get('current') || '', previous = q.get('previous') || '';
+  off.textContent = `Servidor oficial (${offHost})`;
+  addr.value = current && current !== OFFICIAL ? current : '';
+  const say = (text, cls) => { msg.textContent = text; msg.className = 'msg' + (cls ? ' ' + cls : ''); };
+  if (q.get('error')) say(q.get('error'), 'err');
+  if (previous && previous !== OFFICIAL) {
+    prev.hidden = false; prev.textContent = `Usar o endereço anterior (${previous})`;
+    prev.addEventListener('click', () => { addr.value = previous; addr.focus(); });
+  }
+  (current && current !== OFFICIAL ? addr : off).focus();
+  let trustNew = '', busy = false;
+  const lock = (on) => { busy = on; go.disabled = on; off.disabled = on; };
+  async function connect(input, official) {
+    if (busy) return;
+    lock(true); say(official ? `Conectando ao servidor oficial (${offHost})…` : 'Procurando servidor…');
+    let r = null; try { r = await lcDesktop.testServer(input); } catch { r = null; }
+    if (r && r.error) { say(r.error, 'err'); lock(false); addr.focus(); return; }
+    if (!r) {
+      say(official ? `O servidor oficial (${offHost}) não respondeu agora. Confira a internet e tente de novo, ou use outro host.`
+        : 'Nenhum servidor Resenha encontrado nesse endereço. Confira o endereço e, se o servidor for pela VPN, se ela está conectada.', 'err');
+      lock(false); return;
+    }
     // certificado diferente do guardado para esse servidor: só aceita o novo com um segundo clique
-    if (r.certChanged && trustNew !== r.url) { trustNew = r.url; msg.className = 'msg err'; msg.textContent = 'O certificado de segurança deste servidor é diferente do que estava guardado. Se você reinstalou o servidor ou trocou o certificado, clique em Conectar de novo para confiar no novo.'; btn.disabled = false; return; }
-    msg.className = 'msg ok'; msg.textContent = `Conectando a ${r.url}…`;
+    if (r.certChanged && trustNew !== r.url) { trustNew = r.url; say('O certificado de segurança deste servidor é diferente do que estava guardado. Se você reinstalou o servidor ou trocou o certificado, clique de novo para confiar no novo.', 'err'); lock(false); return; }
+    say(`Conectando a ${r.url}…`, 'ok');
     await lcDesktop.saveServer(r.url);
   }
-  btn.addEventListener('click', connect);
-  addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); }); // não devolver false: isso bloquearia digitar/colar
+  off.addEventListener('click', () => connect(OFFICIAL, true));
+  go.addEventListener('click', () => connect(addr.value, false));
+  addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(addr.value, false); }); // não devolver false: isso bloquearia digitar/colar
 </script>
 </body>
 </html>

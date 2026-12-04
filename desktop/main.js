@@ -6,6 +6,7 @@ const appAudio = require('./appaudio');
 const { createFrontWatch } = require('./frontwatch');
 let frontWatch = null; // janela coberta por um jogo em tela cheia (desktop/frontwatch.js)
 const updSplash = require('./updsplash');
+const srv = require('./servidor'); // servidor oficial (resenha.io), migração dos endereços antigos e tela de escolha
 const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -158,10 +159,71 @@ async function resolveServer(input) {
   return null;
 }
 
+// ---------- servidor oficial e endereços antigos (desktop/servidor.js) ----------
+// lê o endereço antigo numa janela escondida que abre só o /api/server-info (JSON: nenhum script do servidor roda). A
+// página tem a origem antiga, então dá para ler o que o app guardou nela, mas só se o servidor se declarar o oficial
+// (srv.readOldScript). { reachable, publicUrl, store }
+function readOld(origin) {
+  return new Promise((resolve) => {
+    if (!origin) return resolve({ reachable: false });
+    let done = false, w = null;
+    const end = (r) => { if (done) return; done = true; clearTimeout(t); try { w?.destroy(); } catch { } resolve(r); };
+    const t = setTimeout(() => end({ reachable: false }), 6000);
+    try {
+      trustedHosts.add(new URL(origin).hostname); // certificado autoassinado já confirmado (cfg.certPins) vale aqui também
+      w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, devTools: false } });
+      w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      w.webContents.on('will-navigate', (e) => e.preventDefault());
+      w.webContents.on('did-fail-load', (_e, code, _d, _u, isMain) => { if (isMain && code !== -3) end({ reachable: false }); });
+      w.webContents.once('did-finish-load', () => {
+        if (done) return; // a página de erro também "termina de carregar": já respondido (e a janela já fechada)
+        try {
+          w.webContents.executeJavaScript(srv.readOldScript()).then((r) => {
+            if (!r || r.origin !== origin || !r.name) return end({ reachable: false });
+            end({ reachable: true, publicUrl: r.publicUrl, store: r.store && typeof r.store === 'object' ? r.store : null });
+          }, () => end({ reachable: false }));
+        } catch { end({ reachable: false }); }
+      });
+      w.loadURL(origin + '/api/server-info').catch(() => { });
+    } catch { end({ reachable: false }); }
+  });
+}
+// sessão e preferências trazidas do endereço antigo, entregues uma vez à página do oficial (preload.js, 'take-store')
+let pendingStore = null, movedNotice = null;
+function applyOfficial(from, store, why) {
+  cfg.migratedFrom = { from: srv.originOf(from), at: Date.now(), session: !!store };
+  cfg.server = srv.OFFICIAL; delete cfg.keepServer; delete cfg.serverIp; saveCfg();
+  pendingStore = store && Object.keys(store).length ? { origin: srv.OFFICIAL, store } : null;
+  movedNotice = { session: !!pendingStore };
+  log('servidor: passou para o oficial', srv.OFFICIAL, 'vindo de', cfg.migratedFrom.from, '-', why, pendingStore ? '(com a sessão)' : '(sem a sessão)');
+}
+// na abertura: túnel provisório salvo? decide com srv.decide (o que muda e o que fica: lá)
+async function migrateOld() {
+  const from = cfg.server;
+  if (!srv.migratable(from)) return false;
+  const [old, up] = await Promise.all([readOld(srv.originOf(from)), probe(srv.OFFICIAL)]);
+  const d = srv.decide(from, { old, officialUp: !!up, keep: cfg.keepServer });
+  log('servidor: endereço antigo', srv.originOf(from), '->', d.action, '-', d.why);
+  if (d.action !== 'migrate') return false;
+  applyOfficial(from, d.session ? old.store : null, d.why);
+  return true;
+}
+// aviso curto na página do oficial depois da troca, com "Usar outro host" (abre a tela de escolha)
+const movedJs = (text) => `(()=>{if(document.getElementById('lc-moved'))return;const d=document.createElement('div');d.id='lc-moved';d.setAttribute('role','status');d.style.cssText='position:fixed;top:40px;right:16px;z-index:2147483001;max-width:380px;background:#313338;color:#dbdee1;border:1px solid #5865f2;border-radius:8px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.45);font:14px/1.4 "Segoe UI",sans-serif';const p=document.createElement('div');p.textContent=${JSON.stringify(text)};const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:10px';const b=(t,c,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='border:0;border-radius:4px;padding:6px 12px;cursor:pointer;font:inherit;color:#fff;background:'+c;x.onclick=f;return x};r.append(b('Usar outro host','#4e5058',()=>{d.remove();window.lcDesktop&&lcDesktop.changeServer()}),b('OK','#5865f2',()=>d.remove()));d.append(p,r);document.documentElement.appendChild(d)})()`;
+function showMovedNotice() {
+  const n = movedNotice, w = liveWin(); if (!n || !w) return;
+  let here = ''; try { here = new URL(w.webContents.getURL()).origin; } catch { }
+  if (here !== srv.OFFICIAL) return;
+  movedNotice = null;
+  const host = new URL(srv.OFFICIAL).host;
+  w.webContents.executeJavaScript(movedJs(`Agora você usa o servidor oficial, ${host}. ${n.session ? 'Sua conta continua conectada.' : 'Entre de novo com a sua conta.'}`)).catch(() => { });
+}
+
 // ---------- janela ----------
 function showConnect(error) {
   if (!win) createWindow(true);
-  win.loadFile(path.join(__dirname, 'connect.html'), { query: { current: cfg.server, error: error || '' } });
+  const previous = cfg.migratedFrom?.from && cfg.migratedFrom.from !== cfg.server ? cfg.migratedFrom.from : '';
+  win.loadFile(path.join(__dirname, 'connect.html'), { query: { current: cfg.server, error: error || '', official: srv.OFFICIAL, previous } });
 }
 function loadServer() {
   if (!cfg.server) return showConnect();
@@ -171,7 +233,7 @@ function loadServer() {
 }
 // guarda (ou atualiza) o endereço do servidor para a próxima abertura; roda depois que a página já carregou
 function rememberServerIp() {
-  if (!srvHost || isIp(srvHost)) return;
+  if (!srvHost || isIp(srvHost) || srvHost !== serverHost()) return; // o servidor mudou nesta abertura (migração): fica para a próxima
   const t = ms();
   require('node:dns').lookup(srvHost, (err, ip) => {
     log('abertura: nome', srvHost, err ? 'não resolveu (' + err.code + ')' : '-> ' + ip, 'em', ms() - t, 'ms');
@@ -248,7 +310,7 @@ function createWindow(forceShow) {
   win.webContents.on('will-navigate', (e, url) => { if (!sameServer(url) && !url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
   win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => {
     if (!isMain || code === -3 || url.startsWith('file:')) return;
-    if (pinnedIp) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }
+    if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }
     if (certMismatch && certMismatch === serverHost()) { certMismatch = ''; return showConnect(`O certificado de segurança de ${cfg.server} mudou. Se o servidor foi reinstalado ou o certificado foi trocado, confirme o endereço de novo; se não, alguém pode estar se passando pelo servidor.`); }
     showConnect(`Não foi possível carregar ${cfg.server} (${desc}).`);
   });
@@ -261,6 +323,7 @@ function createWindow(forceShow) {
     win.webContents.executeJavaScript("(()=>{const n=performance.getEntriesByType('navigation')[0];return n?JSON.stringify({dns:Math.round(n.domainLookupEnd-n.domainLookupStart),conexao:Math.round(n.connectEnd-n.connectStart),primeiroByte:Math.round(n.responseStart-n.requestStart),pronta:Math.round(n.domContentLoadedEventEnd)}):''})()").then(r => r && log('abertura: rede', r)).catch(() => { });
     setTimeout(rememberServerIp, 1500);
   });
+  win.webContents.on('did-finish-load', showMovedNotice); // acabou de passar para o servidor oficial: aviso curto
   win.on('page-title-updated', (e, t) => { win.setTitle(t); });
 }
 // (a janelinha "Iniciando…" saiu: a janela principal já abre na hora)
@@ -536,9 +599,37 @@ ipcMain.handle('relaunch', () => {
   app.relaunch(); app.exit(0); return true;
 });
 ipcMain.handle('change-server', () => { showConnect(); return true; });
-ipcMain.handle('test-server', async (_e, input) => { const r = await resolveServer(input); return r; });
+// endereço digitado em "Outro host": { error } com a explicação, null (nenhum servidor Resenha ali) ou { url, name }
+ipcMain.handle('test-server', async (_e, input) => { const c = srv.checkInput(input); if (!c.ok) return { error: c.error }; return resolveServer(c.value); });
+// a página de um endereço antigo do servidor oficial pediu a troca (public/official.js): sozinha ao abrir ({ auto: true })
+// ou no clique em "Ir para resenha.io". O app relê o endereço (não confia no que a página diz) e decide com
+// srv.decideRequest: a sessão só vai se o endereço confirmar que é o oficial. { ok, why }
+let asking = null;
+ipcMain.handle('use-official', (e, o) => {
+  if (e.sender !== liveWin()?.webContents) return { ok: false, why: 'janela' };
+  return (asking ||= (async () => {
+    const from = cfg.server, auto = !!o?.auto;
+    if (srv.kind(from) === 'official') return { ok: false, why: 'official' };
+    const [old, up] = await Promise.all([readOld(srv.originOf(from)), probe(srv.OFFICIAL)]);
+    if (cfg.server !== from) return { ok: false, why: 'mudou' }; // a pessoa trocou de servidor enquanto o app lia
+    const d = srv.decideRequest(from, { old, officialUp: !!up, keep: cfg.keepServer, auto });
+    log('servidor: a página pediu o oficial', auto ? '(sozinha)' : '(clique)', '->', d.action, d.why);
+    if (d.action !== 'migrate') return { ok: false, why: d.why };
+    applyOfficial(from, d.session ? old.store : null, auto ? 'a página do endereço antigo confirmou ser o oficial' : 'clique em "Ir para" na página do endereço antigo');
+    loadServer(); return { ok: true, why: d.why };
+  })().finally(() => { asking = null; }));
+});
+// a página do oficial pede (uma vez) o que veio do endereço antigo; preload.js grava só o que ainda não existe
+ipcMain.on('take-store', (e, origin) => {
+  const p = pendingStore;
+  if (p && e.sender === liveWin()?.webContents && origin === p.origin) { pendingStore = null; e.returnValue = p.store; return; }
+  e.returnValue = null;
+});
 ipcMain.handle('save-server', async (_e, url) => {
   cfg.server = url;
+  // outro host escolhido à mão na tela de escolha: a pessoa quer este; mesmo que seja um endereço antigo do servidor
+  // oficial, o app não o troca sozinho pelo resenha.io (só com o clique em "Ir para", na página)
+  if (srv.kind(url) === 'official') delete cfg.keepServer; else { cfg.keepServer = srv.originOf(url); pendingStore = null; }
   // guarda o certificado que a pessoa acabou de confirmar (autoassinado); válido de verdade não precisa
   const p = probed.get((() => { try { return new URL(url).origin; } catch { return ''; } })());
   if (p) {
@@ -829,7 +920,12 @@ app.whenReady().then(() => {
   // "Iniciando…" no meio (era uma janela a mais para criar antes da principal). O resto vem depois.
   setupSession();
   if (cfg.server) trustedHosts.add(serverHost());
-  createWindow(); loadServer();
+  createWindow();
+  // túnel provisório (trycloudflare) salvo: decide antes de carregar se passa para o resenha.io (só nesse caso espera a
+  // leitura do endereço antigo, até ~6 s). Outros endereços do servidor oficial: a página pede (use-official). Sem nada
+  // salvo: a tela de escolha (connect.html)
+  if (srv.migratable(cfg.server)) migrateOld().catch((e) => { log('servidor: migração falhou', e.message); return false; }).finally(loadServer);
+  else loadServer();
   setTimeout(() => { buildTray(); registerHotkeys(); }, 0);
   setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3600e3);
   setTimeout(detectGpu, 5000);
