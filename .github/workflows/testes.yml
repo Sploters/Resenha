@@ -66,7 +66,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           C=sim
-          if [ -n "$PR" ] && gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' > arquivos.txt && [ -s arquivos.txt ]; then
+          if [ -n "$PR" ] && gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[] | .filename, (.previous_filename // empty)' > arquivos.txt && [ -s arquivos.txt ]; then
             grep -vE '^(docs/|deploy/|[^/]+[.]md$|scripts/[^/]+-unit-test[.]mjs$)' arquivos.txt | grep -q . || C=nao
           fi
           echo "completos=$C" >> "$GITHUB_OUTPUT"; echo "Testes de ponta a ponta: $C"
@@ -108,10 +108,13 @@ jobs:
           key: debs-ffmpeg-xvfb-${{ steps.so.outputs.os }}-v1
       - name: Programas usados pelos testes (ffmpeg, tela virtual, yt-dlp)
         run: |
-          if ! { [ "${{ steps.debs.outputs.cache-hit }}" = true ] && sudo dpkg -i ~/debs/*.deb > /dev/null && ffmpeg -version > /dev/null; }; then
+          if ! { [ "${{ steps.debs.outputs.cache-hit }}" = true ] && sudo dpkg -i -E -G ~/debs/*.deb > /dev/null && ffmpeg -version > /dev/null; }; then
             sudo rm -f /var/cache/apt/archives/*.deb; REDE="-o Acquire::Retries=5 -o Acquire::http::Timeout=15"
-            sudo apt-get update -qq $REDE
-            sudo apt-get install -y -qq $REDE -o APT::Keep-Downloaded-Packages=true ffmpeg xvfb > /dev/null
+            # servidor de pacotes travado: desiste em 2 min e tenta de novo (o que já baixou fica)
+            for i in 1 2 3; do
+              sudo timeout 120 sh -c "apt-get update -qq $REDE && apt-get install -y -qq $REDE -o APT::Keep-Downloaded-Packages=true ffmpeg xvfb > /dev/null" && break
+              echo "tentativa $i falhou"; sudo dpkg --configure -a > /dev/null
+            done
             mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
           fi
           command -v ffmpeg xvfb-run
