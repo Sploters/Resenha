@@ -44,7 +44,7 @@ try {
   for (let i = 0; i < 5; i++) last = await call('', 'POST', '/login', { username: 'marcela', password: 'errada' + i });
   ok(last.status === 401, '5 tentativas erradas: ainda "senha inválida"', last);
   const locked = await call('', 'POST', '/login', { username: 'marcela', password: 'cavalo-azul-pulou' });
-  ok(locked.status === 429 && /tentativas erradas nesta conta/.test(locked.error), 'depois de 5 erradas: espera, mesmo com a senha certa', locked.error);
+  ok(locked.status === 429 && /Muitas tentativas erradas/.test(locked.error), 'depois de 5 erradas: espera, mesmo com a senha certa', locked.error);
   const other = await call('', 'POST', '/register', { username: 'outra', password: 'pato-verde-nadou' });
   ok(!!other.token && !!(await call('', 'POST', '/login', { username: 'outra', password: 'pato-verde-nadou' })).token, 'outra conta não é afetada');
   ok((await call('', 'POST', '/login', { username: 'naoexiste', password: 'x' })).status === 401, 'conta inexistente: "usuário ou senha inválidos"');

@@ -211,6 +211,7 @@
     "lobby-ui-test": 18,
     "lobby-unit-test": 1,
     "log-diag-test": 4,
+    "login-oracle-test": 8,
     "mark-unread-test": 9,
     "md-unit-test": 1,
     "media-test": 15,

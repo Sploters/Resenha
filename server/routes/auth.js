@@ -26,6 +26,9 @@ export function mountAuth(app, d) {
   }
   setInterval(() => { const now = Date.now(); for (const [k, a] of ipHits) if (!a.length || now - a[a.length - 1] > 3600e3) ipHits.delete(k); }, 600e3).unref();
   app.post('/api/register', wrap((req, res) => {
+    // tentativas (inclusive com código de convite errado): 30 em 10 min por IP. Antes o limite só contava depois do
+    // código aceito, e dava para testar códigos sem parar (pentest ARTEX, achado 10)
+    if (ipLimited(req, 'regtry', 30, 600e3)) return bad(res, 'Muitas tentativas. Espere alguns minutos.', 429);
     // aberto, só com código de convite ou fechado (server/signup.js; o administrador escolhe no painel)
     { const why = signup.gate(req.body?.code); if (why) return bad(res, why, 403); }
     if (ipLimited(req, 'reg', 20, 3600e3)) return bad(res, 'Muitas contas criadas daqui. Tente mais tarde.', 429);
@@ -54,7 +57,7 @@ export function mountAuth(app, d) {
     const ok = u ? pwMatches(u, String(req.body.password ?? '')) : (hashPw('x', 'resenha-nao-existe'), false);
     if (!ok) { loginFailed(ip, name); return bad(res, 'Usuário ou senha inválidos', 401); }
     if (d.banned?.has(u.id)) return bad(res, 'Esta conta foi suspensa pelo administrador', 403); // server/admin.js
-    loginOk(name);
+    loginOk(ip, name);
     res.json({ token: sessions.create(u.id, clean(req.headers['user-agent'], 200)) });
   }));
   app.post('/api/logout', auth, wrap((req, res) => { run('DELETE FROM sessions WHERE token=?', req.tokenHash); res.json({}); }));
