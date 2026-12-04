@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core'; import { spawn } from 'node:child_proces
 const PORT = 3316, BASE = `http://localhost:${PORT}`, D = process.env.DATA_DIR || './.testdata-big', sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const meta = JSON.parse(fs.readFileSync(D + '/big.json', 'utf8'));
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: D, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: D, RTC: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const conns = []; for (let i = 1; i <= 30; i++) conns.push(new WebSocket(`ws://localhost:${PORT}/gateway?token=big-${i * 100}`));

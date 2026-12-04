@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core'; import { spawn } from 'node:child_proces
 const PORT = 3314, BASE = `http://localhost:${PORT}`, D = process.env.DATA_DIR || './.testdata-big', LABEL = process.argv[2] || 'atual', CPU = +(process.env.CPU || 1), ONLINE = +(process.env.ONLINE || 600);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms)), med = (a) => { const s = [...a].sort((x, y) => x - y); return Math.round(s[s.length >> 1]); }, p95 = (a) => { const s = [...a].sort((x, y) => x - y); return +s[Math.floor(s.length * .95)].toFixed(1); };
 const meta = JSON.parse(fs.readFileSync(D + '/big.json', 'utf8'));
-const srv = spawn('node', ['--expose-gc', 'server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: D, RTC: '0', PERF: '1' }, stdio: 'ignore' });
+const srv = spawn('node', ['--expose-gc', 'server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: D, RTC: '0', PERF: '1' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const out = { label: LABEL, cpu: CPU, online: ONLINE };

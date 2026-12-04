@@ -30,10 +30,12 @@ export class VoiceTunnel {
     this.pingT = setInterval(() => this.ping(), 2000);
     this.kbpsT = setInterval(() => { this.sentKbps = Math.round(this._bytes * 8 / 1000 / 2); this._bytes = 0; }, 2000);
   }
-  connect() {
+  async connect() {
+    if (this.closed) return;
+    const ticket = await this.h.ticket(); // bilhete de uso único: a chave da sessão não vai na URL (server/wsticket.js)
     if (this.closed) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = this.ws = new WebSocket(`${proto}//${location.host}/voz-tunel?token=${encodeURIComponent(this.h.token())}`);
+    const ws = this.ws = new WebSocket(`${proto}//${location.host}/voz-tunel?ticket=${encodeURIComponent(ticket)}`);
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => this.attach();
     ws.onmessage = (e) => (typeof e.data === 'string' ? this.onMsg(JSON.parse(e.data)) : this.onFrame(new DataView(e.data)));

@@ -18,7 +18,7 @@ ok(!A.isGame({ exe: 'C:\\x\\qualquer.exe', title: 'Resenha PoC captura', fullscr
 ok(A.isGame({ exe: 'C:\\Games\\Foo\\foo.exe', title: 'Foo', fullscreen: true }), 'desktop: jogo comum continua sendo detectado');
 
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41171', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41171', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const sfx = Math.random().toString(36).slice(2, 6), U = {};

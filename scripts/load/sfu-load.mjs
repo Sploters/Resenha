@@ -41,7 +41,7 @@ const cpuTree = (root) => tree(root).reduce((n, p) => n + cpuOf(p), 0);
 let srv = null, srvLog = '';
 async function startServer(workers) {
   srvLog = '';
-  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41200', RTC_EXTRA_PORT: '41211', RTC_IPS: '127.0.0.1', SFU_WORKERS: String(workers), UX_TELEMETRY: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41200', RTC_EXTRA_PORT: '41211', RTC_IPS: '127.0.0.1', SFU_WORKERS: String(workers), UX_TELEMETRY: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', d => { srvLog += d; }); srv.stderr.on('data', d => { srvLog += d; });
   for (let i = 0; i < 200; i++) { try { if ((await fetch(BASE + '/api/server-info')).ok) return; } catch { } await sleep(150); }
   throw new Error('servidor não subiu:\n' + srvLog);

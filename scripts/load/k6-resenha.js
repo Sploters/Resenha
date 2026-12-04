@@ -5,7 +5,7 @@
 //
 // Preparar (no computador do servidor, com o Resenha PARADO, numa pasta de dados de teste — nunca a de verdade):
 //   DATA_DIR=./.loaddata node scripts/load/seed.mjs 1000
-//   DATA_DIR=./.loaddata PORT=3000 node server/index.js
+//   DATA_DIR=./.loaddata PORT=3000 WS_URL_TOKEN=1 node server/index.js   (WS_URL_TOKEN=1: aceita ?token= no WebSocket, só para teste)
 // Rodar (de outro computador, de preferência; k6 >= 0.54):
 //   k6 run -e BASE=http://IP-DO-SERVIDOR:3000 scripts/load/k6-resenha.js
 //   só a fase de 100:  k6 run -e BASE=... -e MAX=100 scripts/load/k6-resenha.js

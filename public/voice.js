@@ -357,8 +357,9 @@ export function frameMax(f, buf, layout) {
 }
 
 export class Voice {
-  constructor({ send, ice, myId, onUpdate, prefs, serverRoom, token }) {
-    this.token = token || (() => null); // login (voz pelo túnel: o WebSocket /voz-tunel se identifica com ele)
+  constructor({ send, ice, myId, onUpdate, prefs, serverRoom, token, ticket }) {
+    this.token = token || (() => null); // login (voz pelo túnel: só para saber se há sessão)
+    this.ticket = ticket || (async () => ''); // bilhete de uso único para abrir o /voz-tunel (server/wsticket.js)
     this.send = send; this.ice = ice; this.myId = myId; this.onUpdate = onUpdate; this.prefs = prefs;
     this.serverRoom = serverRoom || (() => null); // sala em que o servidor tem esta pessoa (último VOICE_STATE recebido)
     this.autoKbps = AUTO_MAX; // nível escolhido pelo modo automático (32-64 kbps, voz mono)
@@ -800,7 +801,7 @@ export class Voice {
     this._sfuTok = {}; this.sfuTeardown();
     this.recovering = true; this._mrReason = 'tunnel'; this._mrAt = Date.now();
     const T = this.tunnel = new VoiceTunnel({
-      cid: () => this.channelId, token: () => this.token(), kbps: () => this.micKbps(),
+      cid: () => this.channelId, token: () => this.token(), ticket: () => this.ticket(), kbps: () => this.micKbps(),
       rejoin: () => { if (this.tunnel === T) this.tunnelRejoin(); }, // a sala sumiu no servidor (worker refeito)
       onReady: () => {
         if (this.tunnel !== T) return;

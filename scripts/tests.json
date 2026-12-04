@@ -349,6 +349,7 @@
     "watch-regress-test": 51,
     "watch-test": 100,
     "watch-unit-test": 7,
-    "ws-dup-test": 17
+    "ws-dup-test": 17,
+    "wsticket-test": 15
   }
 }

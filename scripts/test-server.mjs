@@ -8,7 +8,7 @@ const HEALTH_OFF = { HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: 
 export async function ownServer(name, port, rtcPort, env = {}) {
   const dir = `./.testdata-${name}`;
   fs.rmSync(dir, { recursive: true, force: true });
-  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port), HTTPS: '0', DATA_DIR: dir, RTC_PORT: String(rtcPort), RTC_IPS: '127.0.0.1', ...HEALTH_OFF, ...env }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(port), HTTPS: '0', DATA_DIR: dir, RTC_PORT: String(rtcPort), RTC_IPS: '127.0.0.1', ...HEALTH_OFF, ...env }, stdio: 'ignore' });
   const kill = () => { try { srv.kill(); } catch { } };
   process.on('exit', kill); process.on('SIGINT', () => { kill(); process.exit(130); });
   const base = `http://localhost:${port}`;

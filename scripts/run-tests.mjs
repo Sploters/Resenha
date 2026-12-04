@@ -57,7 +57,7 @@ function runOne(f) {
     const [cmd, argv] = needX ? ['xvfb-run', ['-a', process.execPath, path.join('scripts', f)]] : [process.execPath, [path.join('scripts', f)]];
     // HEALTH_DISK_PCT=0: sem o alerta "Disco quase cheio" da máquina de teste (com menos de 10% livre, ele virava aviso
     // na tela do administrador no meio do teste e cobria menus e botões: gifs, community2, focus-fly). O limite de 2 GB fica.
-    const p = spawn(cmd, argv, { env: { ...process.env, NODE_NO_WARNINGS: '1', EXIT_WITH_PARENT: '1', HEALTH_DISK_PCT: process.env.HEALTH_DISK_PCT ?? '0' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd, argv, { env: { ...process.env, WS_URL_TOKEN: '1', NODE_NO_WARNINGS: '1', EXIT_WITH_PARENT: '1', HEALTH_DISK_PCT: process.env.HEALTH_DISK_PCT ?? '0' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
     const kill = () => { try { process.kill(-p.pid, 'SIGKILL'); } catch { } };
     const timer = setTimeout(() => { out += `\n[tempo limite de ${TIMEOUT / 1000} s]`; kill(); }, TIMEOUT);
