@@ -16,7 +16,7 @@ Resumo; a lista completa está em [docs/RECURSOS.md](docs/RECURSOS.md).
 
 ## Requisitos
 - Docker (Linux/Umbrel) ou Node.js >= 22.5 (usa `node:sqlite`) e `openssl`. No Docker/Umbrel já vem tudo no `Dockerfile`.
-- Portas: 3000 e 3443 (TCP), 40000 (UDP+TCP, voz) e 40001-40010 (UDP, transmissão a 60/120 FPS).
+- Portas: 3443 (TCP, HTTPS), 40000 (UDP+TCP, voz) e 40001-40010 (UDP, transmissão a 60/120 FPS).
 - Bot de música: yt-dlp e ffmpeg (já na imagem Docker).
 
 ## Instalar e rodar
@@ -25,7 +25,7 @@ Detalhes e variáveis: [docs/INSTALACAO.md](docs/INSTALACAO.md) e [docs/CONFIGUR
 **Docker:**
 
     docker build -t resenha .
-    docker run -d --restart=always -p 3000:3000 -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -v ~/resenha-data:/data -e TLS_SAN=IP:<ip-vpn> -e RTC_ANNOUNCED_IP=<ip-vpn> resenha
+    docker run -d --restart=always -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -v ~/resenha-data:/data -e TLS_SAN=IP:<ip-vpn> -e RTC_ANNOUNCED_IP=<ip-vpn> resenha
 
 **Umbrel (ou outro servidor por SSH):** `sh deploy/umbrel.sh usuario@ip-da-vpn` envia o código, monta a imagem, guarda uma cópia do banco e recria o container (o endereço também pode ficar em `deploy/servidor.conf`, com `SERVIDOR=usuario@ip-da-vpn`).
 
