@@ -33,7 +33,7 @@ try {
   // gui e enzo estão jogando Palworld AGORA (app desktop): Palworld passa a ter 2 + gui = gui conta uma vez
   const live = [];
   for (const n of ['enzo']) { const ws = new WebSocket(BASE.replace('http', 'ws') + '/gateway?token=' + U[n].tok); live.push(ws); await new Promise(r => ws.on('message', (raw) => { if (JSON.parse(raw).t === 'READY') r(); })); ws.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game: { id: 'palworld.exe', title: 'Palworld' } } })); }
-  await sleep(400);
+  await sleep(2000); // o aviso do jogo aberto chega pelo gateway; a lista fica guardada no servidor, então não dá para consultar antes
 
   const r = await call(U.beto.tok, 'GET', `/guilds/${g.id}/games`), list = r.games || [], by = (t) => list.find(x => x.game.title === t);
   ok(list[0]?.game.title === 'Marvel Rivals' && by('Marvel Rivals').players === 4, 'mais jogado primeiro (Marvel Rivals, 4 pessoas)', list.map(x => [x.game.title, x.players]));
@@ -57,6 +57,7 @@ try {
   const titles = await p.$$eval('#members .ggp-ic', els => els.map(e => e.getAttribute('title')));
   ok(titles[0]?.startsWith('Marvel Rivals — 4 pessoas jogaram'), 'passar o mouse diz o nome e quantos jogaram', titles[0]);
   ok(await p.$('#members .ggp-ic .gg-hot') !== null, 'chama no jogo movimentado');
+  await p.waitForSelector('#members .ggp-bar.fits', { timeout: 5000 }).catch(() => null); // a tela mede depois de desenhar
   ok((await p.$$('#members .ggp-ic')).length === 4 && !!(await p.$('#members .ggp-bar.fits')), 'com 4 jogos, todos à vista (sem setas)');
   await p.evaluate(() => document.querySelector('#members .ggp-bar').click()); await new Promise(r => setTimeout(r, 300));
   ok((await p.$$('#members .ggp-row')).length === 4, 'clicar no meio da faixa abre a lista com os 4 jogos');
