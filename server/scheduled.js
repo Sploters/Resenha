@@ -4,10 +4,9 @@
 // campo mostra as agendadas daquele canal (editar, mandar agora, cancelar).
 //
 // Regras: até MAX_PENDING agendadas por pessoa, de 1 min a 30 dias; só texto (anexos ficam para depois); se o envio
-// falhar por limite de velocidade, tenta de novo nos próximos minutos (no modo lento do canal, espera o intervalo inteiro
-// dele, até 6 h, e sai assim que liberar ou o modo lento for desligado); se falhar por regra (perdeu a permissão, saiu do
-// servidor…), fica na lista com o motivo e a pessoa é avisada (SCHEDULED_FAILED). "Mandar agora" barrado pelo modo
-// lento só responde 429: a agendada continua no horário dela.
+// falhar por limite de velocidade, tenta de novo nos próximos minutos; barrada pelo modo lento do canal, espera a vez
+// dela (ver deliver); se falhar por regra (perdeu a permissão, saiu do servidor…), fica na lista com o motivo e a pessoa
+// é avisada (SCHEDULED_FAILED). "Mandar agora" barrado pelo modo lento só responde 429: a agendada continua como estava.
 //
 // Rotas:
 //   GET    /api/scheduled                         as minhas (com o canal)
@@ -19,15 +18,16 @@
 export const MAX_PENDING = 50, MAX_MS = 30 * 864e5, MAX_LEN = 4000, RETRY_MS = 10 * 60e3;
 
 export function mountScheduled(app, d) {
-  // slowOf(canal) = intervalo do modo lento que vale para o canal, em segundos (0 = desligado; server/slowmode.js)
-  const { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs, slowOf = () => 0, now = () => Date.now(), log = console.log } = d;
+  const { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs, now = () => Date.now(), log = console.log } = d;
   const MIN_MS = +process.env.SCHEDULED_MIN_MS || 60e3, TICK_MS = +process.env.SCHEDULED_TICK_MS || 15e3; // só os testes mudam (scripts/scheduled-test.mjs)
+  const SLOW_RETRY_MS = +process.env.SCHEDULED_SLOW_RETRY_MS || 60e3; // barrada pelo modo lento: tenta de novo no máximo depois disto
   db.exec(`CREATE TABLE IF NOT EXISTS scheduled_messages(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, content TEXT NOT NULL, reply_to TEXT, send_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL, error TEXT, tries INTEGER NOT NULL DEFAULT 0);
   CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled_messages(error, send_at);
   CREATE INDEX IF NOT EXISTS scheduled_user ON scheduled_messages(user_id, send_at);`);
   try { db.exec('ALTER TABLE scheduled_messages ADD COLUMN reply_ping INTEGER NOT NULL DEFAULT 1'); } catch { /* já existe */ } // "@ Ligado/Desligado" da resposta
+  try { db.exec('ALTER TABLE scheduled_messages ADD COLUMN retry_at INTEGER'); } catch { /* já existe */ } // modo lento: não tenta antes disto
 
   function obj(s) {
     const ch = get('SELECT c.id, c.name, c.type, c.guild_id, g.name guild_name FROM channels c LEFT JOIN guilds g ON g.id=c.guild_id WHERE c.id=?', s.channel_id);
@@ -62,7 +62,7 @@ export function mountScheduled(app, d) {
     if (!content) return bad(res, 'Escreva a mensagem');
     if (content.length > MAX_LEN) return bad(res, `No máximo ${MAX_LEN} caracteres`);
     if (t !== s.send_at && !okWhen(t)) return bad(res, 'Escolha um horário entre 1 minuto e 30 dias a partir de agora');
-    run('UPDATE scheduled_messages SET content=?, send_at=?, error=NULL, tries=0 WHERE id=?', content, t, s.id);
+    run('UPDATE scheduled_messages SET content=?, send_at=?, error=NULL, tries=0, retry_at=NULL WHERE id=?', content, t, s.id);
     pushList(req.uid);
     res.json(obj(get('SELECT * FROM scheduled_messages WHERE id=?', s.id)));
   }));
@@ -83,16 +83,23 @@ export function mountScheduled(app, d) {
     if (r.status === 200) { run('DELETE FROM scheduled_messages WHERE id=?', s.id); pushList(s.user_id); return r; }
     const why = r.data?.error || 'Não deu para enviar', slow = r.status === 429 && r.data?.slowmode === true;
     if (manual && slow) return r; // "mandar agora" cedo demais: avisa e mantém a agendada como estava
-    // modo lento: a janela cresce com o intervalo do canal (lido agora: mudou ou desligou no meio, vale o novo)
-    const limit = RETRY_MS + (slow ? Math.max(0, +slowOf(s.channel_id) || 0) * 1000 : 0);
-    if (!manual && r.status === 429 && now() - s.send_at < limit) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
+    // modo lento: espera a vez dela, sem prazo de 10 min. Cada recusa quer dizer que a pessoa mandou algo no último
+    // intervalo, então a fila anda (várias no mesmo canal saem uma por intervalo, pela ordem do horário). Tenta de novo
+    // quando libera, no máximo a cada SLOW_RETRY_MS (desligou ou encurtou no meio: sai em até 1 min); desiste só MAX_MS
+    // (30 dias) depois do horário. A recusa não gasta o limite de velocidade da pessoa (server/routes/messages.js)
+    if (slow && now() - s.send_at < MAX_MS) {
+      run('UPDATE scheduled_messages SET tries=tries+1, retry_at=? WHERE id=?', now() + Math.min(SLOW_RETRY_MS, Math.max(1, +r.data.retry_after || 1) * 1000), s.id);
+      return r;
+    }
+    if (!manual && !slow && r.status === 429 && now() - s.send_at < RETRY_MS) { run('UPDATE scheduled_messages SET tries=tries+1 WHERE id=?', s.id); return r; }
     run('UPDATE scheduled_messages SET error=? WHERE id=?', why, s.id);
     pushList(s.user_id);
     if (!manual) dispatch([s.user_id], 'SCHEDULED_FAILED', { ...obj(get('SELECT * FROM scheduled_messages WHERE id=?', s.id)) });
     return r;
   }
   function tick() {
-    for (const s of all('SELECT * FROM scheduled_messages WHERE error IS NULL AND send_at<=? ORDER BY send_at LIMIT 100', now())) {
+    // as que esperam o modo lento ficam fora até retry_at: não ocupam as 100 da rodada nem atrasam as outras
+    for (const s of all('SELECT * FROM scheduled_messages WHERE error IS NULL AND send_at<=? AND (retry_at IS NULL OR retry_at<=?) ORDER BY send_at LIMIT 100', now(), now())) {
       try { deliver(s); } catch (e) { log(`[agendadas] ${e.message}`); }
     }
   }

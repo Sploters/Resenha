@@ -756,8 +756,7 @@ const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, di
   roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
 mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, push }); // "Me lembre disso" (server/reminders.js)
 mountDrafts(app, { auth, wrap, bad, db, all, get, run, dispatch, canAccessChannel }); // rascunho entre aparelhos (server/drafts.js)
-mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body),
-  slowOf: (cid) => slow.source(get('SELECT id,guild_id,type,parent_id,slowmode FROM channels WHERE id=?', cid))?.slowmode || 0 }); // "Enviar mais tarde" (server/scheduled.js)
+mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body) }); // "Enviar mais tarde" (server/scheduled.js)
 const intents = mountIntents(app, {
   auth, wrap, bad, db, get, all, run, newId, dispatch, userPub, clean, log: console.log,
   audienceOf: lfgAudience, isFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b),
