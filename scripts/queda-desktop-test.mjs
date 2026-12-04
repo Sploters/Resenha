@@ -76,8 +76,9 @@ try {
     ok(v.mainIsOfficial && /Ir para resenha\.io/.test(v.official), 'botão principal: "Ir para resenha.io"', v);
     ok(v.other === 'Outro host' && v.retry === 'Tentar de novo', 'outras opções: "Outro host" e "Tentar de novo"', v);
     ok(dead.info >= 4, `tentou o /api/server-info ${dead.info} vezes antes de concluir`);
-    const cfgFile = `${DIR}/app1/Resenha/config.json`; const saved = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
-    ok(saved.server === 'http://127.0.0.1:3472', 'o servidor salvo continua o mesmo (nada troca sozinho)', saved.server);
+    // nos testes o servidor vem do LC_TEST_SERVER e o config.json só existe se algo foi gravado: sem arquivo, nada trocou
+    const cfgFile = `${DIR}/app1/Resenha/config.json`; const saved = fs.existsSync(cfgFile) ? JSON.parse(fs.readFileSync(cfgFile, 'utf8')) : null;
+    ok(!saved?.server || saved.server === 'http://127.0.0.1:3472', 'o servidor salvo continua o mesmo (nada troca sozinho)', saved?.server);
     // o servidor voltou: "Tentar de novo" abre o app
     dead.mode = 'alive';
     await p.click('#retry');
