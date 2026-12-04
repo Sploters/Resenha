@@ -297,6 +297,7 @@
     "speakoverlay-ui-test": 11,
     "stale-response-test": 13,
     "static-bundle-test": 5,
+    "static-prod-test": 10,
     "static-vers-test": 2,
     "steam-test": 1,
     "steamcard-test": 6,

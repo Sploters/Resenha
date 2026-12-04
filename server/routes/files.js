@@ -66,7 +66,8 @@ export function mountFiles(app, d) {
     const f = path.basename(String(req.params.f || '')), root = path.resolve(UPLOAD_DIR), p = path.resolve(root, f);
     if (!f || f.startsWith('.') || path.dirname(p) !== root) return res.sendStatus(404);
     let st; try { st = fs.statSync(p); } catch { return res.sendStatus(404); }
-    if (!st.isFile()) return res.sendStatus(404);
+    // nome exato (no Windows o disco ignora maiúsculas): o mesmo arquivo não responde por outro nome
+    if (!st.isFile() || path.basename(fs.realpathSync.native(p)) !== f) return res.sendStatus(404);
     const mime = MIME[path.extname(f).toLowerCase()] || 'application/octet-stream';
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
     if (!SAFE_INLINE.test(mime) || req.query.download) res.attachment(req.params.name || f);
