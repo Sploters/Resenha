@@ -3,6 +3,7 @@
   "xvfb": [
     "call-throttle-test",
     "desktop-test",
+    "queda-desktop-test",
     "desktop-share-test",
     "appaudio-watch-test",
     "update-security-test",
@@ -151,6 +152,8 @@
     "deals-test": 18,
     "desktop-share-test": 26,
     "desktop-test": 17,
+    "queda-desktop-test": 130,
+    "queda-unit-test": 1,
     "devices-lazy-test": 10,
     "discord-structure-test": 2,
     "discover-shift-test": 100,
