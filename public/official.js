@@ -4,7 +4,9 @@
 //   o oficial responder agora (sem isso, nada muda) e nunca no próprio oficial (sem loop).
 // - "Ir para resenha.io" leva o mesmo link (convite /invite/… ou /convite/…) e, para quem está logado, um código de uso
 //   único no fragmento (#handoff=…, que não vai a servidor nenhum): no oficial, a página troca o código por uma sessão e o
-//   apaga da URL (server/handoff.js). A chave da sessão nunca vai na URL.
+//   apaga da URL (server/handoff.js). A chave da sessão nunca vai na URL, e o código só é gerado em página HTTPS.
+// - O destino é sempre o endereço oficial que o servidor informa (public_url): nada da URL aberta escolhe para onde ir
+//   (sem redirecionamento aberto). Do link só passam um caminho de convite (/invite/…, /convite/…) e uma tela do app (#/…).
 // - No app desktop com a função (lcDesktop.useOfficial, desktop/main.js), a página pede a troca sozinha ao abrir: o app
 //   relê este endereço e só troca (levando a sessão) se ele confirmar que é o servidor oficial; quem escolheu este
 //   endereço na tela de escolha fica nele. No app antigo, o botão abre a tela de trocar servidor.
@@ -87,7 +89,7 @@ export async function inviteOfficial({ pub, S, api, doc = document, win = window
   back.id = 'lc-official'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-labelledby', 'lc-official-t');
   const card = el('div', 'background:#313338;color:#dbdee1;border-radius:8px;padding:24px;max-width:440px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.5);font:15px/1.45 "Segoe UI","Noto Sans",sans-serif');
   const title = el('h2', 'margin:0 0 10px;color:#f2f3f5;font-size:20px', `O Resenha agora fica em ${host}`); title.id = 'lc-official-t';
-  const how = desk && !desk.useOfficial ? ` Na tela que vai abrir, digite ${host} e clique em Conectar.` : S.token ? ' Você continua conectado com a sua conta.' : '';
+  const how = desk && !desk.useOfficial ? ` Na tela que vai abrir, digite ${host} e clique em Conectar.` : S.token && !desk && win.location.protocol === 'https:' ? ' Você continua conectado com a sua conta.' : '';
   const p = el('p', 'margin:0 0 18px', `Este endereço (${win.location.host}) é antigo e pode parar de funcionar. No endereço oficial, tudo funciona de qualquer lugar, sem VPN.${how}`);
   const err = el('p', 'margin:0 0 12px;color:#f23f43;min-height:0');
   const row = el('div', 'display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end');
@@ -101,8 +103,9 @@ export async function inviteOfficial({ pub, S, api, doc = document, win = window
     try {
       if (desk?.useOfficial) { if ((await desk.useOfficial())?.ok) return; throw new Error(`${host} não respondeu agora. Tente de novo em instantes.`); }
       if (desk?.changeServer) { back.remove(); await desk.changeServer(); return; }
+      // sessão só por página HTTPS (por http, alguém no caminho poderia trocar esta página); sem o código: entra de novo lá
       let handoff = '';
-      if (S.token) { try { handoff = (await api('POST', '/session-handoff'))?.code || ''; } catch { handoff = ''; } } // sem o código: entra de novo lá
+      if (S.token && win.location.protocol === 'https:') { try { handoff = (await api('POST', '/session-handoff'))?.code || ''; } catch { handoff = ''; } }
       let signup = ''; try { signup = win.sessionStorage.getItem('lc_signup') || ''; } catch { /* idem */ }
       win.location.href = officialTarget({ pub, pathname: win.location.pathname, hash: win.location.hash, signup, handoff });
     } catch (e) { err.textContent = e.message; go.disabled = stay.disabled = false; }

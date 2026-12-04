@@ -59,6 +59,15 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   ok(d.action === 'migrate' && d.session === false, 'clique em "Ir para": troca, mas sem confirmação não leva a sessão', d);
   d = req({ auto: false, officialUp: false, old: { reachable: true, publicUrl: 'https://resenha.io' } });
   ok(d.action === 'stay' && d.why === 'offline', 'oficial fora do ar: não troca (o endereço atual segue funcionando)', d);
+  // a confirmação só vale por HTTPS: por http, qualquer um no caminho poderia responder "sou o oficial"
+  const claims = { reachable: true, publicUrl: 'https://resenha.io' };
+  d = srv.decideRequest('http://192.168.0.10:3000', { officialUp: true, auto: true, old: claims });
+  ok(d.action === 'stay' && d.session === false, 'endereço http que se declara oficial: a página não troca sozinha', d);
+  d = srv.decideRequest('http://192.168.0.10:3000', { officialUp: true, auto: false, old: claims });
+  ok(d.action === 'migrate' && d.session === false, 'endereço http + clique em "Ir para": troca, mas a sessão NÃO vai (entra de novo)', d);
+  d = srv.decide('http://abc.trycloudflare.com', { officialUp: true, old: claims });
+  ok(d.session === false, 'túnel por http que se declara oficial: a sessão não vai', d);
+  ok(srv.decideRequest('https://100.64.1.2:3443', { officialUp: true, auto: true, old: claims }).session === true, 'endereço HTTPS (certificado conferido pelo app) que se declara oficial: a sessão vai');
 
   // o script roda na página do endereço antigo (/api/server-info): só lê o armazenamento se o servidor se declarar oficial
   const runOld = (body, store) => {
@@ -214,6 +223,37 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
   ok(!shown && upCalls === 1, 'resenha.io fora do ar: sem convite, o endereço antigo segue como acesso de reserva');
   upCalls = 0; shown = await o.inviteOfficial({ pub: P, S: {}, api: null, doc: null, win: { ...fakeWin(undefined), location: { origin: P } }, up: async () => { upCalls++; return true; } });
   ok(!shown && upCalls === 0, 'no oficial: nem confere, nem convida');
+  // sem redirecionamento aberto: nada do link aberto escolhe o destino (só o public_url do servidor)
+  const evil = ['//evil.com', 'https://evil.com', 'javascript:alert(1)', '#//evil.com/x', '#/a/../../evil.com', '\\\\evil.com', '/%2F%2Fevil.com'];
+  for (const to of evil) ok(o.readHandoff(`#handoff=${code}&to=${encodeURIComponent(to)}`)?.to === '', `fragmento com destino estranho ignorado (${to})`);
+  for (const pathname of ['//evil.com/invite/abc123', '/invite/abc123/../../x', 'https://evil.com/invite/abc123', '/\\evil.com']) for (const hash of ['', ...evil]) {
+    const u = o.officialTarget({ pub: P, pathname, hash, signup: 'evil.com/x', handoff: code });
+    let origin = ''; try { origin = new URL(u).origin; } catch { }
+    if (origin !== P) { ok(false, 'o destino é sempre o endereço oficial', { pathname, hash, u }); break; }
+  }
+  ok(true, 'o destino é sempre o endereço oficial, seja qual for o caminho, a tela ou o convite do link');
+  {
+    const seen = {}; await o.takeHandoff({ token: null }, { loc: { hash: `#handoff=${code}&to=${encodeURIComponent('//evil.com')}`, pathname: '/', search: '' }, hist: { replaceState: (_s, _t, u) => { seen.u = u; } }, storage: { setItem() { } }, fetchFn: async () => ({ ok: false }) });
+    ok(seen.u === '/', 'na chegada, o código sai da URL sem ir a lugar nenhum', seen);
+  }
+  // o botão "Ir para" de verdade (DOM falso): HTTPS logado leva o código; http não gera código; destino sempre o oficial
+  const fakeDoc = () => { const els = []; return { els, getElementById: () => null, body: { append() { } },
+    createElement: (tag) => { const e = { tag, style: {}, textContent: '', disabled: false, setAttribute() { }, append() { }, remove() { e.removed = true; }, focus() { } }; els.push(e); return e; } }; };
+  const clickGo = async (protocol, token) => {
+    const doc = fakeDoc(), calls = [];
+    const win = { location: { origin: `${protocol}//velho.exemplo`, host: 'velho.exemplo', protocol, pathname: '//evil.com/invite/abc123', hash: '#//evil.com', href: '' }, localStorage: { getItem: () => null, setItem() { } }, sessionStorage: { getItem: () => null } };
+    const shown = await o.inviteOfficial({ pub: P, S: { token }, api: async (m, p) => { calls.push([m, p]); return { code }; }, doc, win, up: async () => true });
+    const go = doc.els.find((e) => e.tag === 'button' && /^Ir para resenha\.io$/.test(e.textContent));
+    await go?.onclick?.();
+    return { shown, calls, href: win.location.href, text: doc.els.map((e) => e.textContent).join(' ') };
+  };
+  let g = await clickGo('https:', 'tok');
+  ok(g.shown && g.calls.length === 1 && g.calls[0][1] === '/session-handoff' && g.href === `https://resenha.io/#handoff=${code}`, 'página HTTPS logada: gera o código e vai só para o oficial', g);
+  ok(/O Resenha agora fica em resenha\.io/.test(g.text) && /Continuar neste endereço/.test(g.text), 'convite com destaque: título, "Ir para resenha.io" e "Continuar neste endereço"');
+  g = await clickGo('http:', 'tok');
+  ok(g.shown && g.calls.length === 0 && g.href === 'https://resenha.io/', 'página http: não gera código (a pessoa entra de novo no oficial)', g);
+  g = await clickGo('https:', null);
+  ok(g.calls.length === 0 && g.href === 'https://resenha.io/', 'sem estar logado: vai sem código', g);
   const app = read('public/app.js');
   ok(/await takeHandoff\(S\);[^\n]*\n\s*if \(!S\.token\) return showAuth/.test(app) && /inviteOfficial\(\{ pub, S, api \}\)/.test(app), 'a página usa o código antes do login e convida depois de saber o endereço oficial');
 }

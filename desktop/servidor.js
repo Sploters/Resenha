@@ -15,7 +15,8 @@
 //   - Qualquer outro endereço: a página carrega normalmente e, se ela for do servidor oficial, pede a troca sozinha
 //     (public/official.js → lcDesktop.useOfficial({ auto: true })). O app relê o endereço e só troca se ele confirmar
 //     (decideRequest). Servidor de outra pessoa nunca se declara o resenha.io: fica como está.
-// Nenhuma chave de sessão nem senha vai ao resenha.io sem o endereço antigo confirmar que é o mesmo servidor.
+// Nenhuma chave de sessão nem senha vai ao resenha.io sem o endereço antigo confirmar, por HTTPS, que é o mesmo servidor
+// (os endereços do servidor oficial são todos HTTPS: túnel e VPN na 3443; a 3000 não é publicada).
 const OFFICIAL = 'https://resenha.io';
 const OLD_TUNNEL = /(^|\.)trycloudflare\.com$/i;
 
@@ -32,15 +33,18 @@ function kind(url) {
 }
 // migra na abertura, antes de carregar (os outros endereços: pela página, ver o topo)
 const migratable = (url) => kind(url) === 'tunnel';
-// o endereço lido (readOldScript) confirmou ser o servidor oficial?
-const confirmed = (old) => !!old?.reachable && originOf(old.publicUrl) === OFFICIAL;
+// o endereço lido (readOldScript) confirmou ser o servidor oficial? Só vale por HTTPS (certificado válido ou o autoassinado
+// já confirmado na tela de escolha, cfg.certPins): por http qualquer um no caminho poderia responder "sou o oficial".
+// Na dúvida, não confirma: a pessoa entra de novo no oficial
+const secure = (url) => originOf(url).startsWith('https://');
+const confirmed = (old, server) => secure(server) && !!old?.reachable && originOf(old.publicUrl) === OFFICIAL;
 
 // na abertura. old: { reachable, publicUrl } lido do endereço salvo; officialUp: o resenha.io respondeu; keep: origem que a
 // pessoa escolheu manter na tela de escolha (não migra de novo sozinho)
 function decide(server, { old = {}, officialUp = false, keep = '' } = {}) {
   if (!migratable(server)) return { action: 'stay', session: false, why: 'não é um túnel provisório' };
   if (keep && keep === originOf(server)) return { action: 'stay', session: false, why: 'a pessoa escolheu manter este endereço' };
-  if (confirmed(old)) return { action: 'migrate', session: true, why: 'o endereço antigo confirmou que é o servidor oficial' };
+  if (confirmed(old, server)) return { action: 'migrate', session: true, why: 'o endereço antigo confirmou que é o servidor oficial' };
   if (old.reachable) return { action: 'stay', session: false, why: 'o endereço antigo responde e não é o servidor oficial' };
   if (!officialUp) return { action: 'stay', session: false, why: 'nem o servidor oficial respondeu (sem internet?)' };
   return { action: 'migrate', session: false, why: 'o túnel antigo não responde: entra de novo no oficial' };
@@ -51,7 +55,7 @@ function decide(server, { old = {}, officialUp = false, keep = '' } = {}) {
 function decideRequest(server, { old = {}, officialUp = false, keep = '', auto = false } = {}) {
   if (kind(server) === 'official' || kind(server) === 'none') return { action: 'stay', session: false, why: 'official' };
   if (!officialUp) return { action: 'stay', session: false, why: 'offline' };
-  const ok = confirmed(old);
+  const ok = confirmed(old, server);
   if (auto && keep && keep === originOf(server)) return { action: 'stay', session: false, why: 'keep' };
   if (auto && !ok) return { action: 'stay', session: false, why: 'unconfirmed' };
   return { action: 'migrate', session: ok, why: ok ? 'confirmed' : 'asked' };
