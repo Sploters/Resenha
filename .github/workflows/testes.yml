@@ -3,10 +3,12 @@
 #   JS (npm run check), lint (npm run lint) e os testes sem navegador (npm run test:fast: *-unit-test e smoke-test).
 #   Pega arquivo quebrado e erro bobo antes de chegar ao servidor.
 # - Ao enviar para a main, em pull requests e quando alguém pede (aba Actions → "Testes" → Run workflow): todos os testes
-#   de ponta a ponta (scripts/run-tests.mjs, a lista fica em scripts/tests.json), divididos em 3 máquinas que rodam ao mesmo
-#   tempo (~15 min). Em outra branch, ponha [testes] na mensagem do commit para rodar tudo também.
+#   de ponta a ponta (scripts/run-tests.mjs, a lista fica em scripts/tests.json), divididos em 16 máquinas que rodam ao mesmo
+#   tempo (~7 min; o plano grátis do GitHub roda até 20 por vez, então 2 pull requests juntos fazem fila). Em outra branch, ponha [testes] na mensagem do commit para rodar tudo também.
 #   Em cada máquina os testes vão um por vez, porque vários usam a mesma porta e o servidor de voz.
 #   Teste que falha roda de novo uma vez; se passar na 2ª, aparece como "instável" no resumo, mas não reprova.
+#   Pull request que só mexe em documentação, deploy/ ou *-unit-test.mjs fica só com a verificação rápida (job "decidir"):
+#   nenhum teste de ponta a ponta usa esses arquivos.
 # O resultado aparece no commit (✅/❌), no pull request e na página da execução, com uma tabela de cada teste e o fim
 # da saída dos que falharam.
 name: Testes
@@ -23,6 +25,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # lista de arquivos do pull request (job decidir)
 
 jobs:
   sintaxe:
@@ -47,17 +50,38 @@ jobs:
       - name: Testes rápidos
         run: node scripts/run-tests.mjs --no-retry unit-test smoke-test
 
-  testes:
-    name: Testes (parte ${{ matrix.parte }} de 3)
-    needs: sintaxe
+  # decide se roda os testes de ponta a ponta. Na dúvida (a lista de arquivos não veio), roda
+  decidir:
+    name: Decidir o que rodar
     # no push: só na main, ou em qualquer branch com [testes] na mensagem do commit (para testar antes de levar para a main)
     if: github.event_name != 'push' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[testes]')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 3
+    outputs:
+      completos: ${{ steps.d.outputs.completos }}
+    steps:
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          C=sim
+          if [ -n "$PR" ] && gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" -q '.[].filename' > arquivos.txt && [ -s arquivos.txt ]; then
+            grep -vE '^(docs/|deploy/|[^/]+[.]md$|scripts/[^/]+-unit-test[.]mjs$)' arquivos.txt | grep -q . || C=nao
+          fi
+          echo "completos=$C" >> "$GITHUB_OUTPUT"; echo "Testes de ponta a ponta: $C"
+
+  # não espera a verificação rápida: as duas rodam juntas para o resultado sair antes
+  testes:
+    name: Testes (parte ${{ matrix.parte }} de 16)
+    needs: decidir
+    if: needs.decidir.outputs.completos == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3]
+        parte: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     env:
       # navegador dos testes: o Chrome que já vem na máquina do GitHub
       BROWSER: /usr/bin/google-chrome
@@ -72,10 +96,25 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
+      # ffmpeg e tela virtual: os pacotes ficam guardados entre execuções. Baixados na hora, o servidor de pacotes do Ubuntu às
+      # vezes demorava mais de 10 min numa máquina
+      - name: Versão do sistema (chave do cache)
+        id: so
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: debs
+        with:
+          path: ~/debs
+          key: debs-ffmpeg-xvfb-${{ steps.so.outputs.os }}-v1
       - name: Programas usados pelos testes (ffmpeg, tela virtual, yt-dlp)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg xvfb > /dev/null
+          if ! { [ "${{ steps.debs.outputs.cache-hit }}" = true ] && sudo dpkg -i ~/debs/*.deb > /dev/null && ffmpeg -version > /dev/null; }; then
+            sudo rm -f /var/cache/apt/archives/*.deb; REDE="-o Acquire::Retries=5 -o Acquire::http::Timeout=15"
+            sudo apt-get update -qq $REDE
+            sudo apt-get install -y -qq $REDE -o APT::Keep-Downloaded-Packages=true ffmpeg xvfb > /dev/null
+            mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
+          fi
+          command -v ffmpeg xvfb-run
           pipx install yt-dlp
           echo "YTDLP_PATH=$(command -v yt-dlp)" >> "$GITHUB_ENV"
 
@@ -108,5 +147,5 @@ jobs:
         working-directory: native/lc-audio
         run: cargo build --release --locked --quiet
 
-      - name: Rodar os testes (parte ${{ matrix.parte }} de 3)
-        run: node scripts/run-tests.mjs --shard ${{ matrix.parte }}/3
+      - name: Rodar os testes (parte ${{ matrix.parte }} de 16)
+        run: node scripts/run-tests.mjs --shard ${{ matrix.parte }}/16

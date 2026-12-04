@@ -38,6 +38,8 @@ if (!process.env.BROWSER) {
   const found = cands.find(p => fs.existsSync(p));
   if (found) process.env.BROWSER = found;
 }
+// pasta dos prints e resultados que vários testes gravam (antes dependia de outro teste ter criado na mesma máquina)
+fs.mkdirSync('.testshots', { recursive: true });
 console.log('Navegador: ' + (process.env.BROWSER || 'nenhum encontrado (defina BROWSER)'));
 
 const HAS_XVFB = process.platform === 'linux' && ['/usr/bin/xvfb-run', '/usr/local/bin/xvfb-run'].some(p => fs.existsSync(p));
