@@ -69,21 +69,53 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   ok(d.session === false, 'túnel por http que se declara oficial: a sessão não vai', d);
   ok(srv.decideRequest('https://100.64.1.2:3443', { officialUp: true, auto: true, old: claims }).session === true, 'endereço HTTPS (certificado conferido pelo app) que se declara oficial: a sessão vai');
 
-  // o script roda na página do endereço antigo (/api/server-info): só lê o armazenamento se o servidor se declarar oficial
-  const runOld = (body, store) => {
-    const ls = { ...store }; const keys = Object.keys(ls);
-    const ctx = { location: { origin: 'https://x.trycloudflare.com' }, document: { querySelector: () => ({ textContent: body }), body: { textContent: body } },
-      localStorage: { get length() { return keys.length; }, key: (i) => keys[i], getItem: (k) => ls[k] ?? null } };
-    return vm.runInNewContext(srv.readOldScript(), ctx);
+  // o script roda na página do endereço antigo (/api/server-info). A chave antiga só é usada NELE (fetch relativo) para
+  // pedir um código de uso único, e só se ele se declarar o oficial por HTTPS; a chave nunca sai no resultado
+  const CODE = 'C'.repeat(32);
+  const runOld = async (body, store, { protocol = 'https:', withCode, reply = { code: CODE } } = {}) => {
+    const ls = { ...store }, keys = Object.keys(ls), fetches = [];
+    const ctx = { location: { origin: `${protocol}//x.trycloudflare.com`, protocol }, document: { querySelector: () => ({ textContent: body }), body: { textContent: body } },
+      localStorage: { get length() { return keys.length; }, key: (i) => keys[i], getItem: (k) => ls[k] ?? null },
+      fetch: async (u, o) => { fetches.push({ u, o }); return { ok: !!reply, json: async () => reply }; } };
+    const r = await vm.runInNewContext(srv.readOldScript(srv.OFFICIAL, withCode === undefined ? undefined : { withCode }), ctx);
+    return { r, fetches };
   };
-  let r = runOld(JSON.stringify({ name: 'Resenha', public_url: 'https://resenha.io' }), { lc_token: 'SEGREDO', volume: '80' });
-  ok(r.name === 'Resenha' && r.publicUrl === 'https://resenha.io' && r.store?.lc_token === 'SEGREDO' && r.store.volume === '80', 'endereço antigo do oficial: lê a sessão e as preferências', r);
-  r = runOld(JSON.stringify({ name: 'Resenha', public_url: null }), { lc_token: 'SEGREDO' });
-  ok(r.name === 'Resenha' && r.store === null, 'servidor sem endereço oficial: a sessão nem é lida', r);
-  r = runOld(JSON.stringify({ name: 'Resenha', public_url: 'https://outro.com' }), { lc_token: 'SEGREDO' });
-  ok(r.store === null, 'servidor de outra pessoa: a sessão nem é lida', r);
-  r = runOld('<html>erro</html>', { lc_token: 'SEGREDO' });
-  ok(r.name === null && r.store === null, 'página que não é do Resenha: nada', r);
+  const OFF = JSON.stringify({ name: 'Resenha', public_url: 'https://resenha.io' });
+  let { r, fetches } = await runOld(OFF, { lc_token: 'SEGREDO', volume: '80' });
+  ok(fetches.length === 1 && fetches[0].u === '/api/session-handoff' && fetches[0].o.method === 'POST' && fetches[0].o.headers.authorization === 'Bearer SEGREDO' && fetches[0].o.credentials === 'omit', 'oficial por HTTPS: a chave antiga só vai ao PRÓPRIO endereço antigo (caminho relativo), para pedir o código', fetches);
+  ok(r.code === CODE && r.prefs?.volume === '80' && !('lc_token' in r.prefs) && !JSON.stringify(r).includes('SEGREDO'), 'o resultado tem o código e as preferências, nunca a chave antiga', r);
+  ({ r, fetches } = await runOld(OFF, { lc_token: 'SEGREDO' }, { protocol: 'http:' }));
+  ok(fetches.length === 0 && r.code === null && r.prefs === null && r.publicUrl === 'https://resenha.io', 'host por HTTP que declara o resenha.io: nem pede código (declaração por http não prova nada)', { r, fetches });
+  ({ r, fetches } = await runOld(JSON.stringify({ name: 'Resenha', public_url: null }), { lc_token: 'SEGREDO' }));
+  ok(fetches.length === 0 && r.code === null && r.prefs === null, 'servidor sem endereço oficial: a chave nem é lida', r);
+  ({ r, fetches } = await runOld(JSON.stringify({ name: 'Resenha', public_url: 'https://outro.com' }), { lc_token: 'SEGREDO' }));
+  ok(fetches.length === 0 && r.code === null, 'servidor com outro endereço oficial: nada', r);
+  ({ r, fetches } = await runOld(OFF, { lc_token: 'SEGREDO' }, { withCode: false }));
+  ok(fetches.length === 0 && r.code === null, 'sem pedir código (endereço que a pessoa escolheu manter): nada', r);
+  ({ r, fetches } = await runOld(OFF, { lc_token: 'SEGREDO' }, { reply: { code: 'x"><script>' } }));
+  ok(r.code === null && r.prefs === null, 'resposta estranha do endereço antigo: sem código, sem preferências', r);
+  ({ r } = await runOld('<html>erro</html>', { lc_token: 'SEGREDO' }));
+  ok(r.name === null && r.code === null, 'página que não é do Resenha: nada', r);
+
+  // carrySession: a sessão só vai se o código valer no resenha.io (mesmo servidor); a chave antiga nunca entra
+  const { createHandoff } = await import(pathToFileURL(path.join(ROOT, 'server/handoff.js')).href);
+  const nosso = createHandoff(), NEW = 'n'.repeat(64), redeemed = [];
+  const redeem = async (code) => { redeemed.push(code); return nosso.take(code) ? NEW : null; }; // o resenha.io de mentira: só conhece os códigos dele
+  const sessOk = { action: 'migrate', session: true };
+  let st = await srv.carrySession({ decision: sessOk, old: { code: nosso.issue('u1').code, prefs: { volume: '80', lc_token: 'SEGREDO' } }, redeem });
+  ok(st?.lc_token === NEW && st.volume === '80' && !JSON.stringify(st).includes('SEGREDO'), 'mesmo servidor: o código vale no oficial e vai a sessão NOVA (nunca a antiga)', st);
+  // host falso (de terceiros) que declara public_url=https://resenha.io: o código dele não existe no oficial
+  ({ r } = await runOld(OFF, { lc_token: 'TOKEN-DO-HOST-FALSO', volume: '1' }, { reply: { code: 'F'.repeat(32) } }));
+  redeemed.length = 0;
+  st = await srv.carrySession({ decision: sessOk, old: r, redeem });
+  ok(st === null && redeemed.join() === 'F'.repeat(32) && !JSON.stringify(redeemed).includes('TOKEN-DO-HOST-FALSO'), 'host falso que declara o resenha.io: ao oficial só chega um código que não vale; sem sessão, sem preferências, login de novo', { st, redeemed });
+  redeemed.length = 0;
+  st = await srv.carrySession({ decision: { action: 'migrate', session: false }, old: { code: CODE, prefs: {} }, redeem });
+  ok(st === null && redeemed.length === 0, 'sem confirmação: nem tenta resgatar');
+  st = await srv.carrySession({ decision: sessOk, old: { code: CODE, prefs: {} }, redeem: async () => { throw new Error('rede'); } });
+  ok(st === null, 'resgate falhou (rede): login de novo');
+  st = await srv.carrySession({ decision: sessOk, old: { code: CODE }, redeem: async () => 'curto' });
+  ok(st === null, 'resposta estranha do oficial: login de novo');
 
   const good = (i, v) => { const c = srv.checkInput(i); ok(c.ok && c.value === v, `outro host "${i}" → ${v}`, c); };
   const badIn = (i, re) => { const c = srv.checkInput(i); ok(!c.ok && re.test(c.error), `outro host "${i}" recusado com explicação`, c); };
@@ -195,6 +227,8 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   ok(/srv\.decideRequest\(/.test(main) && /readOld\(srv\.originOf\(from\)\)/.test(main), 'pedido da página: o app relê o endereço e decide (não confia na página)');
   ok(/ipcMain\.on\('take-store'[\s\S]{0,200}e\.sender === liveWin\(\)\?\.webContents && origin === p\.origin\) \{ pendingStore = null;/.test(main), 'sessão trazida: só para a janela principal, só na origem do oficial e uma vez');
   ok(/pendingStore = store && Object\.keys\(store\)\.length \? \{ origin: srv\.OFFICIAL, store \}/.test(main), 'sessão trazida: só vai para o resenha.io');
+  ok((main.match(/const store = await srv\.carrySession\(\{ decision: d, old, redeem: redeemHandoff \}\)/g) || []).length === 2 && !/old\.store/.test(main), 'abertura e pedido da página: a sessão só vai pelo código resgatado no oficial (nunca a guardada no endereço antigo)');
+  ok(/https\.request\(new URL\('\/api\/session-handoff\/redeem', srv\.OFFICIAL\)/.test(main), 'o resgate do código é feito no resenha.io, por HTTPS com certificado conferido'); 
   ok(/sendSync\('take-store', location\.origin\)/.test(pre) && /localStorage\.getItem\(k\) === null\) localStorage\.setItem\(k, v\)/.test(pre), 'preload grava só o que ainda não existe no oficial');
   ok(/useOfficial: \(o\) => ipcRenderer\.invoke\('use-official'/.test(pre), 'a página tem lcDesktop.useOfficial');
   ok(/cfg\.keepServer = srv\.originOf\(url\)/.test(main), 'outro host escolhido à mão fica guardado como escolha (não migra sozinho)');

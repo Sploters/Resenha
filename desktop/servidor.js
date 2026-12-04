@@ -8,15 +8,17 @@
 // endereço do servidor no repositório (regra do projeto: docs/PROXIMOS-PASSOS.md).
 //   - Na abertura, só para túnel provisório *.trycloudflare.com (o endereço muda a cada túnel novo e morre com o antigo):
 //     o app lê o endereço antes de carregar (decide):
-//       responde e se declara o resenha.io → migra e leva a sessão e as preferências;
+//       responde e se declara o resenha.io → migra; a sessão vai pelo código de uso único (ver abaixo);
 //       não responde (e o resenha.io responde) → migra sem levar nada: a pessoa entra de novo;
 //       responde e não se declara → é de outra pessoa (ou o nosso ainda sem a versão nova): fica;
 //       nem o resenha.io responde (sem internet) → fica e tenta de novo na próxima abertura.
 //   - Qualquer outro endereço: a página carrega normalmente e, se ela for do servidor oficial, pede a troca sozinha
 //     (public/official.js → lcDesktop.useOfficial({ auto: true })). O app relê o endereço e só troca se ele confirmar
 //     (decideRequest). Servidor de outra pessoa nunca se declara o resenha.io: fica como está.
-// Nenhuma chave de sessão nem senha vai ao resenha.io sem o endereço antigo confirmar, por HTTPS, que é o mesmo servidor
-// (os endereços do servidor oficial são todos HTTPS: túnel e VPN na 3443; a 3000 não é publicada).
+// A chave de sessão antiga nunca vai ao resenha.io. Com o endereço antigo em HTTPS e se declarando o oficial, o app usa a
+// chave só nele mesmo, para pedir um código de uso único, e resgata o código no resenha.io: só dá certo se for o mesmo
+// servidor (readOldScript e carrySession). Senão, a pessoa entra de novo. Os endereços do servidor oficial são todos HTTPS
+// (túnel e VPN na 3443; a 3000 não é publicada).
 const OFFICIAL = 'https://resenha.io';
 const OLD_TUNNEL = /(^|\.)trycloudflare\.com$/i;
 
@@ -62,16 +64,44 @@ function decideRequest(server, { old = {}, officialUp = false, keep = '', auto =
 }
 
 // roda na página do endereço antigo (/api/server-info aberto numa janela escondida, sem script do servidor). Lê o
-// endereço oficial que o servidor declara e, SÓ se ele for o resenha.io, o que o app guardou nessa origem (sessão e
-// preferências, localStorage). Outro servidor: não lê nada.
-function readOldScript(official = OFFICIAL) {
-  return `(() => {
+// endereço oficial que o servidor declara. SÓ se ele for o resenha.io, por HTTPS e com withCode:
+//   - pede ao PRÓPRIO endereço antigo (mesma origem, '/api/session-handoff') um código de uso único com a chave da sessão
+//     guardada nele. A chave nunca sai dessa origem e nunca vai ao resenha.io;
+//   - lê as preferências guardadas nessa origem, sem a chave.
+// O código só vira sessão no resenha.io se os dois forem o mesmo servidor (carrySession). Declarar public_url não basta:
+// um host de terceiros que declare o resenha.io entrega um código que o resenha.io não conhece.
+// Outro servidor: não lê nada.
+function readOldScript(official = OFFICIAL, { withCode = true } = {}) {
+  return `(async () => {
     let info = null; try { const pre = document.querySelector('pre'); info = JSON.parse(pre ? pre.textContent : document.body.textContent); } catch { }
     const ours = !!info && typeof info.public_url === 'string' && info.public_url.replace(/\\/+$/, '') === ${JSON.stringify(official)};
-    let store = null;
-    if (ours) { store = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); store[k] = localStorage.getItem(k); } } catch { store = null; } }
-    return { origin: location.origin, name: info && typeof info.name === 'string' ? info.name : null, publicUrl: info && typeof info.public_url === 'string' ? info.public_url : null, store };
+    let code = null, prefs = null;
+    if (ours && ${withCode ? 'true' : 'false'} && location.protocol === 'https:') {
+      let token = null; try { token = localStorage.getItem('lc_token'); } catch { }
+      if (token) {
+        try {
+          const r = await fetch('/api/session-handoff', { method: 'POST', headers: { authorization: 'Bearer ' + token }, credentials: 'omit', cache: 'no-store' });
+          const j = r.ok ? await r.json() : null;
+          if (j && typeof j.code === 'string' && /^[\\w-]{20,64}$/.test(j.code)) code = j.code;
+        } catch { }
+      }
+      if (code) { prefs = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k !== 'lc_token') prefs[k] = localStorage.getItem(k); } } catch { prefs = {}; } }
+    }
+    return { origin: location.origin, name: info && typeof info.name === 'string' ? info.name : null, publicUrl: info && typeof info.public_url === 'string' ? info.public_url : null, code, prefs };
   })()`;
+}
+
+// o que vai para o resenha.io numa migração: a sessão NOVA que o resenha.io cria ao resgatar o código do endereço antigo
+// (redeem → POST /api/session-handoff/redeem no oficial), mais as preferências. O resgate é a prova de que é o mesmo
+// servidor: se falhar (ou não houver código), nada vai, nem as preferências, e a pessoa entra de novo. A chave antiga
+// nunca entra aqui.
+async function carrySession({ decision, old, redeem }) {
+  if (!decision?.session || typeof old?.code !== 'string' || !old.code) return null;
+  let token = null; try { token = await redeem(old.code); } catch { token = null; }
+  if (typeof token !== 'string' || !/^[\w-]{20,200}$/.test(token)) return null;
+  const prefs = {};
+  for (const [k, v] of Object.entries(old.prefs && typeof old.prefs === 'object' ? old.prefs : {})) if (k !== 'lc_token' && typeof v === 'string') prefs[k] = v;
+  return { ...prefs, lc_token: token };
 }
 
 // "Outro host" da tela de escolha: { ok: true, value } (o que vai para a busca do servidor) ou { ok: false, error }.
@@ -111,4 +141,4 @@ function recentList({ recent = [], migrated = [], current = '' } = {}) {
 const addRecent = (recent, url) => { const o = originOf(url); const rest = recentList({ recent }).filter((x) => x !== o); return o && o !== OFFICIAL ? [o, ...rest].slice(0, MAX_RECENT) : rest; };
 const removeRecent = (recent, url) => { const o = originOf(url); return recentList({ recent }).filter((x) => x !== o); };
 
-module.exports = { OFFICIAL, OLD_TUNNEL, MAX_RECENT, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, checkInput, recentList, addRecent, removeRecent };
+module.exports = { OFFICIAL, OLD_TUNNEL, MAX_RECENT, originOf, hostOf, kind, migratable, confirmed, decide, decideRequest, readOldScript, carrySession, checkInput, recentList, addRecent, removeRecent };

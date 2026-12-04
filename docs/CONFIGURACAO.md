@@ -177,13 +177,17 @@ servidor o informa em `/api/server-info` (`public_url`) e:
   sessão nunca vai na URL; a sessão do endereço antigo continua valendo.
 - **No app desktop** (desde a versão com a tela de escolha), quem tem salvo um endereço antigo passa sozinho para o
   oficial, com um aviso curto e o botão "Usar outro host" (`desktop/servidor.js`):
-  - túnel `trycloudflare.com`: decidido ao abrir. Se ele responde e se declara o oficial, o app troca e leva a sessão e as
-    preferências guardadas no aparelho; se não responde (e o oficial responde), troca e a pessoa entra de novo; se responde
-    e não se declara (servidor de outra pessoa), fica;
+  - túnel `trycloudflare.com`: decidido ao abrir. Se ele responde e se declara o oficial, o app troca e tenta levar a
+    sessão (abaixo); se não responde (e o oficial responde), troca e a pessoa entra de novo; se responde e não se declara
+    (servidor de outra pessoa), fica;
   - qualquer outro endereço (IP ou nome da VPN, rede de casa): a página carregada pede a troca, e o app relê o endereço
-    e só troca se ele confirmar que é o oficial, levando a sessão. Servidor de outra pessoa nunca se declara o oficial e
-    fica como está. Com a VPN desligada, o app mostra a tela de escolha, com o oficial a um clique.
-  - nada vai ao oficial sem o endereço antigo confirmar que é o mesmo servidor; quem escolheu um endereço à mão na tela
-    de escolha fica nele (só troca clicando em "Ir para").
+    e só troca sozinho se ele se declarar o oficial. Servidor de outra pessoa nunca se declara o oficial e fica como
+    está. Com a VPN desligada, o app mostra a tela de escolha, com o oficial a um clique.
+  - **a sessão:** a chave guardada para o endereço antigo nunca vai ao oficial. Só por HTTPS e com o endereço antigo se
+    declarando o oficial, o app usa a chave nele mesmo para pedir um código de uso único (`POST /api/session-handoff`)
+    e resgata o código no oficial (`POST /api/session-handoff/redeem`), que cria uma sessão nova. Só dá certo se os
+    dois forem o mesmo servidor: um host de terceiros que se declare o resenha.io entrega um código que o oficial não
+    conhece. Sem o código ou se o resgate falhar, nada vai (nem as preferências) e a pessoa entra de novo. Quem
+    escolheu um endereço à mão na tela de escolha fica nele (só troca clicando em "Ir para").
 - **App desktop antigo** (antes de atualizar): o botão do convite abre a tela de trocar servidor; digite `resenha.io`. A
   versão nova chega sozinha (o app procura ao abrir e de hora em hora, no servidor salvo e no GitHub).

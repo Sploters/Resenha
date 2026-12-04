@@ -161,9 +161,9 @@ async function resolveServer(input) {
 
 // ---------- servidor oficial e endereços antigos (desktop/servidor.js) ----------
 // lê o endereço antigo numa janela escondida que abre só o /api/server-info (JSON: nenhum script do servidor roda). A
-// página tem a origem antiga, então dá para ler o que o app guardou nela, mas só se o servidor se declarar o oficial
-// (srv.readOldScript). { reachable, publicUrl, store }
-function readOld(origin) {
+// página tem a origem antiga: se o servidor se declarar o oficial, por HTTPS, e withCode, ela pede a ELE (com a chave
+// guardada nela, que não sai dali) um código de uso único para o resenha.io (srv.readOldScript). { reachable, publicUrl, code, prefs }
+function readOld(origin, { withCode = true } = {}) {
   return new Promise((resolve) => {
     if (!origin) return resolve({ reachable: false });
     let done = false, w = null;
@@ -178,14 +178,29 @@ function readOld(origin) {
       w.webContents.once('did-finish-load', () => {
         if (done) return; // a página de erro também "termina de carregar": já respondido (e a janela já fechada)
         try {
-          w.webContents.executeJavaScript(srv.readOldScript()).then((r) => {
+          w.webContents.executeJavaScript(srv.readOldScript(srv.OFFICIAL, { withCode })).then((r) => {
             if (!r || r.origin !== origin || !r.name) return end({ reachable: false });
-            end({ reachable: true, publicUrl: r.publicUrl, store: r.store && typeof r.store === 'object' ? r.store : null });
+            end({ reachable: true, publicUrl: r.publicUrl, code: typeof r.code === 'string' ? r.code : null, prefs: r.prefs && typeof r.prefs === 'object' ? r.prefs : null });
           }, () => end({ reachable: false }));
         } catch { end({ reachable: false }); }
       });
       w.loadURL(origin + '/api/server-info').catch(() => { });
     } catch { end({ reachable: false }); }
+  });
+}
+// resgata no resenha.io (certificado válido de verdade) o código que o endereço antigo deu: a sessão NOVA, ou null (o
+// código não é de lá: outro servidor, vencido, já usado)
+function redeemHandoff(code) {
+  return new Promise((resolve) => {
+    const body = JSON.stringify({ code });
+    const req = https.request(new URL('/api/session-handoff/redeem', srv.OFFICIAL), { method: 'POST', timeout: 6000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'User-Agent': `Mozilla/5.0 Resenha/${appVersion()} Electron/${process.versions.electron} (Windows)` } }, (res) => {
+      let b = ''; res.on('data', (d) => { b += d; if (b.length > 1e4) res.destroy(); });
+      res.on('end', () => { let j = null; try { j = res.statusCode === 200 ? JSON.parse(b) : null; } catch { } resolve(typeof j?.token === 'string' ? j.token : null); });
+      res.on('error', () => resolve(null));
+    });
+    req.on('error', () => resolve(null)); req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.end(body);
   });
 }
 // sessão e preferências trazidas do endereço antigo, entregues uma vez à página do oficial (preload.js, 'take-store')
@@ -203,12 +218,13 @@ function applyOfficial(from, store, why) {
 // na abertura: túnel provisório salvo? decide com srv.decide (o que muda e o que fica: lá)
 async function migrateOld() {
   const from = cfg.server;
-  if (!srv.migratable(from)) return false;
+  if (!srv.migratable(from) || cfg.keepServer === srv.originOf(from)) return false; // escolhido à mão: fica (srv.decide)
   const [old, up] = await Promise.all([readOld(srv.originOf(from)), probe(srv.OFFICIAL)]);
   const d = srv.decide(from, { old, officialUp: !!up, keep: cfg.keepServer });
   log('servidor: endereço antigo', srv.originOf(from), '->', d.action, '-', d.why);
   if (d.action !== 'migrate') return false;
-  applyOfficial(from, d.session ? old.store : null, d.why);
+  const store = await srv.carrySession({ decision: d, old, redeem: redeemHandoff });
+  applyOfficial(from, store, d.why + (d.session && !store ? ' (o código não valeu no oficial: entra de novo)' : ''));
   return true;
 }
 // aviso curto na página do oficial depois da troca, com "Usar outro host" (abre a tela de escolha)
@@ -615,12 +631,14 @@ ipcMain.handle('use-official', (e, o) => {
   return (asking ||= (async () => {
     const from = cfg.server, auto = !!o?.auto;
     if (srv.kind(from) === 'official') return { ok: false, why: 'official' };
+    if (auto && cfg.keepServer && cfg.keepServer === srv.originOf(from)) return { ok: false, why: 'keep' }; // nem lê o endereço
     const [old, up] = await Promise.all([readOld(srv.originOf(from)), probe(srv.OFFICIAL)]);
     if (cfg.server !== from) return { ok: false, why: 'mudou' }; // a pessoa trocou de servidor enquanto o app lia
     const d = srv.decideRequest(from, { old, officialUp: !!up, keep: cfg.keepServer, auto });
     log('servidor: a página pediu o oficial', auto ? '(sozinha)' : '(clique)', '->', d.action, d.why);
     if (d.action !== 'migrate') return { ok: false, why: d.why };
-    applyOfficial(from, d.session ? old.store : null, auto ? 'a página do endereço antigo confirmou ser o oficial' : 'clique em "Ir para" na página do endereço antigo');
+    const store = await srv.carrySession({ decision: d, old, redeem: redeemHandoff });
+    applyOfficial(from, store, (auto ? 'a página do endereço antigo confirmou ser o oficial' : 'clique em "Ir para" na página do endereço antigo') + (d.session && !store ? ' (o código não valeu no oficial: entra de novo)' : ''));
     loadServer(); return { ok: true, why: d.why };
   })().finally(() => { asking = null; }));
 });
