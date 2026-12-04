@@ -30,7 +30,7 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
+export function mountEvents(app, { slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -133,9 +133,11 @@ export function mountEvents(app, { auth, wrap, bad, db, all, get, run, newId, di
     let v; try { v = read(req.body || {}, gid); } catch (e) { return bad(res, e.message); }
     const ann = req.body?.announce_id ? get('SELECT * FROM channels WHERE id=? AND guild_id=?', req.body.announce_id, gid) : null;
     if (req.body?.announce_id && (!ann || ![0, 5].includes(ann.type))) return bad(res, 'Canal de texto não encontrado');
+    if (ann) { const left = slow.wait(ann, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal do anúncio
     // quem marca vai (com a função que escolheu, se o evento tem funções)
     const list = v.roles ? JSON.parse(v.roles) : [], myRole = list.find(x => x.id === req.body?.my_role) || list[0] || null;
     const id = create(gid, req.uid, { ...v, announce_id: ann?.id || null }, myRole?.id || null);
+    if (ann) slow.mark(ann, req.uid); // o anúncio foi para o canal (o evento semanal automático não conta)
     res.json(changed(byId(id)));
   }));
   // cria o evento (e o anúncio no canal); usado pela rota e pelo evento semanal

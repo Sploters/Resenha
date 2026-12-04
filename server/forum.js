@@ -9,6 +9,7 @@ const TAG_COLORS = ['#5865f2', '#23a55a', '#f0b232', '#da373c', '#eb459e', '#00a
 
 export function mountForum(app, d) {
   const { auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend } = d;
+  const slow = d.slow || { wait: () => 0, mark() { }, refuse: (res) => bad(res, 'Modo lento', 429) };
 
   db.exec(`
 CREATE TABLE IF NOT EXISTS forum_posts(
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     if (timedOut(f.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
     if (canSend && !canSend(f, req.uid)) return bad(res, 'Você não tem permissão para criar posts neste fórum', 403);
     if (!rateOk(req.uid)) return bad(res, 'Você está postando rápido demais', 429);
+    { const left = slow.wait(f, req.uid); if (left) return slow.refuse(res, left); } // modo lento do fórum: post novo conta como mensagem
     const recent = get('SELECT COUNT(*) n FROM forum_posts WHERE author_id=? AND created_at>?', req.uid, Date.now() - 3600e3).n;
     if (recent >= 10 && !isMod(f.guild_id, req.uid)) return bad(res, 'Limite de 10 posts por hora. Tente mais tarde.', 429);
     const cfg = cfgOf(f), title = clean(req.body.title, TITLE_MAX).replace(/\s+/g, ' ').trim();
@@ -96,6 +98,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
       run('INSERT INTO forum_votes VALUES(?,?,?)', id, req.uid, now); // quem posta já vota no próprio post (como no Reddit)
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
+    slow.mark(f, req.uid);
     const p = withStats(id);
     broadcast('FORUM_POST_CREATE', p);
     res.json({ ...postObj(p), voted: true });

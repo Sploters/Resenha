@@ -1614,6 +1614,11 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 #softmute-bar:not(.hidden) { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 6px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #f0b232 16%, transparent); border: 1px solid color-mix(in srgb, #f0b232 45%, transparent); color: var(--text); font-size: 13px; }
 #softmute-bar svg { flex: none; color: #f0b232; margin-top: 1px; }
 #softmute-bar .sm-wait { color: #f0b232; }
+/* modo lento do canal (public/slowmode.js) */
+#slow-bar:not(.hidden) { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 6px; padding: 6px 12px; border-radius: 8px; background: var(--bg-sec); border: 1px solid var(--divider); color: var(--text-muted); font-size: 13px; }
+#slow-bar svg { flex: none; margin-top: 1px; }
+#slow-bar.waiting { color: var(--text); }
+#slow-bar .sl-wait { color: var(--text); font-variant-numeric: tabular-nums; }
 .msg.flagged { display: flex; align-items: center; gap: 8px; padding: 4px 16px 4px 72px; color: var(--text-muted); font-size: 13px; font-style: italic; }
 .msg.flagged svg { color: var(--text-muted); }
 .rep-page .rep-case { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--bg-sec, #2b2d31); border: 1px solid var(--divider, #3f4147); }

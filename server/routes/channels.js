@@ -1,5 +1,7 @@
 // Canais e categorias: criar, editar, excluir, duplicar e permissões por canal/categoria (com sincronia da categoria).
 // forum e intents chegam por getter (d.forum, d.intents): são criados mais abaixo no index.js, então só são lidos na hora da requisição
+import { slowValue, slowLabel } from '../slowmode.js';
+
 export function mountChannels(app, d) {
   const { auth, wrap, bad, clean, db, all, get, run, newId, lim, P, chp, can, rankOf, ROLE_ABOVE, dispatch, guildMemberIds, audit, voice, leaveVoice, refreshVoicePerms } = d;
   // Channels
@@ -34,17 +36,27 @@ export function mountChannels(app, d) {
       ? (req.body.parent_id && get('SELECT id FROM channels WHERE id=? AND guild_id=? AND type=4', String(req.body.parent_id), ch.guild_id)?.id || null) : undefined;
     if (np && np !== ch.parent_id) { const why = lim.inCategory(np); if (why) return bad(res, why, 409); }
     // sala de voz: limite de pessoas e senha (server/voicerooms.js; o hash da senha nunca vai no canal)
+    // modo lento (server/slowmode.js): 0 (desligado) ou de 5 s a 6 h; qualquer outro valor é recusado sem mudar nada
+    let slowSet;
+    if (req.body.slowmode !== undefined) {
+      if (ch.type === 4) return bad(res, 'Categoria não tem modo lento');
+      slowSet = slowValue(req.body.slowmode);
+      if (slowSet === null) return bad(res, 'Modo lento inválido: use 0 (desligado) ou de 5 segundos a 6 horas');
+    }
     const roomCfg = req.body.user_limit !== undefined || typeof req.body.password === 'string';
     if (roomCfg) { const why = d.vrooms.configure(ch, { user_limit: req.body.user_limit, password: req.body.password }); if (why) return bad(res, why); }
     run('UPDATE channels SET name=?,topic=?,position=? WHERE id=?', clean(req.body.name, 100) || ch.name, req.body.topic !== undefined ? clean(req.body.topic, 1024) : ch.topic, Number.isFinite(+req.body.position) && req.body.position !== undefined ? +req.body.position : ch.position, ch.id);
     // mudar de categoria (null: sem categoria). Sincronizado continua sincronizado: passa a seguir a categoria nova
     const moved = np !== undefined && np !== (ch.parent_id || null);
     if (moved) run('UPDATE channels SET parent_id=? WHERE id=?', np, ch.id);
+    const slowChanged = slowSet !== undefined && slowSet !== (ch.slowmode || 0);
+    if (slowChanged) run('UPDATE channels SET slowmode=? WHERE id=?', slowSet, ch.id);
     if (ch.type === 4 && req.body.color !== undefined) run('UPDATE channels SET color=? WHERE id=?', catColor(req.body.color), ch.id);
     if (ch.type === 4 && req.body.emoji !== undefined) run('UPDATE channels SET emoji=? WHERE id=?', catEmoji(req.body.emoji), ch.id);
     dispatch(guildMemberIds(ch.guild_id), 'CHANNEL_UPDATE', get('SELECT * FROM channels WHERE id=?', ch.id));
     if (moved && ch.type === 2) refreshVoicePerms(ch.guild_id); // sala sincronizada passa a seguir a categoria nova: quem está nela é reconferido
     if (roomCfg) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · ${typeof req.body.password === 'string' ? (req.body.password.trim() ? 'senha da sala trocada' : 'senha da sala tirada') : 'limite da sala: ' + ((+req.body.user_limit | 0) || 'sem limite')}`);
+    if (slowChanged) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · modo lento: ${slowSet ? slowLabel(slowSet) : 'desligado'}`);
     if (req.body.name !== undefined || req.body.topic !== undefined) audit(ch.guild_id, req.uid, 'channel_update', ch.id, get('SELECT name FROM channels WHERE id=?', ch.id).name);
     res.json({});
   }));

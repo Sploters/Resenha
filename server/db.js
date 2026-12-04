@@ -102,6 +102,7 @@ export const run = (sql, ...p) => stmt(sql).run(...p);
 
 // ---- migrações incrementais (bancos já existentes continuam funcionando) ----
 const addCol = (t, c, d) => { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch { /* já existe */ } };
+addCol('channels', 'slowmode', 'INTEGER NOT NULL DEFAULT 0'); // modo lento: segundos entre mensagens de cada pessoa (0 = desligado; server/slowmode.js)
 addCol('users', 'pronouns', "TEXT DEFAULT ''");
 addCol('users', 'banner', 'TEXT');
 addCol('users', 'status_emoji', "TEXT DEFAULT ''");

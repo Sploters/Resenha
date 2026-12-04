@@ -65,6 +65,7 @@ import { initVoiceRooms, onRoomDenied, onWhisperEvent, onTeamEvent, clearWhisper
 import { wsPings, wsPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
+import { renderSlowBar } from './slowmode.js';
 // tela de entrar: só para quem não está logado
 const renderAuth = (...a) => import('./auth.js').then(m => m.renderAuth(...a));
 const approveQr = (...a) => import('./auth.js').then(m => m.approveQr(...a));
@@ -391,7 +392,7 @@ export function onEvent(t, d) {
       break;
     }
     case 'CHANNEL_CREATE': { const g = guild(d.guild_id); if (g) { g.channels.push(d); g.channels.sort((a, b) => a.position - b.position); renderSide(); } break; }
-    case 'CHANNEL_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.channels.findIndex(c => c.id === d.id); if (i >= 0) g.channels[i] = d; renderSide(); if (S.view.cid === d.id) renderMain(); } break; }
+    case 'CHANNEL_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.channels.findIndex(c => c.id === d.id); if (i >= 0) g.channels[i] = d; renderSide(); if (S.view.cid === d.id) renderMain(); renderSlowBar(); } break; } // modo lento mudou (inclusive o do fórum de um post aberto)
     case 'CHANNELS_ORDER': { const g = guild(d.guild_id); if (g) { applyChannelOrder(g, d.order); renderSide(); } break; }
     case 'CHANNEL_DELETE': {
       const g = guild(d.guild_id); if (!g) break;

@@ -1,7 +1,7 @@
 // Enquetes: criar (vira uma mensagem 📊), votar e encerrar; o prazo avisa todo mundo na hora em que acaba.
 // O cartão da enquete (pollObj) fica no index.js porque faz parte do messageObj.
 export function mountPolls(app, d) {
-  const { auth, wrap, bad, clean, all, get, run, newId, P, can, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, pollObj } = d;
+  const { auth, wrap, bad, clean, all, get, run, newId, P, can, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, pollObj } = d;
   // ---------- Enquetes ----------
   const POLL_DURATIONS = new Set([0, 1, 4, 8, 24, 72, 168]); // horas (0 = sem prazo)
   const pollTimers = new Map();
@@ -23,9 +23,11 @@ export function mountPolls(app, d) {
     if (texts.length < 2) return bad(res, 'A enquete precisa de pelo menos 2 opções');
     if (texts.length > 10) return bad(res, 'No máximo 10 opções');
     if (new Set(texts.map(t => t.toLowerCase())).size !== texts.length) return bad(res, 'Há opções repetidas');
+    { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal
     const hours = Number(req.body.duration_h || 0); if (!POLL_DURATIONS.has(hours) && !(process.env.POLL_TEST_FAST === '1' && hours > 0 && hours < 0.01)) return bad(res, 'Prazo inválido'); // POLL_TEST_FAST: prazo de segundos, só nos testes
     const now = Date.now(), mid = newId(), pid = newId();
     run('INSERT INTO messages(id,channel_id,author_id,content,created_at) VALUES(?,?,?,?,?)', mid, ch.id, req.uid, '📊 ' + question, now);
+    slow.mark(ch, req.uid);
     run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, mid);
     run('INSERT INTO polls(id,message_id,channel_id,author_id,question,options,multi,ends_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
       pid, mid, ch.id, req.uid, question, JSON.stringify(texts.map((text, i) => ({ id: String(i + 1), text }))), req.body.multi ? 1 : 0, hours ? now + hours * 3600e3 : null, now);
