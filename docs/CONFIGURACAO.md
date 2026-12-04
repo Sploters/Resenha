@@ -24,7 +24,9 @@ abertura, sem deslogar ninguém). Sessão sem uso há `SESSION_IDLE_DAYS` dias (
 `SESSION_MAX_DAYS` (padrão 180) expira. Trocar a senha encerra as outras sessões, inclusive as conexões abertas. Login:
 5 senhas erradas numa conta → espera que dobra a cada erro (30 s até 15 min); 30 erradas do mesmo IP em 15 min → 15 min
 sem tentar. No aparelho em que a pessoa já entrou (código do aparelho guardado no navegador), as erradas contam só para
-ele: erros de outras pessoas, de muitos IPs ou pela VPN, não travam o dono ali. Senha nova (cadastro e troca): 8 a 256 caracteres, diferente do nome de usuário e fora da lista das mais
+ele: erros de outras pessoas, de muitos IPs ou pela VPN, não travam o dono ali. Trocar a senha (pela conta, pelo
+administrador ou com `scripts/reset-password.mjs`) apaga os códigos de aparelho da conta: quem guardou um com a senha
+antiga não ganha tentativas a mais contra a nova, e cada aparelho recebe um código novo no próximo login. Senha nova (cadastro e troca): 8 a 256 caracteres, diferente do nome de usuário e fora da lista das mais
 usadas; senhas antigas continuam valendo. Teste: `node scripts/account-security-test.mjs`.
 
 ## Voz (SFU)

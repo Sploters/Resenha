@@ -47,6 +47,9 @@ export function mountAccount(app, d) {
     const pw = String(req.body.new ?? ''), why = passwordProblem(pw, u.username); if (why) return bad(res, why);
     const salt = crypto.randomBytes(16).toString('hex');
     run('UPDATE users SET pass_hash=?,salt=? WHERE id=?', hashPw(pw, salt), salt, req.uid);
+    // e os códigos de aparelho conhecido (login_devices) deixam de valer: quem guardou um com a senha vazada não ganha
+    // tentativas a mais contra a senha nova. Este aparelho recebe um código novo no próximo login
+    run('DELETE FROM login_devices WHERE user_id=?', req.uid);
     // senha trocada: os outros aparelhos saem (se a senha vazou, quem entrou com ela perde o acesso); este continua
     const ended = sessions.revoke(req.uid, req.tokenHash);
     res.json({ ended });

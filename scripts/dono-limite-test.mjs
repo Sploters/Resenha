@@ -7,6 +7,7 @@
 //   recarregar) e volta sozinho quando o limite passa.
 // IPs diferentes: CF-Connecting-IP vindo de um endereço confiável (TRUST_PROXY_FROM, server/clientip.js).
 // Uso: node scripts/dono-limite-test.mjs
+import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
@@ -93,5 +94,24 @@ try {
     ok(await P.evaluate(() => window.__semRecarregar === 1), 'sem recarregar a página');
   }
 } finally { await browser.close(); }
+
+// trocar a senha apaga os códigos de aparelho conhecido (quem guardou um com a senha vazada não ganha tentativas a mais
+// contra a senha nova): na troca pela conta, no reset do administrador e no scripts/reset-password.mjs
+console.log('trocar a senha apaga os códigos de aparelho');
+{
+  const PW2 = 'Outra.senha-456', other = (await login('dono', PW, '198.51.100.3', dev2)).j.token; // outra sessão (quem tem a senha vazada)
+  const devX = other && (await call('POST', '/login-device', {}, '198.51.100.3', other)).j.device;
+  ok(!!devX && (await login('dono', PW, '198.51.100.3', devX)).s === 200, 'antes da troca: o código guardado pelo outro aparelho vale', !!devX);
+  const chg = await call('POST', '/me/password', { old: PW, new: PW2 }, '198.51.100.1', tok);
+  ok(chg.s === 200, 'o dono troca a senha', chg.j);
+  for (const [d, who] of [[devX, 'do outro aparelho'], [dev2, 'de outro aparelho do dono'], [dev, 'deste aparelho']]) {
+    const r = await login('dono', PW2, '198.51.100.4', d);
+    ok(r.s === 429, `depois da troca, o código ${who} não vale mais: a conta (travada pelas 60 erradas) espera, como sem código`, r.s);
+  }
+  ok((await call('POST', '/login-device', {}, '198.51.100.1', tok)).s === 200, 'a sessão que trocou a senha pede um código novo');
+  const adm = fs.readFileSync('server/admin.js', 'utf8'), cli = fs.readFileSync('scripts/reset-password.mjs', 'utf8');
+  ok(/hashPw\(pw, salt\), salt, u\.id\);\r?\n\s*run\('DELETE FROM login_devices WHERE user_id=\?', u\.id\)/.test(adm), 'reset da senha pelo administrador também apaga os códigos');
+  ok(/DELETE FROM login_devices WHERE user_id=\?'\)\.run\(u\.id\)/.test(cli), 'scripts/reset-password.mjs também apaga os códigos');
+}
 console.log(fails ? `\n${fails} FALHA(S)` : '\ndono-limite-test: tudo ok');
 process.exit(fails ? 1 : 0);
