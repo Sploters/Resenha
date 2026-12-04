@@ -149,6 +149,9 @@ export function mountMessages(app, d) {
     if (timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
     if (d.onb?.mustAccept(ch.guild_id, req.uid)) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagens', code: 'rules' }); // server/onboarding.js
     if (!chp.chCan(ch, req.uid, CH.SEND)) return bad(res, 'Você não tem permissão para enviar mensagens neste canal', 403);
+    // agendada esperando o modo lento: confere antes do limite de velocidade, senão cada tentativa gastaria o limite da
+    // pessoa (com várias na fila, as outras dela e até o que ela digita falhavam com "rápido demais")
+    if (req.scheduled) { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); }
     if (!rateOk(req.uid)) return bad(res, 'Você está enviando mensagens rápido demais', 429);
     { const wait = reputation.slowWait(ch.guild_id, req.uid); // soft-mute da reputação: 1 mensagem a cada N segundos
       if (wait) return res.status(429).json({ error: `Envio limitado pela comunidade: espere ${wait >= 60 ? Math.ceil(wait / 60) + ' min' : wait + ' s'} para a próxima mensagem`, retry_after: wait, softmute: true }); }

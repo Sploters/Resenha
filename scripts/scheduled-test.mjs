@@ -10,7 +10,7 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux6
 fs.mkdirSync(SH, { recursive: true });
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const BASE = await ownServer('scheduled', 3436, 41740, { DISCOVER_OFF: '1', SCHEDULED_MIN_MS: '1000', SCHEDULED_TICK_MS: '300' });
+const BASE = await ownServer('scheduled', 3436, 41740, { DISCOVER_OFF: '1', SCHEDULED_MIN_MS: '1000', SCHEDULED_TICK_MS: '300', SCHEDULED_SLOW_RETRY_MS: '1000' });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ _status: r.status, data: await r.json().catch(() => ({})) }));
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.data.token, 'PATCH', '/me', {}); return { tok: r.data.token, id: me.data.id }; };
 const ana = await reg('ana'), beto = await reg('beto'), eva = await reg('eva');
@@ -67,6 +67,31 @@ if (blocked) {
   await call(ana.tok, 'PUT', `/channels/${text.id}/perms`, { overwrites: [] });
   for (const s of (await call(beto.tok, 'GET', '/scheduled')).data) await call(beto.tok, 'DELETE', '/scheduled/' + s.id);
 } else console.log('  (pulado: não consegui tirar a permissão pela API', r._status, ')');
+
+// modo lento: as agendadas que esperam não gastam o limite de velocidade do beto e saem quando o modo lento é desligado
+{
+  const lento = (await call(ana.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'lento', type: 0 })).data;
+  const livre = (await call(ana.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'livre', type: 0 })).data;
+  await call(ana.tok, 'PATCH', `/channels/${lento.id}`, { slowmode: 3600 });
+  ok((await call(beto.tok, 'POST', `/channels/${lento.id}/messages`, { content: 'começa o intervalo' }))._status === 200, 'modo lento de 1 h: o beto manda uma');
+  const at = soon();
+  for (let i = 0; i < 7; i++) await call(beto.tok, 'POST', `/channels/${lento.id}/scheduled`, { content: 'lenta ' + i, send_at: at });
+  await call(beto.tok, 'POST', `/channels/${livre.id}/scheduled`, { content: 'na livre', send_at: at + 100 });
+  const dbq = new DatabaseSync('./.testdata-scheduled/resenha.db', { readOnly: true });
+  const tried = () => dbq.prepare('SELECT COUNT(*) n FROM scheduled_messages WHERE channel_id=? AND tries>0 AND error IS NULL').get(lento.id).n;
+  const inCh = async (cid, re) => (await call(ana.tok, 'GET', `/channels/${cid}/messages?limit=50`)).data.filter(m => re.test(m.content)).length;
+  for (let i = 0; i < 100 && !(tried() === 7 && await inCh(livre.id, /^na livre$/)); i++) await sleep(50);
+  ok(tried() === 7, 'as 7 agendadas no canal lento: barradas e na fila, sem erro');
+  ok(await inCh(livre.id, /^na livre$/) === 1, 'a agendada em outro canal sai na hora (as que esperam não atrapalham)');
+  const codes = []; for (let i = 0; i < 4; i++) codes.push((await call(beto.tok, 'POST', `/channels/${livre.id}/messages`, { content: 'digitada ' + i }))._status);
+  ok(codes.every(c => c === 200), 'logo depois, o beto manda 4 seguidas: nenhuma "rápido demais" (a espera não gastou o limite dele)', codes);
+  await sleep(1500);
+  ok(tried() === 7, 'continuam esperando (tentam de novo sem falhar)');
+  await call(ana.tok, 'PATCH', `/channels/${lento.id}`, { slowmode: 0 });
+  for (let i = 0; i < 200 && await inCh(lento.id, /^lenta \d$/) < 7; i++) await sleep(100);
+  ok(await inCh(lento.id, /^lenta \d$/) === 7 && !q.some(m => m.t === 'SCHEDULED_FAILED'), 'desligou o modo lento: as 7 saem, sem aviso de falha');
+  dbq.close();
+}
 ws.close();
 
 // ---------- parte 2: interface ----------
