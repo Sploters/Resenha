@@ -1,7 +1,8 @@
 #!/bin/sh
 # Envia o código para o Umbrel, reconstrói a imagem e recria o container com os mesmos dados.
 # Uso: sh deploy/umbrel.sh [usuario@host] [ip-da-vpn]
-# Requer chave SSH no servidor e o usuário no grupo docker.
+# Requer chave SSH no servidor e o usuário no grupo docker. Antes de enviar o código, confere se o docker roda sem sudo; se
+# não roda (no umbrelOS, o grupo se perde a cada reinício), para sem mudar nada e diz o que fazer (deploy/acesso-docker.sh).
 # Ninguém precisa sair da chamada: a voz roda num processo próprio no container (server/voz.js). O deploy faz o menor
 # reinício possível (detalhes em deploy/servidor.sh e docs/ATUALIZACOES-E-RELATORIOS.md):
 # - só a interface mudou: nada reinicia;
@@ -20,6 +21,8 @@ TARGET=${1:-$SERVIDOR}
 [ -n "$TARGET" ] || { echo "Informe o servidor: sh $0 usuario@ip-da-vpn  (ou crie deploy/servidor.conf com SERVIDOR=usuario@ip)"; exit 1; }
 IP=${2:-${TARGET#*@}}
 FORCAR=${FORCAR:-0}
+. "$(dirname "$0")/acesso-docker.sh"
+conferir_docker "$TARGET" || exit 1
 cd "$(dirname "$0")/.."
 tar czf - Dockerfile README.md PRIVACIDADE.md SECURITY.md package.json package-lock.json .gitignore deploy public server scripts | ssh "$TARGET" "
   set -e

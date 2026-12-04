@@ -35,7 +35,23 @@ Atualizar à mão: reconstrua a imagem e recrie o container com o mesmo volume (
     sh deploy/umbrel.sh usuario@ip-da-vpn [ip-da-vpn]
 
 O endereço do servidor não fica no repositório: passe como argumento ou crie `deploy/servidor.conf` (ignorado pelo git)
-com a linha `SERVIDOR=usuario@ip-da-vpn`. Requer chave SSH no servidor e o usuário no grupo docker.
+com a linha `SERVIDOR=usuario@ip-da-vpn`. Requer chave SSH no servidor e o usuário no grupo docker
+([abaixo](#grupo-docker-no-umbrelos)).
+
+### Grupo docker no umbrelOS
+O deploy roda `docker` sem `sudo`, então o usuário do SSH precisa estar no grupo docker. Antes de enviar o código,
+`deploy/umbrel.sh` confere isso (`deploy/acesso-docker.sh`); sem acesso, ele para sem mudar nada no servidor e mostra o
+que fazer. O `deploy/conferir-tunel.sh` e o `deploy/conexoes.sh` fazem a mesma conferência.
+
+No umbrelOS, a raiz do sistema é recriada a cada reinício: só `/home`, `/data` e os dados do Docker continuam. Por isso o
+`usermod` se perde quando o Umbrel reinicia.
+- **Corrigir agora:** no terminal do Umbrel, rode `sudo usermod -aG docker umbrel` e entre de novo por SSH (o grupo só
+  vale num login novo).
+- **Não perder no próximo reinício:** o umbrelOS roda `~/umbrel/custom-hooks/pre-start` como root a cada boot, antes de
+  subir. Ponha nele, com `sudo`, a linha abaixo. Se o arquivo não existir, crie-o com `#!/bin/sh` na primeira linha e
+  torne-o executável (`sudo chmod +x`):
+
+      getent group docker | grep -qw umbrel || usermod -aG docker umbrel
 
 O script envia o código, monta a imagem (`docker build`), faz **cópia do banco** em `~/resenha-backups/` e recria o
 container `resenha` com a pasta `~/resenha-data`, as portas da voz e da transmissão nativa, `TLS_SAN` e `RTC_ANNOUNCED_IP`
