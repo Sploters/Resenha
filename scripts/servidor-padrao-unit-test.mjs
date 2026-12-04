@@ -51,12 +51,21 @@ if (!exists('desktop/servidor.js')) { ok(false, 'desktop/servidor.js existe'); }
   const req = (o) => srv.decideRequest('https://100.64.1.2:3443', { officialUp: true, ...o });
   d = req({ auto: true, old: { reachable: true, publicUrl: 'https://resenha.io' } });
   ok(d.action === 'migrate' && d.session, 'página pediu sozinha e o endereço confirmou: migra com a sessão', d);
-  d = req({ auto: true, old: { reachable: true, publicUrl: null } });
-  ok(d.action === 'stay' && d.why === 'unconfirmed', 'página pediu sozinha sem confirmação: fica (nunca troca sozinho sem confirmar)', d);
+  d = srv.decideRequest('http://100.64.1.2:3000', { officialUp: true, auto: true, old: { reachable: true, publicUrl: 'https://resenha.io' } });
+  ok(d.action === 'stay' && d.why === 'unconfirmed', 'página pediu sozinha sem confirmação (http): fica (nunca troca sozinho sem confirmar)', d);
   d = req({ auto: true, keep: 'https://100.64.1.2:3443', old: { reachable: true, publicUrl: 'https://resenha.io' } });
   ok(d.action === 'stay' && d.why === 'keep', 'escolhido à mão: a página não troca sozinha', d);
-  d = req({ auto: false, keep: 'https://100.64.1.2:3443', old: { reachable: true, publicUrl: null } });
-  ok(d.action === 'migrate' && d.session === false, 'clique em "Ir para": troca, mas sem confirmação não leva a sessão', d);
+  d = req({ auto: false, keep: 'https://100.64.1.2:3443', old: { reachable: true, publicUrl: 'https://resenha.io' } });
+  ok(d.action === 'migrate' && d.session === true, 'escolhido à mão + clique em "Ir para resenha.io" confirmado: troca levando a sessão', d);
+  // instalação própria de outra pessoa (PUBLIC_URL dela): o clique em "Ir para chat.exemplo.com" nunca leva ao resenha.io
+  for (const pub of ['https://chat.exemplo.com', 'https://resenha.io.evil.com', 'http://resenha.io', null]) for (const auto of [true, false]) {
+    d = req({ auto, old: { reachable: true, publicUrl: pub } });
+    ok(d.action === 'stay' && d.session === false && d.why === 'other', `servidor com endereço oficial ${pub || 'nenhum'} (${auto ? 'sozinha' : 'clique'}): fica, sem migrar nem tirar dos recentes`, d);
+  }
+  for (const auto of [true, false]) {
+    d = req({ auto, old: { reachable: false } });
+    ok(d.action === 'stay' && d.session === false && d.why === 'unread', `leitura do endereço falhou (${auto ? 'sozinha' : 'clique'}): fica (não dá para saber se é o oficial)`, d);
+  }
   d = req({ auto: false, officialUp: false, old: { reachable: true, publicUrl: 'https://resenha.io' } });
   ok(d.action === 'stay' && d.why === 'offline', 'oficial fora do ar: não troca (o endereço atual segue funcionando)', d);
   // a confirmação só vale por HTTPS: por http, qualquer um no caminho poderia responder "sou o oficial"
@@ -348,6 +357,18 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
   ok(g.shown && g.calls.length === 0 && g.href === 'https://resenha.io/', 'página http: não gera código (a pessoa entra de novo no oficial)', g);
   g = await clickGo('https:', null);
   ok(g.calls.length === 0 && g.href === 'https://resenha.io/', 'sem estar logado: vai sem código', g);
+  // app desktop numa instalação com endereço oficial próprio: o app responde 'other'; o clique abre a troca de servidor e
+  // nunca pede a troca para o resenha.io
+  {
+    const doc = fakeDoc(), asks = []; let changed = 0;
+    const win = { ...fakeWin({ useOfficial: async (a) => { asks.push(a || {}); return { ok: false, why: 'other' }; }, changeServer: async () => { changed++; } }), location: { origin: 'https://velho.exemplo', host: 'velho.exemplo', protocol: 'https:', pathname: '/', hash: '', href: '' } };
+    const shown = await o.inviteOfficial({ pub: 'https://chat.exemplo.com', S: { token: 'tok' }, api: async () => { throw new Error('não deveria gerar código'); }, doc, win, up: async () => true });
+    const go = doc.els.find((e) => e.tag === 'button' && /^Ir para chat\.exemplo\.com$/.test(e.textContent));
+    await go?.onclick?.();
+    const text = doc.els.map((e) => e.textContent).join(' ');
+    ok(shown && go && asks.length === 1 && asks[0].auto === true && changed === 1 && win.location.href === '', 'endereço oficial próprio (chat.exemplo.com) no app: o clique abre a troca de servidor, sem pedir o resenha.io', { asks, changed, href: win.location.href });
+    ok(/digite chat\.exemplo\.com e clique em Conectar/.test(text), 'e o convite explica o que digitar na tela de escolha', text);
+  }
   const app = read('public/app.js');
   ok(/await takeHandoff\(S\);[^\n]*\n\s*if \(!S\.token\) return showAuth/.test(app) && /inviteOfficial\(\{ pub, S, api \}\)/.test(app), 'a página usa o código antes do login e convida depois de saber o endereço oficial');
 }

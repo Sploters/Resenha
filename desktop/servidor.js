@@ -53,9 +53,14 @@ function decide(server, { old = {}, officialUp = false, keep = '' } = {}) {
 }
 
 // a página pediu a troca: auto = sozinha, ao abrir (só com confirmação e se a pessoa não escolheu manter este endereço);
-// senão = a pessoa clicou em "Ir para resenha.io" (troca sempre; a sessão só vai com confirmação)
+// senão = a pessoa clicou em "Ir para resenha.io" (troca; a sessão só vai com confirmação).
+// Nos dois casos, só troca se o próprio endereço declarar que o oficial dele é o resenha.io: uma instalação com endereço
+// oficial próprio (PUBLIC_URL de outra pessoa) fica ('other': a página abre a troca de servidor), e leitura que falhou
+// também fica ('unread'), sem ir ao resenha.io nem tirar o endereço dos recentes
 function decideRequest(server, { old = {}, officialUp = false, keep = '', auto = false } = {}) {
   if (kind(server) === 'official' || kind(server) === 'none') return { action: 'stay', session: false, why: 'official' };
+  if (!old?.reachable) return { action: 'stay', session: false, why: 'unread' };
+  if (originOf(old.publicUrl) !== OFFICIAL) return { action: 'stay', session: false, why: 'other' };
   if (!officialUp) return { action: 'stay', session: false, why: 'offline' };
   const ok = confirmed(old, server);
   if (auto && keep && keep === originOf(server)) return { action: 'stay', session: false, why: 'keep' };
