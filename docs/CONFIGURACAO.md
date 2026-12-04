@@ -94,7 +94,7 @@ Explicados em [ADMINISTRACAO.md](ADMINISTRACAO.md).
 | `ALERT_WEBHOOK` | Tópico do [ntfy](https://ntfy.sh) ou webhook de canal do Discord para os alertas chegarem no celular. |
 | `NTFY_URL` | Servidor do [ntfy](https://ntfy.sh) usado para os avisos no celular das pessoas ("Bora?" e convites para a call). Padrão `https://ntfy.sh`; use o seu se tiver um ntfy próprio. |
 | `PUBLIC_URL` | Endereço oficial do Resenha (ex.: `https://resenha.seudominio.com.br`). Prefira definir em Configurações → Administração → Convites de cadastro → Endereço oficial (vale na hora e fica acima desta variável). Vai nos links que o app gera (convites, QR Code, clipes) e nos avisos do celular. |
-| `TUNNEL_PORT` | Porta interna só do Cloudflare Tunnel (o `deploy/servidor.sh` usa `3001`). O servidor passa a ouvir também nela. Só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (`CF-Connecting-IP`); o limite de senhas erradas passa a contar por pessoa. **Não publique essa porta** (sem `-p`) nem a deixe alcançável pela VPN: no Docker, ponha o `cloudflared` e o Resenha numa rede só deles e aponte o túnel para `http://resenha:3001`. O `deploy/servidor.sh` já faz isso: cria a rede `resenha-tunel` e passa para ela o túnel rápido (`cloudflared --url`) do contêiner `resenha-tunnel`, se ele existir. Túnel nomeado não é mexido: o deploy só avisa como ligá-lo à rede e para onde apontá-lo. Sem túnel, nenhum é criado; `TUNEL=criar` cria e `TUNEL=0` não mexe em nada. Depois do deploy, confira com `deploy/conferir-tunel.sh`, rodado de um aparelho na VPN. |
+| `TUNNEL_PORT` | Porta interna só do Cloudflare Tunnel (o `deploy/servidor.sh` usa `3001`). O servidor passa a ouvir também nela. Só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (`CF-Connecting-IP`); o limite de senhas erradas passa a contar por pessoa. **Não publique essa porta** (sem `-p`) nem a deixe alcançável pela VPN: no Docker, ponha o `cloudflared` e o Resenha numa rede só deles e aponte o túnel para `http://resenha:3001`. O `deploy/servidor.sh` já faz isso: cria a rede `resenha-tunel` e passa para ela o túnel rápido (`cloudflared --url`) do contêiner `resenha-tunnel`, se ele existir. Túnel nomeado não é mexido: o deploy só avisa como ligá-lo à rede e para onde apontá-lo. O link fixo do `deploy/tunel-fixo.sh` já sobe assim ([Link fixo](#link-fixo-túnel-nomeado-da-cloudflare)). Sem túnel, nenhum é criado; `TUNEL=criar` cria e `TUNEL=0` não mexe em nada. Depois do deploy, confira com `deploy/conferir-tunel.sh`, rodado de um aparelho na VPN. |
 | `TRUST_PROXY_FROM` | Endereço exato do Cloudflare Tunnel (`cloudflared`) visto pelo servidor, ou vários separados por vírgula. Exemplo: `127.0.0.1`, quando o `cloudflared` roda na mesma máquina, fora do Docker. Só nas conexões que vêm dele vale o IP de quem acessa mandado pelo Cloudflare no `CF-Connecting-IP`; o limite de senhas erradas passa a contar por pessoa. `X-Forwarded-For` e `X-Real-IP` nunca valem. Sem ela, vale o IP da conexão, e todos que chegam pelo mesmo túnel dividem um contador. Não use um endereço por onde também chega a VPN ou outro acesso direto: quem vier por ali poderia inventar um IP por tentativa e escapar do limite. |
 | `TRUST_PROXY=0` | Desliga o `TUNNEL_PORT` e o `TRUST_PROXY_FROM`: nenhum cabeçalho de IP vale. |
 | `WS_TICKET_MS` | Quanto vale o bilhete que o app pede (`POST /api/ws-ticket`) para abrir a conexão em tempo real (`/gateway`, `/voz-tunel`) sem pôr a chave da sessão na URL. Padrão: `30000` (30 s). O bilhete serve uma vez só. |
@@ -109,3 +109,55 @@ Explicados em [ADMINISTRACAO.md](ADMINISTRACAO.md).
 | `UX_MIN_COUNT` | Mínimo de ocorrências para o painel mostrar um termo buscado ou um aviso de erro (padrão 5). |
 | `UX_DIGEST_WEBHOOK` | Para onde vai o resumo da semana (sem ela, `ALERT_WEBHOOK`). |
 | `STATIC_OFF=1` | Desliga a entrega comprimida e com cache longo da interface, em caso de problema. |
+
+## Link fixo (túnel nomeado da Cloudflare)
+O túnel rápido (`resenha-tunnel`, endereço `trycloudflare.com`) ganha um endereço novo sempre que o servidor ou o túnel
+reinicia. Com um domínio na Cloudflare, o `deploy/tunel-fixo.sh` sobe um túnel nomeado no contêiner `resenha-tunnel-fixo`,
+com endereço fixo, ao lado do rápido, que fica de reserva. Os dois chegam ao Resenha pela porta interna
+(`http://resenha:3001`, rede `resenha-tunel`), então o limite de senhas erradas continua contando por pessoa.
+
+**Antes:** o domínio ativo na conta da Cloudflare (comprado lá, ele já entra ativo), o usuário do SSH no grupo docker
+([INSTALACAO.md](INSTALACAO.md#grupo-docker-no-umbrelos)) e um deploy já feito, que cria a rede `resenha-tunel`.
+
+**Passos, do seu PC** (como o `deploy/umbrel.sh`; cada um roda no servidor):
+
+    sh deploy/tunel-fixo.sh login             # mostra o link; quem abre entra na Cloudflare e escolhe o domínio
+    sh deploy/tunel-fixo.sh criar resenha.io  # cria o túnel, aponta o domínio, grava a config e apaga o cert.pem
+    sh deploy/tunel-fixo.sh subir             # sobe o resenha-tunnel-fixo
+    sh deploy/conferir-tunel.sh               # de um aparelho na VPN: confere o link fixo e o de reserva
+
+**O login à mão**, no terminal do Umbrel, se preferir (é o mesmo que o passo `login` faz):
+
+    mkdir -p ~/resenha-tunnel && chmod 700 ~/resenha-tunnel
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/cf -v ~/resenha-tunnel:/cf/.cloudflared cloudflare/cloudflared:2026.12.0 tunnel login
+    chmod 600 ~/resenha-tunnel/cert.pem
+
+Ele mostra um link `https://dash.cloudflare.com/argotunnel?...` e espera. Abra-o, entre na conta e escolha o domínio:
+o `cert.pem` é gravado em `~/resenha-tunnel`, só no servidor. Depois siga com `criar` e `subir`, do PC.
+
+**Domínio na raiz** (`resenha.io`, sem subdomínio): o `criar` grava no DNS da Cloudflare um CNAME de `resenha.io` para
+`<ID do túnel>.cfargotunnel.com`, com a nuvem laranja (proxy). Na raiz, um CNAME comum não é permitido; a Cloudflare
+resolve isso sozinha, com o *CNAME flattening*: quem consulta recebe os IPs da Cloudflare. Deixe o registro com proxy.
+Se o domínio já tiver um registro A, AAAA ou CNAME (de um site antigo, por exemplo), o `criar` para sem trocar nada e o
+`cert.pem` fica para tentar de novo: apague o registro no painel (o domínio > DNS > Records) e rode de novo, ou rode
+`SOBRESCREVER=1 sh deploy/tunel-fixo.sh criar resenha.io` para trocá-lo pelo túnel. Registros MX e TXT não atrapalham.
+
+**Os arquivos** ficam em `~/resenha-tunnel` (pasta 700, arquivos 600), fora do git, da imagem e do que o deploy apaga:
+- `tunel.json`: a credencial do túnel. Serve só para rodar este túnel; quem a tiver pode pôr o domínio no ar.
+- `config.yml`: o domínio e o destino (`http://resenha:3001`); o resto responde 404.
+- `cert.pem`: o certificado da conta, que pode criar túneis e mudar o DNS do domínio. O `criar` o apaga no fim
+  (`MANTER_CERT=1` guarda). Para mexer de novo no DNS, faça outro `login`.
+
+Se a pasta se perder, faça `login`, `criar` e `subir` de novo: sai um túnel novo, e o antigo pode ser apagado no painel
+(Zero Trust > Networks > Tunnels).
+
+**Reinícios e deploys:** o contêiner tem `--restart=always` e volta sozinho quando o Umbrel liga; a pasta fica em `/home`,
+que sobrevive a reinícios e atualizações. O deploy não mexe no túnel fixo: só mostra o endereço no fim e avisa se ele
+estiver parado. A imagem tem versão fixa (`IMG_TUNEL=` troca); para atualizar, rode `subir` de novo, que recria o
+contêiner (o link fixo cai por alguns segundos).
+
+**Limites do plano gratuito:** cada pedido pode ter até 100 MB; o app manda arquivos grandes em pedaços de 8 MB, então o
+`MAX_UPLOAD_MB` continua valendo. O WebSocket (`/gateway`, `/voz-tunel`) passa como no túnel rápido.
+
+**Reserva e volta:** o `resenha-tunnel` continua no ar até você tirá-lo com `docker rm -f resenha-tunnel`; o deploy não o
+recria sem `TUNEL=criar`. Para voltar só ao rápido: `docker rm -f resenha-tunnel-fixo` (o link fixo sai do ar).

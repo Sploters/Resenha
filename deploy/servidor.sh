@@ -136,6 +136,9 @@ tunel() {
     echo "Cloudflare Tunnel: o container do Resenha ainda não tem a porta interna; o túnel fica como está até a troca."; return 0
   fi
   if ! docker inspect resenha-tunnel >/dev/null 2>&1; then
+    if [ "$TUNEL" != criar ] && docker inspect resenha-tunnel-fixo >/dev/null 2>&1; then
+      echo "Cloudflare Tunnel: sem o túnel rápido de reserva (resenha-tunnel); o link fixo segue no resenha-tunnel-fixo."; return 0
+    fi
     [ "$TUNEL" = criar ] || { echo "Cloudflare Tunnel: não há contêiner resenha-tunnel e nenhum túnel foi criado (para criar um túnel público: TUNEL=criar)."; return 0; }
   else
     ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel)
@@ -181,6 +184,21 @@ aviso_3000() {
   fi
   return 0
 }
+# link fixo (túnel nomeado do deploy/tunel-fixo.sh, contêiner resenha-tunnel-fixo): o deploy não mexe nele. Ele chega
+# ao Resenha pelo nome "resenha" na rede resenha-tunel, que vale também para o container novo. Só mostra o endereço e
+# avisa se ele parou ou se o Resenha saiu da rede (container trocado com TUNEL=0).
+tunel_fixo() {
+  docker inspect resenha-tunnel-fixo >/dev/null 2>&1 || return 0
+  H=$(sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.yml" 2>/dev/null | head -n 1)
+  if ! docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha 2>/dev/null | grep -q 'resenha-tunel '; then
+    echo "AVISO: o container do Resenha não está na rede resenha-tunel (TUNEL=0?): o link fixo https://${H:-?} não chega a ele. Rode o deploy de novo com TUNEL=1 (o padrão)."
+  elif [ "$(docker inspect -f '{{.State.Running}}' resenha-tunnel-fixo)" = true ]; then
+    echo "Link fixo: https://${H:-?} (resenha-tunnel-fixo; não foi mexido)."
+  else
+    echo "AVISO: o link fixo (resenha-tunnel-fixo) está parado: https://${H:-?} fica fora do ar. Para subir: sh deploy/tunel-fixo.sh subir"
+  fi
+  return 0
+}
 # troca pastas inteiras dentro do container (nada de arquivo velho sobrando): /app/<pasta> <- ~/resenha/<pasta>
 copiar_para_container() {
   for d in "$@"; do docker cp "$HOME/resenha/$d" "resenha:/app/$d.new"; done
@@ -200,6 +218,7 @@ aplicar() { # $1 = tipo (voz|app), $2 = hash da voz, $3 = hash do app
   if [ "$1" = voz ]; then trocar_container "$2" "$3"; else reiniciar_app "$3"; fi
   tunel || true # depois da troca: o túnel passa para a porta interna
   aviso_3000
+  if [ "$1" = voz ]; then tunel_fixo; fi # o container foi trocado: confere de novo se o link fixo ainda chega a ele
 }
 
 case "$MODO" in
@@ -212,6 +231,7 @@ instalar)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
+  tunel_fixo
 
   if [ "$FORCAR" = 1 ] || [ "$ATIVO" != true ] || [ -z "$RV" ] || [ "$HV" != "$RV" ]; then TIPO=voz
   elif [ "$HA" != "$RA" ]; then TIPO=app

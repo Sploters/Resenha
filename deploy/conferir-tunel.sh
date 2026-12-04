@@ -7,7 +7,8 @@
 #   Docker (se respondesse, quem está na VPN mandaria um IP inventado no CF-Connecting-IP e escaparia do limite de login);
 # - a porta 3000 (HTTP, sem criptografia) NÃO é publicada no servidor e NÃO responde pela VPN;
 # - a porta 3443 (HTTPS) responde pela VPN;
-# - o Cloudflare Tunnel responde, e mostra o endereço público dele (num túnel rápido ele muda quando o túnel é recriado).
+# - o Cloudflare Tunnel responde, e mostra o endereço público dele (num túnel rápido ele muda quando o túnel é recriado);
+#   com o link fixo (deploy/tunel-fixo.sh), confere os dois: o domínio próprio e o trycloudflare de reserva.
 # Saída 0 = tudo certo; 1 = alguma conferência falhou.
 [ -f "$(dirname "$0")/servidor.conf" ] && . "$(dirname "$0")/servidor.conf"
 TARGET=${1:-$SERVIDOR}
@@ -23,8 +24,14 @@ fechada() { # $1 = endereço, $2 = porta, $3 = descrição
 }
 # IPs do container em cada rede do Docker e o endereço público do túnel, lidos no servidor (só leitura)
 REDES=$(ssh -o BatchMode=yes "$TARGET" "docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' resenha") || { echo "FALHA não consegui ler o container pelo ssh"; exit 1; }
-# TUNEL_URL=https://...: endereço do túnel nomeado (domínio próprio); sem ela, o trycloudflare dos logs do túnel
-URL=${TUNEL_URL:-$(ssh -o BatchMode=yes "$TARGET" "docker logs resenha-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1")}
+# endereços públicos: com TUNEL_URL=https://..., só esse; sem ela, os que houver: o link fixo (domínio da config do
+# deploy/tunel-fixo.sh, em ~/resenha-tunnel/config.yml) e o trycloudflare dos logs do túnel rápido (resenha-tunnel)
+if [ -n "$TUNEL_URL" ]; then URLS=$TUNEL_URL
+else
+  FIXO=$(ssh -o BatchMode=yes "$TARGET" "sed -n 's/^ *- hostname: *//p' ~/resenha-tunnel/config.yml 2>/dev/null | head -n 1")
+  RAPIDO=$(ssh -o BatchMode=yes "$TARGET" "docker logs resenha-tunnel 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1")
+  URLS="${FIXO:+https://$FIXO} $RAPIDO"
+fi
 [ -n "$(ssh -o BatchMode=yes "$TARGET" "docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' resenha | grep '^TUNNEL_PORT=$PORTA\$'")" ] \
   || { echo "FALHA o container do Resenha não tem TUNNEL_PORT=$PORTA (o deploy novo já trocou o container?)"; FALHOU=1; }
 # o que o Docker publica no servidor, em qualquer interface (VPN, rede de casa, IPv6)
@@ -38,10 +45,12 @@ done
 [ "$N" -ge 2 ] || { echo "FALHA o container está em $N rede(s) do Docker; esperado: a padrão e a resenha-tunel"; FALHOU=1; }
 C=$(codigo "https://$IP:3443/api/server-info")
 if [ "$C" = 200 ]; then echo "ok    porta 3443 (HTTPS) pela VPN: responde"; else echo "FALHA porta 3443 (HTTPS) pela VPN: http $C"; FALHOU=1; fi
-if [ -z "$URL" ]; then echo "FALHA não achei o endereço trycloudflare nos logs do resenha-tunnel (túnel nomeado? rode com TUNEL_URL=https://seu-dominio)"; FALHOU=1
+if [ -z "$(echo $URLS)" ]; then echo "FALHA não achei endereço público: nem o link fixo (~/resenha-tunnel/config.yml) nem o trycloudflare nos logs do resenha-tunnel (outro túnel? rode com TUNEL_URL=https://seu-dominio)"; FALHOU=1
 else
-  C=$(codigo "$URL/api/server-info" 20)
-  if [ "$C" = 200 ]; then echo "ok    Cloudflare Tunnel responde: $URL"; else echo "FALHA Cloudflare Tunnel: http $C em $URL"; FALHOU=1; fi
+  for URL in $URLS; do
+    C=$(codigo "$URL/api/server-info" 20)
+    if [ "$C" = 200 ]; then echo "ok    Cloudflare Tunnel responde: $URL"; else echo "FALHA Cloudflare Tunnel: http $C em $URL"; FALHOU=1; fi
+  done
 fi
 [ "$FALHOU" = 0 ] && echo "Conferência ok." || echo "Conferência com falha (acima)."
 exit "$FALHOU"

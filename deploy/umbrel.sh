@@ -13,6 +13,8 @@
 #   TUNEL=0 sh deploy/umbrel.sh    não mexe no Cloudflare Tunnel (contêiner resenha-tunnel) nem na porta interna
 #   TUNEL=criar sh deploy/umbrel.sh  cria o túnel rápido se não houver (o padrão só ajusta um túnel rápido existente)
 # Depois da troca do container (1º deploy com o túnel na porta interna), de um aparelho na VPN: sh deploy/conferir-tunel.sh
+# Link fixo com domínio próprio (túnel nomeado, ao lado do rápido): sh deploy/tunel-fixo.sh (docs/CONFIGURACAO.md). O deploy
+# não mexe nele nem na pasta ~/resenha-tunnel; só mostra o endereço no fim.
 set -e
 # O endereço do servidor não fica no repositório: passe como argumento ou crie deploy/servidor.conf
 # (ignorado pelo git) com a linha: SERVIDOR=usuario@ip-da-vpn
