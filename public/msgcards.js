@@ -53,10 +53,24 @@ export function deleteMenu(e, m) {
 
 // cartão de convite de servidor no chat (no lugar do link)
 const inviteInfo = new Map();
-const fetchInvite = (code) => { if (!inviteInfo.has(code)) inviteInfo.set(code, api('GET', `/invites/${encodeURIComponent(code)}?peek=1`).then(r => (r?.gone ? null : r)).catch(() => null)); return inviteInfo.get(code); };
+// erro (limite de convites errados ou sem rede) não fica guardado: antes virava "Convite inválido" até recarregar a página
+const fetchInvite = (code) => {
+  if (!inviteInfo.has(code)) inviteInfo.set(code, api('GET', `/invites/${encodeURIComponent(code)}?peek=1`).then(r => (r?.gone ? null : r))
+    .catch(e => { inviteInfo.delete(code); return { err: e?.status === 429 ? 'limit' : 'net', wait: Math.max(1, Math.ceil(+e?.data?.retry_after || 15)) }; }));
+  return inviteInfo.get(code);
+};
 export function inviteCard(code) {
   const card = h('div.invcard.loading', h('div.ivh', 'Convite para um servidor'), h('div.ivbody', h('div.ivicon'), h('div.ivinfo', h('b', 'Carregando…'))));
   fetchInvite(code).then(info => {
+    if (info?.err) { // diz o motivo e tenta de novo sozinho quando o limite passa (ou em 15 s, sem rede), sem recarregar
+      const limit = info.err === 'limit', again = () => { if (card.isConnected) card.replaceWith(inviteCard(code)); };
+      const w = info.wait >= 60 ? `${Math.ceil(info.wait / 60)} min` : `${info.wait} s`;
+      card.className = 'invcard bad'; card.dataset.code = code;
+      card.replaceChildren(h('div.ivh', 'Convite para um servidor'), h('div.ivbody', h('div.ivicon', icon(limit ? 'clock' : 'wifi', 28)),
+        h('div.ivinfo', h('b', limit ? 'Muitos convites em pouco tempo' : 'Não deu para carregar o convite'), h('small', limit ? `Ele volta sozinho em ${w}.` : 'Confira a conexão.')),
+        h('button.btn.grey', { onclick: again }, 'Tentar de novo')));
+      return setTimeout(again, info.wait * 1e3 + 300);
+    }
     if (!info) {
       card.className = 'invcard bad';
       return card.replaceChildren(h('div.ivh', 'Convite para um servidor'), h('div.ivbody', h('div.ivicon', icon('x', 28)), h('div.ivinfo', h('b', 'Convite inválido'), h('small', 'Pode ter expirado ou sido apagado.'))));

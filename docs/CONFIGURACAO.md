@@ -23,7 +23,8 @@ Tudo é opcional: sem nada, o servidor sobe com os padrões. No Docker, passe co
 abertura, sem deslogar ninguém). Sessão sem uso há `SESSION_IDLE_DAYS` dias (padrão 30) ou criada há mais de
 `SESSION_MAX_DAYS` (padrão 180) expira. Trocar a senha encerra as outras sessões, inclusive as conexões abertas. Login:
 5 senhas erradas numa conta → espera que dobra a cada erro (30 s até 15 min); 30 erradas do mesmo IP em 15 min → 15 min
-sem tentar. Senha nova (cadastro e troca): 8 a 256 caracteres, diferente do nome de usuário e fora da lista das mais
+sem tentar. No aparelho em que a pessoa já entrou (código do aparelho guardado no navegador), as erradas contam só para
+ele: erros de outras pessoas, de muitos IPs ou pela VPN, não travam o dono ali. Senha nova (cadastro e troca): 8 a 256 caracteres, diferente do nome de usuário e fora da lista das mais
 usadas; senhas antigas continuam valendo. Teste: `node scripts/account-security-test.mjs`.
 
 ## Voz (SFU)

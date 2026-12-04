@@ -55,17 +55,22 @@ export function passwordProblem(pw, username = '') {
 // assim exige dezenas de IPs.
 // A resposta não diz se a conta existe: o mesmo 401 e a mesma mensagem de espera para conta que existe e que não
 // existe (contam igual) e o mesmo tempo (o scrypt roda mesmo sem conta, server/routes/auth.js).
+// Aparelho conhecido (dev = hash do código que o navegador guardou depois de entrar, server/routes/auth.js): as erradas
+// contam só para aquele aparelho (mesma espera crescente da conta + IP) e não valem os limites acima. Sem isso, quem
+// errasse 60 vezes de IPs diferentes travava o dono por 15 min, e pela VPN (todo mundo com o mesmo IP, o do Docker)
+// bastavam 30 erradas de qualquer pessoa para travar o login de todos.
 const ACCT_FREE = 5, ACCT_BASE = 30e3, ACCT_MAX = 15 * 60e3, ACCT_WINDOW = 60 * 60e3;
 const ACCT_ALL = 60, ACCT_ALL_LOCK = 15 * 60e3;
 const IP_MAX = 30, IP_WINDOW = 15 * 60e3, IP_LOCK = 15 * 60e3;
 const acct = new Map(); // `${nome}\n${ip}` -> { n, last, until }
 const acctAll = new Map(); // nome -> { at: [tempos], until }
 const ipf = new Map(); // ip -> { at: [tempos], until }
+const devf = new Map(); // aparelho -> { n, last, until }
 const fmtWait = (ms) => ms >= 60e3 ? `${Math.ceil(ms / 60e3)} min` : `${Math.ceil(ms / 1e3)} s`;
 const ak = (ip, username) => norm(username) + '\n' + ip;
 // antes de conferir a senha: devolve a mensagem de espera ou null (a mesma para qualquer motivo)
-export function loginBlocked(ip, username) {
-  const now = Date.now(), until = Math.max(ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, acctAll.get(norm(username))?.until || 0);
+export function loginBlocked(ip, username, dev) {
+  const now = Date.now(), until = dev ? devf.get(dev)?.until || 0 : Math.max(ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, acctAll.get(norm(username))?.until || 0);
   return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}.` : null;
 }
 const bump = (m, k, now, window, max, lock) => {
@@ -73,22 +78,26 @@ const bump = (m, k, now, window, max, lock) => {
   if (x.at.length >= max) { x.until = now + lock; x.at = []; }
   m.set(k, x);
 };
-export function loginFailed(ip, username) {
-  const now = Date.now(), k = ak(ip, username);
-  let a = acct.get(k); if (!a || now - a.last > ACCT_WINDOW) a = { n: 0, last: 0, until: 0 };
+const backoff = (m, k, now) => {
+  let a = m.get(k); if (!a || now - a.last > ACCT_WINDOW) a = { n: 0, last: 0, until: 0 };
   a.n++; a.last = now; if (a.n >= ACCT_FREE) a.until = now + Math.min(ACCT_MAX, ACCT_BASE * 2 ** (a.n - ACCT_FREE));
-  acct.set(k, a);
+  m.set(k, a);
+};
+export function loginFailed(ip, username, dev) {
+  const now = Date.now();
+  if (dev) return backoff(devf, dev, now);
+  backoff(acct, ak(ip, username), now);
   bump(acctAll, norm(username), now, ACCT_WINDOW, ACCT_ALL, ACCT_ALL_LOCK);
   bump(ipf, ip, now, IP_WINDOW, IP_MAX, IP_LOCK);
 }
-export function loginOk(ip, username) { acct.delete(ak(ip, username)); }
+export function loginOk(ip, username, dev) { if (dev) devf.delete(dev); else acct.delete(ak(ip, username)); }
 setInterval(() => {
   const now = Date.now();
-  for (const [k, a] of acct) if (now - a.last > ACCT_WINDOW && a.until < now) acct.delete(k);
+  for (const m of [acct, devf]) for (const [k, a] of m) if (now - a.last > ACCT_WINDOW && a.until < now) m.delete(k);
   for (const [k, i] of ipf) if (i.until < now && !i.at.some(t => now - t < IP_WINDOW)) ipf.delete(k);
   for (const [k, i] of acctAll) if (i.until < now && !i.at.some(t => now - t < ACCT_WINDOW)) acctAll.delete(k);
 }, 600e3).unref();
-export const _loginState = { acct, acctAll, ipf }; // para os testes
+export const _loginState = { acct, acctAll, ipf, devf }; // para os testes
 
 // ---- sessões ----
 export function initSessions({ db, all, get, run, onRevoke }) {

@@ -231,6 +231,18 @@ export const prefetchDiscover = (tab) => {
   if (tab === 'news' || tab === 'tournaments') return prefetch(['/discover/' + tab]);
   prefetch([...DISCOVER_SOURCES.map(k => '/discover/' + k), ...(S.prefs.discoverInterests?.length ? [] : ['/lfg/meta'])]);
 };
+// código do aparelho para o login (server/routes/auth.js): um por conta que já entrou neste navegador, renovado uma vez por
+// semana. Fica depois de sair da conta: com ele, senhas erradas de outras pessoas (de muitos IPs, ou da VPN, onde todo mundo
+// chega com o mesmo IP) não travam o login do dono neste aparelho
+const loginDevs = () => { try { return JSON.parse(localStorage.lc_dev || '{}') || {}; } catch { return {}; } };
+export const loginDevice = (username) => loginDevs()[String(username || '').trim().toLowerCase()]?.c;
+export async function keepLoginDevice(username) {
+  const k = String(username || '').trim().toLowerCase(), cur = loginDevs()[k];
+  if (!k || !S.token || (cur && Date.now() - (cur.at || 0) < 7 * 864e5)) return;
+  const r = await api('POST', '/login-device', { device: cur?.c }).catch(() => null); if (!r?.device) return;
+  const all = loginDevs(); all[k] = { c: r.device, at: Date.now() };
+  try { localStorage.lc_dev = JSON.stringify(Object.fromEntries(Object.entries(all).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 10))); } catch { /* armazenamento bloqueado */ }
+}
 export async function api(method, path, body) {
   if (method === 'GET') {
     const hit = short.get(path); if (hit && Date.now() - hit.at < SHORT_MS) return structuredClone(hit.data);

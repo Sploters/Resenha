@@ -1,7 +1,7 @@
 // Entrar e criar conta: registro, login e logout, com limite de tentativas por IP (o scrypt da senha é caro).
 // Devolve o ipLimited, usado também pelo login por QR Code (server/qrlogin.js).
 import crypto from 'node:crypto';
-import { hashPw, pwMatches, passwordProblem, loginBlocked, loginFailed, loginOk } from '../accounts.js';
+import { hashPw, hashToken, pwMatches, passwordProblem, loginBlocked, loginFailed, loginOk } from '../accounts.js';
 import { uxSignup } from '../ux.js';
 import { clientIp } from '../clientip.js';
 
@@ -47,18 +47,38 @@ export function mountAuth(app, d) {
     uxSignup(id); // telemetria: começa a "turma" do dia (funil do usuário novo e retenção), sem guardar quem
     res.json({ token });
   }));
+  // aparelho conhecido (server/accounts.js): depois de entrar, o navegador pede um código do aparelho (POST /api/login-device,
+  // guardado no próprio navegador) e manda junto no login. No banco fica só o hash. Vale só para a conta de quem pediu e
+  // até DEV_IDLE sem uso; cada conta guarda até DEV_MAX (o de uso mais antigo sai). Sozinho não entra em nada: só troca os
+  // limites da conta e do IP pela espera daquele aparelho, para o dono não ficar travado por erros dos outros
+  const DEV_IDLE = 180 * 864e5, DEV_MAX = 20;
+  const knownDevice = (uid, code) => {
+    if (!uid || typeof code !== 'string' || !/^[0-9a-f]{64}$/.test(code)) return null;
+    const h = hashToken(code), r = get('SELECT user_id, last_used FROM login_devices WHERE hash=?', h);
+    return r && r.user_id === uid && Date.now() - (r.last_used || 0) < DEV_IDLE ? h : null;
+  };
   app.post('/api/login', wrap((req, res) => {
-    if (ipLimited(req, 'login', 10, 60e3, ':' + clean(req.body.username, 32).toLowerCase())) return bad(res, 'Muitas tentativas. Espere um minuto.', 429);
     const name = clean(req.body.username, 32), ip = clientIp(req); // atrás do Cloudflare: o IP de cada pessoa, não o do túnel (server/clientip.js)
-    // muitas erradas (nesta conta ou deste IP): espera, sem nem conferir a senha
-    { const wait = loginBlocked(ip, name); if (wait) return bad(res, wait, 429); }
-    const u = get('SELECT * FROM users WHERE username=?', name);
+    const u = get('SELECT * FROM users WHERE username=?', name), dev = knownDevice(u?.id, req.body.device);
+    if (!dev && ipLimited(req, 'login', 10, 60e3, ':' + name.toLowerCase())) return bad(res, 'Muitas tentativas. Espere um minuto.', 429);
+    // muitas erradas (nesta conta ou deste IP; com o aparelho conhecido, só as dele): espera, sem nem conferir a senha
+    { const wait = loginBlocked(ip, name, dev); if (wait) return bad(res, wait, 429); }
     // conta que não existe também gasta o scrypt: o tempo da resposta não diz se o nome existe
     const ok = u ? pwMatches(u, String(req.body.password ?? '')) : (hashPw('x', 'resenha-nao-existe'), false);
-    if (!ok) { loginFailed(ip, name); return bad(res, 'Usuário ou senha inválidos', 401); }
+    if (!ok) { loginFailed(ip, name, dev); return bad(res, 'Usuário ou senha inválidos', 401); }
     if (d.banned?.has(u.id)) return bad(res, 'Esta conta foi suspensa pelo administrador', 403); // server/admin.js
-    loginOk(ip, name);
+    loginOk(ip, name, dev);
+    if (dev) run('UPDATE login_devices SET last_used=? WHERE hash=?', Date.now(), dev);
     res.json({ token: sessions.create(u.id, clean(req.headers['user-agent'], 200)) });
+  }));
+  // código do aparelho: o mesmo, renovado, se o navegador já tem um desta conta; senão um novo
+  app.post('/api/login-device', auth, wrap((req, res) => {
+    const now = Date.now(), old = knownDevice(req.uid, req.body?.device);
+    if (old) { run('UPDATE login_devices SET last_used=? WHERE hash=?', now, old); return res.json({ device: req.body.device }); }
+    const code = crypto.randomBytes(32).toString('hex');
+    run('INSERT INTO login_devices(hash,user_id,created_at,last_used) VALUES(?,?,?,?)', hashToken(code), req.uid, now, now);
+    run('DELETE FROM login_devices WHERE user_id=? AND (last_used<? OR hash NOT IN (SELECT hash FROM login_devices WHERE user_id=? ORDER BY last_used DESC LIMIT ?))', req.uid, now - DEV_IDLE, req.uid, DEV_MAX);
+    res.json({ device: code });
   }));
   app.post('/api/logout', auth, wrap((req, res) => { run('DELETE FROM sessions WHERE token=?', req.tokenHash); res.json({}); }));
   return { ipLimited };

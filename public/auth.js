@@ -3,7 +3,7 @@
 // O QR leva ao endereço /qr/<código> deste servidor: o celular já logado abre, confirma e o computador entra sozinho
 // (server/qrlogin.js). Criar conta: só o formulário.
 import { h, icon, avatar, loadPublicOrigin } from './util.js';
-import { api, modal } from './state.js';
+import { api, modal, loginDevice } from './state.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 
@@ -109,7 +109,7 @@ export function renderAuth(root, mode, o) {
     if (!login && p.value !== p2.value) { err.textContent = 'As senhas não coincidem'; return p2.focus(); }
     if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; return code.focus(); }
     go.disabled = true;
-    try { const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) }); o.onToken(r.token); }
+    try { const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) }); o.onToken(r.token); }
     catch (x) { err.textContent = x.message; go.disabled = false; }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
