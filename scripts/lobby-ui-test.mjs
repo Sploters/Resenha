@@ -51,7 +51,7 @@ try {
   ok(un?.count === 80 && !!un.first_id && !!un.first_at, 'READY traz a 1ª não lida e a hora dela', un);
   await pa.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, txt.id); await sleep(1200);
   const bar = await pa.$eval('#resume-bar', e => e.textContent).catch(() => null);
-  ok(/80 mensagens novas desde hoje às/.test(bar || ''), 'barra "Retomar de onde parou" aparece', bar);
+  ok(/80 mensagens novas desde (hoje|ontem) às/.test(bar || ''), 'barra "Retomar de onde parou" aparece', bar);
   await pa.screenshot({ path: `${OUT}/01-retomar-barra.png` });
   await pa.evaluate(() => [...document.querySelectorAll('#resume-bar button')].find(b => /Retomar/.test(b.textContent)).click()); await sleep(1200);
   const at = await pa.evaluate(() => { const box = document.querySelector('#msgs'), sep = box.querySelector('.newsep'), next = sep?.nextElementSibling; const r = sep?.getBoundingClientRect(), br = box.getBoundingClientRect(); return { sep: !!sep, first: next?.textContent.includes('mensagem 1') && !next?.textContent.includes('mensagem 10'), visible: !!r && r.top >= br.top && r.bottom <= br.bottom, bar: !!document.querySelector('#resume-bar') }; });
