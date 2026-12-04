@@ -96,10 +96,25 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
+      # ffmpeg e tela virtual: os pacotes ficam guardados entre execuções. Baixados na hora, o servidor de pacotes do Ubuntu às
+      # vezes demorava mais de 10 min numa máquina
+      - name: Versão do sistema (chave do cache)
+        id: so
+        run: echo "os=$ImageOS" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: debs
+        with:
+          path: ~/debs
+          key: debs-ffmpeg-xvfb-${{ steps.so.outputs.os }}-v1
       - name: Programas usados pelos testes (ffmpeg, tela virtual, yt-dlp)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg xvfb > /dev/null
+          if ! { [ "${{ steps.debs.outputs.cache-hit }}" = true ] && sudo dpkg -i ~/debs/*.deb > /dev/null && ffmpeg -version > /dev/null; }; then
+            sudo rm -f /var/cache/apt/archives/*.deb; REDE="-o Acquire::Retries=5 -o Acquire::http::Timeout=15"
+            sudo apt-get update -qq $REDE
+            sudo apt-get install -y -qq $REDE -o APT::Keep-Downloaded-Packages=true ffmpeg xvfb > /dev/null
+            mkdir -p ~/debs && cp /var/cache/apt/archives/*.deb ~/debs/
+          fi
+          command -v ffmpeg xvfb-run
           pipx install yt-dlp
           echo "YTDLP_PATH=$(command -v yt-dlp)" >> "$GITHUB_ENV"
 
