@@ -35,7 +35,23 @@ Atualizar à mão: reconstrua a imagem e recrie o container com o mesmo volume (
     sh deploy/umbrel.sh usuario@ip-da-vpn [ip-da-vpn]
 
 O endereço do servidor não fica no repositório: passe como argumento ou crie `deploy/servidor.conf` (ignorado pelo git)
-com a linha `SERVIDOR=usuario@ip-da-vpn`. Requer chave SSH no servidor e o usuário no grupo docker.
+com a linha `SERVIDOR=usuario@ip-da-vpn`. Requer chave SSH no servidor e o usuário no grupo docker
+([abaixo](#grupo-docker-no-umbrelos)).
+
+### Grupo docker no umbrelOS
+O deploy roda `docker` sem `sudo`, então o usuário do SSH precisa estar no grupo docker. Antes de enviar o código,
+`deploy/umbrel.sh` confere isso (`deploy/acesso-docker.sh`); sem acesso, ele para sem mudar nada no servidor e mostra o
+que fazer. O `deploy/conferir-tunel.sh` e o `deploy/conexoes.sh` fazem a mesma conferência.
+
+No umbrelOS, a raiz do sistema é recriada a cada reinício: só `/home`, `/data` e os dados do Docker continuam. Por isso o
+`usermod` se perde quando o Umbrel reinicia.
+- **Corrigir agora:** no terminal do Umbrel, rode `sudo usermod -aG docker umbrel` e entre de novo por SSH (o grupo só
+  vale num login novo).
+- **Não perder no próximo reinício:** o umbrelOS roda `~/umbrel/custom-hooks/pre-start` como root a cada boot, antes de
+  subir. Ponha nele, com `sudo`, a linha abaixo. Se o arquivo não existir, crie-o com `#!/bin/sh` na primeira linha e
+  torne-o executável (`sudo chmod +x`):
+
+      getent group docker | grep -qw umbrel || usermod -aG docker umbrel
 
 O script envia o código, monta a imagem (`docker build`), faz **cópia do banco** em `~/resenha-backups/` e recria o
 container `resenha` com a pasta `~/resenha-data`, as portas da voz e da transmissão nativa, `TLS_SAN` e `RTC_ANNOUNCED_IP`
@@ -83,7 +99,16 @@ deploy. Requer o SFU de voz ativo. Variáveis em [CONFIGURACAO.md](CONFIGURACAO.
 ## App desktop (Windows)
 - **Baixar:** cada mudança em `desktop/` (ou nos programas nativos em `native/`) na `main` gera uma release no GitHub com `Resenha-Setup-<versão>.exe`
   (instalador) e `Resenha-Portable-<versão>.exe`. O servidor também entrega o instalador em `/desktop/download/<instalador>`.
-- **Primeiro uso:** o app pede o endereço do servidor (IP da VPN).
+- **Primeiro uso:** o app mostra a tela de escolha: "Servidor oficial (resenha.io)", a um clique, ou "Outro host" (domínio,
+  IP ou nome da VPN de um servidor próprio; o app confere o endereço e explica o erro). Host novo só entra depois de
+  confirmar o domínio mostrado (em punycode, se tiver acento). Os já usados ficam em **Hosts recentes**, para ninguém
+  redigitar o endereço e cair num host parecido: o resenha.io fixo no topo com o selo "Oficial" (só para essa origem
+  exata) e os outros com o endereço completo e o aviso "servidor de terceiros". Cada host tem o próprio login; remover um
+  da lista apaga também o login e os dados guardados dele. Endereços antigos do oficial já migrados não aparecem. Se a
+  página de um servidor pedir a troca de host, o app pergunta antes, mostrando o endereço completo (em punycode) e o aviso
+  de terceiros; sem a confirmação, nada muda. Para mudar depois: Configurações →
+  Trocar servidor, ou o ícone da bandeja → Trocar servidor. Quem tinha salvo um endereço antigo do servidor oficial passa
+  sozinho para o resenha.io ([CONFIGURACAO.md](CONFIGURACAO.md#endereço-oficial-e-endereços-antigos)).
 - **Atualizar:** os apps procuram a versão nova ao abrir e de hora em hora e mostram "Atualizar agora / Depois"; só
   instalam o que tem a assinatura certa. Com o repositório privado, o servidor precisa de uma chave somente leitura
   (`github-token.txt` na pasta de dados ou `GITHUB_TOKEN`). Detalhes, versão mínima para entrar nas calls e relatório de

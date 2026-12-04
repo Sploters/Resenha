@@ -32,6 +32,10 @@ ESPERA_HORAS=${ESPERA_HORAS:-24}; FUSO=${FUSO:-America/Sao_Paulo}
 TUNEL=${TUNEL:-1}; TUNEL_PORTA=3001
 
 hash_de() { (cd "$HOME/resenha" && find "$@" -type f 2>/dev/null | LC_ALL=C sort | xargs sha1sum | sha1sum | cut -c1-40); }
+# endereço oficial (PUBLIC_URL, server/siteurl.js): o domínio do link fixo (deploy/tunel-fixo.sh, ~/resenha-tunnel/config.yml).
+# Com ele, convites e links saem com https://<domínio> e quem abre um endereço antigo é convidado a ir para ele
+# (public/official.js). Sem link fixo: vazio (os links usam o endereço da página, como antes). Só nome de domínio válido.
+dominio_oficial() { sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.yml" 2>/dev/null | head -n 1 | tr -d '\r' | grep -Ex '[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?' || true; }
 # o que só muda com o container novo: o processo da voz, o SFU, as dependências e a imagem
 # ~/resenha-voz.env (opcional, fora do repositório): variáveis da voz, como TURN_URL e TURN_SECRET (docs/TURN.md). Só valem
 # com o container novo, então mudar o arquivo também conta como "a voz mudou" (sem o arquivo o hash fica igual ao de antes)
@@ -41,6 +45,8 @@ hash_voz() {
   [ "$TUNEL" != 0 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
   # as portas publicadas também são do container: fechar a 3000 (achado 1 do pentest) troca o container
   H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
+  # o endereço oficial também é variável do container: passar a ter (ou mudar de) domínio troca o container
+  D=$(dominio_oficial); [ -n "$D" ] && H=$(echo "$H oficial=$D" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o resto do servidor (o app reinicia sozinho dentro do container)
@@ -88,6 +94,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   VOZ=; [ -f "$HOME/resenha-voz.env" ] && VOZ="--env-file $HOME/resenha-voz.env" # TURN etc. (docs/TURN.md)
   # porta interna do túnel: só na rede resenha-tunel (sem -p, não fica aberta no servidor nem na VPN)
   TUN=; if [ "$TUNEL" != 0 ]; then TUN="-e TUNNEL_PORT=$TUNEL_PORTA"; docker network inspect resenha-tunel >/dev/null 2>&1 || docker network create resenha-tunel >/dev/null; fi
+  PUB=; D=$(dominio_oficial); [ -n "$D" ] && PUB="-e PUBLIC_URL=https://$D" && echo "Endereço oficial dos links: https://$D"
   # docker stop (não rm -f, que mata na hora): o servidor avisa os apps que está atualizando antes de fechar
   docker stop -t 10 resenha >/dev/null 2>&1 || true
   # cópia do banco com o servidor JÁ parado (fechou o banco com checkpoint: resenha.db inteiro, -wal vazio). Antes era
@@ -112,7 +119,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
   sleep 4
@@ -136,6 +143,9 @@ tunel() {
     echo "Cloudflare Tunnel: o container do Resenha ainda não tem a porta interna; o túnel fica como está até a troca."; return 0
   fi
   if ! docker inspect resenha-tunnel >/dev/null 2>&1; then
+    if [ "$TUNEL" != criar ] && docker inspect resenha-tunnel-fixo >/dev/null 2>&1; then
+      echo "Cloudflare Tunnel: sem o túnel rápido de reserva (resenha-tunnel); o link fixo segue no resenha-tunnel-fixo."; return 0
+    fi
     [ "$TUNEL" = criar ] || { echo "Cloudflare Tunnel: não há contêiner resenha-tunnel e nenhum túnel foi criado (para criar um túnel público: TUNEL=criar)."; return 0; }
   else
     ARGS=$(docker inspect -f '{{join .Args " "}}' resenha-tunnel)
@@ -181,6 +191,21 @@ aviso_3000() {
   fi
   return 0
 }
+# link fixo (túnel nomeado do deploy/tunel-fixo.sh, contêiner resenha-tunnel-fixo): o deploy não mexe nele. Ele chega
+# ao Resenha pelo nome "resenha" na rede resenha-tunel, que vale também para o container novo. Só mostra o endereço e
+# avisa se ele parou ou se o Resenha saiu da rede (container trocado com TUNEL=0).
+tunel_fixo() {
+  docker inspect resenha-tunnel-fixo >/dev/null 2>&1 || return 0
+  H=$(sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.yml" 2>/dev/null | head -n 1)
+  if ! docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' resenha 2>/dev/null | grep -q 'resenha-tunel '; then
+    echo "AVISO: o container do Resenha não está na rede resenha-tunel (TUNEL=0?): o link fixo https://${H:-?} não chega a ele. Rode o deploy de novo com TUNEL=1 (o padrão)."
+  elif [ "$(docker inspect -f '{{.State.Running}}' resenha-tunnel-fixo)" = true ]; then
+    echo "Link fixo: https://${H:-?} (resenha-tunnel-fixo; não foi mexido)."
+  else
+    echo "AVISO: o link fixo (resenha-tunnel-fixo) está parado: https://${H:-?} fica fora do ar. Para subir: sh deploy/tunel-fixo.sh subir"
+  fi
+  return 0
+}
 # troca pastas inteiras dentro do container (nada de arquivo velho sobrando): /app/<pasta> <- ~/resenha/<pasta>
 copiar_para_container() {
   for d in "$@"; do docker cp "$HOME/resenha/$d" "resenha:/app/$d.new"; done
@@ -200,6 +225,7 @@ aplicar() { # $1 = tipo (voz|app), $2 = hash da voz, $3 = hash do app
   if [ "$1" = voz ]; then trocar_container "$2" "$3"; else reiniciar_app "$3"; fi
   tunel || true # depois da troca: o túnel passa para a porta interna
   aviso_3000
+  if [ "$1" = voz ]; then tunel_fixo; fi # o container foi trocado: confere de novo se o link fixo ainda chega a ele
 }
 
 case "$MODO" in
@@ -212,6 +238,7 @@ instalar)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
+  tunel_fixo
 
   if [ "$FORCAR" = 1 ] || [ "$ATIVO" != true ] || [ -z "$RV" ] || [ "$HV" != "$RV" ]; then TIPO=voz
   elif [ "$HA" != "$RA" ]; then TIPO=app

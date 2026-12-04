@@ -7,40 +7,125 @@
 <style>
   * { box-sizing: border-box; } html, body { margin: 0; height: 100%; font-family: "Segoe UI", "Noto Sans", sans-serif; color: #dbdee1; }
   body { background: radial-gradient(circle at 20% 20%, #5865f2 0, #3b4299 35%, #1e1f22 80%); display: flex; align-items: center; justify-content: center; }
-  .card { background: #313338; border-radius: 8px; padding: 32px; width: 460px; max-width: 94vw; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
+  .card { background: #313338; border-radius: 8px; padding: 32px; width: 480px; max-width: 94vw; max-height: 96vh; overflow: auto; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
   h1 { margin: 0 0 6px; text-align: center; color: #f2f3f5; font-size: 24px; } p.sub { text-align: center; color: #b5bac1; margin: 0 0 22px; }
-  label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #b5bac1; margin-bottom: 8px; }
+  label, .head { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; color: #b5bac1; margin-bottom: 8px; }
   input { width: 100%; padding: 12px; background: #1e1f22; border: 0; border-radius: 4px; color: inherit; font-size: 16px; outline: none; } input:focus { outline: 1px solid #5865f2; }
-  button { width: 100%; margin-top: 16px; padding: 12px; background: #5865f2; color: #fff; border: 0; border-radius: 4px; font-size: 16px; cursor: pointer; } button:hover { background: #4752c4; } button:disabled { opacity: .5; }
-  .msg { min-height: 22px; margin-top: 12px; font-size: 14px; } .err { color: #f23f43; } .ok { color: #23a559; } small { color: #949ba4; display: block; margin-top: 8px; line-height: 1.4; }
+  button { width: 100%; padding: 12px; color: #fff; border: 0; border-radius: 4px; font-size: 16px; cursor: pointer; font-family: inherit; } button:disabled { opacity: .5; cursor: default; }
+  #official { background: #5865f2; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 10px; } #official:hover:not(:disabled) { background: #4752c4; }
+  .badge { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: #23a559; color: #fff; }
+  #hosts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .host { display: flex; align-items: center; gap: 6px; } .host .pick { flex: 1; text-align: left; background: #2b2d31; padding: 8px 12px; font-size: 14px; }
+  .host .pick:hover:not(:disabled) { background: #3f4147; } .host .addr { display: block; color: #f2f3f5; word-break: break-all; } .host .third { display: block; font-size: 12px; color: #f0b232; }
+  .host .del { width: auto; min-width: 96px; padding: 8px 10px; background: #4e5058; font-size: 13px; } .host .del.armed { background: #da373c; }
+  #go, #add { margin-top: 12px; background: #4e5058; } #go:hover:not(:disabled) { background: #6d6f78; } #add { background: #f0b232; color: #111; font-weight: 600; }
+  .or { display: flex; align-items: center; gap: 10px; margin: 20px 0 14px; color: #949ba4; font-size: 12px; text-transform: uppercase; } .or::before, .or::after { content: ""; flex: 1; height: 1px; background: #3f4147; }
+  .msg { min-height: 22px; margin-top: 14px; font-size: 14px; word-break: break-word; } .err { color: #f23f43; } .ok { color: #23a559; } .warn { color: #f0b232; } small { color: #949ba4; display: block; margin-top: 8px; line-height: 1.4; }
 </style>
 </head>
 <body>
 <div class="card">
   <h1>Resenha</h1>
-  <p class="sub">Conecte-se ao seu servidor</p>
-  <label for="addr">Endereço do servidor</label>
-  <input id="addr" placeholder="ex.: 100.x.y.z ou meu-servidor.tailnet.ts.net" autofocus>
-  <small>Use o IP/nome do servidor na sua VPN (Tailscale, Hamachi, Radmin). A porta e o HTTPS são detectados automaticamente.</small>
-  <button id="go">Conectar</button>
-  <div class="msg" id="msg"></div>
+  <p class="sub">Escolha o servidor</p>
+  <button id="official"><span id="offname">resenha.io</span><span class="badge">Oficial</span></button>
+  <small>Servidor oficial do Resenha. Recomendado: funciona de qualquer lugar, sem VPN.</small>
+  <div id="recent" hidden>
+    <div class="or">hosts recentes</div>
+    <div id="hosts"></div>
+    <small>Servidores de terceiros não são o Resenha oficial. Cada um tem o seu próprio login; a sua conta de um não vale nos outros.</small>
+  </div>
+  <div class="or">ou</div>
+  <label for="addr">Outro host</label>
+  <input id="addr" placeholder="ex.: meu-servidor.com ou 100.64.0.1" spellcheck="false" autocomplete="off">
+  <small>Um servidor Resenha próprio, pelo domínio ou pela VPN (Tailscale, Hamachi, Radmin). A porta e o HTTPS são detectados automaticamente.</small>
+  <button id="go">Conectar a outro host</button>
+  <button id="add" hidden>Adicionar e conectar</button>
+  <div class="msg" id="msg" role="status"></div>
 </div>
 <script>
-  const q = new URLSearchParams(location.search), addr = document.getElementById('addr'), msg = document.getElementById('msg'), btn = document.getElementById('go');
-  addr.value = q.get('current') || '';
-  if (q.get('error')) { msg.textContent = q.get('error'); msg.className = 'msg err'; }
-  let trustNew = '';
-  async function connect() {
-    btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Procurando servidor…';
-    const r = await lcDesktop.testServer(addr.value);
-    if (!r) { msg.className = 'msg err'; msg.textContent = 'Servidor não encontrado. Verifique o endereço e se a VPN está conectada.'; btn.disabled = false; return; }
+  // Tela de escolha do servidor (desktop/main.js, showConnect): na primeira abertura e em "Trocar servidor".
+  // - O oficial fica sempre no topo, com o selo "Oficial", e não sai da lista. O selo é só desta origem exata (o nome
+  //   que um servidor informa nunca aparece aqui).
+  // - Hosts recentes (T7): os outros já usados, com o endereço completo (domínio com acento em punycode) e o aviso
+  //   "servidor de terceiros"; um clique conecta, sem redigitar. Remover apaga também o login guardado dele.
+  // - Outro host: o app confere o endereço (desktop/servidor.js, checkInput) e procura o servidor. Host novo só entra
+  //   depois de confirmar o domínio mostrado.
+  // Parâmetros: official, current (servidor salvo), hosts (JSON com as origens recentes), error.
+  const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+  const addr = $('addr'), msg = $('msg'), go = $('go'), off = $('official'), add = $('add'), list = $('hosts'), recent = $('recent');
+  const OFFICIAL = q.get('official') || 'https://resenha.io', offHost = OFFICIAL.replace(/^https?:\/\//, '');
+  const current = q.get('current') || '';
+  let hosts = []; try { hosts = JSON.parse(q.get('hosts') || '[]').filter((h) => typeof h === 'string' && h && h !== OFFICIAL); } catch { hosts = []; }
+  $('offname').textContent = offHost;
+  off.title = OFFICIAL;
+  const say = (text, cls) => { msg.textContent = text; msg.className = 'msg' + (cls ? ' ' + cls : ''); if (cls && msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' }); }; // lista longa: o aviso fica à vista
+  if (q.get('error')) say(q.get('error'), 'err');
+  let trustNew = '', busy = false, pending = null;
+  const buttons = () => [go, off, add, ...Array.from(list.querySelectorAll ? list.querySelectorAll('button') : [])];
+  const lock = (on) => { busy = on; for (const b of buttons()) b.disabled = on; };
+  const unpend = () => { pending = null; add.hidden = true; };
+  function draw() {
+    const rows = hosts.map((h) => {
+      const row = document.createElement('div'); row.className = 'host';
+      const pick = document.createElement('button'); pick.className = 'pick'; pick.title = h;
+      const a = document.createElement('span'); a.className = 'addr'; a.textContent = h;
+      const t = document.createElement('span'); t.className = 'third'; t.textContent = 'servidor de terceiros';
+      pick.append(a, t);
+      pick.addEventListener('click', () => connect(h, 'known'));
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Remover'; del.title = `Tirar ${h} da lista e apagar o login guardado dele`;
+      del.addEventListener('click', async () => {
+        if (busy) return;
+        // dois cliques: o segundo confirma (apaga também o login guardado desse host)
+        if (!del.className.includes('armed')) { del.className = 'del armed'; del.textContent = 'Confirmar'; say(`Remover ${h}? O login guardado dele também é apagado. Clique em Confirmar.`, 'warn'); return; }
+        lock(true);
+        let next = null; try { next = await lcDesktop.removeHost(h); } catch { next = null; }
+        if (Array.isArray(next)) { hosts = next.filter((x) => x !== OFFICIAL); say(`${h} saiu da lista e o login guardado dele foi apagado.`, 'ok'); }
+        else say('Não foi possível remover agora.', 'err');
+        draw(); lock(false);
+      });
+      row.append(pick, del);
+      return row;
+    });
+    list.replaceChildren(...rows);
+    recent.hidden = rows.length === 0;
+  }
+  draw();
+  const isCurrent = current && current !== OFFICIAL;
+  if (isCurrent && !hosts.includes(current)) addr.value = current;
+  (addr.value ? addr : off).focus();
+  // how: 'official' (botão do oficial) | 'known' (host da lista) | 'new' (digitado em "Outro host")
+  async function connect(input, how) {
+    if (busy) return;
+    unpend();
+    lock(true); say(how === 'official' ? `Conectando ao servidor oficial (${offHost})…` : 'Procurando servidor…');
+    let r = null; try { r = await lcDesktop.testServer(input); } catch { r = null; }
+    if (r && r.error) { say(r.error, 'err'); lock(false); addr.focus(); return; }
+    if (!r) {
+      say(how === 'official' ? `O servidor oficial (${offHost}) não respondeu agora. Confira a internet e tente de novo, ou use outro host.`
+        : 'Nenhum servidor Resenha encontrado nesse endereço. Confira o endereço e, se o servidor for pela VPN, se ela está conectada.', 'err');
+      lock(false); return;
+    }
     // certificado diferente do guardado para esse servidor: só aceita o novo com um segundo clique
-    if (r.certChanged && trustNew !== r.url) { trustNew = r.url; msg.className = 'msg err'; msg.textContent = 'O certificado de segurança deste servidor é diferente do que estava guardado. Se você reinstalou o servidor ou trocou o certificado, clique em Conectar de novo para confiar no novo.'; btn.disabled = false; return; }
-    msg.className = 'msg ok'; msg.textContent = `Conectando a ${r.url}…`;
+    if (r.certChanged && trustNew !== r.url) { trustNew = r.url; say('O certificado de segurança deste servidor é diferente do que estava guardado. Se você reinstalou o servidor ou trocou o certificado, clique de novo para confiar no novo.', 'err'); lock(false); return; }
+    // host novo (não é o oficial nem um da lista): só entra depois de a pessoa conferir o domínio
+    if (r.url !== OFFICIAL && !hosts.includes(r.url)) {
+      pending = r; lock(false); add.hidden = false; add.textContent = `Adicionar ${r.url}`;
+      say(`Encontramos um servidor Resenha em ${r.url}. É um servidor de terceiros, não o oficial: confira o endereço letra por letra antes de entrar com a sua conta.`, 'warn');
+      add.focus(); return;
+    }
+    say(`Conectando a ${r.url}…`, 'ok');
     await lcDesktop.saveServer(r.url);
   }
-  btn.addEventListener('click', connect);
-  addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); }); // não devolver false: isso bloquearia digitar/colar
+  add.addEventListener('click', async () => {
+    if (busy || !pending) return;
+    const r = pending; unpend(); lock(true);
+    say(`Conectando a ${r.url}…`, 'ok');
+    await lcDesktop.saveServer(r.url);
+  });
+  off.addEventListener('click', () => connect(OFFICIAL, 'official'));
+  go.addEventListener('click', () => connect(addr.value, 'new'));
+  addr.addEventListener('input', unpend); // mudou o endereço: a confirmação era de outro domínio
+  addr.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(addr.value, 'new'); }); // não devolver false: isso bloquearia digitar/colar
 </script>
 </body>
 </html>

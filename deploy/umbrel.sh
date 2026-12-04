@@ -1,7 +1,8 @@
 #!/bin/sh
 # Envia o código para o Umbrel, reconstrói a imagem e recria o container com os mesmos dados.
 # Uso: sh deploy/umbrel.sh [usuario@host] [ip-da-vpn]
-# Requer chave SSH no servidor e o usuário no grupo docker.
+# Requer chave SSH no servidor e o usuário no grupo docker. Antes de enviar o código, confere se o docker roda sem sudo; se
+# não roda (no umbrelOS, o grupo se perde a cada reinício), para sem mudar nada e diz o que fazer (deploy/acesso-docker.sh).
 # Ninguém precisa sair da chamada: a voz roda num processo próprio no container (server/voz.js). O deploy faz o menor
 # reinício possível (detalhes em deploy/servidor.sh e docs/ATUALIZACOES-E-RELATORIOS.md):
 # - só a interface mudou: nada reinicia;
@@ -12,6 +13,8 @@
 #   TUNEL=0 sh deploy/umbrel.sh    não mexe no Cloudflare Tunnel (contêiner resenha-tunnel) nem na porta interna
 #   TUNEL=criar sh deploy/umbrel.sh  cria o túnel rápido se não houver (o padrão só ajusta um túnel rápido existente)
 # Depois da troca do container (1º deploy com o túnel na porta interna), de um aparelho na VPN: sh deploy/conferir-tunel.sh
+# Link fixo com domínio próprio (túnel nomeado, ao lado do rápido): sh deploy/tunel-fixo.sh (docs/CONFIGURACAO.md). O deploy
+# não mexe nele nem na pasta ~/resenha-tunnel; só mostra o endereço no fim.
 set -e
 # O endereço do servidor não fica no repositório: passe como argumento ou crie deploy/servidor.conf
 # (ignorado pelo git) com a linha: SERVIDOR=usuario@ip-da-vpn
@@ -20,6 +23,8 @@ TARGET=${1:-$SERVIDOR}
 [ -n "$TARGET" ] || { echo "Informe o servidor: sh $0 usuario@ip-da-vpn  (ou crie deploy/servidor.conf com SERVIDOR=usuario@ip)"; exit 1; }
 IP=${2:-${TARGET#*@}}
 FORCAR=${FORCAR:-0}
+. "$(dirname "$0")/acesso-docker.sh"
+conferir_docker "$TARGET" || exit 1
 cd "$(dirname "$0")/.."
 tar czf - Dockerfile README.md PRIVACIDADE.md SECURITY.md package.json package-lock.json .gitignore deploy public server scripts | ssh "$TARGET" "
   set -e
