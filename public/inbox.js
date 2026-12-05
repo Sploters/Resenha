@@ -13,6 +13,7 @@ import { profile, initialsOf, openDM } from './usermenu.js';
 import { msgEl } from './chat.js';
 import { jumpTo } from './msgactions.js';
 import { firedCount, whenText, dropReminder, openReminder } from './reminders.js';
+import { isPhone } from './phone.js';
 // prende o popup pela borda direita do botão, logo abaixo dele (medir a largura falha durante a animação de entrada, que encolhe o popup)
 export const anchorRight = (pop, btn, gap) => { const r = btn.getBoundingClientRect(); pop.style.left = 'auto'; pop.style.right = Math.max(8, innerWidth - r.right) + 'px'; pop.style.top = (r.bottom + gap) + 'px'; };
 // popups dos botões do topo (fixadas, notificações): clicar de novo no mesmo botão fecha
@@ -97,7 +98,7 @@ export async function showInbox(e) {
   const reqCount = () => [...S.rels.values()].filter(r => r.type === 3).length;
   const drawTabs = () => tabs.replaceChildren(...[['unread', 'Não lidas'], ['mentions', 'Menções'], ['reminders', 'Lembretes'], ['requests', 'Pedidos'], ['deals', 'Promoções']].map(([k, l]) => h('button' + (inboxTab === k ? '.on' : ''), { onclick: () => { inboxTab = k; drawTabs(); draw(); } }, l, k === 'deals' && dealsUnseen() > 0 && h('span.ib-tabn', dealsUnseen()), k === 'reminders' && firedCount() > 0 && h('span.ib-tabn', firedCount()), k === 'requests' && reqCount() > 0 && h('span.ib-tabn', reqCount()))));
   // celular sem avisos fora do app (ntfy): a Caixa vazia oferece ligar, e abre direto no passo a passo
-  const pushCta = () => innerWidth <= 640 && !S.prefs.pushTopic && h('button.btn.ib-push', { type: 'button', onclick: () => { closeFloating(); openSettings('notifications', ctxSettings()); setTimeout(() => document.querySelector('#settings .bora-push')?.scrollIntoView({ block: 'start' }), 400); } }, icon('bell', 18), 'Receber avisos com o app fechado');
+  const pushCta = () => isPhone() && !S.prefs.pushTopic && h('button.btn.ib-push', { type: 'button', onclick: () => { closeFloating(); openSettings('notifications', ctxSettings()); setTimeout(() => document.querySelector('#settings .bora-push')?.scrollIntoView({ block: 'start' }), 400); } }, icon('bell', 18), 'Receber avisos com o app fechado');
   const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inbox', 36)), h('b', t), h('p', p), pushCta());
   const chBox = ({ ch, u }) => {
     const g = ch.guild_id ? guild(ch.guild_id) : null, dm = ch.type === 1, peer = dm && dmPeer(ch), cat = ch.parent_id && channelById(ch.parent_id);

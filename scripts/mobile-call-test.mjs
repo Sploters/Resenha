@@ -95,6 +95,9 @@ try {
   const s4 = await p.evaluate(() => { const b = document.querySelector('#stage .partbtn.mparts'), r = b?.getBoundingClientRect(); return { utiles: document.querySelectorAll('#stage .tile.utile').length, screen: document.querySelectorAll('#stage .tile.screen').length, btn: b && { txt: b.textContent, h: Math.round(r.height) } }; });
   ok(s4.screen === 1 && s4.utiles === 0, '4) transmissão com o palco, sem quadros de participantes', s4);
   ok(s4.btn && s4.btn.txt === '2' && s4.btn.h >= 44, '4) botão de participantes com o número e 44 px', s4.btn);
+  await sleep(3000); // parado: no computador os controles somem em 2,5 s; no celular ficam
+  const idle = await p.evaluate(() => { const c = document.querySelector('#stage .tile.screen .sctl'); return { sidle: document.getElementById('stage').classList.contains('sidle'), op: c && getComputedStyle(c).opacity, pe: c && getComputedStyle(c).pointerEvents }; });
+  ok(idle.op === '1' && idle.pe !== 'none', '4) controles da transmissão continuam à vista sem mexer', idle);
   const hist0 = await p.evaluate(() => history.length);
   await tap(p, '#stage .partbtn.mparts'); await sleep(600);
   await p.screenshot({ path: `${SH}/mcall-4-participantes.png` });
@@ -114,6 +117,9 @@ try {
   await p.screenshot({ path: `${SH}/mcall-5-tela-cheia-iphone.png` });
   const s4e = await p.evaluate(() => { const b = document.querySelector('.fsbox.fs-over'), r = b?.getBoundingClientRect(); return b && { vis: getComputedStyle(b).display, w: Math.round(r.width), h: Math.round(r.height) }; });
   ok(s4e && s4e.vis === 'flex' && s4e.w === 390 && s4e.h === 844, '4) sem tela cheia do navegador: camada na tela toda', s4e);
+  await sleep(3000);
+  const fsb = await p.evaluate(() => [...document.querySelectorAll('.fsbox .fs-btn')].map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x.parentElement).opacity]; }));
+  ok(fsb.length >= 1 && fsb.every(([w, hh, o]) => w >= 44 && hh >= 44 && o === '1'), '4) botões da tela cheia com 44 px e à vista', fsb);
   await p.evaluate(() => history.back()); await sleep(600);
   const s4f = await p.evaluate((v) => ({ box: !!document.querySelector('.fsbox'), view: window.__lc.S.view.cid === v }), ch.v);
   ok(!s4f.box && s4f.view, '4) voltar fecha a camada e fica na sala', s4f);

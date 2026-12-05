@@ -290,7 +290,7 @@ html.anim #dmpanel .pcard, html.anim #dmpanel .pcard > * { animation: none; }
 .dmp-stack .avatar { width: 18px !important; height: 18px !important; min-width: 18px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-float); }
 .dmp-stack .avatar + .avatar { margin-left: -6px; }
 @media (max-width: 1100px) { #dmpanel { display: none; } }
-@media (max-width: 640px) { #userbar.pb-body .me { display: none; } #userbar.pb-body { justify-content: space-around; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #userbar.pb-body .me { display: none; } #userbar.pb-body { justify-content: space-around; } }
 
 /* ---------- configurações → notificações ---------- */
 .np-row { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
@@ -591,7 +591,7 @@ html.lc-desk video { filter: opacity(.999); }
 
 /* ---------- lista de canais oculta: o avatar do perfil fica no pé da barra dos servidores; a barra com microfone, fone e
    configurações sai dele ao passar o mouse/clicar (mesmo com o alfinete, para não cobrir a conversa o tempo todo) ---------- */
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) {
   #app.hide-side #user-area { right: auto; width: 320px; }
   #app.hide-side #user-area > .ua-vp { display: none; }
   #app.hide-side .pbar.pinned:not(:hover):not(.hov):not(.open):not(:focus-within) #userbar.pb-body { display: none !important; }
@@ -1144,7 +1144,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .ev-step { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border-radius: 8px; background: var(--bg-sec); }
 .ev-step b { display: block; color: var(--header); font-size: 14px; } .ev-step small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-muted); }
 .ev-stepn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--brand) 25%, transparent); color: var(--header); font-size: 12px; font-weight: 800; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #eventsview .cbody { padding: 0 12px 32px; }
   .ev-head { padding-top: 18px; } .ev-headt h1 { font-size: 22px; } .ev-head .ev-cta { width: 100%; justify-content: center; }
   .ev-steps { grid-template-columns: 1fr; }
@@ -1216,7 +1216,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .lfgempty .ceart .icon { fill: currentColor; }
 .lfgempty p { line-height: 1.5; }
 .lfgempty-a { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 16px; } .lfgempty .lfgempty-a .btn { margin-top: 0; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #lfgview .lfgbody { padding: 0 12px 28px; }
   .lfg-hero { padding-top: 16px; } .lfg-herot h1 { font-size: 22px; } .lfg-heroa { width: 100%; } .lfg-heroa .btn { flex: 1; justify-content: center; }
   .lfg-filters { flex-wrap: wrap; } .lfg-filters .lfgguild { width: 100%; } .lfg-filters .lfgguild select { max-width: none; flex: 1; }
@@ -1282,7 +1282,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .lk-card .lk-foot .lk-main { width: auto; padding: 0 18px; }
 
 /* celular: ações dos cartões quebram em duas linhas em vez de estourar a largura */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #lfgview .lfgbtns { flex-wrap: wrap; }
   #lfgview .lfgbtns .btn.green, #lfgview .lfgbtns > .btn:first-child { flex: 1 1 100%; }
   #lfgview .lfgbtns .btn.grey:not(.lfg-ic) { flex: 1 1 auto; }
@@ -1451,7 +1451,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .ml-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--text-muted); padding: 28px 0; } .ml-empty p { margin: 0; }
 .ml-more { margin-top: 12px; }
 .ml-keep { margin-top: 14px; }
-@media (max-width: 640px) { .ml-body { margin-left: 0; } .ml-cmp { grid-template-columns: 1fr; } .ml-sel { flex: 1; max-width: none; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .ml-body { margin-left: 0; } .ml-cmp { grid-template-columns: 1fr; } .ml-sel { flex: 1; max-width: none; } }
 .ml-diff del + ins { margin-left: 3px; }
 
 /* ---------- tela inicial: abas Amigos | Jogar | Descobrir no topo (gamestabs.js) ---------- */
@@ -1462,7 +1462,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .mtab.on { background: var(--bg-mod-selected, #404249); color: var(--header); }
 .mtab-sep { width: 1px; height: 24px; background: var(--divider); margin: 0 6px; flex: none; }
 #topbar .gtabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } #topbar .gtabs::-webkit-scrollbar { display: none; }
-@media (max-width: 640px) { .mtab span { display: none; } .mtab.on span { display: inline; } .mtab { padding: 0 8px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .mtab span { display: none; } .mtab.on span { display: inline; } .mtab { padding: 0 8px; } }
 
 /* ---------- anúncios compactos (lfg.js lfgMini): topo dos canais do servidor, Ativo agora e Jogar juntos ---------- */
 .lfgm { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; background: var(--bg-tert); border-left: 3px solid var(--gc, var(--brand)); cursor: pointer; min-width: 0; }
@@ -1488,7 +1488,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .pt-hint, .pt-load { color: var(--text-muted); font-size: 13.5px; margin: 6px 0; }
 .pt-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; } .pt-acts .btn { display: inline-flex; align-items: center; gap: 6px; }
 .pt-acts .btn[disabled] { opacity: .5; cursor: not-allowed; }
-@media (max-width: 640px) { .pt-btn span { display: none; } .pt-btn { padding: 0 8px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .pt-btn span { display: none; } .pt-btn { padding: 0 8px; } }
 /* atalho de cada som: chip embaixo do pad (Configurações → Soundboard) e diálogo que já abre esperando a tecla */
 .sbp-keyrow { display: flex; align-items: center; justify-content: center; gap: 2px; margin-top: 4px; }
 .sbp-key { max-width: 100%; padding: 2px 8px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: 600 11px var(--font-code, monospace); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1539,7 +1539,7 @@ html.rtips .st-btn::after { display: none; }
 .sg-t b { font-size: 14px; color: var(--header); } .sg-t small { font-size: 13px; color: var(--text-muted); line-height: 1.35; }
 .sg-step .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .sg-step .btn .icon { fill: currentColor; }
-@media (max-width: 640px) { .sg-step .btn { margin-left: 38px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .sg-step .btn { margin-left: 38px; } }
 /* tour da primeira vez no celular (public/mobile.js): a aba do passo acesa, o resto escurecido, cartão logo acima.
    Não bloqueia: o toque fora do cartão passa para o app e encerra o tour */
 .mt-wrap { position: fixed; inset: 0; z-index: 10030; pointer-events: none; }

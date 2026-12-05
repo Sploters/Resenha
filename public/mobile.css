@@ -22,7 +22,7 @@ html, body { overscroll-behavior: none; }
 .msg img, .msg video { max-width: 100%; }
 
 /* ---------- celular ---------- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #app { position: relative; overflow: hidden; }
   /* a lista de servidores e canais é uma tela inteira (mobile.js, telas empilhadas): sem fundo escurecido de gaveta */
   #nav-scrim { display: none; }
@@ -65,7 +65,7 @@ html, body { overscroll-behavior: none; }
 }
 
 /* ---------- configurações no celular ---------- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #settings .close { top: 8px; right: 8px; }
   #settings .nav .ninner > :first-child { margin-right: 44px; } /* o X não cobre o cartão do usuário */
   #settings .nav { max-height: 34vh; }
@@ -82,7 +82,7 @@ html, body { overscroll-behavior: none; }
 }
 
 /* ---------- tablet (até 1024) ---------- */
-@media (min-width: 641px) and (max-width: 1024px) {
+@media (min-width: 641px) and (max-width: 1024px) and (min-height: 501px), (min-width: 641px) and (max-width: 1024px) and (pointer: fine), (min-width: 641px) and (max-width: 1024px) and (pointer: none) {
   #topbar { min-width: 0; }
   #topbar > span:not(.hash) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -91,7 +91,7 @@ html, body { overscroll-behavior: none; }
 .pcard .pb h3, .pcard .pb .un { overflow-wrap: anywhere; min-width: 0; }
 
 /* ---------- visualizador de imagens no celular: botões em cima, nome e medidas embaixo deles ---------- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .vbar { flex-wrap: wrap; gap: 4px 8px; padding: 8px 8px 12px; }
   .vtools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   .vtools .ibtn { width: 40px; height: 40px; }
@@ -102,7 +102,7 @@ html, body { overscroll-behavior: none; }
 
 /* ---------- navegação inferior no celular (mobile.js) ---------- */
 #mnav { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   html.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom)); }
   #mnav:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: calc(56px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--bg-tert); border-top: 1px solid var(--divider, rgba(255,255,255,.06)); }
@@ -118,7 +118,7 @@ html, body { overscroll-behavior: none; }
 }
 
 /* celular: texto que cortava onde havia espaço (radar V10) */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* lista de canais na largura toda ao lado da barra de servidores (318 px num celular de 390), não os 200 px do
      computador estreito */
   #side { width: calc(100vw - 72px); }
@@ -133,14 +133,14 @@ html, body { overscroll-behavior: none; }
    No computador o env() vale 0 e nada muda. Em pé, o topo do Safari já é da barra do navegador; no app da Tela de Início
    e deitado, a folga vem daqui */
 #app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #app { margin-top: env(safe-area-inset-top); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top)); }
   html.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
   #app.hide-side #side { width: calc(100vw - 72px); }
 }
 
 /* ---------- alvos de toque com 44 px no celular (Apple: 44 pt; Material: 48 dp) ---------- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* o visual novo (v2.css) dá 38 px às linhas de canal com um seletor mais forte: este vence nos dois */
   #side .ch, :root:not(.classic) #side-list.srv-list .ch { min-height: 44px; }
   /* Notificações do canal (opções) e o botão Mensagem do perfil */
@@ -195,7 +195,7 @@ html, body { overscroll-behavior: none; }
 .mscreen-back { width: 44px; height: 44px; flex: none; }
 .mscreen-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #mmem-head { position: fixed; top: 0; left: 0; right: 0; z-index: 41; height: calc(52px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   html.mob-mem #members { display: block !important; position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 0; right: 0; bottom: 0; z-index: 41;
     width: auto; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; animation: mscreen-in .22s cubic-bezier(.2, .8, .2, 1); }
   html.mob-mem #mmem-head { animation: mscreen-in .22s cubic-bezier(.2, .8, .2, 1); }
@@ -209,7 +209,7 @@ html, body { overscroll-behavior: none; }
 /* ---------- chat no celular (PR 2) ---------- */
 /* botão de enviar: só no celular; Enter quebra a linha no toque (composer.js) */
 #composer .send-btn { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #composer .send-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; align-self: flex-end; margin: 0 -4px 5px 2px;
     border-radius: 50%; color: #fff; background: var(--brand, #5865f2); }
   #composer .send-btn .icon { fill: currentColor; }
@@ -242,7 +242,7 @@ html, body { overscroll-behavior: none; }
   /* editar mensagem: "cancelar" e "salvar" com área de toque de 44 px */
   #msgs .edit-hint a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font-size: 15px; }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 640px) and (prefers-reduced-motion: reduce), (max-height: 500px) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
   #msgs .msg.lp-hold { transition: none; }
 }/* ---- entrar, criar conta, convites e "Instale a Resenha" no celular ---- */
 @media (max-width: 560px) {
@@ -250,7 +250,7 @@ html, body { overscroll-behavior: none; }
   #auth .auth-card, #auth .auth-card.two { padding: calc(88px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
   #auth .auth-brand { top: calc(24px + env(safe-area-inset-top)); }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #auth { overscroll-behavior: contain; }
   #auth .auth-f input { height: 48px; }
   #auth .auth-go, #auth .auth-newbtn { min-height: 48px; }
@@ -270,7 +270,7 @@ html, body { overscroll-behavior: none; }
   .appupd .btn { min-height: 44px; padding: 0 16px; }
 }
 /* ---- configurações no celular: lista de seções na tela toda → seção na tela toda com ‹ (settings.js, .mset) ---- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #settings.mset { flex-direction: column; }
   #settings.mset .nav { flex: 1 1 auto; max-height: none; width: 100%; border: 0; overscroll-behavior: contain; }
   #settings.mset .nav .ninner { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
@@ -290,7 +290,7 @@ html, body { overscroll-behavior: none; }
   #settings.mset .pane { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 }
 /* configurações no celular: botões, escolhas, chaves, deslizantes e campos com 44 px de toque */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #settings.mset .content { overflow-x: hidden; }
   #settings.mset .pane .btn, #settings.mset .pane .seg button { min-height: 44px; }
   #settings.mset .pane input[type=range] { height: 44px; }
@@ -303,19 +303,19 @@ html, body { overscroll-behavior: none; }
   /* explicação do (i): cartão preso embaixo, na largura da tela (antes saía pela direita) */
   #settings.mset .itip-pop { position: fixed; top: auto; left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-width: none; font-size: 15px; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #settings.mset .pane .seg button { min-width: 44px; }
   /* exemplos "antes → depois" (links sem rastreio, nomes de canal): quebram a linha em vez de sair da tela */
   #settings.mset .chdemo-row { flex-wrap: wrap; } #settings.mset .chdemo-row > * { min-width: 0; overflow-wrap: anywhere; }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* qualidade da transmissão (configurações e janela de transmitir): resolução e quadros um embaixo do outro */
   .ssq-cols { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- chamada no celular (mobilecall.js e stage.js) ---------- */
 #mcall { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* barra "Na chamada" no topo, fora da sala: o app desce 48 px para ela caber (como a faixa verde dos apps de chamada) */
   html.m-incall #app { margin-top: calc(env(safe-area-inset-top) + 48px); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top) - 48px); }
   html.m-incall.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 48px); }
@@ -356,13 +356,13 @@ html, body { overscroll-behavior: none; }
   /* tela cheia sem a do navegador (iPhone): camada por cima de tudo, que gira junto com o aparelho */
   .fsbox.fs-over { display: flex; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* transmissão fechada: "Assistir" e o olho (assistir junto) com 44 px */
   #stage .tile.cstream .cs-acts .btn, #stage .tile.cstream .cs-multi { min-height: 44px; min-width: 44px; }
 }
 
 /* ---------- avisos no celular (bora.js e inbox.js) ---------- */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* ntfy em 3 passos numerados, botões na largura toda */
   .push-steps { margin: 4px 0 0; padding: 0; list-style: none; counter-reset: ps; display: flex; flex-direction: column; gap: 12px; }
   .push-steps li { counter-increment: ps; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 12px 48px; border-radius: 12px; background: var(--bg-sec, rgba(128,128,128,.08)); }
@@ -376,4 +376,34 @@ html, body { overscroll-behavior: none; }
   /* Caixa vazia: atalho para ligar os avisos com o app fechado */
   .ib-empty .ib-push { margin-top: 14px; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; }
   .ib-empty .ib-push .icon, .ib-empty .ib-push svg { fill: currentColor; }
+}
+
+/* ---------- polimento: últimos toques abaixo de 44 px (320 px, deitado) ---------- */
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  /* Amigos: busca, título do grupo (recolher) e os botões redondos da linha */
+  .fsearch { min-height: 44px; font-size: 16px; }
+  button.mgroup.fgroup { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
+  .frow button.circle { width: 44px; height: 44px; }
+  /* topo de Jogos: as abas só com ícone não encolhem abaixo de 44 px */
+  #topbar .mtab { flex: none; min-width: 44px; }
+  /* Procurar jogadores: perfil, "A fim de jogar" e Criar anúncio */
+  #lfgview #topbar .btn.sm, #lfgview .btn { min-height: 44px; min-width: 44px; }
+  /* busca de conversas, "ir para a primeira mensagem" e "Dar boas-vindas" */
+  #dm-q { min-height: 44px; font-size: 16px; }
+  #totop-btn { width: 44px; height: 44px; }
+  .msg .btn.wave { min-height: 44px; }
+  /* deitado (mais largo): entrar com QR, "jogos em comum" no topo da conversa e as abas de Jogos só com ícone */
+  #auth .auth-qrbtn { min-height: 44px; }
+  #topbar .pt-btn { min-width: 44px; min-height: 44px; }
+  .gtabs .dtab { min-width: 44px; }
+}
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  /* sem mouse não há "parado": controles da transmissão, nome e ⋯ do participante ficam à vista (antes sumiam em 2,5 s e
+     tocar no vídeo, que abre a tela cheia, não os trazia de volta) */
+  #stage.sidle .tile.screen .sctl { opacity: 1; transform: none; pointer-events: auto; }
+  #stage.sidle .tile.screen > .label, #stage.sidle .tile.utile .tmore { opacity: 1; }
+  /* tela cheia: botões com 44 px e sempre à vista */
+  .fsbox .fs-btn { width: 44px; height: 44px; }
+  .fsbox.idle .fs-ctl { opacity: 1; pointer-events: auto; }
+  .fsbox .fs-ctl { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
 }

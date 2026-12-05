@@ -1,4 +1,4 @@
-// Chamada no celular (até 640 px). No computador nada daqui aparece nem roda.
+// Chamada no celular (até 640 px, ou deitado: public/phone.js). No computador nada daqui aparece nem roda.
 // 1) Barra "Na chamada" no topo quando você está numa chamada e abre outra tela (conversa, lista, Amigos): nome da sala,
 //    microfone e desligar; tocar nela volta para a sala. Caiu da chamada (S.rejoin, userbar.js): a mesma barra oferece
 //    "Reconectar", porque o painel de voz fica na lista e não se via de dentro de uma conversa.
@@ -9,8 +9,9 @@
 import { h, icon } from './util.js';
 import { S, user, guild, channelById, dmPeer } from './state.js';
 import { chName } from './chnames.js';
+import { phoneMq } from './phone.js';
 
-const narrow = matchMedia('(max-width: 640px)');
+const narrow = phoneMq;
 const touch = matchMedia('(pointer: coarse)');
 export const phoneCall = () => narrow.matches;
 export const touchPhone = () => narrow.matches && touch.matches;

@@ -4,7 +4,7 @@
 .fo-wrap { display: grid; grid-template-columns: minmax(0, 760px) 300px; gap: 24px; justify-content: center; padding: 20px 24px 48px; align-items: start; }
 .fo-main { min-width: 0; }
 @media (max-width: 1180px) { .fo-wrap { grid-template-columns: minmax(0, 760px); } .fo-side { display: none; } }
-@media (max-width: 640px) { .fo-wrap { padding: 12px 10px 40px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .fo-wrap { padding: 12px 10px 40px; } }
 
 /* topo: busca */
 #topbar .fo-search { display: flex; align-items: center; gap: 6px; background: var(--bg-tert); border-radius: 8px; padding: 0 10px; height: 30px; color: var(--text-muted); width: min(260px, 40vw); }

@@ -5,6 +5,7 @@
 // Só funciona em HTTPS com certificado válido (ou localhost). No app desktop não roda: ele já é um app.
 // O cartão aparece depois de 20 s de uso; "Agora não" esconde por 14 dias.
 import { h, icon } from './util.js';
+import { isPhone } from './phone.js';
 
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -30,7 +31,7 @@ export function showCard(force) {
       h('b', 'Instale a Resenha'),
       ios
         ? h('p', 'Toque em ', h('span.pwa-share', icon('upload', 14)), ' Compartilhar e depois em ', h('b.pwa-inline', 'Adicionar à Tela de Início'), '. Ele abre como app, em tela cheia.')
-        : h('p', innerWidth <= 640 ? 'Abre como um app, na tela cheia, direto da tela inicial do celular, e carrega mais rápido.' : 'Abre como um app, na tela cheia, direto da tela inicial ou da barra de tarefas, e carrega mais rápido.'),
+        : h('p', isPhone() ? 'Abre como um app, na tela cheia, direto da tela inicial do celular, e carrega mais rápido.' : 'Abre como um app, na tela cheia, direto da tela inicial ou da barra de tarefas, e carrega mais rápido.'),
       h('div.au-btns',
         h('button.btn.link', { onclick: close }, ios ? 'Entendi' : 'Agora não'),
         !ios && h('button.btn.green', { onclick: () => installApp() }, 'Instalar'))));

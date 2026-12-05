@@ -2,6 +2,7 @@
 import { h, icon } from './util.js';
 import { chName } from './chnames.js';
 import { sortable, reordering } from './reorder.js';
+import { isPhone, phoneMq } from './phone.js';
 
 const KEY = 'lc_tabs', HIDE_KEY = 'lc_hide_side';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -100,7 +101,7 @@ function build() {
 
 // a faixa só aparece quando serve para algo: no computador, com 2+ abas ou favoritos fixados nela; no celular nunca
 // (não cabe aba lado a lado e repetia o título logo abaixo). Abrir uma aba nova: clique direito no canal (radar V6)
-const narrow = () => window.matchMedia?.('(max-width: 640px)').matches;
+const narrow = () => isPhone();
 const showBar = () => !narrow() && (st.tabs.length > 1 || st.favs.some(alive));
 export function openInNewTab(gid, cid) { if (!st) return; addTab({ gid, cid }); open({ gid, cid }); draw(); }
 function draw() {
@@ -180,7 +181,7 @@ export function initPlugins(deps) {
     else if (!document.getElementById('hide-side') && document.getElementById('topbar')) hideButton();
   }).observe(main, { childList: true, subtree: true });
   window.addEventListener('hashchange', () => setTimeout(sync, 0));
-  window.matchMedia?.('(max-width: 640px)').addEventListener?.('change', () => draw());
+  phoneMq.addEventListener?.('change', () => draw());
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key.toLowerCase() === 'b' && !e.shiftKey) { e.preventDefault(); applyHidden(!hidden()); }
