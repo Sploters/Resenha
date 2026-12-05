@@ -140,14 +140,15 @@ export function addServerModal() {
       card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join));
   }
   function create() {
-    const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100 });
+    const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100, enterkeyhint: 'go' });
     const go2 = h('button.btn.block', { type: 'submit' }, 'Criar servidor');
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); if (!name.value.trim()) return name.focus(); go2.disabled = true; const r = await tryApi('POST', '/guilds', { name: name.value.trim() }); if (!r) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); setTimeout(() => go(r.id), 100); } },
       h('label.f', 'Nome do servidor', name, h('small.addsrv-hint', 'Dá para mudar depois. Ex.: "Turma do CS", "Família", "Galera da facul".')), go2));
     name.focus(); name.select();
   }
   function join() {
-    const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', spellcheck: 'false' });
+    const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', enterkeyhint: 'go' });
+    code.spellcheck = false; // link ou código: o teclado do celular não põe maiúscula nem corrige
     const go2 = h('button.btn.block.green', { type: 'submit' }, 'Entrar no servidor');
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); const v = code.value.trim(); if (!v) { toast('Cole o convite que seu amigo mandou', true); return code.focus(); } go2.disabled = true; if (await joinInvite(v.replace(/[/#?]+$/, '').split('/').pop()) === false) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); } },
       h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, ou peça para entrar logo abaixo.')), go2), friendServersBox());
@@ -250,13 +251,16 @@ export async function inviteModal(g) {
   };
   const inp = h('input', { value: link, readOnly: true, onfocus: (e) => e.target.select() });
   const copy = h('button.btn', { onclick: () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).catch(() => document.execCommand('copy')); copy.textContent = 'Copiado'; copy.classList.add('green'); setTimeout(() => { copy.textContent = 'Copiar'; copy.classList.remove('green'); }, 1500); } }, 'Copiar');
+  // celular: "Compartilhar" abre a folha do sistema (WhatsApp, Telegram…) com o link
+  const phone = innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+  const share = phone && navigator.share && h('button.btn.block.inv-share', { type: 'button', onclick: () => navigator.share({ title: `Convite para ${g.name}`, text: `Vem pro ${g.name} no Resenha:`, url: link }).catch(() => { }) }, icon('upload', 18), 'Compartilhar convite');
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',
       land && h('p.inv-land', 'Os convidados vão cair em ', h('span', icon('hash', 14), chName(land))),
       h('label.inv-search', icon('search', 16), q),
       h('div.inv-scroll', sec, list),
-      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), h('div.inv-copy', inp, copy), h('small', 'Este link de convite não expira.'))), []);
+      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('small', 'Este link de convite não expira.'))), []);
   dlg.el.querySelector('.modal')?.classList.add('invmodal');
   dlg.el.querySelector('.mh')?.append(h('button.inv-x', { title: 'Fechar', onclick: dlg.close }, icon('x', 20)));
-  draw(); q.focus();
+  draw(); if (phone) document.activeElement?.blur(); else q.focus(); // no celular o teclado cobriria a lista (modal() foca o 1º campo)
 }

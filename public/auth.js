@@ -6,6 +6,10 @@ import { h, icon, avatar, loadPublicOrigin } from './util.js';
 import { api, modal, loginDevice } from './state.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
+// celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
+const touch = () => innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+// login e códigos: o teclado do celular não põe maiúscula, não corrige nem sublinha
+const plain = (el) => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false; return el; };
 
 // ---------- QR Code ----------
 let qrLib = null;
@@ -84,12 +88,13 @@ function forgotHelp() {
 // mode: 'login' | 'register'; o: { invited, onToken(token) }
 export function renderAuth(root, mode, o) {
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
-  const u = h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' });
+  const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
   const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true' });
   const dn = h('input', { maxLength: 32, autocomplete: 'nickname' }), p2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
   // código de convite (server/signup.js): o campo aparece quando o servidor só aceita conta com convite, ou quando a
   // pessoa chegou por um link /convite/<código> (já preenchido)
-  const code = h('input.auth-code', { maxLength: 32, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', value: o.signupCode || '', placeholder: 'Ex.: K7QF2M9XPA' });
+  const code = h('input.auth-code', { maxLength: 32, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', value: o.signupCode || '', placeholder: 'Ex.: K7QF2M9XPA' });
+  code.spellcheck = false; // spellcheck: 'false' (texto) virava true na propriedade
   const codeInfo = h('small.auth-hint'), codeBox = h('label.f.auth-f.hidden', h('span.auth-l', 'Código de convite', h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), code, codeInfo);
   let regMode = 'open';
   const checkCode = async () => {
@@ -136,15 +141,29 @@ export function renderAuth(root, mode, o) {
   root.replaceChildren(
     h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),
     card);
-  u.focus();
+  // tecla Enter do teclado do celular: "Seguinte" nos campos do meio e "Ir" no último (que envia)
+  const fields = () => [u, !login && dn, p, !login && p2, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
+  const hints = () => fields().forEach((f, i, a) => f.setAttribute('enterkeyhint', i === a.length - 1 ? 'go' : 'next'));
+  hints();
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !touch()) return;
+    const f = fields(), i = f.indexOf(e.target);
+    if (i >= 0 && i < f.length - 1) { e.preventDefault(); f[i + 1].focus(); }
+  });
+  // teclado aberto: o campo tocado fica à vista (no iPhone a tela de entrar não encolhe com o teclado)
+  form.addEventListener('focusin', (e) => {
+    if (!touch() || e.target.tagName !== 'INPUT') return;
+    setTimeout(() => { const r = e.target.getBoundingClientRect(), vh = visualViewport?.height || innerHeight; if (e.target === document.activeElement && (r.bottom > vh - 12 || r.top < 0)) e.target.scrollIntoView({ block: 'center' }); }, 320);
+  });
+  if (!touch()) u.focus(); // no celular o teclado só abre quando a pessoa toca no campo
   if (!login) {
     code.addEventListener('input', () => { clearTimeout(code._t); code._t = setTimeout(checkCode, 400); });
-    if (o.signupCode) { codeBox.classList.remove('hidden'); checkCode(); }
+    if (o.signupCode) { codeBox.classList.remove('hidden'); hints(); checkCode(); }
     // como este servidor aceita contas novas (o campo do código só aparece quando precisa)
     fetch('/api/server-info').then(r => r.json()).then(info => {
       if (!form.isConnected) return;
       regMode = info.registration_mode || (info.registration === false ? 'closed' : 'open');
-      if (regMode === 'invite') { codeBox.classList.remove('hidden'); if (!code.value) checkCode(); }
+      if (regMode === 'invite') { codeBox.classList.remove('hidden'); hints(); if (!code.value) checkCode(); }
       if (regMode === 'closed') {
         form.replaceChildren(h('h1', 'Cadastro fechado'), h('p.sub', 'Este servidor não está aceitando contas novas agora. Fale com quem administra o servidor.'),
           h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar')));

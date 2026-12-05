@@ -244,4 +244,28 @@ html, body { overscroll-behavior: none; }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   #msgs .msg.lp-hold { transition: none; }
+}/* ---- entrar, criar conta, convites e "Instale a Resenha" no celular ---- */
+@media (max-width: 560px) {
+  /* tela de entrar na tela toda: nada embaixo do entalhe nem da barra de gestos */
+  #auth .auth-card, #auth .auth-card.two { padding: calc(88px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
+  #auth .auth-brand { top: calc(24px + env(safe-area-inset-top)); }
+}
+@media (max-width: 640px) {
+  #auth { overscroll-behavior: contain; }
+  #auth .auth-f input { height: 48px; }
+  #auth .auth-go, #auth .auth-newbtn { min-height: 48px; }
+  #auth .auth-forgot-l { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0; }
+  #auth .auth-switch .auth-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; margin: 0 -8px; }
+  #auth .auth-back { min-height: 44px; }
+  /* convidar: "Compartilhar convite" abre a folha do sistema; botões e linhas com 44 px */
+  .modal .inv-share { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-bottom: 10px; font-size: 16px; font-weight: 600; }
+  .inv-share .icon { fill: currentColor; }
+  .inv-row { min-height: 52px; } .inv-btn { min-height: 44px; padding: 0 16px; }
+  .inv-sec { min-height: 44px; }
+  .inv-x { top: 6px; right: 6px; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
+  .inv-copy .btn { min-height: 44px; } .inv-search input { min-height: 44px; padding: 0; }
+  /* cartão "Instale a Resenha": na largura toda, acima da barra de abas e da barra de gestos */
+  .appupd { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb, 0px)); width: auto; }
+  body:has(#mnav:not([hidden])) .appupd { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .appupd .btn { min-height: 44px; padding: 0 16px; }
 }
