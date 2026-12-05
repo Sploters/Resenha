@@ -67,7 +67,7 @@ export function docxXml(d, img) {
   if (!img && d.img) body.push(para(run('Imagem: ', { b: true }) + run(d.img), { after: 40 }));
   if (d.attrs.length) {
     const cell = (t, b) => `<w:tc><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run(t, { b })}</w:p></w:tc>`;
-    body.push(h2('Atributos'), `<w:tbl><w:tblPr><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="single" w:sz="4" w:color="BBBBBB"/>`).join('')}</w:tblBorders></w:tblPr>`
+    body.push(h2('Atributos'), `<w:tbl><w:tblPr><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="single" w:sz="4" w:color="BBBBBB"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${d.attrs.map(() => `<w:gridCol w:w="${Math.floor(9000 / d.attrs.length)}"/>`).join('')}</w:tblGrid>`
       + `<w:tr>${d.attrs.map((a) => cell(a.k, true)).join('')}</w:tr><w:tr>${d.attrs.map((a) => cell(`${a.v}${a.mod ? ` (${a.mod})` : ''}`)).join('')}</w:tr></w:tbl>`);
   }
   const list = (t, arr) => { if (!arr.length) return; body.push(h2(t)); for (const x of arr) body.push(para(run('• ' + x.name, { b: true }) + (x.info ? run('  ' + x.info, { color: '555555' }) : '') + (x.desc ? run('\n' + x.desc) : ''), { after: 80 })); };

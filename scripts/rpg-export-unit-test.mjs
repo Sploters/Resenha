@@ -31,6 +31,7 @@ const doc = new TextDecoder().decode(f1['word/document.xml']);
 ok(doc.includes('Bruk &lt;&amp;&gt;') && !doc.includes('Bruk <&>'), 'o texto vai escapado no XML');
 ok(['Meio-orc', 'Bárbaro', '14 / 14', 'Fúria: 2 / 2', 'faminto, leal', 'FOR', '16 (+3)', 'Machado ×2', 'Arma · equipado', 'Afiado', 'Forte', 'Veio das montanhas', 'Deve 10 po'].every(t => doc.includes(t)), 'traz nível, origem, classe, vida, recurso, tags, atributos, itens, habilidades e textos');
 ok(doc.includes('<w:br/>'), 'quebra de linha da história vira quebra no Word');
+ok(/<w:tblPr>.*?<\/w:tblPr><w:tblGrid>(<w:gridCol w:w="\d+"\/>)+<\/w:tblGrid><w:tr>/.test(doc) && (doc.match(/<w:gridCol /g) || []).length === base.attrs.length, 'tabela dos atributos com w:tblGrid (uma coluna por atributo, exigido pelo padrão)');
 ok(doc.includes('Segredo do mestre') && doc.includes('Anotações privadas'), 'com as anotações privadas (dono ou mestre), elas entram');
 const tags = doc.match(/<\/?w:[a-zA-Z]+[^>]*?\/?>/g) || [], stack = [];
 for (const t of tags) { if (t.endsWith('/>')) continue; const nm = t.match(/^<\/?(w:[a-zA-Z]+)/)[1]; if (t[1] === '/') { if (stack.pop() !== nm) { stack.push('ERRO'); break; } } else stack.push(nm); }

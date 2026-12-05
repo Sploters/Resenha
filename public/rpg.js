@@ -824,7 +824,7 @@ export const sheetData = (ch) => ({
 });
 function exportMenu(e, ch) {
   const go = (fn) => import('./rpgexport.js').then(m => m[fn](sheetData(ch))).catch(x => toast('Não consegui exportar a ficha: ' + (x?.message || x), true));
-  menu(e, [{ label: 'PDF (imprimir ou salvar como PDF)', icon: 'file', fn: () => go('printSheet') }, { label: 'Word (.docx)', icon: 'download', fn: () => go('docxSheet') }]);
+  menu(e, [{ label: 'PDF (imprimir ou salvar como PDF)', icon: 'file', fn: () => go('printSheet') }, { label: 'Word (.docx)', icon: 'dl', fn: () => go('docxSheet') }]);
 }
 function renderSheet() {
   const so = sheetOpen, ch = charOf(so.id);
@@ -838,7 +838,7 @@ function renderSheet() {
         gm && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: 1 }) }, '+1'), gm && ch.insp > 0 && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: -1 }) }, '−1'))),
     can && h('button.btn.grey.sm', { title: 'Mostra o personagem na tela de todos' + (T.links?.chars ? ' e no canal de personagens' : ''), onclick: () => send({ op: 'char.present', id: ch.id }) }, icon('image', 14), 'Apresentar'),
     can && h('button.btn.grey.sm', { onclick: () => sheetModal(ch) }, icon('edit', 14), 'Editar'),
-    h('button.btn.grey.sm.rpg-export', { title: 'Baixar a ficha em PDF ou Word', onclick: (e) => exportMenu(e, ch) }, icon('download', 14), 'Exportar'));
+    h('button.btn.grey.sm.rpg-export', { title: 'Baixar a ficha em PDF ou Word', onclick: (e) => exportMenu(e, ch) }, icon('dl', 14), 'Exportar'));
   const bars = h('div.rpg-sheet-bars', bar(ch.hp, 'hp', 'Vida', can ? () => hpModal(ch, 'c') : null), ch.res && bar(ch.res, 'res', ch.res.name, can ? () => hpModal(ch, 'c', true) : null));
   const tabs = [['pericias', 'Perícias'], ['inv', `Inventário${ch.items.length ? ` · ${ch.items.length}` : ''}`], ['abil', `Habilidades${ch.abil.length ? ` · ${ch.abil.length}` : ''}`], ['hist', 'História']];
   const tabRow = h('div.rpg-seg', tabs.map(([k, l]) => h('button' + (so.tab === k ? '.on' : ''), { onclick: () => { so.tab = k; renderSheet(); } }, l)));

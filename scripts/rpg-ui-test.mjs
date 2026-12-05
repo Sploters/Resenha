@@ -173,6 +173,15 @@ try {
   await click(pb, '.menu .it', /PDF/);
   const pdf = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Bruk/.test(x.srcdoc || '')); return f ? { print: /@page/.test(f.srcdoc), hp: /Vida/.test(f.srcdoc), item: /Poção de cura/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
   ok(pdf?.print && pdf.hp && pdf.item, 'Exportar → PDF: página de impressão com CSS de impressão, vida e itens', pdf);
+  // celular (390 e 360): o cabeçalho da ficha quebra a linha; nome/dono não somem, "Exportar" fica na tela, nada rola de lado
+  for (const w of [390, 360]) {
+    await pb.setViewport({ width: w, height: 844, deviceScaleFactor: 1 }); await sleep(400);
+    const m = await pb.evaluate(() => { const s = document.querySelector('.rpg-sheet'), id = s?.querySelector('.rpg-sheet-head > .rpg-card-id'), ex = s?.querySelector('.rpg-export')?.getBoundingClientRect();
+      const side = Math.max(...[s, s?.closest('.modal'), s?.closest('.backdrop'), document.documentElement].filter(Boolean).map(e => e.scrollWidth - e.clientWidth));
+      return { id: Math.round(id?.getBoundingClientRect().width || 0), exRight: Math.round(ex?.right || 0), vw: innerWidth, side }; });
+    ok(m.id > 100 && m.exRight > 0 && m.exRight <= m.vw && m.side <= 0, `celular ${w}: cabeçalho da ficha cabe (nome visível, Exportar na tela, sem rolar de lado)`, m);
+  }
+  await pb.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 }); await sleep(300);
   await click(pb, '.rpg-sheet .btn', /^Usar$/); await sleep(500);
   ok(/Bruk usou Poção de cura/.test(await pa.evaluate(() => [...document.querySelectorAll('.rpg-side .rpg-log .rpg-li.note')].map(x => x.innerText).join('|'))) && !/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-sheet-body').innerText)), 'usar a poção: some do inventário e todos veem');
   await pb.keyboard.press('Escape'); await sleep(300);
