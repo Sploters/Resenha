@@ -127,8 +127,20 @@ export function plusMenu(e, ch, fileIn) {
   const r = e.currentTarget.getBoundingClientRect();
   const imp = !ch.guild_id || can(ch.guild_id, PERM.MANAGE_CHANNELS);
   const later = ch.type !== 2; // sala de voz: o chat da sala não agenda
+  // celular: câmera e galeria direto (o seletor de arquivo do telefone esconde a câmera num submenu). O arquivo escolhido
+  // entra pelo mesmo campo de sempre (fileIn), então anexo, compressão e envio são os mesmos
+  const pick = (accept, capture) => {
+    const i = h('input', { type: 'file', accept, multiple: !capture, style: { display: 'none' } });
+    if (capture) i.setAttribute('capture', capture);
+    i.addEventListener('change', () => { const dt = new DataTransfer(); [...i.files].forEach(f => dt.items.add(f)); i.remove(); if (!dt.files.length) return; fileIn.files = dt.files; fileIn.dispatchEvent(new Event('change')); });
+    document.body.append(i); i.click();
+  };
+  const phone = innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
   menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) - (later ? 33 : 0) }, [
-    { label: 'Enviar arquivo', fn: () => fileIn.click() },
+    phone && { icon: 'video', label: 'Tirar foto ou vídeo', fn: () => pick('image/*,video/*', 'environment') },
+    phone && { icon: 'image', label: 'Foto ou vídeo da galeria', fn: () => pick('image/*,video/*') },
+    phone ? { icon: 'file', label: 'Outro arquivo', fn: () => fileIn.click() } : { label: 'Enviar arquivo', fn: () => fileIn.click() },
+    phone && '-',
     later && { label: 'Enviar mais tarde…', fn: () => scheduleModal(ch) },
     { label: 'Compartilhar um clipe', fn: () => openShareClip(ch) },
     { label: 'Criar enquete', fn: () => pollModal(ch) },

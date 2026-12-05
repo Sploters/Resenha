@@ -6,6 +6,7 @@
 // Nunca abre uma folha por cima de outra: a nova fecha a anterior (closeFloating, em state.js).
 import { h, icon } from './util.js';
 import { backCloses } from './backclose.js';
+import { leave } from './motion.js';
 
 export const sheetMode = () => innerWidth <= 640;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !document.documentElement.classList.contains('anim');
@@ -104,3 +105,15 @@ export function screen(title, content, { onClose, cls } = {}) {
   onLeave(el, () => { if (!closed) { closed = true; unBack(); } });
   return { el, body, close: () => close() };
 }
+
+// painéis de emoji, GIF e mídia favorita (montados à mão, fora do popout): no celular também viram folha. A busca não
+// pega o foco sozinha no toque: o teclado cobriria metade dos emojis (abre quando a pessoa toca no campo)
+const layerEl = document.getElementById('layer');
+if (layerEl) new MutationObserver((recs) => {
+  if (!sheetMode()) return;
+  for (const r of recs) for (const n of r.addedNodes) {
+    if (!(n instanceof Element) || !n.matches('.emoji-picker') || n.classList.contains('as-sheet')) continue;
+    asSheet(n, () => { n.__unBack?.(); leave(n, 120); });
+    if (matchMedia('(pointer: coarse)').matches && n.contains(document.activeElement)) document.activeElement.blur();
+  }
+}).observe(layerEl, { childList: true });

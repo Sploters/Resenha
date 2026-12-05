@@ -75,6 +75,9 @@ export const flushDraft = () => { const ta = $('#composer textarea'); if (ta?.da
 for (const ev of ['pagehide', 'freeze']) addEventListener(ev, flushDraft, { capture: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
 const MSG_MAX = 4000, MSG_WARN = 500; // limite do servidor para texto comum (server/e2ee.js)
+// celular (tela estreita com toque): Enter quebra a linha e a mensagem sai pelo botão de enviar, como nos apps de
+// conversa; o campo não abre o teclado sozinho ao entrar no canal. No computador, Enter envia como sempre
+const touchCompose = () => innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
 export function composer(ch, label) {
   // sem permissão de enviar (canal só leitura para os seus cargos): no lugar do campo, um aviso
   if (ch.guild_id && needsRules(ch.guild_id)) return rulesLock(ch.guild_id); // regras do servidor ainda não aceitas (onboarding.js)
@@ -105,7 +108,7 @@ export function composer(ch, label) {
       else items[i]?.dispatchEvent(new MouseEvent('mousedown'));
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); }
+    if (e.key === 'Enter' && !e.shiftKey && !touchCompose()) { e.preventDefault(); sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); }
     else if (e.key === 'Escape') { if (ac) ac.remove(); else if (S.replyTo) { S.replyTo = null; renderReplyBar(); } }
     else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.prefs.quickReply !== false) { e.preventDefault(); quickReply(ch, e.key === 'ArrowUp' ? -1 : 1); }
     else if (e.key === 'ArrowUp' && !ta.value) { const mine = [...(S.messages.get(ch.id) || [])].reverse().find(m => m.author_id === S.me.id); if (mine) { S.editing = mine.id; renderMessages(true); } }
@@ -137,9 +140,12 @@ export function composer(ch, label) {
   extrasBtn.addEventListener('mouseenter', () => { if (innerWidth <= 640) return; if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
   extrasBtn.addEventListener('mouseleave', () => { if (innerWidth <= 640) return; if (cxOpen()) cxLater(); });
   extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
+  // botão de enviar: só aparece no celular (mobile.css). Tocar nele não tira o foco do campo (o teclado continua aberto)
+  const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),
+    onclick: () => { sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); } }, icon('send', 22));
   const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
     h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn) }, icon('plus', 24)), fileIn, ta, cnt,
-      extrasBtn));
+      extrasBtn, sendBtn));
   // ir para a primeira mensagem: canto de baixo, logo acima do campo; só aparece depois de rolar para cima
   const topBtn = h('button#totop-btn.hidden', { type: 'button', title: 'Ir para a primeira mensagem', 'aria-label': 'Ir para a primeira mensagem', onclick: jumpToTop }, icon('totop', 20));
   wrap.append(topBtn);
@@ -150,7 +156,7 @@ export function composer(ch, label) {
     renderReplyBar(); renderPendingPrev(); renderSoftmute(); renderSlowBar(); renderSchedBar(); if (ta.value) { grow(); count(); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // sala de voz: o chat não pega o foco sozinho, senão a tecla de push-to-talk (uma letra, por padrão V) vira texto
     // em vez de abrir o microfone; para escrever, é só clicar no campo
-    if (ch.type !== 2) ta.focus();
+    if (ch.type !== 2 && !touchCompose()) ta.focus(); // celular: o teclado só abre quando a pessoa toca no campo
     const box = $('#msgs'); if (!box) return;
     const upd = () => topBtn.classList.toggle('hidden', box.scrollHeight - box.clientHeight < 200 || box.scrollTop < 120 || !!$('#detached-bar'));
     box.addEventListener('scroll', upd, { passive: true }); upd();
