@@ -360,3 +360,20 @@ html, body { overscroll-behavior: none; }
   /* transmissão fechada: "Assistir" e o olho (assistir junto) com 44 px */
   #stage .tile.cstream .cs-acts .btn, #stage .tile.cstream .cs-multi { min-height: 44px; min-width: 44px; }
 }
+
+/* ---------- avisos no celular (bora.js e inbox.js) ---------- */
+@media (max-width: 640px) {
+  /* ntfy em 3 passos numerados, botões na largura toda */
+  .push-steps { margin: 4px 0 0; padding: 0; list-style: none; counter-reset: ps; display: flex; flex-direction: column; gap: 12px; }
+  .push-steps li { counter-increment: ps; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 12px 48px; border-radius: 12px; background: var(--bg-sec, rgba(128,128,128,.08)); }
+  .push-steps li::before { content: counter(ps); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--brand, #5865f2); color: #fff; font-weight: 700; font-size: 14px; }
+  .push-steps li > span { color: var(--text-muted); font-size: 14px; line-height: 1.35; }
+  .push-steps .push-go { min-height: 44px; width: 100%; display: flex; align-items: center; justify-content: center; font-size: 15px; text-decoration: none; }
+  #settings .bora-push { scroll-margin-top: 72px; }
+  .push-topic-l { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; font-size: 13px; color: var(--text-muted); }
+  .push-topic-l input { height: 44px; font-size: 16px; font-family: var(--font-code, monospace); background: var(--bg-tert); color: var(--text); border: 0; border-radius: 8px; padding: 0 12px; }
+  /* Caixa vazia: atalho para ligar os avisos com o app fechado */
+  .ib-empty .ib-push { margin-top: 14px; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; }
+  .ib-empty .ib-push .icon, .ib-empty .ib-push svg { fill: currentColor; }
+}
