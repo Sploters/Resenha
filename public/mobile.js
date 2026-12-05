@@ -114,8 +114,9 @@ function replyTo(el) {
 // ---------- 10) segurar a mensagem: folha com as ações (reações rápidas no topo) ----------
 // O iPhone não dispara o "clique direito" ao segurar; o Android dispara, mas tarde e às vezes com a seleção de texto junto.
 // Aqui: 450 ms parado em cima da mensagem abre o mesmo menu do clique direito (msgMenu), que no celular é uma folha.
-// O toque que abriu não vira clique (não abre link nem imagem), e o "clique direito" do próprio Android é ignorado
-let lp = null, lpAt = 0;
+// O toque que abriu não vira clique (não abre link nem imagem, nem o item da folha que ficou embaixo do dedo, por mais que
+// a pessoa segure), e o "clique direito" do próprio Android é ignorado
+let lp = null, lpHeld = false, lpEnd = 0; // lpHeld: o dedo que abriu a folha ainda está na tela; lpEnd: quando ele saiu
 const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp.el.classList.remove('lp-hold'); lp = null; } };
 addEventListener('touchstart', (e) => {
   lpCancel();
@@ -125,22 +126,23 @@ addEventListener('touchstart', (e) => {
   const t = e.touches[0], x = t.clientX, y = t.clientY;
   lp = { el, x, y, t: setTimeout(() => {
     const cur = lp; lp = null; if (!cur?.el.isConnected) return;
-    cur.el.classList.remove('lp-hold'); lpAt = lpLift = Date.now(); navigator.vibrate?.(10);
+    cur.el.classList.remove('lp-hold'); lpHeld = true; navigator.vibrate?.(10);
     cur.el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
   }, 450) };
   el.classList.add('lp-hold');
 }, { passive: true });
 addEventListener('touchmove', (e) => { if (lp && e.touches[0] && Math.hypot(e.touches[0].clientX - lp.x, e.touches[0].clientY - lp.y) > 10) lpCancel(); }, { passive: true });
-// o dedo que segurou sai da tela em cima do fundo da folha: sem isto o navegador mandaria um toque ali e fecharia a folha
-let lpLift = 0;
-addEventListener('touchend', (e) => { lpCancel(); if (lpLift && Date.now() - lpLift < 2000 && e.cancelable) { e.preventDefault(); lpAt = 0; } lpLift = 0; }, { passive: false });
-addEventListener('touchcancel', lpCancel, { passive: true });
+// o dedo que segurou sai da tela em cima da folha (no fundo ou num item): sem isto o navegador mandaria um toque ali, que
+// fecharia a folha ou faria a ação do item. Vale para o dedo que abriu, segure o quanto segurar
+const lpLift = (e) => { lpCancel(); if (!lpHeld) return; lpHeld = false; lpEnd = Date.now(); if (e.cancelable) e.preventDefault(); };
+addEventListener('touchend', lpLift, { passive: false });
+addEventListener('touchcancel', lpLift, { passive: false });
 addEventListener('scroll', lpCancel, { passive: true, capture: true });
-document.addEventListener('click', (e) => { if (Date.now() - lpAt < 700) { e.preventDefault(); e.stopImmediatePropagation(); lpAt = 0; } }, true);
+document.addEventListener('click', (e) => { if (lpHeld || Date.now() - lpEnd < 400) { e.preventDefault(); e.stopImmediatePropagation(); lpEnd = 0; } }, true);
 document.addEventListener('contextmenu', (e) => {
   if (!narrow.matches || !e.isTrusted || !e.target.closest?.('#msgs .msg')) return;
   // menu nativo do Android logo depois do nosso (ou no meio do toque): fica só o nosso
-  if (Date.now() - lpAt < 1500 || lp) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (lp || lpHeld || Date.now() - lpEnd < 1500) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 addEventListener('touchcancel', () => { sw = null; }, { passive: true });
 

@@ -6,6 +6,8 @@
 // 5) Emoji em folha presa embaixo, sem abrir o teclado sozinho.
 // 6) Caixa de entrada e Jogos com abas e filtros de 44 px.
 // 7) Computador (1440x900): Enter envia, sem botão de enviar, "+" sem câmera, emoji no lugar de sempre.
+// 8) Segurar 3 s e soltar em cima de um item da folha não faz a ação; escolher emoji não deixa entrada sobrando no
+//    histórico (o 1º voltar sai da conversa); "cancelar"/"salvar" da edição com 44 px.
 // Uso: node scripts/mobile-chat-test.mjs  (capturas em .testshots/mchat-*.png)
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -59,6 +61,15 @@ try {
   let rb = await p.evaluate(() => ({ vis: !document.getElementById('reply-bar')?.classList.contains('hidden'), id: window.__lc.S.replyTo?.id }));
   ok(rb.vis && rb.id === m.id, '2) Responder da folha liga a resposta', { rb, m });
   await p.evaluate(() => { window.__lc.S.replyTo = null; }); await p.evaluate(() => document.activeElement?.blur());
+  // 8) segurar bem mais (3 s) e soltar em cima do item que fica embaixo do dedo: a folha continua aberta e nada acontece
+  m = await lastMsg(p, 'para responder');
+  await p.touchscreen.touchStart(m.x, m.y); await sleep(600);
+  const under = await p.evaluate((x, y) => { const e = document.elementFromPoint(x, y); return e?.closest('.menu.as-sheet .it, .menu.as-sheet .mq') ? (e.closest('.it, .mq').textContent.trim() || 'reação') : (e?.closest('.sheet-scrim') ? 'fundo' : e?.className); }, m.x, m.y);
+  await sleep(2400); await p.touchscreen.touchEnd(); await sleep(600);
+  const held = await p.evaluate(() => ({ sheet: !!document.querySelector('.menu.as-sheet:not(.leaving)'), over: history.state?.lcOver, spoiler: !!document.querySelector('#msgs .msg .spoiler'), reply: !!window.__lc.S.replyTo, editing: !!window.__lc.S.editing }));
+  ok(typeof under === 'string' && under !== 'fundo', '8) o dedo que segura fica em cima de um item da folha', under);
+  ok(held.sheet && !held.spoiler && !held.reply && !held.editing, '8) segurar 3 s e soltar em cima de um item não faz a ação (folha continua aberta)', { under, held });
+  await p.evaluate(() => history.back()); await sleep(500);
   await p.evaluate(() => import('/composer.js').then(c => c.renderReplyBar?.()).catch(() => { })); await sleep(300);
   // 3) deslizar para a esquerda responde
   m = await lastMsg(p, 'para responder');
@@ -81,7 +92,21 @@ try {
   ok(em && !em.focus, '5) a busca de emoji não abre o teclado sozinha', em);
   ok(em?.cell >= 44, '5) emojis com 44 px', em);
   await p.screenshot({ path: `${SH}/mchat-5-emoji.png` });
-  await p.evaluate(() => history.back()); await sleep(500);
+  // 8) escolher um emoji: a folha fecha e não sobra entrada (antes o 1º voltar não fazia nada)
+  const cell = await p.evaluate(() => { const r = document.querySelector('.emoji-picker:not(.leaving) .emoji-chunk > span')?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.touchscreen.tap(cell.x, cell.y); await sleep(800);
+  const afterEm = await p.evaluate(() => ({ over: history.state?.lcOver, picker: !!document.querySelector('.emoji-picker:not(.leaving)'), ta: document.querySelector('#composer textarea').value }));
+  ok(!afterEm.picker && afterEm.over === 1 && afterEm.ta.length > 0, '8) escolher emoji fecha a folha sem deixar entrada no histórico', afterEm);
+  await p.evaluate(() => { const t = document.querySelector('#composer textarea'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); document.activeElement?.blur(); });
+  await p.evaluate(() => history.back()); await sleep(700);
+  const afterBack = await p.evaluate(() => ({ open: document.getElementById('app').classList.contains('nav-open'), over: history.state?.lcOver || 0 }));
+  ok(afterBack.open && afterBack.over === 0, '8) e o 1º voltar já sai da conversa', afterBack);
+  await p.evaluate((id) => window.__lc.go('@me', id), dm.id); await sleep(900);
+  // 8) editar a própria mensagem: "cancelar" e "salvar" com 44 px
+  await p.evaluate(() => { const S = window.__lc.S, mine = (S.messages.get(S.view.cid) || []).filter(x => x.author?.id === S.me.id).pop(); if (mine) { S.editing = mine.id; window.__lc.renderMessages(true); } }); await sleep(500);
+  const eh = await p.evaluate(() => [...document.querySelectorAll('#msgs .edit-hint a')].map(a => Math.round(a.getBoundingClientRect().height)));
+  ok(eh.length === 2 && eh.every(x => x >= 44), '8) "cancelar" e "salvar" da edição com 44 px', eh);
+  await p.evaluate(() => { window.__lc.S.editing = null; window.__lc.renderMessages(true); }); await sleep(300);
   // 6) Caixa e Jogos
   await p.evaluate(() => window.__lc.go('@me')); await sleep(800);
   await p.tap('#mnav [data-tab=inbox]'); await sleep(800);

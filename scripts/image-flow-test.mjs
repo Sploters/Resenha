@@ -64,7 +64,8 @@ try {
   let warm = false; for (let i = 0; i < 40 && !warm; i++) { warm = fs.existsSync(path.join(DATA, 'uploads', fname + '.w960.webp')) || fs.readdirSync(DATA, { recursive: true }).some(f => String(f).endsWith(fname + '.w960.webp')); if (!warm) await sleep(150); }
   ok(warm, 'miniatura 960 gerada no servidor logo após o envio');
   // envia a mensagem
-  await p.focus('#composer textarea'); await p.keyboard.press('Enter');
+  // celular com toque: o Enter quebra a linha; quem envia é o botão (composer.js)
+  await p.tap('#composer .send-btn');
   await p.waitForSelector('#msgs .msg:not(.sending) .mgrid img', { timeout: 5000 });
   const src = await p.evaluate(() => document.querySelector('#msgs .msg:not(.sending) .mgrid img').getAttribute('src'));
   const s = +(/[?&]s=(\d+)/.exec(src)?.[1] || 0);

@@ -239,6 +239,8 @@ html, body { overscroll-behavior: none; }
   .gtabs .dtab, .mtabs .mtab { min-height: 44px; }
   .lfgchips .lchip { min-height: 44px; }
   #main .btn.sm, .lfg-prof, .lfg-ic, .in-lfgbtn { min-height: 44px; }
+  /* editar mensagem: "cancelar" e "salvar" com área de toque de 44 px */
+  #msgs .edit-hint a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font-size: 15px; }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: reduce) {
   #msgs .msg.lp-hold { transition: none; }
