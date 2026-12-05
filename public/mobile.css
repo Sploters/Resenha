@@ -312,3 +312,51 @@ html, body { overscroll-behavior: none; }
   /* qualidade da transmissão (configurações e janela de transmitir): resolução e quadros um embaixo do outro */
   .ssq-cols { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------- chamada no celular (mobilecall.js e stage.js) ---------- */
+#mcall { display: none; }
+@media (max-width: 640px) {
+  /* barra "Na chamada" no topo, fora da sala: o app desce 48 px para ela caber (como a faixa verde dos apps de chamada) */
+  html.m-incall #app { margin-top: calc(env(safe-area-inset-top) + 48px); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top) - 48px); }
+  html.m-incall.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 48px); }
+  html.m-incall #mcall { position: fixed; top: 0; left: 0; right: 0; z-index: 27; display: flex; align-items: center; gap: 6px; height: calc(48px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) calc(6px + env(safe-area-inset-right)) 0 calc(6px + env(safe-area-inset-left)); background: #1a7f45; color: #fff; }
+  #mcall.recovering { background: #a26410; }
+  #mcall.rejoin { background: var(--bg-tert); color: var(--text-normal); border-bottom: 1px solid var(--divider, rgba(128,128,128,.2)); }
+  #mcall .mc-go { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 6px; background: none; border: 0; color: inherit; text-align: left; font: inherit; }
+  #mcall .mc-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  #mcall .mc-t b { font-size: 14px; }
+  #mcall .mc-t span { font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mcall .mc-btn { flex: none; min-width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); color: inherit; font: inherit; }
+  #mcall .mc-btn.off { background: rgba(0,0,0,.45); }
+  #mcall .mc-leave { background: var(--red, #f23f43); color: #fff; }
+  #mcall .mc-rj { padding: 0 16px; background: var(--green, #23a559); color: #fff; font-weight: 600; }
+  #mcall.rejoin .mc-ic { background: var(--bg-mod-strong, rgba(128,128,128,.22)); }
+  #mcall .icon, #mcall svg { fill: currentColor; }
+  /* a barra faz o papel do painel de voz da lista ("Voz conectada" / "Reconectar") */
+  html.m-incall #user-area .ua-vp { display: none; }
+
+  /* sala: toques de 44 px (opções do participante, layout, convite) */
+  #stage .tile .tmore { width: 44px; height: 44px; right: 4px; bottom: 4px; border-radius: 12px; }
+  #vc-layout { min-height: 44px; }
+  #topbar .wa-btn { min-width: 44px; }
+  /* volume do participante na folha: trilho e marcas fáceis de acertar com o dedo; o número com 16 px (o iPhone não amplia) */
+  .volctl .vrange { height: 32px; }
+  .volctl .vmarks button { padding: 14px 8px; margin: -14px -8px; }
+  .volctl .volnum { font-size: 16px; min-height: 44px; width: 64px; }
+  /* participantes da transmissão numa folha (stage.js openParts) */
+  #stage .bar .partbtn.mparts { min-height: 44px; min-width: 64px; top: -26px; padding: 0 14px; gap: 6px; border-radius: 22px; font-weight: 600; }
+  .mparts-list { display: flex; flex-direction: column; padding: 4px 8px 12px; }
+  .mparts-list .mpart { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text-normal); text-align: left; font: inherit; }
+  .mparts-list .mpart:active { background: var(--bg-mod-hover, rgba(128,128,128,.16)); }
+  .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--green, #23a559); border-radius: 50%; }
+  .mparts-list .mp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+  .mparts-list .mp-n small { color: var(--text-muted); font-size: 13px; }
+  .mparts-list .mp-i { display: inline-flex; gap: 6px; color: var(--text-muted); }
+  /* tela cheia sem a do navegador (iPhone): camada por cima de tudo, que gira junto com o aparelho */
+  .fsbox.fs-over { display: flex; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+}
+@media (max-width: 640px) {
+  /* transmissão fechada: "Assistir" e o olho (assistir junto) com 44 px */
+  #stage .tile.cstream .cs-acts .btn, #stage .tile.cstream .cs-multi { min-height: 44px; min-width: 44px; }
+}
