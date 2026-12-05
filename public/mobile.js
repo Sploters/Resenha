@@ -22,6 +22,7 @@ import { showInbox, inboxBadge } from './inbox.js';
 import { renderMain } from './mainview.js';
 import { backCloses } from './backclose.js';
 import { dragToClose } from './sheet.js';
+import { setReply } from './msgactions.js';
 
 const narrow = matchMedia('(max-width: 640px)');
 const root = document.documentElement;
@@ -35,6 +36,8 @@ function syncHeight() {
   if (!touch) { root.style.removeProperty('--app-h'); return; }
   if (vv.scale > 1.01) return; // zoom de pinça: a área visível encolhe, mas a página não (e não briga com quem está arrastando)
   root.style.setProperty('--app-h', Math.round(vv.height) + 'px');
+  // quanto do pé da tela o teclado cobre (iPhone: a página não encolhe): as folhas de baixo sobem isso (mobile.css)
+  root.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
   // iPhone: ao abrir o teclado o navegador rola a página inteira para cima; com a altura já ajustada, volta para o topo
   if (vv.offsetTop > 0 || scrollY > 0) requestAnimationFrame(() => window.scrollTo(0, 0));
 }
@@ -71,20 +74,74 @@ addEventListener('touchstart', (e) => {
   if (!(tg instanceof Element) || tg.closest('input, textarea, select, [contenteditable=true]') || scrollsX(tg)) return (sw = null);
   // bem na borda esquerda o gesto é do sistema (voltar do Safari/Android): ele chega aqui como voltar do navegador
   if (t.clientX < 24 && !isOpen()) return (sw = null);
-  sw = { x: t.clientX, y: t.clientY, open: isOpen(), hz: false };
+  // numa mensagem: deslizar para a esquerda responde (ícone aparece atrás dela); segurar abre as ações (10)
+  const msg = !isOpen() && tg.closest('#msgs .msg[data-mid]:not(.editing)');
+  sw = { x: t.clientX, y: t.clientY, open: isOpen(), hz: false, msg };
 }, { passive: true });
 // decidido que é gesto de lado, a página não rola nem faz o "voltar" do próprio navegador junto (voltaria duas vezes)
 addEventListener('touchmove', (e) => {
   if (!sw || e.touches.length !== 1) return;
   const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
   if (!sw.hz) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) sw.hz = true; }
-  if (sw?.hz && e.cancelable) e.preventDefault();
+  if (!sw?.hz) return;
+  if (e.cancelable) e.preventDefault();
+  if (sw.msg) {
+    const x = Math.max(-90, Math.min(0, dx));
+    if (!sw.ico) { sw.ico = h('span.sw-ico', { 'aria-hidden': 'true' }, icon('reply', 20)); sw.msg.append(sw.ico); sw.msg.classList.add('sw-reply'); }
+    sw.msg.style.transition = 'none'; sw.msg.style.transform = x ? `translateX(${x}px)` : ''; sw.msg.classList.toggle('sw-armed', dx <= -60);
+  }
 }, { passive: false });
+// a mensagem volta para o lugar (animada) e o ícone de responder sai
+function swRelease(s) {
+  if (!s?.msg) return; const el = s.msg, ico = s.ico;
+  el.style.transition = 'transform .18s ease-out'; el.style.transform = ''; el.classList.remove('sw-armed');
+  setTimeout(() => { el.style.transition = ''; el.classList.remove('sw-reply'); ico?.remove(); }, 200);
+}
 addEventListener('touchend', (e) => {
   if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, s = sw; sw = null;
+  swRelease(s);
   if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+  if (s.msg && dx < 0) return replyTo(s.msg);
   if (!s.open && dx > 0) { if (isRoot()) setOpen(true); else goBack(); } else if (s.open && dx < 0) setOpen(false);
 }, { passive: true });
+addEventListener('touchcancel', () => { swRelease(sw); sw = null; }, { passive: true });
+const msgOf = (el) => (S.messages.get(S.view?.cid) || []).find(m => m.id === el.dataset.mid);
+function replyTo(el) {
+  const m = msgOf(el); if (!m || m.type === 1 || m.pending) return;
+  navigator.vibrate?.(10); setReply(m);
+}
+
+// ---------- 10) segurar a mensagem: folha com as ações (reações rápidas no topo) ----------
+// O iPhone não dispara o "clique direito" ao segurar; o Android dispara, mas tarde e às vezes com a seleção de texto junto.
+// Aqui: 450 ms parado em cima da mensagem abre o mesmo menu do clique direito (msgMenu), que no celular é uma folha.
+// O toque que abriu não vira clique (não abre link nem imagem), e o "clique direito" do próprio Android é ignorado
+let lp = null, lpAt = 0;
+const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp.el.classList.remove('lp-hold'); lp = null; } };
+addEventListener('touchstart', (e) => {
+  lpCancel();
+  if (!narrow.matches || e.touches.length !== 1 || isOpen()) return;
+  const tg = e.target, el = tg instanceof Element && tg.closest('#msgs .msg[data-mid]:not(.editing)');
+  if (!el || tg.closest('input, textarea, button, [contenteditable=true], video, audio, .vc-bar')) return;
+  const t = e.touches[0], x = t.clientX, y = t.clientY;
+  lp = { el, x, y, t: setTimeout(() => {
+    const cur = lp; lp = null; if (!cur?.el.isConnected) return;
+    cur.el.classList.remove('lp-hold'); lpAt = lpLift = Date.now(); navigator.vibrate?.(10);
+    cur.el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  }, 450) };
+  el.classList.add('lp-hold');
+}, { passive: true });
+addEventListener('touchmove', (e) => { if (lp && e.touches[0] && Math.hypot(e.touches[0].clientX - lp.x, e.touches[0].clientY - lp.y) > 10) lpCancel(); }, { passive: true });
+// o dedo que segurou sai da tela em cima do fundo da folha: sem isto o navegador mandaria um toque ali e fecharia a folha
+let lpLift = 0;
+addEventListener('touchend', (e) => { lpCancel(); if (lpLift && Date.now() - lpLift < 2000 && e.cancelable) { e.preventDefault(); lpAt = 0; } lpLift = 0; }, { passive: false });
+addEventListener('touchcancel', lpCancel, { passive: true });
+addEventListener('scroll', lpCancel, { passive: true, capture: true });
+document.addEventListener('click', (e) => { if (Date.now() - lpAt < 700) { e.preventDefault(); e.stopImmediatePropagation(); lpAt = 0; } }, true);
+document.addEventListener('contextmenu', (e) => {
+  if (!narrow.matches || !e.isTrusted || !e.target.closest?.('#msgs .msg')) return;
+  // menu nativo do Android logo depois do nosso (ou no meio do toque): fica só o nosso
+  if (Date.now() - lpAt < 1500 || lp) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 addEventListener('touchcancel', () => { sw = null; }, { passive: true });
 
 // ---------- 6) telas empilhadas ----------

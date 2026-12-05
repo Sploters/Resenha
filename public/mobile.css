@@ -154,7 +154,7 @@ html, body { overscroll-behavior: none; }
 /* ---------- folha inferior (sheet.js): menus, painéis e folhas novas no celular ---------- */
 .sheet-scrim { position: fixed; inset: 0; z-index: 93; background: rgba(0, 0, 0, .5); animation: fade .15s; }
 .sheet-scrim.leaving { opacity: 0; transition: opacity .15s; }
-.menu.as-sheet, .popout.as-sheet, .sheet {
+.menu.as-sheet, .popout.as-sheet, .emoji-picker.as-sheet, .sheet {
   position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
   width: auto !important; min-width: 0 !important; max-width: none !important; max-height: min(90dvh, calc(var(--app-h, 100dvh) - 24px)) !important;
   border-radius: 16px 16px 0 0 !important; padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
@@ -201,4 +201,41 @@ html, body { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .as-sheet, .sheet, .sheet-scrim, .mscreen, #mmem-head, html.mob-mem #members, .backdrop > .modal { animation: none !important; transition: none !important; }
   #side, #rail { transition: none !important; }
+}
+/* ---------- chat no celular (PR 2) ---------- */
+/* botão de enviar: só no celular; Enter quebra a linha no toque (composer.js) */
+#composer .send-btn { display: none; }
+@media (max-width: 640px) {
+  #composer .send-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; align-self: flex-end; margin: 0 -4px 5px 2px;
+    border-radius: 50%; color: #fff; background: var(--brand, #5865f2); }
+  #composer .send-btn .icon { fill: currentColor; }
+  #composer > .ibtn:not(.send-btn) { min-width: 44px; min-height: 44px; }
+  /* segurar a mensagem: o iPhone não seleciona o texto nem mostra o menu dele (o nosso tem "Copiar texto") */
+  #msgs .msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #msgs .msg.editing, #msgs .msg.editing * { -webkit-user-select: text; user-select: text; }
+  #msgs .msg.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
+  /* deslizar para a esquerda responde: o ícone aparece atrás da mensagem */
+  #msgs .msg.sw-reply { position: relative; }
+  #msgs .msg .sw-ico { position: absolute; top: 50%; right: -52px; width: 36px; height: 36px; margin-top: -18px; display: flex; align-items: center; justify-content: center;
+    border-radius: 50%; background: var(--bg-sec); color: var(--text-muted); opacity: .6; transition: opacity .12s, color .12s, transform .12s; pointer-events: none; }
+  #msgs .msg .sw-ico .icon { fill: currentColor; }
+  #msgs .msg.sw-armed .sw-ico { opacity: 1; color: #fff; background: var(--brand, #5865f2); transform: scale(1.1); }
+  #msgs { overflow-x: hidden; }
+  /* folhas sobem junto com o teclado do iPhone (--kb, mobile.js) */
+  .menu.as-sheet, .popout.as-sheet, .emoji-picker.as-sheet, .sheet { bottom: var(--kb, 0px) !important; }
+  /* emoji, GIF e mídia favorita como folha: grade na largura toda */
+  .emoji-picker.as-sheet { display: flex; flex-direction: column; height: min(70dvh, calc(var(--app-h, 100dvh) - 24px)); padding-left: 8px; padding-right: 8px; }
+  .emoji-picker.as-sheet input { font-size: 16px; min-height: 40px; }
+  .emoji-picker.as-sheet .emoji-grid { flex: 1; min-height: 0; overflow-y: auto; }
+  .emoji-picker.as-sheet .emoji-chunk > span { width: 12.5%; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .emoji-picker.as-sheet .emoji-grid { padding-left: 0; padding-right: 0; }
+  /* Caixa de entrada e Jogos: abas, filtros e botões com 44 px */
+  .ib-tabs button { min-height: 44px; padding-left: 12px; padding-right: 12px; }
+  .ib-btn, .ib-all, .ib-jump, .ib-top .ibtn, .ib-head .ibtn { min-width: 44px; min-height: 44px; }
+  .gtabs .dtab, .mtabs .mtab { min-height: 44px; }
+  .lfgchips .lchip { min-height: 44px; }
+  #main .btn.sm, .lfg-prof, .lfg-ic, .in-lfgbtn { min-height: 44px; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  #msgs .msg.lp-hold { transition: none; }
 }
