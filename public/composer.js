@@ -132,8 +132,10 @@ export function composer(ch, label) {
     el.style.top = Math.max(8, r.top - b.height - 8) + 'px'; el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - b.width / 2, innerWidth - b.width - 8)) + 'px';
   };
   // passar o mouse não fecha um seletor de GIF/emoji que já está aberto (só o clique troca)
-  extrasBtn.addEventListener('mouseenter', () => { if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
-  extrasBtn.addEventListener('mouseleave', () => { if (cxOpen()) cxLater(); });
+  // celular: só o toque abre (lá o painel é uma folha com fundo escurecido, e o "passar o mouse" que o toque simula abria
+  // a folha antes do clique, que caía no fundo e a fechava)
+  extrasBtn.addEventListener('mouseenter', () => { if (innerWidth <= 640) return; if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
+  extrasBtn.addEventListener('mouseleave', () => { if (innerWidth <= 640) return; if (cxOpen()) cxLater(); });
   extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
   const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
     h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn) }, icon('plus', 24)), fileIn, ta, cnt,

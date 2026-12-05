@@ -73,11 +73,14 @@ try {
       const kb = await p.evaluate(() => { const c = document.querySelector('#composer'); const r = c.getBoundingClientRect(); return r.bottom <= innerHeight + 1 ? null : `compositor escondido com teclado (bottom ${Math.round(r.bottom)} > ${innerHeight})`; });
       if (kb) { problems++; console.log('  ✗', kb); } else console.log('  ✓ compositor com teclado');
       await shot('chat-teclado'); await vp(740); await sleep(300);
+      // ‹ da conversa (aberta a partir de Amigos, volta para Amigos) e a aba Servidores: lista na tela toda
       await p.evaluate(() => document.querySelector('#topbar .menu-btn')?.click()); await sleep(400);
-      await check(p, 'gaveta aberta'); await shot('gaveta');
-      // toque fora da gaveta fecha
-      const closed = await p.evaluate(async () => { const app = document.getElementById('app'); const x = innerWidth - 8, y = innerHeight / 2; const el = document.elementFromPoint(x, y); el?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y })); el?.click(); await new Promise(r => setTimeout(r, 300)); return !app.classList.contains('nav-open'); });
-      if (!closed) { problems++; console.log('  ✗ tocar fora não fecha a gaveta'); } else console.log('  ✓ tocar fora fecha a gaveta');
+      await p.evaluate(() => { if (!document.getElementById('app').classList.contains('nav-open')) document.querySelector('#mnav [data-tab=servers]')?.click(); }); await sleep(400);
+      await check(p, 'lista aberta'); await shot('gaveta');
+      // o ‹ da conversa mostra a lista de servidores e canais na tela toda (telas empilhadas, mobile.js; o resto da
+      // navegação está em mobile-nav-test)
+      const full = await p.evaluate(() => document.getElementById('app').classList.contains('nav-open') && Math.round(document.getElementById('side').getBoundingClientRect().right) >= innerWidth - 2);
+      if (!full) { problems++; console.log('  ✗ o ‹ não mostra a lista na tela toda'); } else console.log('  ✓ ‹ mostra a lista na tela toda');
       await p.evaluate(() => document.getElementById('app').classList.remove('nav-open')); await sleep(300);
     }
     // canal de texto e sala de voz do servidor (os canais vêm no READY)

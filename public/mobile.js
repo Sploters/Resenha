@@ -7,12 +7,21 @@
 // 3) Barra do topo do canal: quando os botões não cabem (celular, janela estreita, tablet), os menos usados vão para um
 //    botão "Mais opções" no fim da barra, em vez de saírem da tela. Nenhum botão some: todos ficam no menu.
 // 5) Primeira vez no celular: tour de 4 passos pela barra de baixo, uma vez por conta (S.prefs.mobTour).
-// 4) Navegação inferior no celular (como nos apps): Servidores (abre a gaveta), Amigos, Jogos, Caixa de entrada (com o
-//    número de menções e pedidos) e Você. Some dentro de uma conversa (volta com a gaveta) e com o teclado aberto.
+// 4) Navegação inferior no celular (como nos apps): Servidores (abre a lista), Amigos, Jogos, Caixa de entrada (com o
+//    número de menções e pedidos) e Você. Aparece nas telas de cima (lista, Amigos, Jogos); some dentro de uma conversa
+//    e com o teclado aberto.
+// 6) Telas empilhadas no celular, no lugar da gaveta: a lista de servidores e canais ocupa a tela inteira; tocar num canal
+//    abre a conversa em tela cheia, com ‹ no topo. O ‹, deslizar para a direita e o voltar do celular (botão ou gesto)
+//    levam de volta à lista, sem sair do app. Telas de cima (Amigos, Jogos) têm ☰ para abrir a lista.
+// 7) Membros do servidor em tela cheia, com ‹ Voltar (no computador é a coluna da direita, que não cabe no celular).
+// 8) Janelas (modal) viram folhas presas embaixo, com alça: arrastar para baixo fecha (as que pedem confirmação, não).
 import { h, icon } from './util.js';
-import { S, menu, savePrefs } from './state.js';
-import { go } from './nav.js';
+import { S, menu, savePrefs, closeFloating } from './state.js';
+import { setMobileNav } from './nav.js';
 import { showInbox, inboxBadge } from './inbox.js';
+import { renderMain } from './mainview.js';
+import { backCloses, unwindTo, topDepth, navBusy, tidyHistory } from './backclose.js';
+import { dragToClose } from './sheet.js';
 
 const narrow = matchMedia('(max-width: 640px)');
 const root = document.documentElement;
@@ -50,21 +59,144 @@ function ensureScrim() {
 if (app()) new MutationObserver(ensureScrim).observe(app(), { childList: true });
 ensureScrim();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && narrow.matches && isOpen() && !document.querySelector('.backdrop, .menu, .popout')) setOpen(false); });
-// arrastar: começa na borda esquerda (abrir) ou em qualquer lugar com a gaveta aberta (fechar); só gesto bem horizontal
+// arrastar bem na horizontal: para a direita volta (conversa → lista; em Amigos/Jogos abre a lista); para a esquerda, com a
+// lista aberta, volta para a tela de baixo. Não vale dentro do que rola de lado (bloco de código, abas, anexos), em campos
+// de texto nem com janela, menu ou tela cheia por cima
+const scrollsX = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { if (p.scrollWidth > p.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(p).overflowX)) return true; } return false; };
 let sw = null;
 addEventListener('touchstart', (e) => {
-  if (!narrow.matches || e.touches.length !== 1) return (sw = null);
-  const t = e.touches[0], open = isOpen();
-  if (!open && t.clientX > 24) return (sw = null);
-  if (document.querySelector('.backdrop, #lightbox, #settings')) return (sw = null); // janela aberta por cima: não mexe
-  sw = { x: t.clientX, y: t.clientY, open };
+  if (!narrow.matches || e.touches.length !== 1 || !S.me) return (sw = null);
+  const t = e.touches[0], tg = e.target;
+  if (document.querySelector('.backdrop, #lightbox, #settings, .as-sheet, .sheet, .mscreen') || root.classList.contains('mob-mem')) return (sw = null);
+  if (!(tg instanceof Element) || tg.closest('input, textarea, select, [contenteditable=true]') || scrollsX(tg)) return (sw = null);
+  // bem na borda esquerda o gesto é do sistema (voltar do Safari/Android): ele chega aqui como voltar do navegador
+  if (t.clientX < 24 && !isOpen()) return (sw = null);
+  sw = { x: t.clientX, y: t.clientY, open: isOpen(), hz: false };
 }, { passive: true });
+// decidido que é gesto de lado, a página não rola nem faz o "voltar" do próprio navegador junto (voltaria duas vezes)
+addEventListener('touchmove', (e) => {
+  if (!sw || e.touches.length !== 1) return;
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (!sw.hz) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) sw.hz = true; }
+  if (sw?.hz && e.cancelable) e.preventDefault();
+}, { passive: false });
 addEventListener('touchend', (e) => {
   if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, s = sw; sw = null;
   if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-  if (!s.open && dx > 0) setOpen(true); else if (s.open && dx < 0) setOpen(false);
+  if (!s.open && dx > 0) { if (isRoot()) openList(); else goBack(); } else if (s.open && dx < 0) setOpen(false);
 }, { passive: true });
 addEventListener('touchcancel', () => { sw = null; }, { passive: true });
+
+// ---------- 6) telas empilhadas ----------
+// A lista de servidores e canais fica no fundo (a entrada de baixo do histórico). Cada tela aberta por cima dela — Amigos,
+// Jogos, canal, conversa, arquivos — é uma camada com entrada própria no histórico (backclose.js): o voltar do celular
+// (botão ou gesto), o ‹ e deslizar para a direita tiram a de cima; sem nenhuma, aparece a lista. Toda troca de tela passa
+// por mobileGo (nav.js go, links do chat, abas de Jogos): primeiro fecha o que está por cima (menu, membros, perfil) e tira
+// as entradas dele, depois troca o endereço — nenhuma entrada sobra e nenhum voltar atrasado desfaz a troca.
+// Amigos/Jogos ficam logo acima da lista; conversa aberta a partir delas empilha (voltar volta para elas); de uma conversa
+// para outra, a de cima é trocada (voltar vai para a lista)
+const ROOT_KINDS = new Set(['home', 'lfg', 'discover', 'trophies', 'radar']);
+const isRoot = () => ROOT_KINDS.has(S.view?.kind);
+const rootHash = (hash) => !hash || hash === '#' || hash === '#/' || /^#\/@me(\/(lfg|discover|trophies|radar))?\/?$/.test(hash);
+const screens = []; // telas por cima da lista: { root, depth, drop } (drop: tira a camada sem mexer no histórico)
+const live = () => narrow.matches && !!S.me && !!app() && !app().classList.contains('hidden');
+function pushScreen(hash) {
+  const s = { root: rootHash(hash || location.hash) };
+  s.drop = backCloses((how) => {
+    const i = screens.indexOf(s); if (i >= 0) screens.splice(i, 1);
+    if (how === 'nav') return; // troca de tela (mobileGo): ela cuida do resto
+    closeFloating(); closeMembers(true);
+    if (!screens.length) setOpen(true);
+  });
+  s.depth = history.state?.lcOver || 1;
+  screens.push(s);
+  if (hash && hash !== location.hash) history.replaceState(history.state, '', hash);
+  setOpen(false);
+}
+// troca o endereço da entrada de agora; o hashchange avisa o app (nav.js). Se o voltar do unwindTo já mudou o endereço, o
+// navegador manda o hashchange dele em seguida (lendo o endereço novo) e não precisa de outro
+const swap = (hash) => { const old = location.href; if (hash !== location.hash) history.replaceState(history.state, '', hash); return old; };
+const announce = (old, sent) => { if (!sent) dispatchEvent(new HashChangeEvent('hashchange', { oldURL: old, newURL: location.href })); };
+// server: escolheu um servidor na lista (go sem canal): a lista continua aberta, com os canais dele
+function mobileGo(hash, server) {
+  if (!live()) return false;
+  if (/^#\/clip\//.test(hash)) { announce(swap(hash)); return true; } // clipe: abre por cima da tela de agora
+  const top = screens[screens.length - 1];
+  if (server && !top && isOpen()) { announce(swap(hash)); return true; }
+  // a entrada da lista guarda o servidor que estava aberto nela: voltar mostra a lista com os canais dele
+  if (!top) unwindTo(0, (sent) => { const old = location.href; pushScreen(hash); announce(old, sent); });
+  else if (rootHash(hash)) unwindTo(screens[0].depth, (sent) => { const old = swap(hash); screens[0].root = true; announce(old, sent); });
+  else if (top.root || hash.startsWith(location.hash + '/')) unwindTo(top.depth, (sent) => { const old = location.href; pushScreen(hash); announce(old, sent); });
+  else unwindTo(top.depth, (sent) => { const old = swap(hash); top.root = false; announce(old, sent); });
+  return true;
+}
+setMobileNav({ go: mobileGo, ownsNav: live });
+const openList = () => unwindTo(0, () => { closeFloating(); closeMembers(true); setOpen(true); });
+function goBack() {
+  const top = screens[screens.length - 1]; if (!top) return openList();
+  unwindTo(top.depth - 1, () => { closeFloating(); closeMembers(true); if (!screens.length) setOpen(true); });
+}
+// o app abriu direto numa tela (link, notificação, última conversa) ou a lista fechou por outro caminho: a tela de agora
+// ganha a camada dela (voltar mostra a lista); a lista abriu por outro caminho: as telas saem do histórico
+function syncStack() {
+  if (!narrow.matches) { for (const s of screens.splice(0)) s.drop(true); return; }
+  if (!live() || !S.view?.kind || navBusy()) return;
+  if (!isOpen() && !screens.length && !topDepth()) pushScreen();
+  else if (isOpen() && screens.length) openList();
+}
+// sem entradas sobrando no histórico do celular (camada trocada por outra; avançar do Safari para uma tela que já saiu)
+tidyHistory(() => narrow.matches);
+// botão do topo: ☰ nas telas de cima (abre a lista), ‹ nas outras (volta). No computador ele nem aparece (extra2.css)
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('#topbar .menu-btn'); if (!b || !narrow.matches) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (isRoot()) openList(); else goBack();
+}, true);
+function paintMenuBtn() {
+  const t = narrow.matches && document.getElementById('topbar'); if (!t) return;
+  let b = t.querySelector(':scope > .menu-btn');
+  if (!b) { b = h('button.ibtn.menu-btn', { type: 'button' }); t.prepend(b); } // Jogos, Descobrir, Conquistas: a barra deles não tinha o ☰
+  const want = isRoot() ? 'menu' : 'chevl'; if (b.dataset.mi === want) return;
+  b.dataset.mi = want; b.replaceChildren(icon(want, 24));
+  b.setAttribute('aria-label', want === 'menu' ? 'Abrir a lista de servidores e conversas' : 'Voltar'); b.title = want === 'menu' ? 'Servidores e conversas' : 'Voltar';
+}
+
+// ---------- 7) membros em tela cheia ----------
+let memClose = null;
+function closeMembers(fromBack) { memClose?.(fromBack ? 'back' : undefined); }
+function openMembers() {
+  if (memClose) return;
+  if (!S.membersOpen) { S.membersOpen = true; renderMain(); }
+  root.classList.add('mob-mem');
+  const head = h('div#mmem-head.mscreen-head', h('button.ibtn.mscreen-back', { type: 'button', 'aria-label': 'Voltar', title: 'Voltar', onclick: () => close() }, icon('chevl', 26)), h('b', 'Membros'));
+  document.body.append(head);
+  const close = (how) => { if (memClose !== close) return; memClose = null; if (how !== 'back') unBack(); root.classList.remove('mob-mem'); head.remove(); };
+  memClose = close;
+  const unBack = backCloses(() => close('back'));
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.members-btn'); if (!b || !narrow.matches) return;
+  e.preventDefault(); e.stopImmediatePropagation(); openMembers();
+}, true);
+addEventListener('hashchange', () => closeMembers());
+narrow.addEventListener?.('change', () => { if (!narrow.matches) closeMembers(); });
+
+// ---------- 8) janelas como folha: alça e arrastar para fechar ----------
+function gripModals(list) {
+  if (!narrow.matches) return;
+  for (const n of list) for (const bd of n instanceof Element ? (n.matches('.backdrop') ? [n] : n.querySelectorAll?.(':scope > .backdrop') || []) : []) {
+    const m = bd.querySelector(':scope > .modal'); if (!m || m.querySelector(':scope > .sh-grip')) continue;
+    const grip = h('div.sh-grip', { 'aria-hidden': 'true' }, h('i'));
+    m.prepend(grip);
+    // fecha como um toque no fundo escurecido: a janela que pede confirmação (sticky) ignora e a folha volta ao lugar
+    dragToClose(grip, m, () => {
+      bd.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      setTimeout(() => { if (bd.isConnected && !bd.classList.contains('leaving')) { m.classList.remove('sh-dragged'); m.style.transform = ''; } }, 0);
+    });
+  }
+}
+const layerEl = document.getElementById('layer');
+if (layerEl) new MutationObserver((recs) => { for (const r of recs) gripModals(r.addedNodes); }).observe(layerEl, { childList: true });
 
 // ---------- 3) barra do topo que se ajusta ----------
 // ordem: os primeiros vão para o menu antes
@@ -108,7 +240,7 @@ function watch() {
   ro?.disconnect(); mo?.disconnect(); cur = t; if (!t) return;
   ro = new ResizeObserver(schedule); ro.observe(t);
   mo = new MutationObserver(schedule); mo.observe(t, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  schedule();
+  paintMenuBtn(); schedule();
 }
 new MutationObserver(watch).observe(document.body, { childList: true, subtree: true });
 watch();
@@ -118,17 +250,18 @@ let mnav = null, typing = false;
 const tab = (id, ic, label, fn) => h('button.mn-tab', { type: 'button', 'data-tab': id, 'aria-label': label, onclick: fn }, h('span.mn-ic', icon(ic, 22)), h('span.mn-l', label));
 function buildNav() {
   mnav = h('nav#mnav', { 'aria-label': 'Navegação' },
-    tab('servers', 'grid', 'Servidores', () => setOpen(!isOpen())),
-    tab('home', 'users', 'Amigos', () => { setOpen(false); go('@me'); }),
-    tab('games', 'gamepad', 'Jogos', () => { setOpen(false); go('@me', 'lfg'); }),
-    tab('inbox', 'inbox', 'Caixa', (e) => { setOpen(false); showInbox(e.currentTarget); }),
-    tab('me', 'user', 'Você', () => { setOpen(false); window.__lc?.openSettings?.('account'); }));
+    tab('servers', 'grid', 'Servidores', () => openList()),
+    tab('home', 'users', 'Amigos', () => mobileGo('#/@me')),
+    tab('games', 'gamepad', 'Jogos', () => mobileGo('#/@me/lfg')),
+    // Caixa e Você abrem por cima do que está na tela (lista ou outra tela): fechar volta para ela
+    tab('inbox', 'inbox', 'Caixa', (e) => showInbox(e.currentTarget)),
+    tab('me', 'user', 'Você', () => window.__lc?.openSettings?.('account')));
   document.body.append(mnav);
 }
 function syncNav() {
-  // numa conversa (com o campo de mensagem) a barra sai para dar espaço, como nos apps; a gaveta (☰ ou arrastar) traz de volta
-  const inChat = !!document.querySelector('#app #composer');
-  const show = narrow.matches && !!app() && !!S.me && !typing && (isOpen() || !inChat);
+  syncStack(); paintMenuBtn();
+  // a barra fica nas telas de cima (lista, Amigos, Jogos); numa conversa, sala ou outra tela por cima ela sai, como nos apps
+  const show = narrow.matches && !!app() && !!S.me && !typing && (isOpen() || isRoot());
   root.classList.toggle('has-mnav', show);
   if (!show) { if (mnav) mnav.hidden = true; return; }
   if (!mnav) buildNav();

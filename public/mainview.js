@@ -16,7 +16,7 @@ import { renderClips, releaseClips } from './clipsgallery.js';
 import { profileCard } from './card.js';
 import { convoState, safetyModal, unlockModal, setupModal, isVerified, keyChangedSinceVerify } from './e2ee.js';
 import { voice, live, whenLive, $, mergeUser, detached } from './gateway.js';
-import { go } from './nav.js';
+import { go, mobileGo } from './nav.js';
 import { chIcon } from './side.js';
 import { voiceAct, joinVoice } from './userbar.js';
 import { openUserProfile } from './usermenu.js';
@@ -103,7 +103,7 @@ export function renderMain() {
         h('button.ibtn.notif-btn', { title: 'Notificações', onclick: (e) => notifMenu(e, ch) }, icon('topbell')),
         !post && h('button.ibtn.pins-btn', { title: 'Mensagens fixadas', onclick: showPins }, icon('toppin')),
         // só na conversa direta: no servidor a aba Arquivos fica nos atalhos da lista de canais
-        dm && h('button.ibtn.files-btn', { title: 'Mídia, arquivos e links desta conversa', 'aria-label': 'Arquivos', onclick: () => { location.hash = `#/@me/${ch.id}/files`; } }, icon('file')),
+        dm && h('button.ibtn.files-btn', { title: 'Mídia, arquivos e links desta conversa', 'aria-label': 'Arquivos', onclick: () => { const to = `#/@me/${ch.id}/files`; if (!mobileGo(to)) location.hash = to; } }, icon('file')),
         !dm && h('button.ibtn.members-btn' + (S.membersOpen ? '.sel' : ''), { title: 'Lista de membros', onclick: () => { S.membersOpen = !S.membersOpen; renderMain(); } }, icon('users')),
         dm && h('button.ibtn.dmp-btn' + (S.prefs.dmPanel !== false ? '.sel' : ''), { title: S.prefs.dmPanel !== false ? 'Esconder o perfil' : 'Mostrar o perfil', onclick: () => { S.prefs.dmPanel = S.prefs.dmPanel === false; savePrefs(); renderMain(); } }, icon('dmprofile'))]);
   // sala de voz: a barra do topo fica junto com o palco (mesmo fundo) e o chat ocupa a altura toda ao lado, como no Discord

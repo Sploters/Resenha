@@ -24,20 +24,19 @@ html, body { overscroll-behavior: none; }
 /* ---------- celular ---------- */
 @media (max-width: 640px) {
   #app { position: relative; overflow: hidden; }
-  /* fundo escurecido atrás da gaveta: tocar nele fecha */
-  #nav-scrim { position: absolute; inset: 0; z-index: 29; background: rgba(0, 0, 0, .5); opacity: 0; pointer-events: none; transition: opacity .2s; }
-  #app.nav-open #nav-scrim { opacity: 1; pointer-events: auto; }
+  /* a lista de servidores e canais é uma tela inteira (mobile.js, telas empilhadas): sem fundo escurecido de gaveta */
+  #nav-scrim { display: none; }
   #app.nav-open #rail { box-shadow: none; }
   /* a lista fica acima da barra de servidores: o avatar do painel do usuário passa por cima dela (antes ficava escondido) */
-  #app.nav-open #side { box-shadow: 8px 0 24px rgba(0, 0, 0, .35); z-index: 32; }
-  /* "mostrar/ocultar lista de canais" não faz sentido com a gaveta: o ☰ já faz isso */
+  #app.nav-open #side { box-shadow: none; z-index: 32; }
+  /* "mostrar/ocultar lista de canais" não faz sentido no celular: a lista é a tela de cima */
   #hide-side { display: none !important; }
-  /* gaveta: a lista ocupa até quase a tela toda, sem passar dela */
-  #side { max-width: calc(100vw - 72px - 24px); }
+  /* a lista ocupa a tela toda ao lado da barra de servidores */
+  #side { max-width: none; }
 
-  /* barra do topo: botões no tamanho de dedo, sem apertar o nome */
+  /* barra do topo: botões no tamanho de dedo (44 px, o mínimo da Apple), sem apertar o nome */
   #topbar { gap: 2px; }
-  #topbar .ibtn { min-width: 36px; min-height: 36px; }
+  #topbar .ibtn { min-width: 44px; min-height: 44px; }
   #topbar > button, #topbar > div > button { flex: none; } /* botão não encolhe: se não couber, vai para o Mais (mobile.js) */
 
   /* mensagens: menos recuo, o texto aproveita a largura */
@@ -50,11 +49,15 @@ html, body { overscroll-behavior: none; }
   #composer textarea { font-size: 16px; } /* menos que 16 px: o iPhone dá zoom ao tocar */
   #attach-prev { overflow-x: auto; flex-wrap: nowrap; }
 
-  /* janelas: quase a tela toda, rolando por dentro, botões alcançáveis */
-  .backdrop > .modal { width: calc(100vw - 16px) !important; max-width: calc(100vw - 16px) !important; max-height: calc(var(--app-h, 100dvh) - 16px); }
+  /* janelas: folha presa embaixo, na largura toda, com alça (mobile.js); rolam por dentro e os botões ficam no alcance do
+     polegar. O fundo tem a altura da área visível: com o teclado aberto a folha sobe junto e não fica atrás dele */
+  .backdrop { align-items: flex-end; bottom: auto; height: var(--app-h, 100dvh); }
+  .backdrop > .modal { width: 100vw !important; max-width: 100vw !important; max-height: calc(var(--app-h, 100dvh) - 24px); border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); animation: sheet-in .22s cubic-bezier(.2, .8, .2, 1); transition: transform .2s; }
+  .backdrop.leaving > .modal { animation: sheet-out .16s ease-in forwards; }
   .modal .foot, .modal .actions { flex-wrap: wrap; }
-  .modal .btn { min-height: 40px; }
-  .menu .it { min-height: 40px; }
+  .modal .btn { min-height: 44px; }
+  .menu .it { min-height: 44px; }
   .popout { max-height: calc(var(--app-h, 100dvh) - 16px); overflow-y: auto; }
 
   /* inputs: 16 px para o iPhone não dar zoom ao focar */
@@ -116,11 +119,90 @@ html, body { overscroll-behavior: none; }
 
 /* celular: texto que cortava onde havia espaço (radar V10) */
 @media (max-width: 640px) {
-  /* gaveta de canais com a largura que cabe (294 px num celular de 390), não os 200 px do computador estreito */
-  #side { width: calc(100vw - 72px - 24px); }
+  /* lista de canais na largura toda ao lado da barra de servidores (318 px num celular de 390), não os 200 px do
+     computador estreito */
+  #side { width: calc(100vw - 72px); }
   /* botão da call: "Entrar na call · 0:03", sem o "Bora?" */
   .srv-cta .cta-bora { display: none; }
   /* Amigos: "Entrar" vira só o ícone verde e o subtítulo ganha a linha */
   .frow .f-join { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
   .frow .f-join .f-join-t { display: none; }
+}
+
+/* ---------- áreas seguras: notch, ilha e barra de gestos do iPhone (viewport-fit=cover no index.html) ----------
+   No computador o env() vale 0 e nada muda. Em pé, o topo do Safari já é da barra do navegador; no app da Tela de Início
+   e deitado, a folga vem daqui */
+#app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (max-width: 640px) {
+  #app { margin-top: env(safe-area-inset-top); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top)); }
+  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
+  #app.hide-side #side { width: calc(100vw - 72px); }
+}
+
+/* ---------- alvos de toque com 44 px no celular (Apple: 44 pt; Material: 48 dp) ---------- */
+@media (max-width: 640px) {
+  /* o visual novo (v2.css) dá 38 px às linhas de canal com um seletor mais forte: este vence nos dois */
+  #side .ch, :root:not(.classic) #side-list.srv-list .ch { min-height: 44px; }
+  /* Notificações do canal (opções) e o botão Mensagem do perfil */
+  .ncard .ntile, .ncard .nc-radio, .ncard .nc-note.link { min-height: 44px; }
+  .popout.as-sheet .btn { min-height: 44px; }
+  #side .srv-cbtn, #side .sh-btn, #side .dm-sort { min-width: 44px; min-height: 44px; }
+  #side .side-tools .st-btn { min-height: 44px; }
+  /* "Criar canal" (+ da categoria): o desenho continua pequeno, a área de toque cresce em volta */
+  #side .add { position: relative; }
+  #side .add::after { content: ''; position: absolute; inset: -12px; }
+  .pbar .ibtn { min-width: 44px; min-height: 44px; }
+  #dm-q { min-height: 40px; }
+}
+
+/* ---------- folha inferior (sheet.js): menus, painéis e folhas novas no celular ---------- */
+.sheet-scrim { position: fixed; inset: 0; z-index: 93; background: rgba(0, 0, 0, .5); animation: fade .15s; }
+.sheet-scrim.leaving { opacity: 0; transition: opacity .15s; }
+.menu.as-sheet, .popout.as-sheet, .sheet {
+  position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important;
+  width: auto !important; min-width: 0 !important; max-width: none !important; max-height: min(90dvh, calc(var(--app-h, 100dvh) - 24px)) !important;
+  border-radius: 16px 16px 0 0 !important; padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  overflow-y: auto !important; overscroll-behavior: contain; z-index: 95; background: var(--bg-float);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, .4); transform-origin: 50% 100% !important;
+  animation: sheet-in .22s cubic-bezier(.2, .8, .2, 1) !important; transition: transform .2s;
+}
+.menu.as-sheet { padding-top: 0; font-size: 16px; }
+.menu.as-sheet .it { min-height: 48px; padding-left: 12px; padding-right: 12px; }
+.as-sheet.leaving, .sheet.leaving { animation: sheet-out .16s ease-in forwards !important; pointer-events: none; }
+/* arrastada para baixo: sai de onde o dedo soltou, sem voltar para o lugar antes */
+.as-sheet.sh-dragged.leaving, .sheet.sh-dragged.leaving, .modal.sh-dragged { animation: none !important; transform: translateY(100%) !important; transition: transform .16s ease-in; }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+.sh-grip { display: none; }
+.as-sheet > .sh-grip, .sheet .sh-grip, .backdrop > .modal > .sh-grip { display: flex; justify-content: center; align-items: center; height: 24px; flex: none; touch-action: none; cursor: grab; }
+.as-sheet > .sh-grip { position: sticky; top: 0; z-index: 1; background: inherit; margin: 0 -8px; }
+.sh-grip i { width: 36px; height: 5px; border-radius: 3px; background: var(--text-muted); opacity: .45; }
+.sheet { display: flex; flex-direction: column; overflow: hidden !important; }
+.sheet .sh-head { flex: none; touch-action: none; }
+.sheet .sh-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 6px 16px; }
+.sheet .sh-title b { font-size: 17px; }
+.sheet .sh-x { width: 44px; height: 44px; }
+.sheet .sh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
+
+/* ---------- tela cheia com ‹ Voltar (sheet.js screen(), membros do servidor) ---------- */
+.mscreen { position: fixed; inset: 0; z-index: 92; display: flex; flex-direction: column; background: var(--bg-pri);
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); animation: mscreen-in .22s cubic-bezier(.2, .8, .2, 1); }
+.mscreen.leaving { animation: mscreen-out .16s ease-in forwards; pointer-events: none; }
+@keyframes mscreen-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes mscreen-out { to { transform: translateX(100%); } }
+.mscreen-head { display: flex; align-items: center; gap: 4px; height: 52px; flex: none; padding: 0 12px 0 4px; background: var(--bg-pri); box-shadow: 0 1px 0 rgba(0, 0, 0, .25); color: var(--text-strong, #fff); }
+.mscreen-head b { font-size: 17px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mscreen-back { width: 44px; height: 44px; flex: none; }
+.mscreen-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#mmem-head { position: fixed; top: 0; left: 0; right: 0; z-index: 41; height: calc(52px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+@media (max-width: 640px) {
+  html.mob-mem #members { display: block !important; position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 0; right: 0; bottom: 0; z-index: 41;
+    width: auto; padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; animation: mscreen-in .22s cubic-bezier(.2, .8, .2, 1); }
+  html.mob-mem #mmem-head { animation: mscreen-in .22s cubic-bezier(.2, .8, .2, 1); }
+}
+
+/* ---------- menos movimento (pedido do sistema): folhas e telas aparecem sem deslizar ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .as-sheet, .sheet, .sheet-scrim, .mscreen, #mmem-head, html.mob-mem #members, .backdrop > .modal { animation: none !important; transition: none !important; }
+  #side, #rail { transition: none !important; }
 }

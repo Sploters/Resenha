@@ -1,6 +1,7 @@
 import { h, icon, EMOJIS, setHour12, plainTs, whenGone } from './util.js';
 import { originAt, originFrom, leave } from './motion.js';
 import { backCloses } from './backclose.js';
+import { asSheet, sheetMode } from './sheet.js';
 import { themeDef, paintTheme, SOLID_THEMES, adaptColor } from './themes.js';
 import { openViewer } from './viewer.js';
 import { quietNow } from './quiet.js';
@@ -450,7 +451,7 @@ export function promptBox(title, label, value = '', okLabel = 'Salvar') {
 // havia menu/emoji aberto quando o Esc foi apertado? (lido antes de closeFloating fechar; aí o Esc é só do menu)
 let escFloat = false;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') escFloat = !!layer()?.querySelector('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)'); }, true); // .pinned: painel que abriu uma janela por cima (ex.: soundboard → atalho de um som) e fica até ela fechar
-export function closeFloating() { layer().querySelectorAll('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)').forEach(e => leave(e, e.classList.contains('menu') ? 120 : 160)); } // voltam para onde foram abertos
+export function closeFloating() { layer().querySelectorAll('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)').forEach(e => { e.__unBack?.(); leave(e, e.classList.contains('menu') ? 120 : 160); }); } // voltam para onde foram abertos (folha do celular: sai do histórico na hora, sheet.js)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.menu,.popout:not(.static):not(.pinned),.emoji-picker,[data-keepfloat]')) closeFloating(); }, true); // prévias (.static) não seguram menus abertos; [data-keepfloat]: botão que abre o próprio painel ao passar o mouse (o clique nele decide)
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFloating(); }); // o visualizador de imagens trata o próprio Esc
 // (sem fechar no blur: o menu continua aberto ao dar alt+tab)
@@ -499,6 +500,7 @@ export function menu(e, items, opts = {}) {
   if (opts.cls) root.classList.add(...opts.cls.split(' ')); // opts.cls: visual próprio (ex.: 'gmenu', o menu do servidor)
   if (opts.width) root.style.width = Math.round(opts.width) + 'px'; // opts.width: mesma largura de quem abriu
   place(root, e.clientX, e.clientY);
+  if (sheetMode()) asSheet(root, () => { root.__unBack?.(); leave(root, 120); }); // celular: folha inferior (sheet.js)
   if (menuHooks.length) { menuHooks.forEach(f => { try { f('open', e); } catch { } }); whenGone(root, () => { if (!picked) menuHooks.forEach(f => { try { f('abandoned', e); } catch { } }); }); }
   return root; // quem abriu pode saber quando o menu fechou (ex.: a seta do nome do servidor, side.js)
 }
@@ -510,6 +512,7 @@ export function popout(anchor, node, side = 'right') {
   el.style.left = Math.max(8, Math.min(x, innerWidth - w.width - 8)) + 'px';
   el.style.top = Math.max(8, Math.min(r.top, innerHeight - w.height - 8)) + 'px';
   originFrom(el, anchor); // cresce a partir do botão que abriu
+  if (sheetMode()) asSheet(el, () => { el.__unBack?.(); leave(el, 160); }); // celular: folha inferior (sheet.js)
   return el;
 }
 // Emojis do painel em blocos de 5 linhas com content-visibility: só o que aparece é diagramado e desenhado. Antes,
