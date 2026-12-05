@@ -111,6 +111,18 @@ try {
   s = await st(p);
   const menuGone = await p.evaluate(() => !document.querySelector('.menu:not(.leaving)') && !document.querySelector('.sheet-scrim:not(.leaving)'));
   ok(menuGone && !s.open && s.kind === 'guild' && s.over === 1, '6) voltar do celular fecha só a folha', { menuGone, s });
+  // 6) painel de GIF e emoji do campo: abre ao toque como folha (o toque não pode abrir e fechar na hora); tocar fora
+  // fecha; tirado da tela por outro caminho, o fundo escurecido sai junto
+  await p.tap('#composer .extras-btn'); await sleep(500);
+  const cx = await p.evaluate(() => { const e = document.querySelector('.cx-popout:not(.leaving)'); return e && { sheet: e.classList.contains('as-sheet'), scrims: document.querySelectorAll('.sheet-scrim:not(.leaving)').length }; });
+  ok(cx?.sheet && cx.scrims === 1, '6) painel de GIF e emoji abre ao toque como folha', cx);
+  await p.tap('.sheet-scrim'); await sleep(500);
+  const cx2 = await p.evaluate(() => ({ pop: !!document.querySelector('.cx-popout:not(.leaving)'), scrims: document.querySelectorAll('.sheet-scrim').length, over: history.state?.lcOver }));
+  ok(!cx2.pop && cx2.scrims === 0 && cx2.over === 1, '6) tocar fora fecha o painel e o fundo', cx2);
+  await p.tap('#composer .extras-btn'); await sleep(500);
+  await p.evaluate(() => document.querySelector('.cx-popout')?.remove()); await sleep(600);
+  const cx3 = await p.evaluate(() => ({ scrims: document.querySelectorAll('.sheet-scrim').length, over: history.state?.lcOver }));
+  ok(cx3.scrims === 0 && cx3.over === 1, '6) painel tirado da tela por outro caminho: fundo e histórico saem juntos', cx3);
   // 7) janela presa embaixo; arrastar a alça fecha
   await p.evaluate(async () => { const st = await window.__lc.import('state.js'); const u = await window.__lc.import('util.js'); window.__m = st.modal('Criar servidor', 'Teste', u.h('label.f', 'Nome', u.h('input', { value: 'x' })), [{ label: 'Cancelar', cls: 'grey' }, { label: 'Criar' }]); }); await sleep(500);
   const md = await p.evaluate(() => { const m = document.querySelector('.backdrop:not(.leaving) > .modal'), r = m?.getBoundingClientRect(), g = m?.querySelector('.sh-grip')?.getBoundingClientRect(); return m && { b: Math.round(r.bottom), w: Math.round(r.width), grip: g && { x: g.left + g.width / 2, y: g.top + g.height / 2 } }; });

@@ -4,7 +4,7 @@
 //   asSheet() transforma em folha um menu ou um painel (popout) que já foi aberto; sheet() abre uma folha nova.
 // - Tela cheia: cabeçalho com ‹ Voltar e título; o voltar do celular também fecha (screen()).
 // Nunca abre uma folha por cima de outra: a nova fecha a anterior (closeFloating, em state.js).
-import { h, icon, whenGone } from './util.js';
+import { h, icon } from './util.js';
 import { backCloses } from './backclose.js';
 
 export const sheetMode = () => innerWidth <= 640;
@@ -32,14 +32,19 @@ export function dragToClose(handle, el, close) {
   handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
 }
 
+// a folha começou a sair (classe .leaving da animação de saída) ou foi tirada da tela: chama fn uma vez. Observador
+// próprio: o whenGone (util.js) guarda uma função só por elemento, e quem abriu o menu pode já ter registrado a dele
+function onLeave(el, fn) {
+  let done = false;
+  const mo = new MutationObserver(() => { if (done || (el.isConnected && !el.classList.contains('leaving'))) return; done = true; mo.disconnect(); fn(); });
+  mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+  if (el.parentNode) mo.observe(el.parentNode, { childList: true });
+}
 // fundo escurecido atrás da folha; some junto com ela
 function scrimFor(el, onTap) {
   const s = h('div.sheet-scrim', { onclick: onTap });
   el.before(s);
-  const off = () => { if (!s.isConnected) return; if (reduced()) return s.remove(); s.classList.add('leaving'); setTimeout(() => s.remove(), 180); };
-  whenGone(el, off);
-  // a folha começou a sair (classe .leaving da animação de saída): o fundo sai junto, não depois
-  new MutationObserver((_, mo) => { if (el.classList.contains('leaving')) { mo.disconnect(); off(); } }).observe(el, { attributes: true, attributeFilter: ['class'] });
+  onLeave(el, () => { if (!s.isConnected) return; if (reduced()) return s.remove(); s.classList.add('leaving'); setTimeout(() => s.remove(), 180); });
   return s;
 }
 
@@ -53,7 +58,7 @@ export function asSheet(el, close) {
   scrimFor(el, close);
   // voltar do celular fecha a folha; fechada por outro caminho, sai do histórico na hora (state.js chama el.__unBack)
   const unBack = backCloses(close);
-  el.__unBack = unBack; whenGone(el, () => unBack());
+  el.__unBack = unBack; onLeave(el, () => unBack());
   return el;
 }
 
@@ -76,7 +81,7 @@ export function sheet(content, { title, onClose, cls } = {}) {
   scrimFor(el, () => close());
   const unBack = backCloses(() => close('back'));
   const onEsc = (e) => { if (e.key === 'Escape' && !closed) { e.preventDefault(); close(); } };
-  document.addEventListener('keydown', onEsc); whenGone(el, () => { document.removeEventListener('keydown', onEsc); unBack(); });
+  document.addEventListener('keydown', onEsc); onLeave(el, () => { document.removeEventListener('keydown', onEsc); if (!closed) { closed = true; unBack(); } });
   return { el, close: () => close() };
 }
 
@@ -96,6 +101,6 @@ export function screen(title, content, { onClose, cls } = {}) {
     body);
   document.getElementById('layer').append(el);
   const unBack = backCloses(() => close('back'));
-  whenGone(el, () => unBack());
+  onLeave(el, () => { if (!closed) { closed = true; unBack(); } });
   return { el, body, close: () => close() };
 }
