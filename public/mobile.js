@@ -20,7 +20,7 @@ import { S, menu, savePrefs, closeFloating } from './state.js';
 import { setMobileNav } from './nav.js';
 import { showInbox, inboxBadge } from './inbox.js';
 import { renderMain } from './mainview.js';
-import { backCloses, unwindTo, topDepth, navBusy, guardForward } from './backclose.js';
+import { backCloses, unwindTo, topDepth, navBusy, tidyHistory } from './backclose.js';
 import { dragToClose } from './sheet.js';
 
 const narrow = matchMedia('(max-width: 640px)');
@@ -144,8 +144,8 @@ function syncStack() {
   if (!isOpen() && !screens.length && !topDepth()) pushScreen();
   else if (isOpen() && screens.length) openList();
 }
-// avançar (arrastar da borda direita no Safari) para uma tela que já saiu: volta para a de agora
-guardForward(() => narrow.matches);
+// sem entradas sobrando no histórico do celular (camada trocada por outra; avançar do Safari para uma tela que já saiu)
+tidyHistory(() => narrow.matches);
 // botão do topo: ☰ nas telas de cima (abre a lista), ‹ nas outras (volta). No computador ele nem aparece (extra2.css)
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('#topbar .menu-btn'); if (!b || !narrow.matches) return;
