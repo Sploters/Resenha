@@ -56,8 +56,21 @@ ok((await gb.wait('STREAM_VIEWERS', d => d.viewers.length === 0)).streamer_id ==
 // espera a confirmação da própria alice (o servidor já processou); a fila do bob pode ter um VOICE_STATE antigo com screen
 ga.send('VOICE_STATE', { screen: true }); await ga.wait('VOICE_STATE', d => d.user_id === ra.user.id && d.screen);
 gb.send('STREAM_WATCH', { target: ra.user.id, watching: true }); await ga.wait('STREAM_VIEWERS', d => d.viewers.length === 1);
+// ---- painel Desempenho de quem assiste: o resumo do envio de quem transmite, pelo servidor e só na mesma sala ----
+const chega = (p) => p.then(() => true, () => false);
+gb.send('PERF_HOST_ASK', { to: ra.user.id });
+ok((await ga.wait('PERF_HOST_ASK', d => d.from === rb.user.id)).from === rb.user.id, 'o pedido de bob chega a quem transmite');
+ga.send('PERF_HOST', { to: rb.user.id, h: { client: 'app', capture: 'wgc', fpsCap: 48, hdr: false, gpu: 'X'.repeat(300), obj: { a: 1 }, lista: [1], '<b>': 1 } });
+const ph = await gb.wait('PERF_HOST', d => d.from === ra.user.id);
+ok(ph.h.client === 'app' && ph.h.capture === 'wgc' && ph.h.fpsCap === 48 && ph.h.hdr === false && ph.h.gpu.length === 100 && !('obj' in ph.h) && !('lista' in ph.h) && !('<b>' in ph.h), 'bob recebe o resumo só com valores simples e curtos');
+gb.send('PERF_HOST', { to: ra.user.id, h: { client: 'navegador' } });
+ok(!(await chega(ga.wait('PERF_HOST', null, 300))), 'quem não está transmitindo não manda resumo');
+gb.send('PERF_HOST_ASK', { to: rb.user.id });
+ok(!(await chega(gb.wait('PERF_HOST_ASK', null, 300))), 'pedir a si mesmo não chega a ninguém');
 gb.send('VOICE_LEAVE', {});
 ok((await ga.wait('STREAM_VIEWERS', d => d.viewers.length === 0)).viewers.length === 0, 'sair da sala remove o espectador');
+gb.send('PERF_HOST_ASK', { to: ra.user.id });
+ok(!(await chega(ga.wait('PERF_HOST_ASK', null, 300))), 'fora da sala de voz o pedido não chega');
 
 // ---- tradução ----
 const info = await call(ta, 'GET', '/translate/info');

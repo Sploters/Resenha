@@ -1059,6 +1059,18 @@ const remote = createRemote({
   sendUser: (uid, type, d) => { const c = currentVoice(uid), st = c && voice.get(c).get(uid); if (st?.ws?.readyState === 1) send(st.ws, type, d); else dispatch([uid], type, d); },
 });
 function currentVoice(uid) { for (const [cid, m] of voice) if (m.has(uid)) return cid; return null; }
+// resumo do envio de quem transmite (painel Desempenho de quem assiste): só um objeto raso de valores simples e curtos
+// (texto até 100 caracteres, número, sim/não ou nulo; até 24 campos). O resto é descartado
+function flatInfo(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(o).slice(0, 24)) {
+    if (!/^[a-zA-Z0-9]{1,20}$/.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 100);
+    else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || v === null) out[k] = v;
+  }
+  return out;
+}
 // A conexão em tempo real de quem está na sala caiu. A voz e a transmissão NÃO passam por ela (vão direto ao SFU, por
 // UDP) e seguem funcionando: a pessoa fica na sala por VOICE_GRACE_MS esperando a conexão nova pedir VOICE_RESUME. Antes
 // saía na hora: para os outros ela sumia e voltava (voz cortada, transmissão encerrada), mesmo que a queda durasse 1 s.
@@ -1107,6 +1119,7 @@ const WS_RATE = {
   VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
   TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_WHISPER: [4, 12], VOICE_TEAM: [4, 12], VOICE_HAND: [2, 10], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
   REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], WATCH: [12, 40],
+  PERF_HOST_ASK: [1, 4], PERF_HOST: [4, 12],
 };
 const WS_ALL = [300, 600];
 // tipos em que só importa o último valor: passando do limite, o último pedido é guardado e aplicado depois (o estado
@@ -1309,6 +1322,15 @@ wss.on('connection', (ws) => {
           if (d.watching) set.add(uid); else set.delete(uid);
           if (set.size) watchers.set(k, set); else watchers.delete(k);
           pushViewers(c, target);
+          break;
+        }
+        case 'PERF_HOST_ASK': case 'PERF_HOST': { // painel Desempenho de quem assiste: pede (ASK) e manda o resumo do envio de quem transmite
+          const c = currentVoice(uid); if (!c) return;
+          const room = voice.get(c), other = String(d.to || '');
+          if (other === uid || !room.has(other) || room.get(uid).ws !== ws) return; // os dois na mesma sala, deste aparelho
+          if (msg.t === 'PERF_HOST_ASK') { if (room.get(other).screen && !otherTeam(room.get(uid), room.get(other))) send(room.get(other).ws, 'PERF_HOST_ASK', { from: uid }); break; }
+          const h = room.get(uid).screen ? flatInfo(d.h) : null; // só quem está transmitindo manda
+          if (h) send(room.get(other).ws, 'PERF_HOST', { from: uid, h });
           break;
         }
         case 'ROOM_ACT': { // abre/fecha a lousa ou o editor de código para a sala toda

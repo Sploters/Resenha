@@ -1,6 +1,7 @@
 // Painel "Desempenho" da transmissão (jogar junto e controle remoto), para quem transmite e para quem joga/assiste.
 // Uma vez por segundo lê os contadores do navegador (getStats) e, com jogadores, o eco de comando (REMOTE_PING/PONG pelo
-// mesmo caminho dos comandos). Cada número diz de onde vem:
+// mesmo caminho dos comandos); sem jogar, pede o resumo de quem transmite a cada 2 s (PERF_HOST_ASK, só na mesma sala de
+// voz). Cada número diz de onde vem:
 //  - medido: contador do navegador/programa ou tempo cronometrado aqui;
 //  - estimado: conta a partir de números medidos (ex.: ida = metade da ida e volta);
 //  - anfitrião: medido no PC de quem transmite e mandado no eco (o relógio dele, não o daqui).
@@ -8,10 +9,11 @@
 import { h, icon } from './util.js';
 import { S, toast, user } from './state.js';
 import { voice } from './gateway.js';
-import { perf, myPlay, playersOf, sessionsForPing, sendPing } from './remote.js';
+import { captureMode } from './voice.js';
+import { perf, myPlay, playersOf, sessionsForPing, sendPing, askHost } from './remote.js';
 
 const KEEP = 120; // amostras (1 por segundo)
-let panel = null, timer = 0, target = null, samples = [], prev = new Map(), rvfc = null;
+let panel = null, timer = 0, target = null, samples = [], prev = new Map(), rvfc = null, askN = 0;
 const nm = (uid) => user(uid)?.display_name || user(uid)?.username || '?';
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const pct = (a, q) => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null; };
@@ -70,11 +72,53 @@ async function viewerSample(uid, now) {
     const a = perf.rtt.get(s.id) || []; out.cmdRtt = pct(a.slice(-30).map(x => x.ms), .5); out.cmdRtt95 = pct(a.slice(-30).map(x => x.ms), .95); out.cmdN = a.length;
     const hi = perf.host.get(s.id); if (hi && now - hi.at < 5000) out.hostInfo = hi.h;
   }
+  if (!out.hostInfo) { const hi = perf.hostOf.get(uid); if (hi && now - hi.at < 5000) out.hostInfo = hi.h; } // só assistindo: veio pelo pedido do painel
   // captura -> exibição: o Chromium não expõe o horário de captura do quadro aqui (abs-capture-time não chega pelo SFU),
   // então é a soma do que foi medido em cada ponta: codificação + metade do RTT de cada um ao servidor + buffer + decodificação
   const hI = out.hostInfo;
   if (hI?.encMs != null && hI.rtt != null && out.rtt != null && out.jbMs != null && out.decMs != null) out.glassEst = hI.encMs + hI.rtt / 2 + out.rtt / 2 + out.jbMs + out.decMs;
   return out;
+}
+// de onde sai a transmissão (no PC de quem transmite): app ou navegador, sistema, método de captura, o que é capturado,
+// placa de vídeo e HDR. A placa vem do programa nativo; sem ele, é a que o navegador usa (WebGL), que num notebook com duas
+// placas pode não ser a do jogo. HDR: o navegador diz se a tela está em alto alcance dinâmico (não vê o Auto HDR do jogo)
+let gpuName, osVer;
+function webglGpu() {
+  if (gpuName !== undefined) return gpuName;
+  gpuName = null;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    // "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 (0x00002206) Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "NVIDIA GeForce RTX 3080"
+    const r = String(gl?.getParameter(ext?.UNMASKED_RENDERER_WEBGL) || ''), m = r.match(/^ANGLE \([^,]*, (.+?)(?: \(0x[0-9a-f]+\))?(?: Direct3D[^,]*)?(?:, [^,]*)?\)$/i);
+    if (ext) gpuName = (m ? m[1] : r).trim().slice(0, 100) || null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch { }
+  return gpuName;
+}
+async function osName() {
+  if (osVer !== undefined) return osVer;
+  const ua = navigator.userAgentData, s = navigator.userAgent;
+  osVer = ua?.platform || (/Windows/.test(s) ? 'Windows' : /Android/.test(s) ? 'Android' : /iPhone|iPad/.test(s) ? 'iOS' : /Mac OS/.test(s) ? 'macOS' : /Linux/.test(s) ? 'Linux' : null);
+  if (osVer === 'Windows' && ua?.getHighEntropyValues) { // versão da plataforma 13+ = Windows 11
+    try { const v = parseInt((await ua.getHighEntropyValues(['platformVersion'])).platformVersion, 10); if (v >= 13) osVer = 'Windows 11'; else if (v > 0) osVer = 'Windows 10'; } catch { }
+  }
+  return osVer;
+}
+function browserName() {
+  const bs = navigator.userAgentData?.brands || [], b = bs.find(x => !/Not.?A.?Brand|Chromium/i.test(x.brand)) || bs.find(x => /Chromium/.test(x.brand));
+  if (b) return `${b.brand} ${b.version}`.slice(0, 40);
+  const m = navigator.userAgent.match(/(Firefox|Edg|Chrome|Safari)\/(\d+)/); return m ? `${m[1] === 'Edg' ? 'Edge' : m[1]} ${m[2]}` : null;
+}
+export async function hostEnv() {
+  const n = voice.native, nat = !!(n && !n.pending), vt = voice.screen?.getVideoTracks?.()[0];
+  return {
+    client: window.lcDesktop ? 'app' : 'navegador', browser: browserName(), os: await osName(),
+    capture: nat ? (n.method || n.stats?.m || null) : voice.screen ? 'chromium' : null, capMode: window.lcDesktop ? captureMode(voice.prefs) : null,
+    surface: vt?.getSettings?.().displaySurface || null, fullscreen: typeof n?.stats?.fs === 'boolean' ? n.stats.fs : null,
+    repeats: nat && Number.isFinite(n.stats?.repeats) ? n.stats.repeats : null,
+    gpu: (nat && n.gpu) || webglGpu(), gpuFrom: nat && n.gpu ? 'nativo' : 'navegador',
+    hdr: typeof matchMedia === 'function' ? matchMedia('(dynamic-range: high)').matches : null,
+  };
 }
 // quem transmite: o que SAI (Chromium ou programa nativo) e os jogadores
 export async function hostSample(now = performance.now(), tag = 'painel') { // tag: quem lê (o painel e o eco têm cada um o seu "último valor")
@@ -101,13 +145,24 @@ export async function hostSample(now = performance.now(), tag = 'painel') { // t
       .map(r => ({ rid: r.rid || '0', w: r.frameWidth || 0, h: r.frameHeight || 0, fps: r.framesPerSecond ?? 0, active: r.active, limit: r.qualityLimitationReason, targetKbps: r.targetBitrate ? Math.round(r.targetBitrate / 1000) : null, encoded: r.framesEncoded, sent: r.framesSent, encodeSecs: r.totalEncodeTime, pli: r.pliCount, nack: r.nackCount, huge: r.hugeFramesSent }));
   }
   if (voice.tunnel) { out.rtt = voice.tunnel.rtt; out.via = 'Conexão do site (sem ligação direta)'; }
+  Object.assign(out, await hostEnv());
   out.players = playersOf(S.me.id).map(p => { const a = perf.rtt.get(p.id) || [], c = perf.inputs.get(p.id); return { slot: p.slot, name: nm(p.controller), cmdRtt: r1(pct(a.slice(-30).map(x => x.ms), .5)), cmdRtt95: r1(pct(a.slice(-30).map(x => x.ms), .95)), cmdPerS: c ? c.rate : null }; });
   return out;
 }
 // resumo que vai no eco para o painel de quem joga (números medidos no PC de quem transmite)
-export async function hostSummary() { const s = await hostSample(performance.now(), 'eco'); return { path: s.path, fpsCap: r1(s.fpsCap), fpsOut: r1(s.fpsOut), encMs: r1(s.encMs), rtt: r1(s.rtt), kbps: Math.round(s.kbps || 0) || null, w: s.w, h: s.h, encoder: s.encoder ? String(s.encoder).slice(0, 60) : null }; }
+export async function hostSummary() { const s = await hostSample(performance.now(), 'eco'); return { path: s.path, fpsCap: r1(s.fpsCap), fpsOut: r1(s.fpsOut), encMs: r1(s.encMs), rtt: r1(s.rtt), kbps: Math.round(s.kbps || 0) || null, w: s.w, h: s.h, encoder: s.encoder ? String(s.encoder).slice(0, 60) : null, hwEncoder: s.hwEncoder ?? null,
+  client: s.client, browser: s.browser, os: s.os, capture: s.capture, capMode: s.capMode, surface: s.surface, fullscreen: s.fullscreen, repeats: s.repeats, gpu: s.gpu, gpuFrom: s.gpuFrom, hdr: s.hdr }; }
 
-const TAG = { m: ['medido', 'Contador do navegador ou do programa, ou tempo cronometrado aqui'], e: ['estimado', 'Calculado a partir de números medidos'], a: ['anfitrião', 'Medido no PC de quem transmite e mandado pelo eco de comando'] };
+const TAG = { m: ['medido', 'Contador do navegador ou do programa, ou tempo cronometrado aqui'], e: ['estimado', 'Calculado a partir de números medidos'], a: ['anfitrião', 'Medido no PC de quem transmite e mandado a você pelo servidor (eco de comando ou pedido do painel)'] };
+const CAPL = { wgc: 'WGC (programa nativo)', dxgi: 'DXGI (programa nativo)', chromium: 'Chromium' }, SURF = { monitor: 'Tela inteira', window: 'Janela', browser: 'Aba do navegador' };
+const yn = (v) => v === true ? 'sim' : v === false ? 'não' : null;
+// de onde sai a transmissão: as mesmas linhas no painel de quem transmite (tag m) e no de quem assiste (tag a)
+const envRows = (o, tag) => [
+  row('App ou navegador', o.client === 'app' ? 'App de computador' : o.client === 'navegador' ? 'Navegador' + (o.browser ? ` (${o.browser})` : '') : null, '', tag), row('Sistema', o.os, '', tag),
+  row('Método de captura', o.capture ? (CAPL[o.capture] || o.capture) + (o.capMode && o.capMode !== 'auto' ? ` · escolhido: ${o.capMode}` : '') : null, '', tag),
+  row('O que é capturado', SURF[o.surface] || o.surface, '', tag), row('Jogo em tela cheia', yn(o.fullscreen), '', tag, 'Visto pelo programa nativo'),
+  row('Placa de vídeo', o.gpu ? o.gpu + (o.gpuFrom === 'navegador' ? ' (a que o navegador usa)' : '') : null, '', tag),
+  row('Tela em HDR', yn(o.hdr), '', tag, 'Segundo o navegador; não mostra o Auto HDR do jogo'), row('Quadros repetidos', o.repeats, '', tag, 'Quadros reenviados pelo programa nativo com a tela parada')];
 const row = (label, v, unit, tag, hint) => h('div.pf-row', { title: hint || '' }, h('span.pf-l', label), h('b.pf-v', v == null || v === '' ? '—' : typeof v === 'number' ? (Number.isInteger(v) ? v : r1(v)) + (unit || '') : v), h('i.pf-t.' + tag, { title: TAG[tag][1] }, TAG[tag][0]));
 const sec = (t, ...kids) => h('section.pf-sec', h('h5', t), ...kids);
 function render(x) {
@@ -121,6 +176,7 @@ function render(x) {
         row('Resolução', x.w ? `${x.w}×${x.h}` : null, '', 'm'), row('Bitrate', x.kbps != null ? (x.kbps >= 1000 ? r1(x.kbps / 1000) + ' Mbps' : Math.round(x.kbps) + ' kbps') : null, '', 'm'),
         x.limit && x.limit !== 'none' ? row('Limitado por', x.limit === 'cpu' ? 'processador' : x.limit === 'bandwidth' ? 'banda' : x.limit, '', 'm') : null),
       sec('Rede', row('RTT ao servidor', x.rtt, ' ms', 'm', 'Ida e volta da mídia até o servidor de voz (ICE)'), row('Transporte', x.via, '', 'm')),
+      sec('Captura', ...envRows(x, 'm')),
       sec('Jogadores', ...(x.players.length ? x.players.flatMap(p => [row(`P${p.slot} ${p.name} · comando`, p.cmdRtt != null ? `${r1(p.cmdRtt)} ms · p95 ${r1(p.cmdRtt95)}` : null, '', 'm', 'Eco pelo mesmo caminho dos comandos: você → servidor → jogador → servidor → você'), row(`P${p.slot} · comandos/s`, p.cmdPerS, '', 'm')]) : [h('p.pf-empty', 'Ninguém jogando agora.')])));
   } else {
     const hI = x.hostInfo || {};
@@ -133,15 +189,16 @@ function render(x) {
         row('Codec · resolução', x.codec ? `${x.codec} · ${x.w}×${x.h}` : null, '', 'm'), row('Bitrate', x.kbps != null ? (x.kbps >= 1000 ? r1(x.kbps / 1000) + ' Mbps' : Math.round(x.kbps) + ' kbps') : null, '', 'm'),
         row('Captura → exibição (mínimo)', x.glassEst, ' ms', 'e', 'Piso: soma do que foi medido (codificação + metade do RTT de cada um ao servidor + buffer + decodificação). Não inclui a espera da captura nem a da tela; no teste de referência o real ficou 12 a 14 ms acima')),
       sec('Rede', row('RTT ao servidor', x.rtt, ' ms', 'm'), row('Jitter', x.jitter, ' ms', 'm'), row('Perda', x.loss, '%', 'm'), row('Transporte', x.via, '', 'm')),
-      sec('Quem transmite', row('Caminho', hI.path === 'nativo' ? 'Programa nativo' : hI.path === 'chromium' ? 'Chromium' : null, '', 'a'), row('FPS capturados', hI.fpsCap, '', 'a'), row('FPS enviados', hI.fpsOut, '', 'a'),
+      sec('Quem transmite', ...envRows(hI, 'a'), row('Caminho', hI.path === 'nativo' ? 'Programa nativo' : hI.path === 'chromium' ? 'Chromium' : null, '', 'a'), row('FPS capturados', hI.fpsCap, '', 'a'), row('FPS enviados', hI.fpsOut, '', 'a'),
         row('Codificação', hI.encMs, ' ms', 'a'), row('Codificador', hI.encoder, '', 'a'), row('RTT dele ao servidor', hI.rtt, ' ms', 'a'),
-        x.cmdRtt == null ? h('p.pf-empty', 'Os números de quem transmite chegam pelo eco de comando: só enquanto você joga.') : null));
+        !x.hostInfo ? h('p.pf-empty', 'Pedindo os números a quem transmite (a cada 2 s). Se não chegarem, quem transmite está com uma versão antiga do site ou do app.') : null));
   }
 }
 async function tick() {
   if (!panel?.isConnected) return stop();
   const now = performance.now();
   for (const s of sessionsForPing()) sendPing(s.id);
+  if (target !== S.me.id && myPlay(target)?.state !== 'active' && askN++ % 2 === 0) askHost(target); // só assistindo: pede o resumo de quem transmite
   const x = target === S.me.id ? await hostSample(now) : await viewerSample(target, now);
   x.at = Date.now(); samples.push(x); if (samples.length > KEEP) samples.shift();
   render(x);
@@ -170,11 +227,12 @@ function copyText() {
   const last = samples.at(-1) || {}, sm = summary();
   const lines = [`Resenha · ${panel?.querySelector('.pf-head b')?.textContent} · ${new Date().toLocaleString()}`, `${samples.length} s de amostras (média · p50 · p95)`,
     ...Object.entries(sm).map(([k, v]) => `${LABELS[k] || k}: ${v.media} · ${v.p50} · ${v.p95}`),
-    `caminho/codec: ${last.path || last.hostInfo?.path || '—'} · ${last.codec || last.encoder || '—'} · ${last.w || '—'}×${last.h || '—'} · ${last.via || '—'}`];
+    `caminho/codec: ${last.path || last.hostInfo?.path || '—'} · ${last.codec || last.encoder || '—'} · ${last.w || '—'}×${last.h || '—'} · ${last.via || '—'}`,
+    ...(() => { const e = last.role === 'anfitrião' ? last : last.hostInfo; return e ? [`quem transmite: ${e.client || '—'} · ${e.os || '—'} · captura ${e.capture || '—'} · ${SURF[e.surface] || '—'} · placa ${e.gpu || '—'} · HDR ${yn(e.hdr) || '—'}`] : []; })()];
   navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('Métricas copiadas'), () => toast('Não consegui copiar', true));
 }
 function exportJson() {
-  const data = { app: 'Resenha', painel: panel?.querySelector('.pf-head b')?.textContent, quando: new Date().toISOString(), resumo: summary(), amostras: samples, legenda: { medido: TAG.m[1], estimado: TAG.e[1], anfitriao: TAG.a[1] } };
+  const data = { app: 'Resenha', painel: panel?.querySelector('.pf-head b')?.textContent, quando: new Date().toISOString(), resumo: summary(), quemTransmite: samples.findLast(x => x.hostInfo)?.hostInfo || null, amostras: samples, legenda: { medido: TAG.m[1], estimado: TAG.e[1], anfitriao: TAG.a[1] } };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })), download: `resenha-desempenho-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
