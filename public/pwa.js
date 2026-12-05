@@ -30,7 +30,7 @@ export function showCard(force) {
       h('b', 'Instale a Resenha'),
       ios
         ? h('p', 'Toque em ', h('span.pwa-share', icon('upload', 14)), ' Compartilhar e depois em ', h('b.pwa-inline', 'Adicionar à Tela de Início'), '. Ele abre como app, em tela cheia.')
-        : h('p', 'Abre como um app, na tela cheia, direto da tela inicial ou da barra de tarefas, e carrega mais rápido.'),
+        : h('p', innerWidth <= 640 ? 'Abre como um app, na tela cheia, direto da tela inicial do celular, e carrega mais rápido.' : 'Abre como um app, na tela cheia, direto da tela inicial ou da barra de tarefas, e carrega mais rápido.'),
       h('div.au-btns',
         h('button.btn.link', { onclick: close }, ios ? 'Entendi' : 'Agora não'),
         !ios && h('button.btn.green', { onclick: () => installApp() }, 'Instalar'))));
