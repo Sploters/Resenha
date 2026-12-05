@@ -11,10 +11,9 @@ import { updatePip } from './livepip.js';
 import { zoomControls, pruneZoom } from './zoom.js';
 import { boardCanvas, boardTools, annotTools, clearBoard, pruneBoardCanvases } from './board.js';
 import { codeTile, keepEditorFocus } from './code.js';
-import { rpgTile } from './rpg.js';
+import { rpgMod, myClipsMod } from './lazy.js'; // carregados só quando usados
 import { syncAutoClip, stopAutoClip, autoClipsOn } from './autoclip.js';
 import { startBuffer, stopBuffer, stopAllBuffers, pruneBuffers, clipping, saveClip, saveClipTrim, clipLengths, clipKeys, clipSecs, lenLabel, clipDest } from './clips.js';
-import { openShareClip } from './myclips.js';
 import { syncThrottle } from './lite.js';
 import { syncGlobalPtt } from './ptt.js';
 import { syncCallButtons } from './thumbar.js';
@@ -353,7 +352,9 @@ export function renderVoiceUI(speakOnly) {
   if (inRoom && room?.wb) tiles.push(h('div.tile.wbtile', { 'data-key': 'wb' }, boardCanvas('wb', { interactive: true }), h('div.wbbar', boardTools('wb', [h('button.ibtn', { title: 'Destacar / voltar à grade', onclick: () => { S.focus = S.focus === 'wb' ? null : 'wb'; renderVoiceUI(); } }, icon('expand', 16)), h('button.ibtn', { title: 'Fechar a lousa para todos', onclick: () => { clearBoard('wb'); voice.send('ROOM_ACT', { act: 'wb', on: false }); } }, icon('x', 16))]))));
   { const wt = inRoom && watchTile(); if (wt) tiles.push(wt); }
   if (inRoom && room?.code) tiles.push(codeTile({ onFocus: () => { S.focus = S.focus === 'code' ? null : 'code'; renderVoiceUI(); }, onClose: () => voice.send('ROOM_ACT', { act: 'code', on: false }) }));
-  if (inRoom && room?.rpg) tiles.push(rpgTile({ onFocus: () => { S.focus = S.focus === 'rpg' ? null : 'rpg'; renderVoiceUI(); }, onClose: () => voice.send('ROOM_ACT', { act: 'rpg', on: false }) }));
+  // a Mesa de RPG carrega na 1ª vez que aparece (lazy.js) e entra no próximo desenho
+  if (inRoom && room?.rpg && !rpgMod.m) rpgMod.load().then(() => renderVoiceUI(), () => { });
+  if (inRoom && room?.rpg && rpgMod.m) tiles.push(rpgMod.m.rpgTile({ onFocus: () => { S.focus = S.focus === 'rpg' ? null : 'rpg'; renderVoiceUI(); }, onClose: () => voice.send('ROOM_ACT', { act: 'rpg', on: false }) }));
   const hasScreen = tiles.some(t => t.classList.contains('screen') || t.classList.contains('cstream'));
   const allTiles = tiles.length; // antes dos filtros: o botão de layout (onde se religa o filtro) não pode sumir por causa dele
   if (S.hideMembers && hasScreen) tiles.splice(0, tiles.length, ...tiles.filter(t => !t.classList.contains('utile'))); // oculta os participantes: só as transmissões
@@ -481,7 +482,7 @@ export function clipMenu(e, key, who) {
   const where = clipDest() === 'local' ? 'Guarda neste aparelho' : 'Posta no chat da sala', max = Math.max(60, clipSecs());
   menu(e, [...clipLengths.filter(n => n <= max).map(n => ({ label: `Salvar os últimos ${lenLabel(n)}`, icon: 'clip', hint: where, fn: () => saveClip(key, n, { ...clipCtx(key, who), onCaptured: clipCaptured(n) }) })),
     { label: 'Salvar e cortar…', icon: 'cliptrim', hint: `Escolhe o trecho dos últimos ${lenLabel(max)}`, fn: () => saveClipTrim(key, clipCtx(key, who)) },
-    { label: 'Meus clipes…', icon: 'clip', hint: 'Os clipes guardados neste aparelho', fn: () => openShareClip(null) }, '-',
+    { label: 'Meus clipes…', icon: 'clip', hint: 'Os clipes guardados neste aparelho', fn: () => myClipsMod.call('openShareClip', null) }, '-',
     { label: 'Configurações dos clipes', icon: 'gear', fn: () => openSettings('clips', ctxSettings()) },
     { label: 'Desativar clipes', icon: 'x', danger: true, fn: () => { S.prefs.clipsOn = false; savePrefs(); stopAllBuffers(); renderVoiceUI(); } }]);
 }

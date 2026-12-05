@@ -40,7 +40,6 @@ import './awaypause.js'; // GIFs e vídeos sem som param com a janela minimizada
 import './board.js';
 import './code.js';
 import './clips.js';
-import './myclips.js';
 import './lite.js';
 import './ptt.js';
 import { initRemote } from './remote.js';
@@ -57,9 +56,8 @@ import './callrate.js';
 import './vrrfix.js';
 import './codecs.js';
 import './ux.js';
-import { initFiles } from './files.js';
+import { clipsMod, filesMod } from './lazy.js'; // carregados só quando usados
 import { initForum } from './forum.js';
-import { initClipsGallery } from './clipsgallery.js';
 import { initWatch, pendingWatch } from './watch.js';
 import { initCallInvite, canCallInvite, sendCallInvite } from './callinvite.js';
 import './ui.js';
@@ -109,8 +107,8 @@ initVoiceWatch({ go, joinVoice, renderSide: () => { if (S.view.gid && S.view.gid
 initIntents({ go, joinVoice, channelById, redraw: () => refreshFeedView(), openLfg: (pre) => { go('@me', 'lfg'); setTimeout(() => openLfgCreate(pre), 50); },
   showPanel: () => { if (S.view.kind !== 'home') go('@me'); setTimeout(() => document.getElementById('home')?.classList.add('an-open'), 50); } });
 initLfg({ onPosts: () => { refreshFeedView(); if (S.view.gid && S.view.gid !== '@me') renderSide(); }, intent: (pre) => openIntentModal(pre), go, joinVoice, channelById, settings: (k) => openSettings(k, ctxSettings()), profile: (a, uid) => profile(a, uid), inVoice: () => !!voice?.channelId, voiceChannel: () => (voice?.channelId && channelById(voice.channelId)?.type === 2 ? voice.channelId : '') });
-initClipsGallery({ go, jumpTo: (mid) => jumpTo(mid), share: (c) => shareClipModal(c) });
-initFiles({ go, jumpTo: (mid) => jumpTo(mid) });
+clipsMod.ready((m) => m.initClipsGallery({ go, jumpTo: (mid) => jumpTo(mid), share: (c) => shareClipModal(c) }));
+filesMod.ready((m) => m.initFiles({ go, jumpTo: (mid) => jumpTo(mid) }));
 initDiag(() => voice); initPwa(); setTimeout(initAppUpdate, 1500); // aviso de versão nova do app desktop (depois da abertura, sem atrasá-la)
 // Watch Together (public/watch.js): convidar = convite para a chamada com a atividade 'watch'
 initWatch({ send: gwSend, voice: () => voice, channelById, goCall: (ch) => go(ch.guild_id || '@me', ch.id), rerender: () => { if (voice?.active) renderVoiceUI(); },

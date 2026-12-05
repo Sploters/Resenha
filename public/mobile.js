@@ -306,7 +306,9 @@ watch();
 
 // ---------- 4) navegação inferior ----------
 let mnav = null, typing = false;
-const tab = (id, ic, label, fn) => h('button.mn-tab', { type: 'button', 'data-tab': id, 'aria-label': label, onclick: fn }, h('span.mn-ic', icon(ic, 22)), h('span.mn-l', label));
+// sem aria-label: o nome vem do texto da aba (com o número da Caixa junto). O aria-label "Caixa" não batia com o texto
+// visível quando havia número (acessibilidade, Lighthouse 2026-12-05)
+const tab = (id, ic, label, fn) => h('button.mn-tab', { type: 'button', 'data-tab': id, onclick: fn }, h('span.mn-ic', icon(ic, 22)), h('span.mn-l', label));
 function buildNav() {
   mnav = h('nav#mnav', { 'aria-label': 'Navegação' },
     tab('servers', 'grid', 'Servidores', () => openList()),

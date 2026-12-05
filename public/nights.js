@@ -2,7 +2,7 @@
 // linha do tempo, clipes, pérolas, conquistas e GG; "Nossas noites" (lista do servidor) e o mural de pérolas.
 import { h, icon, avatar } from './util.js';
 import { S, api, tryApi, toast, modal, closeFloating } from './state.js';
-import { openClip } from './clipsgallery.js';
+import { clipsMod } from './lazy.js'; // carregados só quando usados
 import { openRetro } from './retro.js';
 
 const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
@@ -60,7 +60,7 @@ export async function openNight(id) {
     h('div.nt-stat', h('b', `${n.pearls.length} ${n.pearls.length === 1 ? 'pérola' : 'pérolas'}`), h('small', 'mensagens guardadas da noite')),
     n.watch > 0 && h('div.nt-stat', h('b', `${n.watch} ${n.watch === 1 ? 'vídeo' : 'vídeos'}`), h('small', 'no Watch Together')),
   ].filter(Boolean));
-  const clips = n.clip_list.length ? h('div.nt-sec', h('h3', 'Clipes'), h('div.nt-clips', ...n.clip_list.map(c => h('button.nt-clip' + (c.id === n.top_clip ? '.top' : ''), { onclick: () => openClip(c.id) },
+  const clips = n.clip_list.length ? h('div.nt-sec', h('h3', 'Clipes'), h('div.nt-clips', ...n.clip_list.map(c => h('button.nt-clip' + (c.id === n.top_clip ? '.top' : ''), { onclick: () => clipsMod.call('openClip', c.id) },
     icon('play', 16), h('span', c.title || 'Clipe'), h('small', `${nameOf(c.author_id)}${c.likes ? ` · ${c.likes} curtida${c.likes > 1 ? 's' : ''}` : ''}${c.id === n.top_clip && c.likes ? ' · lance da noite' : ''}`))))) : null;
   const pearls = n.pearls.length ? h('div.nt-sec', h('h3', 'Pérolas'), ...n.pearls.map(p => h('blockquote.nt-pearl', `“${p.content}”`, h('small', `— ${nameOf(p.author_id)}, ${hm(p.created_at)}`)))) : null;
   const tl = n.timeline.length ? h('div.nt-sec', h('h3', 'Linha do tempo'), h('ol.nt-tl', ...n.timeline.map(e => h('li.nt-ev.' + e.kind, h('time', hm(e.t)), ...(TL[e.kind]?.(e) || []))))) : null;

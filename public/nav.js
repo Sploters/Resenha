@@ -6,7 +6,7 @@ import { hidePreview } from './chpreview.js';
 import { updatePip } from './livepip.js';
 import { startTimer, navTo } from './ux.js';
 import { loadPost } from './forum.js';
-import { openClip } from './clipsgallery.js';
+import { clipsMod } from './lazy.js'; // carregados só quando usados
 import { initPlugins } from './plugins.js';
 import { viewTransition } from './motion.js';
 import { voice, ready, $, logout } from './gateway.js';
@@ -59,7 +59,7 @@ export function applyRoute(first) {
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
   // o estado da entrada fica (no celular ele diz que a entrada é de uma tela empilhada, backclose.js)
-  if (clipId) { history.replaceState(history.state, '', routeBack); openClip(clipId); if (!first && S.view.gid) return; }
+  if (clipId) { history.replaceState(history.state, '', routeBack); clipsMod.call('openClip', clipId); if (!first && S.view.gid) return; }
   // link de mensagem (#/servidor/canal/mensagem, "Copiar link da mensagem"): abre o canal e rola até ela
   const ml = /^#\/([^/]+)\/(\d{6,24})\/(\d{6,24})$/.exec(location.hash);
   if (ml) { history.replaceState(history.state, '', `#/${ml[1]}/${ml[2]}`); const mid = ml[3]; setTimeout(() => import('./msgactions.js').then(m => S.view.cid === ml[2] && m.jumpTo(mid)), 700); }
@@ -115,7 +115,7 @@ let railEl;
 export function buildShell() {
   document.addEventListener('click', (e) => { // link de clipe: abre o clipe no app (não numa janela nova)
     const a = e.target.closest?.('a[href*="/#/clip/"]'); const id = a && /\/#\/clip\/(\d+)/.exec(a.getAttribute('href'))?.[1]; if (!id) return;
-    e.preventDefault(); e.stopImmediatePropagation(); openClip(id);
+    e.preventDefault(); e.stopImmediatePropagation(); clipsMod.call('openClip', id);
   }, true);
   document.addEventListener('click', (e) => { // confirmar antes de abrir links externos (opcional)
     const a = e.target.closest?.('.msg .body a[href]'); if (!a || !S.prefs.confirmLinks) return;
