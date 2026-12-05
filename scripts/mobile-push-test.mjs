@@ -28,6 +28,20 @@ async function page(phone) {
 const openInbox = async (p, phone) => { await p.evaluate(async (ph) => { if (ph) document.querySelector('#mnav [data-tab=inbox]')?.click(); else (await window.__lc.import('inbox.js')).showInbox(document.body); }, phone); await sleep(800); };
 try {
   const A = await page(true), p = A.p;
+  // 0) configurações já abertas antes na sessão (Você → X), depois Caixa → botão: o voltar fecha as configurações e o
+  //    seguinte fecha as configurações sem sair do app (antes o 1º fechava tudo e o 2º saía do app; QA no #37)
+  await p.evaluate(() => document.querySelector('#mnav [data-tab=me]')?.click()); await sleep(1200);
+  await p.evaluate(() => document.querySelector('#settings .close, #settings [aria-label=Fechar]')?.click()); await sleep(600);
+  await openInbox(p, true);
+  await p.evaluate(() => document.querySelector('.ib-empty .ib-push')?.click()); await sleep(1500);
+  const c0 = { open: await p.evaluate(() => !!document.getElementById('settings')) };
+  await p.evaluate(() => history.back()); await sleep(800);
+  c0.list = await p.evaluate(() => !!document.getElementById('settings')); // 1º voltar: da seção para a lista (PR 4)
+  await p.evaluate(() => history.back()); await sleep(800);
+  Object.assign(c0, await p.evaluate(() => ({ closed: !document.getElementById('settings'), sheet: !!document.querySelector('.as-sheet:not(.leaving), .sheet:not(.leaving)'), lcOver: history.state?.lcOver ?? null })));
+  c0.inApp = p.url().startsWith(BASE) && await p.evaluate(() => !!document.getElementById('app'));
+  ok(c0.open && c0.list && c0.closed && !c0.sheet && c0.inApp, '0) Você → X → Caixa → botão: voltar vai à lista, o seguinte fecha as configurações e fica no app', c0);
+  await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap'); await sleep(800);
   // 1) Caixa vazia
   await openInbox(p, true); await p.screenshot({ path: `${SH}/mpush-1-caixa.png` });
   const c1 = await p.evaluate(() => { const b = document.querySelector('.ib-empty .ib-push'), r = b?.getBoundingClientRect(); return b && { txt: b.textContent, w: Math.round(r.width), h: Math.round(r.height) }; });
