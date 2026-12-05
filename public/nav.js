@@ -24,15 +24,15 @@ export const openSettings = (...a) => { lazySettings().then(m => m.openSettings(
 export const openFullProfile = (...a) => { lazySettings().then(m => m.openFullProfile(...a)); };
 
 // =============== Navegação ===============
-// Celular (até 640 px) com a lista de servidores e canais aberta em tela cheia (mobile.js): escolher um servidor troca a
-// lista sem fechá-la, e escolher um canal troca o endereço sem criar entrada no histórico. A entrada da conversa é
-// criada depois (mobile.js), e o voltar do celular leva da conversa de volta à lista. No computador nada muda.
-const mobileList = () => innerWidth <= 640 && !!document.getElementById('app')?.classList.contains('nav-open');
-let keepList = false;
+// Celular (até 640 px): mobile.js cuida das telas empilhadas (lista → conversa → …) e das entradas do histórico, e decide
+// quando a lista de servidores fica aberta (setMobileNav). No computador nada muda
+let mobile = null;
+export const setMobileNav = (m) => { mobile = m; };
+export const mobileGo = (hash) => !!mobile?.go(hash);
 export function go(gid, cid) {
   const hash = `#/${gid || '@me'}${cid ? '/' + cid : ''}`;
-  const ml = mobileList(); keepList = ml && !cid;
-  if (location.hash === hash) applyRoute(); else if (ml) location.replace(hash); else location.hash = hash;
+  if (mobile?.go(hash, !cid)) return;
+  if (location.hash === hash) applyRoute(); else location.hash = hash;
 }
 // nomes de canais mudaram nas configurações: redesenha onde eles aparecem
 const chNameKey = () => ['chCaps', 'chDashes', 'chNoEmoji', 'chNamesVoice', 'chNameWords'].map(k => S.prefs[k]).join('|');
@@ -47,20 +47,21 @@ document.addEventListener('click', (e) => {
   const ours = u.origin === location.origin || u.origin === publicOrigin();
   if (!ours || !u.hash.startsWith('#/') || (u.pathname !== '/' && u.pathname !== '')) return;
   e.preventDefault(); closeFloating();
+  if (mobileGo(u.hash)) return;
   if (location.hash === u.hash) applyRoute(); else location.hash = u.hash;
 }, true);
 // telemetria: nome do tipo de tela (nunca o nome do canal ou da pessoa) e a chave para reconhecer "voltou para a mesma"
 const SCREEN = { home: 'Amigos', dm: 'Conversa direta', guild: 'Canal', lfg: 'Jogos', discover: 'Jogos (Descobrir)', radar: 'Jogos (Radar)', files: 'Arquivos', clips: 'Clipes', wishlist: 'Wishlist', events: 'Eventos' };
 export function applyRoute(first) {
   const prevCid = S.view?.cid;
-  const keepNav = keepList; keepList = false; // go() pediu para a lista do celular continuar aberta (escolheu um servidor)
-  const dropNav = () => { if (!keepNav) $('#app').classList.remove('nav-open'); };
+  const dropNav = () => { if (!mobile?.ownsNav()) $('#app').classList.remove('nav-open'); }; // celular: quem abre e fecha a lista é o mobile.js
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
-  if (clipId) { history.replaceState(null, '', routeBack); openClip(clipId); if (!first && S.view.gid) return; }
+  // o estado da entrada fica (no celular ele diz que a entrada é de uma tela empilhada, backclose.js)
+  if (clipId) { history.replaceState(history.state, '', routeBack); openClip(clipId); if (!first && S.view.gid) return; }
   // link de mensagem (#/servidor/canal/mensagem, "Copiar link da mensagem"): abre o canal e rola até ela
   const ml = /^#\/([^/]+)\/(\d{6,24})\/(\d{6,24})$/.exec(location.hash);
-  if (ml) { history.replaceState(null, '', `#/${ml[1]}/${ml[2]}`); const mid = ml[3]; setTimeout(() => import('./msgactions.js').then(m => S.view.cid === ml[2] && m.jumpTo(mid)), 700); }
+  if (ml) { history.replaceState(history.state, '', `#/${ml[1]}/${ml[2]}`); const mid = ml[3]; setTimeout(() => import('./msgactions.js').then(m => S.view.cid === ml[2] && m.jumpTo(mid)), 700); }
   routeBack = location.hash || '#/@me';
   let [, gid, cid] = location.hash.match(/^#\/([^/]+)(?:\/(.+))?$/) || [];
   gid ||= '@me';

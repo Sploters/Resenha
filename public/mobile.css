@@ -141,7 +141,11 @@ html, body { overscroll-behavior: none; }
 
 /* ---------- alvos de toque com 44 px no celular (Apple: 44 pt; Material: 48 dp) ---------- */
 @media (max-width: 640px) {
-  #side .ch { min-height: 44px; }
+  /* o visual novo (v2.css) dá 38 px às linhas de canal com um seletor mais forte: este vence nos dois */
+  #side .ch, :root:not(.classic) #side-list.srv-list .ch { min-height: 44px; }
+  /* Notificações do canal (opções) e o botão Mensagem do perfil */
+  .ncard .ntile, .ncard .nc-radio, .ncard .nc-note.link { min-height: 44px; }
+  .popout.as-sheet .btn { min-height: 44px; }
   #side .srv-cbtn, #side .sh-btn, #side .dm-sort { min-width: 44px; min-height: 44px; }
   #side .side-tools .st-btn { min-height: 44px; }
   /* "Criar canal" (+ da categoria): o desenho continua pequeno, a área de toque cresce em volta */
