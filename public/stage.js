@@ -11,7 +11,7 @@ import { updatePip } from './livepip.js';
 import { zoomControls, pruneZoom } from './zoom.js';
 import { boardCanvas, boardTools, annotTools, clearBoard, pruneBoardCanvases } from './board.js';
 import { codeTile, keepEditorFocus } from './code.js';
-import { rpgMod, myClipsMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { syncAutoClip, stopAutoClip, autoClipsOn } from './autoclip.js';
 import { startBuffer, stopBuffer, stopAllBuffers, pruneBuffers, clipping, saveClip, saveClipTrim, clipLengths, clipKeys, clipSecs, lenLabel, clipDest } from './clips.js';
 import { syncThrottle } from './lite.js';
@@ -34,6 +34,8 @@ import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButt
 import { muteIco, userMenu } from './usermenu.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
+const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
+const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 // =============== Voz: palco ===============
 // tela cheia num <video> próprio fora da árvore que se redesenha: o nativo mostrava pause/minutagem e piscava preto quando a sala era redesenhada
 export function fullscreenStream(stream, clip) { // clip { key, who }: botão de clipe na tela cheia

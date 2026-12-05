@@ -2,8 +2,9 @@
 // linha do tempo, clipes, pérolas, conquistas e GG; "Nossas noites" (lista do servidor) e o mural de pérolas.
 import { h, icon, avatar } from './util.js';
 import { S, api, tryApi, toast, modal, closeFloating } from './state.js';
-import { clipsMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { openRetro } from './retro.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
 const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
 const addUsers = (list) => { for (const u of list || []) if (u && !S.users.has(u.id)) S.users.set(u.id, u); };

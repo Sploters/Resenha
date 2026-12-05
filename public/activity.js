@@ -10,7 +10,7 @@ import { styleName } from './themes.js';
 import { S, api, tryApi, toast, notify, confirmBox, guild, channelById, modal, savePrefs, menu } from './state.js';
 import { openIntentModal, myLiveIntent } from './intents.js';
 import { playSound } from './sounds.js';
-import { clipsMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { gamesBlock } from './games.js';
 import { stagger } from './motion.js';
 import { intentSection } from './intents.js';
@@ -18,6 +18,7 @@ import { liveIn, boraCard, openBoraModal } from './bora.js';
 import { toggle, section } from './ui.js';
 
 import { openPosts, lfgMini, ensureLfgPosts } from './lfg.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 const ctx = {}; // injetado por app.js: openDM, profile, userMenu, go, joinVoice, watchFriend, voice(), openSettings, renderActiveNow
 export const initActivity = (c) => Object.assign(ctx, c);
 S.activities = new Map();      // 'uid:platform' -> { user_id, platform, game:{id,title}, since, state }

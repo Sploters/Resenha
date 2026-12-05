@@ -56,7 +56,7 @@ import './callrate.js';
 import './vrrfix.js';
 import './codecs.js';
 import './ux.js';
-import { clipsMod, filesMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { initForum } from './forum.js';
 import { initWatch, pendingWatch } from './watch.js';
 import { initCallInvite, canCallInvite, sendCallInvite } from './callinvite.js';
@@ -92,6 +92,8 @@ import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
 export { voiceDragging } from './side.js';
 applyTheme();
 

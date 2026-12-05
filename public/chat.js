@@ -1,7 +1,7 @@
 // Mensagens do canal: carregar, desenhar, histórico em janela (corte do topo e do fim) e o elemento de cada mensagem.
 import { gifEl, isGifMessage } from './gifs.js';
 import { coverMedia, coverReason, freezeGif, isGifName } from './mediasafe.js';
-import { importerMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
@@ -27,6 +27,7 @@ import { impColor, deleteMenu, inviteCard, themeCard, reactionFace, appendAttach
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
 import { renderMembers } from './members.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- mensagens ----------
 // Canal aberto depois de reconectar: pede as mais novas. Se o que estava na tela já era o fim do canal, a lista nova
 // substitui (pega também edições e apagadas do meio-tempo); se a pessoa estava lendo mais acima, entram só as novas.

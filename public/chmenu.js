@@ -1,6 +1,6 @@
 // Menus e configurações de canal: criar, duplicar, sincronizar permissões e editar.
 import { openMyMessages } from './mymessages.js';
-import { importerMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { h, icon, publicOrigin } from './util.js';
 import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, MUTE_TIMES, muteValue, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
 import { chName } from './chnames.js';
@@ -15,6 +15,7 @@ import { playInviteModal } from './callinvite.js';
 import { openInNewTab } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
 import { SLOW_STEPS, slowLabel } from './slowmode.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
 export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
 // Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:

@@ -17,7 +17,7 @@ import { onIncoming as sbIncoming, sbLimited, entryPayload } from './soundboard.
 import { paintTyping as previewTyping, previewMessage } from './chpreview.js';
 import { initBoard, boardState, onDraw } from './board.js';
 import { initCode, codeSet, codeReset } from './code.js';
-import { rpgMod, clipsMod, filesMod, nativeTestMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { syncThrottle, startUsageWatch, startPressureWatch } from './lite.js';
 import { onRemoteEvent, remoteReconnected } from './remote.js';
 import { onLfgEvent, onLfgActivity } from './lfg.js';
@@ -63,6 +63,10 @@ import { wsPings, wsPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
 import { renderSlowBar } from './slowmode.js';
+const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
+const nativeTestMod = lazy('nativetest', () => import('./nativetest.js')); // carregado só quando usado (lazy.js)
 // tela de entrar: só para quem não está logado
 const renderAuth = (...a) => import('./auth.js').then(m => m.renderAuth(...a));
 const approveQr = (...a) => import('./auth.js').then(m => m.approveQr(...a));

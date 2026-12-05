@@ -2,7 +2,7 @@
 import { coverMedia, coverReason, freezeGif, isGifName } from './mediasafe.js';
 import { onKindsEvent } from './chkinds.js';
 import { favStarFor } from './mediafavs.js';
-import { importerMod, clipsMod, myClipsMod, themeEdMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { prepVideo } from './media.js';
 import { eventModal } from './events.js';
 import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, imgUrl, imgSrcset } from './util.js';
@@ -23,6 +23,10 @@ import { initialsOf } from './usermenu.js';
 import { loadChannel } from './chat.js';
 import { renderReplyBar } from './composer.js';
 import { scheduleModal } from './scheduled.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
+const themeEdMod = lazy('themeeditor', () => import('./themeeditor.js')); // carregado só quando usado (lazy.js)
 // cor fixa por nome para quem veio na importação (a mesma pessoa sempre com a mesma cor)
 const IMP_COLORS = ['#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22'];
 export const impColor = (n) => { let x = 0; for (const c of String(n)) x = (x * 31 + c.codePointAt(0)) | 0; return IMP_COLORS[Math.abs(x) % IMP_COLORS.length]; };
@@ -98,7 +102,7 @@ export function inviteCard(code) {
 // bloco de tema compartilhado no chat
 export function themeCard(t) {
   const inUse = () => { const cur = themeDef(S.prefs.theme, S.prefs.customThemes || []); return !!cur && cur.base === t.base && cur.colors.join() === t.colors.join() && (cur.angle ?? 180) === t.angle; };
-  const btn = h('button.btn', { onclick: () => { themeEdMod.call('saveCustomTheme', t); toast(`Tema "${t.name}" aplicado e salvo em Aparência`); document.querySelectorAll('.themeshare').forEach(c => c.dispatchEvent(new Event('repaint'))); } });
+  const btn = h('button.btn', { onclick: () => themeEdMod.call('saveCustomTheme', t).then(() => { if (!themeEdMod.m) return; toast(`Tema "${t.name}" aplicado e salvo em Aparência`); document.querySelectorAll('.themeshare').forEach(c => c.dispatchEvent(new Event('repaint'))); }) });
   const paint = () => { const on = inUse(); btn.textContent = on ? 'Em uso' : 'Usar tema'; btn.disabled = on; btn.classList.toggle('grey', on); };
   const card = h('div.themeshare', { onrepaint: paint }, h('i.sw', { style: { background: gradientCss(t) } }),
     h('div', h('b', t.name), h('small', `Tema ${t.base === 'light' ? 'claro' : 'escuro'} em gradiente`), h('div.tsdots', t.colors.map(c => h('i', { style: { background: c } })))), btn);

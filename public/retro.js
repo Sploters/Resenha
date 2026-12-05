@@ -4,9 +4,10 @@
 // turma (GET /api/guilds/:id/suggestions): parecidos com o que a galera mais joga e em alta na Steam.
 import { h, icon, avatar } from './util.js';
 import { S, tryApi, modal } from './state.js';
-import { clipsMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { openNight } from './nights.js';
 import { peopleModal } from './games.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
 const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
 const nm = (id) => (id === S.me?.id ? 'Você' : uOf(id).display_name || uOf(id).username);

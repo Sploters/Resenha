@@ -2,7 +2,7 @@
 import { pearlMenuItem } from './nights.js';
 import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
 import { favMenuItems } from './mediafavs.js';
-import { importerMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
 import { chName } from './chnames.js';
@@ -17,6 +17,7 @@ import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
 import { reminderItem, saveItem } from './reminders.js';
 import { reactionFace } from './msgcards.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes

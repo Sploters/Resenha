@@ -6,7 +6,7 @@ import { hidePreview } from './chpreview.js';
 import { updatePip } from './livepip.js';
 import { startTimer, navTo } from './ux.js';
 import { loadPost } from './forum.js';
-import { clipsMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { initPlugins } from './plugins.js';
 import { viewTransition } from './motion.js';
 import { voice, ready, $, logout } from './gateway.js';
@@ -19,6 +19,7 @@ import { clearPending, addFile } from './composer.js';
 import { syncWatching, applyCamFlow } from './stage.js';
 import { pipCtx } from './share.js';
 import { onbAutoOpen } from './onboarding.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 // telas abertas sob demanda: o código só é baixado na primeira vez que a pessoa abre (a abertura do app fica mais leve)
 const lazySettings = () => import('./settings.js');
 export const openSettings = (...a) => { lazySettings().then(m => m.openSettings(...a)); };

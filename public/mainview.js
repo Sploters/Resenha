@@ -10,7 +10,7 @@ import { peekDiscoverTab } from './gamestabs.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
 import { playTogetherBtn } from './playtogether.js';
-import { clipsMod, filesMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { renderForum, paintLocked, forumOfPost } from './forum.js';
 import { profileCard } from './card.js';
 import { convoState, safetyModal, unlockModal, setupModal, isVerified, keyChangedSinceVerify } from './e2ee.js';
@@ -26,6 +26,8 @@ import { renderMembers, releaseMembers } from './members.js';
 import { renderHome } from './home.js';
 import { releaseStage, renderVoiceUI } from './stage.js';
 import { canCallOnWhatsApp, callOnWhatsApp } from './whatsapp.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
 let discoverMod = null;
 const renderRadar = (main) => { main.replaceChildren(screenSkeleton('Radar')); return import('./radar.js').then(m => { if (S.view.kind === 'radar') m.renderRadar(main); }); }; // aba Radar da seção Jogos (scouting do Clash)
 const renderTrophies = (main) => { main.replaceChildren(screenSkeleton('Conquistas')); return import('./achievements.js').then(m => { if (S.view.kind === 'trophies') m.renderTrophies(main); }); }; // aba Conquistas da seção Jogos

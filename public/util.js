@@ -304,10 +304,10 @@ const IMG_FILE = /^\/files\/([a-f0-9]{24}\.(?:png|jpe?g|webp|bmp|avif|gif))\//i;
 // (scripts/avatar-sizes.mjs): antes um avatar de 24 px baixava e decodificava a imagem de 554 px (~13 KB; a de 64 px tem ~1,6 KB).
 const DEF_AV = /^\/avatars\/(\d+)\.(?:png|webp|jpe?g)$/i, AV_SIZES = [64, 128, 256];
 // versão da pasta de avatares (server/static.js, <meta name="lc-av">): com ela o servidor manda cache longo (immutable)
-const AV_V = typeof document !== 'undefined' ? document.querySelector('meta[name="lc-av"]')?.content || '' : '';
+let AV_V = null; const avV = () => (AV_V ??= (typeof document !== 'undefined' && document.querySelector?.('meta[name="lc-av"]')?.content) || '');
 export function imgUrl(url, size) {
   const px = Math.round(size * Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
-  const d = DEF_AV.exec(String(url || '')); if (d) { const sz = AV_SIZES.find(x => x >= px); return sz ? `/avatars/s${sz}/${d[1]}.webp${AV_V ? '?v=' + AV_V : ''}` : url; }
+  const d = DEF_AV.exec(String(url || '')); if (d) { const sz = AV_SIZES.find(x => x >= px); return sz ? `/avatars/s${sz}/${d[1]}.webp${avV() ? '?v=' + avV() : ''}` : url; }
   const m = IMG_FILE.exec(String(url || '')); if (!m) return url;
   return `/thumbs/${m[1]}?s=${px}`;
 }

@@ -4,9 +4,10 @@ import { h } from './util.js';
 import { S, api, toast } from './state.js';
 import { addLocalClip } from './cliplocal.js';
 import { createBuffer, createMixer, createNativeBuffer, createTapBuffer } from './clipbuf.js';
-import { trimMod } from './lazy.js'; // carregados só quando usados
+import { lazy } from './lazy.js';
 import { uploadFile, upSpeed, noteSpeed } from './upload.js';
 import { shrinkClip } from './cliprecode.js';
+const trimMod = lazy('cliptrim', () => import('./cliptrim.js')); // carregado só quando usado (lazy.js)
 
 const bufs = new Map(); // chave da transmissão -> buffer
 export const clipping = (key) => bufs.has(key);
