@@ -9,6 +9,9 @@
 // 7) Janela (modal) presa embaixo com alça; arrastar a alça para baixo fecha; a que pede confirmação (sticky) não fecha.
 // 8) Botões do topo com 44 px.
 // 9) Computador (1440x900): nada disso — menu no lugar do clique, janela no meio, sem entradas extras no histórico.
+// 10) Voltar sem entrada sobrando: lista → menu do servidor → Procurar jogadores abre Jogos e voltar mostra a lista;
+//     canal → Membros → perfil → Mensagem abre a conversa e um voltar mostra a lista; Amigos/Jogos → voltar mostra a
+//     lista; lista → Amigos → Servidores → canal → voltar mostra a lista. Linhas de canal com 44 px; Jogos com ☰.
 // Uso: node scripts/mobile-nav-test.mjs  (capturas em .testshots/mnav-*.png)
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -82,13 +85,56 @@ try {
   ok(s.kind === 'home' && !s.open && s.mi === 'menu' && s.mnav, '3) Amigos com ☰ e abas embaixo', s);
   await p.evaluate((id) => window.__lc.go('@me', id), dm.id); await sleep(800);
   s = await st(p);
-  ok(s.kind === 'dm' && s.over === 1 && s.mi === 'chevl', '3) conversa direta aberta de Amigos, com ‹', s);
+  ok(s.kind === 'dm' && s.over === 2 && s.mi === 'chevl', '3) conversa direta aberta de Amigos (empilhada sobre Amigos), com ‹', s);
   await p.tap('#topbar .menu-btn'); await sleep(700);
   s = await st(p);
   ok(s.kind === 'home' && !s.open, '3) ‹ na conversa aberta de Amigos volta para Amigos', s);
   await p.tap('#topbar .menu-btn'); await sleep(500);
   s = await st(p);
-  ok(s.open, '3) ☰ em Amigos abre a lista', s);
+  ok(s.open && s.over === 0, '3) ☰ em Amigos abre a lista', s);
+  // 10) regressões do QA no PR #32 (b7cb659)
+  const back = async () => { await p.evaluate(() => history.back()); await sleep(700); return st(p); };
+  const rows = await p.evaluate(() => [...document.querySelectorAll('#side .ch')].filter(c => c.offsetHeight).map(c => c.offsetHeight));
+  ok(rows.length && rows.every(hh => hh >= 44), '10) linhas de canal com 44 px', rows);
+  await p.tap(`#rail [data-gid="${g1.id}"]`); await sleep(500);
+  await p.tap('#side .srv-cbtn[title="Ações do servidor"]'); await sleep(500);
+  await p.evaluate(() => [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => /Procurar jogadores/.test(i.textContent))?.click()); await sleep(900);
+  s = await st(p);
+  ok(s.kind === 'lfg' && !s.open && s.over === 1 && s.mi === 'menu', '10) lista → Ações do servidor → Procurar jogadores abre Jogos, com ☰', s);
+  s = await back();
+  ok(s.open && s.over === 0, '10) voltar em Jogos mostra a lista', s);
+  await tapCh(); await sleep(700);
+  await p.evaluate(() => document.querySelector('#topbar .members-btn')?.click()); await sleep(600);
+  await p.evaluate((id) => { const r = document.querySelector(`#members [data-uid="${id}"]`) || [...document.querySelectorAll('#members .member, #members [data-uid]')].find(x => /beto/.test(x.textContent)); r?.click(); }, beto.id); await sleep(1200);
+  const msgBtn = await p.evaluate(() => { const b = [...document.querySelectorAll('.popout:not(.leaving) .btn')].find(x => /Mensagem/.test(x.textContent)); if (!b) return null; const hh = b.offsetHeight; b.click(); return hh; }); await sleep(1200);
+  s = await st(p);
+  ok(msgBtn >= 44, '10) botão Mensagem do perfil com 44 px', msgBtn);
+  ok(s.kind === 'dm' && s.cid === dm.id && s.over === 1, '10) canal → Membros → perfil → Mensagem abre a conversa sem entradas sobrando', s);
+  s = await back();
+  ok(s.open && s.over === 0, '10) um voltar na conversa mostra a lista', s);
+  await p.tap('#mnav [data-tab=home]'); await sleep(700);
+  s = await back();
+  ok(s.open && s.over === 0, '10) lista → Amigos → voltar mostra a lista', s);
+  await p.tap('#mnav [data-tab=games]'); await sleep(800);
+  s = await st(p);
+  ok(s.kind === 'lfg' && s.mi === 'menu', '10) Jogos (aba de baixo) tem ☰', s);
+  await p.tap('#mnav [data-tab=home]'); await sleep(700);
+  s = await st(p);
+  ok(s.kind === 'home' && s.over === 1, '10) Jogos → Amigos troca a tela de cima', s);
+  s = await back();
+  ok(s.open && s.over === 0, '10) Jogos → Amigos → voltar mostra a lista', s);
+  await p.tap('#mnav [data-tab=home]'); await sleep(700);
+  await p.tap('#mnav [data-tab=servers]'); await sleep(700);
+  s = await st(p);
+  ok(s.open && s.over === 0, '10) Amigos → Servidores mostra a lista', s);
+  await p.tap(`#rail [data-gid="${g1.id}"]`); await sleep(500);
+  await tapCh(); await sleep(700);
+  s = await back();
+  ok(s.open && s.over === 0, '10) lista → Amigos → Servidores → canal → voltar mostra a lista', s);
+  const lenNow = s.len;
+  for (let i = 0; i < 3; i++) { await tapCh(); await sleep(500); await p.tap('#topbar .menu-btn'); await sleep(500); }
+  s = await st(p);
+  ok(s.open && s.len === lenNow, '10) abrir e fechar a conversa pelo ‹ não acumula entradas', { antes: lenNow, s });
   // 5) membros em tela cheia
   await p.tap(`#rail [data-gid="${g1.id}"]`); await sleep(500);
   await tapCh(); await sleep(700);

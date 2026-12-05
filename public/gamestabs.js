@@ -5,6 +5,8 @@
 // estas abas (gamesTabs); a tela de Amigos usa as de cima (homeTabs).
 import { h, icon } from './util.js';
 import { track } from './ux.js';
+import { mobileGo } from './nav.js';
+const setHash = (hash) => { if (!mobileGo(hash)) location.hash = hash; }; // celular: troca a tela empilhada (mobile.js)
 
 export const GAME_TABS = [['lfg', 'Procurar jogadores', 'gamepad'], ['radar', 'Radar', 'radar'], ['home', 'Para você', 'compass'], ['trophies', 'Conquistas', 'medal'], ['news', 'Notícias', 'news'], ['tournaments', 'Torneios', 'trophy']];
 export const GROUPS = { play: ['lfg', 'radar'], discover: ['home', 'trophies', 'news', 'tournaments'] };
@@ -22,10 +24,10 @@ export function openGameTab(k) {
   const { active, onDiscover } = cur;
   if (k === active && location.hash.startsWith('#/@me/')) return;
   track('games_tab', k); ls.set(LAST[groupOf(k)], k);
-  if (OWN.has(k)) { location.hash = '#/@me/' + k; return; }
+  if (OWN.has(k)) { setHash('#/@me/' + k); return; }
   if (active && !OWN.has(active) && onDiscover && location.hash === '#/@me/discover') return onDiscover(k);
   ls.set(PENDING, k);
-  location.hash = '#/@me/discover';
+  setHash('#/@me/discover');
 }
 const openGroup = (g) => { const last = ls.get(LAST[g]); openGameTab(GROUPS[g].includes(last) ? last : GROUPS[g][0]); };
 
@@ -33,7 +35,7 @@ const openGroup = (g) => { const last = ls.get(LAST[g]); openGameTab(GROUPS[g].i
 export function topTabs(main, goFriends) {
   const t = (k, label, ic, fn) => h('button.mtab' + (main === k ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(main === k), onclick: () => { if (main === k) { if (k === 'friends') fn(); return; } track('home_tab', k); if (main === 'friends') track('games_open'); fn(); } }, icon(ic, 18), h('span', label));
   return h('div.mtabs', { role: 'tablist' },
-    t('friends', 'Amigos', 'users', goFriends || (() => { location.hash = '#/@me'; })),
+    t('friends', 'Amigos', 'users', goFriends || (() => setHash('#/@me'))),
     t('play', 'Jogar', 'gamepad', () => openGroup('play')),
     t('discover', 'Descobrir', 'compass', () => openGroup('discover')));
 }
