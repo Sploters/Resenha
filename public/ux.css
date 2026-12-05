@@ -1581,3 +1581,8 @@ html.rtips .st-btn::after { display: none; }
 .addsrv-back .icon { fill: currentColor; }
 .addsrv-step { display: flex; flex-direction: column; gap: 4px; }
 .addsrv-hint { display: block; margin-top: 6px; font-size: 12.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
+/* "Chamar no WhatsApp" na barra da sala de voz (public/whatsapp.js) */
+#topbar .wa-btn { padding: 3px 10px; min-height: 0; height: 26px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 6px; background: #1f7a45; color: #fff; }
+#topbar .wa-btn:hover { background: #18663a; }
+#topbar .wa-btn .icon { fill: currentColor; }
+@media (max-width: 700px) { #topbar .wa-btn .wa-l { display: none; } }

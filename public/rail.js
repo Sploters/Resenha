@@ -3,7 +3,7 @@
 import { discordStructureModal } from './discordimport.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
-import { S, api, tryApi, user, member, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
+import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
 import { chName } from './chnames.js';
 import { friendServersBox } from './joinreq.js';
 import { sortable, reordering } from './reorder.js';
@@ -155,11 +155,15 @@ export function addServerModal() {
   }
   choose();
 }
-export async function joinInvite(code) {
+// room: sala de voz do link "Chamar no WhatsApp" (public/whatsapp.js). Abre só se for uma sala de voz desse servidor que a
+// pessoa vê (o servidor manda só os canais visíveis); senão, o servidor como antes. Entrar na chamada é com o botão Entrar
+export async function joinInvite(code, room) {
   try {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
-    toast(`Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id), 150);
+    let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
+    for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) cid = c.id; else await new Promise((ok) => setTimeout(ok, 100)); }
+    toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
   } catch (e) { toast(e.message, true); return false; }
 }
 
