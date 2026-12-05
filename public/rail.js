@@ -155,14 +155,15 @@ export function addServerModal() {
   }
   choose();
 }
-// room: sala de voz do link "Chamar no WhatsApp" (public/whatsapp.js). Abre só se for uma sala de voz desse servidor que a
-// pessoa vê (o servidor manda só os canais visíveis); senão, o servidor como antes. Entrar na chamada é com o botão Entrar
+// room: sala de voz do link "Chamar no WhatsApp" (public/whatsapp.js). Abre só se for uma sala de voz desse servidor em que
+// a pessoa pode entrar (chVisible: a sala sem permissão de conectar fica escondida, public/nav.js); senão, o servidor como
+// antes, sem o aviso "Clique em Entrar". Entrar na chamada é com o botão Entrar
 export async function joinInvite(code, room) {
   try {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
-    for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) cid = c.id; else await new Promise((ok) => setTimeout(ok, 100)); }
+    for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
   } catch (e) { toast(e.message, true); return false; }
 }

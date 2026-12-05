@@ -6,6 +6,8 @@
 //    o convite que a Ana já tinha (nenhum código novo).
 // 3) Davi (com conta, fora do servidor) abre o link: entra no servidor pelo convite e cai na sala; Eva (sem conta) cai na
 //    tela de criar conta (convidado sem conta não entra).
+// 4) Fabi abre o link de uma sala em que @everyone não pode conectar: cai no servidor, com "Você entrou em…" e sem o
+//    aviso "Clique em Entrar para falar na sala" (public/rail.js, joinInvite usa chVisible).
 // Uso: node scripts/whatsapp-sino-ui-test.mjs  (capturas em .testshots/wa-*.png)
 import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
@@ -19,7 +21,7 @@ const GAP = 2000;
 const BASE = await ownServer('wasino', 3491, 41791, { DISCOVER_OFF: '1', VOICE_WATCH_ALWAYS_GAP_MS: String(GAP) });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
-const ana = await reg('ana'), beto = await reg('beto'), davi = await reg('davi');
+const ana = await reg('ana'), beto = await reg('beto'), davi = await reg('davi'), fabi = await reg('fabi');
 const g = await call(ana.tok, 'POST', '/guilds', { name: 'Turma' }); const code = (await call(ana.tok, 'POST', `/guilds/${g.id}/invites`)).code;
 await call(beto.tok, 'POST', '/invites/' + code);
 // Beto pelo gateway: entra e sai da sala
@@ -92,6 +94,21 @@ try {
   const E = await open(null, link); await sleep(1500);
   const auth = await E.evaluate(() => { const a = document.getElementById('auth'); return a && !a.classList.contains('hidden') ? a.textContent.slice(0, 200) : ''; });
   ok(/conta|Cadastr|Registr|senha/i.test(auth), 'Eva (sem conta): tela de criar conta, sem entrar na sala', auth.slice(0, 80));
+
+  console.log('4) link de uma sala sem permissão de conectar');
+  const shut = await call(ana.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'Restrita', type: 2 });
+  const pr = await call(ana.tok, 'PUT', `/channels/${shut.id}/perms`, { overwrites: [{ target: 'everyone', allow: 0, deny: 8 }] });
+  ok(!!shut.id && !pr.error, 'sala "Restrita" sem CONNECT para @everyone', pr);
+  const F = await (await browser.createBrowserContext()).newPage(); await F.setViewport({ width: 1280, height: 800 });
+  F.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  await F.evaluateOnNewDocument((t) => { localStorage.lc_token = t; window.__toasts = []; addEventListener('DOMContentLoaded', () => new MutationObserver(() => { const el = document.getElementById('toast'); if (el && !window.__toasts.includes(el.textContent)) window.__toasts.push(el.textContent); }).observe(document.body, { childList: true })); }, fabi.tok);
+  await F.goto(`${BASE}/invite/${code}?sala=${shut.id}`);
+  let fv = null; for (let i = 0; i < 60; i++) { fv = await F.evaluate(() => window.__lc?.S?.view ? { gid: window.__lc.S.view.gid, cid: window.__lc.S.view.cid } : null).catch(() => null); if (fv?.gid === g.id) break; await sleep(150); }
+  await sleep(400);
+  const ts = await F.evaluate(() => window.__toasts);
+  ok(fv?.gid === g.id && fv.cid !== shut.id, 'Fabi: entra no servidor e não cai na sala sem permissão', fv);
+  ok(ts.some(t => /Você entrou em Turma/.test(t)) && !ts.some(t => /Clique em Entrar/.test(t)), 'aviso "Você entrou em Turma!", sem "Clique em Entrar para falar na sala"', ts);
+  await F.screenshot({ path: `${SH}/wa-fabi-sem-permissao.png` });
 } catch (e) { console.log('  EXCEÇÃO', e.message); fails++; }
 finally { bw.close(); await browser.close(); }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nWHATSAPP E SINO UI OK'); process.exit(fails ? 1 : 0);
