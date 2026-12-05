@@ -12,7 +12,11 @@ export function backCloses(close) {
   return (keepHistory) => {
     if (e.done) return; e.done = true;
     const i = stack.indexOf(e); if (i >= 0) stack.splice(i, 1);
-    if (!keepHistory && history.state?.lcOver === depth) { skip++; history.back(); }
+    if (keepHistory) return;
+    // a volta espera o código atual terminar: se no mesmo instante outra camada abriu no lugar desta (menu trocado pelo
+    // submenu, uma janela pela seguinte), ela fica com a mesma entrada. Antes, o voltar pedido aqui chegava depois da
+    // entrada nova e deixava uma entrada sobrando (era preciso apertar voltar duas vezes)
+    setTimeout(() => { if (!stack.some(x => x.depth >= depth) && history.state?.lcOver === depth) { skip++; history.back(); } }, 0);
   };
 }
 addEventListener('popstate', () => {

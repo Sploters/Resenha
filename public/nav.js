@@ -24,9 +24,15 @@ export const openSettings = (...a) => { lazySettings().then(m => m.openSettings(
 export const openFullProfile = (...a) => { lazySettings().then(m => m.openFullProfile(...a)); };
 
 // =============== Navegação ===============
+// Celular (até 640 px) com a lista de servidores e canais aberta em tela cheia (mobile.js): escolher um servidor troca a
+// lista sem fechá-la, e escolher um canal troca o endereço sem criar entrada no histórico. A entrada da conversa é
+// criada depois (mobile.js), e o voltar do celular leva da conversa de volta à lista. No computador nada muda.
+const mobileList = () => innerWidth <= 640 && !!document.getElementById('app')?.classList.contains('nav-open');
+let keepList = false;
 export function go(gid, cid) {
   const hash = `#/${gid || '@me'}${cid ? '/' + cid : ''}`;
-  if (location.hash === hash) applyRoute(); else location.hash = hash;
+  const ml = mobileList(); keepList = ml && !cid;
+  if (location.hash === hash) applyRoute(); else if (ml) location.replace(hash); else location.hash = hash;
 }
 // nomes de canais mudaram nas configurações: redesenha onde eles aparecem
 const chNameKey = () => ['chCaps', 'chDashes', 'chNoEmoji', 'chNamesVoice', 'chNameWords'].map(k => S.prefs[k]).join('|');
@@ -47,6 +53,8 @@ document.addEventListener('click', (e) => {
 const SCREEN = { home: 'Amigos', dm: 'Conversa direta', guild: 'Canal', lfg: 'Jogos', discover: 'Jogos (Descobrir)', radar: 'Jogos (Radar)', files: 'Arquivos', clips: 'Clipes', wishlist: 'Wishlist', events: 'Eventos' };
 export function applyRoute(first) {
   const prevCid = S.view?.cid;
+  const keepNav = keepList; keepList = false; // go() pediu para a lista do celular continuar aberta (escolheu um servidor)
+  const dropNav = () => { if (!keepNav) $('#app').classList.remove('nav-open'); };
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
   if (clipId) { history.replaceState(null, '', routeBack); openClip(clipId); if (!first && S.view.gid) return; }
@@ -69,11 +77,11 @@ export function applyRoute(first) {
   } else {
     const g = guild(gid);
     if (!g) { location.hash = '#/@me'; return; }
-    if (cid === 'files') { S.view = { kind: 'files', gid, cid: 'files' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); $('#app').classList.remove('nav-open'); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
-    if (cid === 'events') { S.view = { kind: 'events', gid, cid: 'events' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); $('#app').classList.remove('nav-open'); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
-    if (cid === 'wishlist') { S.view = { kind: 'wishlist', gid, cid: 'wishlist' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); $('#app').classList.remove('nav-open'); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
-    if (cid === 'welcome') { S.view = { kind: 'welcome', gid, cid: 'welcome' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); $('#app').classList.remove('nav-open'); syncWatching(null); renderRail(); renderSide(); renderMain(); return; } // central de boas-vindas (onboarding.js)
-    if (cid === 'clips') { S.view = { kind: 'clips', gid, cid: 'clips' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); $('#app').classList.remove('nav-open'); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
+    if (cid === 'files') { S.view = { kind: 'files', gid, cid: 'files' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); dropNav(); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
+    if (cid === 'events') { S.view = { kind: 'events', gid, cid: 'events' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); dropNav(); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
+    if (cid === 'wishlist') { S.view = { kind: 'wishlist', gid, cid: 'wishlist' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); dropNav(); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
+    if (cid === 'welcome') { S.view = { kind: 'welcome', gid, cid: 'welcome' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); dropNav(); syncWatching(null); renderRail(); renderSide(); renderMain(); return; } // central de boas-vindas (onboarding.js)
+    if (cid === 'clips') { S.view = { kind: 'clips', gid, cid: 'clips' }; S.replyTo = null; S.editing = null; clearPending(); closeFloating(); dropNav(); syncWatching(null); renderRail(); renderSide(); renderMain(); return; }
     const chans = g.channels.filter(c => c.type !== 4);
     const post = cid && S.posts.get(cid)?.guild_id === gid ? S.posts.get(cid) : null;
     if (!post && cid && /^\d{6,24}$/.test(cid) && !chans.some(c => c.id === cid)) { // link de um post ainda não carregado
@@ -91,7 +99,7 @@ export function applyRoute(first) {
   if (S.favMode && !(S.view.cid && isFav(S.view.cid))) S.favMode = false; // saiu dos favoritos (busca, link, outro canal)
   if (S.favMode) S.prefs.favLast = S.view.cid;
   S.replyTo = null; S.editing = null; clearPending(); closeFloating();
-  $('#app').classList.remove('nav-open');
+  dropNav();
   if (!first) {
     if ((S.view.kind === 'guild' || S.view.kind === 'dm') && S.view.cid && S.view.cid !== prevCid) startTimer('channel_switch', S.view.cid);
     navTo(S.view.kind + ':' + (S.view.cid || S.view.gid || ''), SCREEN[S.view.kind] || S.view.kind);

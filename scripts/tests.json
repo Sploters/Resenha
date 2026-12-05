@@ -227,6 +227,7 @@
     "mic-rebuild-test": 15,
     "micwatch-unit-test": 1,
     "mobile-test": 109,
+    "mobile-nav-test": 30,
     "msglink-test": 4,
     "msglog-test": 1,
     "music-stall-test": 89,
