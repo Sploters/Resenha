@@ -156,7 +156,9 @@ export function showAuth(mode = 'login') {
   const a = $('#auth'); a.classList.remove('hidden');
   let signupCode = window.__lcSignup || ''; try { signupCode = sessionStorage.getItem('lc_signup') || signupCode; } catch { /* sem armazenamento */ }
   clearSnap();
-  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); a.classList.add('hidden'); a.replaceChildren(); connect(); } });
+  // o campo em que a pessoa apertou Enter/Ir sai da tela focado: sem o blur, o WebKit não dispara o focusout e o celular
+  // ficava sem as abas de baixo, achando que o teclado continuava aberto (mobile.js)
+  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } });
 }
 export function logout() {
   api('POST', '/logout').catch(() => { });
