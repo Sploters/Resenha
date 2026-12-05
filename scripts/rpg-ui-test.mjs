@@ -163,6 +163,16 @@ try {
   await modalSet(pb, [['^Nome', 'Poção de cura'], ['^Tipo', 'pocao', 'change']]);
   await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(500);
   ok(/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet').innerText)), 'item entra no inventário');
+  // ---------- exportar a ficha: Word (.docx baixado) e PDF (página de impressão num iframe) ----------
+  const dl = await pb.evaluate(() => new Promise((res) => { const o = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (!this.download) return o.call(this); HTMLAnchorElement.prototype.click = o; const name = this.download; fetch(this.href).then(r => r.arrayBuffer()).then(b => res({ name, pk: new TextDecoder().decode(new Uint8Array(b).slice(0, 2)), size: b.byteLength })); };
+    setTimeout(() => res(null), 8000);
+    document.querySelector('.rpg-sheet .rpg-export')?.click(); setTimeout(() => [...document.querySelectorAll('.menu .it')].find(x => /Word/.test(x.textContent))?.click(), 200); }));
+  ok(dl?.name === 'Bruk.docx' && dl.pk === 'PK' && dl.size > 1000, 'Exportar → Word: baixa Bruk.docx (um ZIP do Word)', dl);
+  await pb.evaluate(() => { window.__printed = 0; document.querySelector('.rpg-sheet .rpg-export')?.click(); }); await sleep(200);
+  await click(pb, '.menu .it', /PDF/);
+  const pdf = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Bruk/.test(x.srcdoc || '')); return f ? { print: /@page/.test(f.srcdoc), hp: /Vida/.test(f.srcdoc), item: /Poção de cura/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
+  ok(pdf?.print && pdf.hp && pdf.item, 'Exportar → PDF: página de impressão com CSS de impressão, vida e itens', pdf);
   await click(pb, '.rpg-sheet .btn', /^Usar$/); await sleep(500);
   ok(/Bruk usou Poção de cura/.test(await pa.evaluate(() => [...document.querySelectorAll('.rpg-side .rpg-log .rpg-li.note')].map(x => x.innerText).join('|'))) && !/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-sheet-body').innerText)), 'usar a poção: some do inventário e todos veem');
   await pb.keyboard.press('Escape'); await sleep(300);
