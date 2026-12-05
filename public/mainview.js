@@ -26,6 +26,7 @@ import { composer } from './composer.js';
 import { renderMembers, releaseMembers } from './members.js';
 import { renderHome } from './home.js';
 import { releaseStage, renderVoiceUI } from './stage.js';
+import { canCallOnWhatsApp, callOnWhatsApp } from './whatsapp.js';
 let discoverMod = null;
 const renderRadar = (main) => { main.replaceChildren(screenSkeleton('Radar')); return import('./radar.js').then(m => { if (S.view.kind === 'radar') m.renderRadar(main); }); }; // aba Radar da seção Jogos (scouting do Clash)
 const renderTrophies = (main) => { main.replaceChildren(screenSkeleton('Conquistas')); return import('./achievements.js').then(m => { if (S.view.kind === 'trophies') m.renderTrophies(main); }); }; // aba Conquistas da seção Jogos
@@ -91,6 +92,7 @@ export function renderMain() {
       h('div.spacer'),
       // sala de voz: só o botão que mostra o chat; aberto, ele vira o X no topo do próprio chat
       vc && h('div#vc-layout-slot'),
+      vc && canCallOnWhatsApp(ch) && h('button.btn.sm.wa-btn', { type: 'button', title: 'Mandar o convite desta sala pelo WhatsApp', onclick: () => callOnWhatsApp(ch) }, icon('whatsapp', 16), h('span.wa-l', 'Chamar no WhatsApp')),
       vc && helpBtn('voice'),
       vc ? !chatOpen && h('button#vc-chat-btn.ibtn' + (S.unread[ch.id] ? '.unread' : ''), { title: 'Mostrar chat', onclick: () => toggleVcChat(ch) }, icon('dm')) : [
         dm && peer && !user(peer.id).bot && playTogetherBtn(peer), // "Jogar juntos" (playtogether.js)

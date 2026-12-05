@@ -84,7 +84,9 @@ export async function bootFromSnapshot() {
   snapBoot = true; d.__snap = true;
   inEvent = true; try { onEvent('READY', d); } catch (err) { console.error('READY (cópia guardada)', err); } finally { inEvent = false; }
 }
-export const setPendingInvite = (code) => { pendingInvite = code; }; // link /invite/<código> aberto sem estar logado (boot)
+// link /invite/<código> aberto sem estar logado (boot); room: ?sala=<id> do "Chamar no WhatsApp", aberta depois de entrar
+let pendingRoom = null;
+export const setPendingInvite = (code, room) => { pendingInvite = code; pendingRoom = /^\d{1,24}$/.test(room || '') ? room : null; };
 export const $ = (s) => document.querySelector(s);
 export const gwSend = (t, d) => ws?.readyState === 1 && ws.send(JSON.stringify({ t, d }));
 // qual servidor esta tela mostra (null: nenhum, ou janela escondida): o servidor só manda a presença dos membros dele
@@ -355,7 +357,7 @@ export function onEvent(t, d) {
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
-      if (pendingInvite) { const c = pendingInvite; pendingInvite = null; history.replaceState({}, '', '/'); joinInvite(c); }
+      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); joinInvite(c, room); }
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
       if (wasReady) for (const cid of [...S.messages.keys()]) if (cid !== S.view.cid) { S.messages.delete(cid); S.loaded.delete(cid); }
