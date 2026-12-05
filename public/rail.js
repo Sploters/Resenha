@@ -22,6 +22,7 @@ import { jumpTo } from './msgactions.js';
 import { openBoraModal } from './bora.js';
 import { notifCard, inboxBadge, showInbox } from './inbox.js';
 import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refreshFolder, closeFolder, canJoin, join } from './gfolders.js';
+import { isPhone } from './phone.js';
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
 function guildUnread(g) { return g.channels.some(c => S.unread[c.id]); }
@@ -252,7 +253,7 @@ export async function inviteModal(g) {
   const inp = h('input', { value: link, readOnly: true, onfocus: (e) => e.target.select() });
   const copy = h('button.btn', { onclick: () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).catch(() => document.execCommand('copy')); copy.textContent = 'Copiado'; copy.classList.add('green'); setTimeout(() => { copy.textContent = 'Copiar'; copy.classList.remove('green'); }, 1500); } }, 'Copiar');
   // celular: "Compartilhar" abre a folha do sistema (WhatsApp, Telegram…) com o link
-  const phone = innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+  const phone = isPhone() && matchMedia('(pointer: coarse)').matches;
   const share = phone && navigator.share && h('button.btn.block.inv-share', { type: 'button', onclick: () => navigator.share({ title: `Convite para ${g.name}`, text: `Vem pro ${g.name} no Resenha:`, url: link }).catch(() => { }) }, icon('upload', 18), 'Compartilhar convite');
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',

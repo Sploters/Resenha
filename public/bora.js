@@ -6,6 +6,7 @@ import { h, icon, avatar } from './util.js';
 import { S, api, tryApi, toast, notify, modal, savePrefs, alertAllowed } from './state.js';
 import { playSound } from './sounds.js';
 import { gameIcon, activityOf, gameTitle } from './activity.js';
+import { isPhone } from './phone.js';
 
 const ctx = {}; // injetado por app.js: go, joinVoice, channelById, guild, redraw(), eventModal(gid, pre), voice()
 export const initBora = (c) => Object.assign(ctx, c);
@@ -170,7 +171,7 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
   const copy = h('button.btn.grey.sm', { onclick: () => { if (!topicIn.value.trim()) { topicIn.value = newTopic(); saveTopic(); } navigator.clipboard?.writeText(topicIn.value.trim()).then(() => (out.textContent = 'Tópico copiado.'), () => { }); } }, 'Gerar e copiar');
   // celular (até 640 px): os mesmos controles em 3 passos numerados, com botões na largura toda (o texto corrido com
   // "1) 2) 3)" era difícil de seguir no celular, que é justamente onde a pessoa configura o ntfy)
-  const phone = innerWidth <= 640;
+  const phone = isPhone();
   if (phone) { copy.textContent = 'Gerar e copiar o tópico'; test.textContent = 'Mandar um aviso de teste'; copy.className = test.className = 'btn push-go'; topicIn.setAttribute('autocapitalize', 'off'); topicIn.setAttribute('autocorrect', 'off'); }
   const pushHelp = phone
     ? [h('p.hintline', 'Com o Resenha fechado, o "Bora?", os convites para a call e os lembretes chegam no celular pelo app ntfy. Com Não perturbe ligado, nada chega.'),

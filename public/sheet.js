@@ -1,4 +1,4 @@
-// Folha inferior e tela cheia do celular (até 640 px). No computador nada daqui é usado.
+// Folha inferior e tela cheia do celular (até 640 px, ou deitado: public/phone.js). No computador nada daqui é usado.
 // - Folha: sobe de baixo, com uma alça; fecha ao arrastar a alça para baixo, ao tocar no fundo escurecido, com o Esc ou
 //   com o voltar do celular. Ocupa no máximo 90% da altura e respeita a barra de gestos do iPhone (safe area).
 //   asSheet() transforma em folha um menu ou um painel (popout) que já foi aberto; sheet() abre uma folha nova.
@@ -7,8 +7,9 @@
 import { h, icon } from './util.js';
 import { backCloses } from './backclose.js';
 import { leave } from './motion.js';
+import { isPhone } from './phone.js';
 
-export const sheetMode = () => innerWidth <= 640;
+export const sheetMode = () => isPhone();
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !document.documentElement.classList.contains('anim');
 
 // arrastar para baixo a partir de `handle` move `el`; passou de 80 px (ou foi rápido) fecha, senão volta para o lugar

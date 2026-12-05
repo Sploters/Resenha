@@ -27,6 +27,7 @@ import { renderMembers, releaseMembers } from './members.js';
 import { renderHome } from './home.js';
 import { releaseStage, renderVoiceUI } from './stage.js';
 import { canCallOnWhatsApp, callOnWhatsApp } from './whatsapp.js';
+import { isPhone } from './phone.js';
 let discoverMod = null;
 const renderRadar = (main) => { main.replaceChildren(screenSkeleton('Radar')); return import('./radar.js').then(m => { if (S.view.kind === 'radar') m.renderRadar(main); }); }; // aba Radar da seção Jogos (scouting do Clash)
 const renderTrophies = (main) => { main.replaceChildren(screenSkeleton('Conquistas')); return import('./achievements.js').then(m => { if (S.view.kind === 'trophies') m.renderTrophies(main); }); }; // aba Conquistas da seção Jogos
@@ -196,7 +197,7 @@ async function videoCall(cid) {
 }
 // chat da sala de voz: aberto/fechado fica salvo; ao abrir marca como lido
 // No celular o padrão é fechado (aberto, ele comia 40% da tela e espremia os vídeos; radar V1) e a escolha fica à parte
-const narrowCall = () => !!window.matchMedia?.('(max-width: 640px)').matches;
+const narrowCall = () => isPhone();
 export const vcChatHidden = (ch) => ch?.type === 2 && (narrowCall() ? S.prefs.vcChatM !== true : S.prefs.vcChat === false);
 function toggleVcChat() {
   if (narrowCall()) S.prefs.vcChatM = S.prefs.vcChatM !== true; else S.prefs.vcChat = S.prefs.vcChat === false;

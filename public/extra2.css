@@ -200,7 +200,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "gg sans"
 /* telas pequenas: as abas do início (Online / Atividade / Todos / Adicionar) rolam em vez de sumir */
 /* botão ☰ da lista de canais: só em tela estreita (antes era decidido pela largura na hora de desenhar e não mudava ao girar/redimensionar) */
 #topbar .menu-btn { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #topbar .menu-btn { display: flex; }
   /* barra do canal no celular: o nome encolhe com reticências e a busca fica menor, em vez de empurrar os botões para fora da tela */
   #topbar { padding: 0 8px; gap: 4px; min-width: 0; }

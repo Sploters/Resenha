@@ -14,6 +14,7 @@ import { profile, initialsOf, openDM } from './usermenu.js';
 import { msgEl } from './chat.js';
 import { jumpTo } from './msgactions.js';
 import { firedCount, whenText, dropReminder, openReminder } from './reminders.js';
+import { isPhone } from './phone.js';
 // prende o popup pela borda direita do botão, logo abaixo dele (medir a largura falha durante a animação de entrada, que encolhe o popup)
 export const anchorRight = (pop, btn, gap) => { const r = btn.getBoundingClientRect(); pop.style.left = 'auto'; pop.style.right = Math.max(8, innerWidth - r.right) + 'px'; pop.style.top = (r.bottom + gap) + 'px'; };
 // popups dos botões do topo (fixadas, notificações): clicar de novo no mesmo botão fecha
@@ -101,7 +102,7 @@ export async function showInbox(e) {
   // A Caixa (folha) fecha antes: o voltar que tira a entrada dela do histórico é pedido logo depois (backclose.js). As
   // configurações só abrem quando esse voltar termina; abrindo antes, a entrada nova entrava no meio e o voltar seguinte
   // saía do app (QA, #37). A seção é rolada até o passo a passo quando aparece
-  const pushCta = () => innerWidth <= 640 && !S.prefs.pushTopic && h('button.btn.ib-push', { type: 'button', onclick: () => {
+  const pushCta = () => isPhone() && !S.prefs.pushTopic && h('button.btn.ib-push', { type: 'button', onclick: () => {
     closeFloating();
     let n = 0;
     const open = () => { if (navBusy() && ++n < 40) return void setTimeout(open, 25); openSettings('notifications', ctxSettings()); scroll(); };
