@@ -314,7 +314,7 @@ function buildNav() {
     tab('games', 'gamepad', 'Jogos', () => mobileGo('#/@me/lfg')),
     // Caixa e Você abrem por cima do que está na tela (lista ou outra tela): fechar volta para ela
     tab('inbox', 'inbox', 'Caixa', (e) => showInbox(e.currentTarget)),
-    tab('me', 'user', 'Você', () => window.__lc?.openSettings?.('account')));
+    tab('me', 'user', 'Você', () => window.__lc?.openSettings?.('home'))); // configurações abertas na lista de seções
   document.body.append(mnav);
 }
 function syncNav() {
