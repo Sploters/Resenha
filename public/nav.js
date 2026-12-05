@@ -1,6 +1,7 @@
 // Navegação entre telas (rotas #/servidor/canal), montagem da casca do app e abertura das Configurações.
 import { h, publicOrigin } from './util.js';
 import { S, user, guild, channelById, chVisible, loadMembers, dmPeer, toast, confirmBox, menu, closeFloating } from './state.js';
+import { afterNav } from './backclose.js';
 import { hidePreview } from './chpreview.js';
 import { updatePip } from './livepip.js';
 import { startTimer, navTo } from './ux.js';
@@ -32,7 +33,7 @@ export const mobileGo = (hash) => !!mobile?.go(hash);
 export function go(gid, cid) {
   const hash = `#/${gid || '@me'}${cid ? '/' + cid : ''}`;
   if (mobile?.go(hash, !cid)) return;
-  if (location.hash === hash) applyRoute(); else location.hash = hash;
+  afterNav(() => { if (location.hash === hash) applyRoute(); else location.hash = hash; });
 }
 // nomes de canais mudaram nas configurações: redesenha onde eles aparecem
 const chNameKey = () => ['chCaps', 'chDashes', 'chNoEmoji', 'chNamesVoice', 'chNameWords'].map(k => S.prefs[k]).join('|');
@@ -48,7 +49,7 @@ document.addEventListener('click', (e) => {
   if (!ours || !u.hash.startsWith('#/') || (u.pathname !== '/' && u.pathname !== '')) return;
   e.preventDefault(); closeFloating();
   if (mobileGo(u.hash)) return;
-  if (location.hash === u.hash) applyRoute(); else location.hash = u.hash;
+  afterNav(() => { if (location.hash === u.hash) applyRoute(); else location.hash = u.hash; });
 }, true);
 // telemetria: nome do tipo de tela (nunca o nome do canal ou da pessoa) e a chave para reconhecer "voltou para a mesma"
 const SCREEN = { home: 'Amigos', dm: 'Conversa direta', guild: 'Canal', lfg: 'Jogos', discover: 'Jogos (Descobrir)', radar: 'Jogos (Radar)', files: 'Arquivos', clips: 'Clipes', wishlist: 'Wishlist', events: 'Eventos' };
