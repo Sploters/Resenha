@@ -269,3 +269,46 @@ html, body { overscroll-behavior: none; }
   body:has(#mnav:not([hidden])) .appupd { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .appupd .btn { min-height: 44px; padding: 0 16px; }
 }
+/* ---- configurações no celular: lista de seções na tela toda → seção na tela toda com ‹ (settings.js, .mset) ---- */
+@media (max-width: 640px) {
+  #settings.mset { flex-direction: column; }
+  #settings.mset .nav { flex: 1 1 auto; max-height: none; width: 100%; border: 0; overscroll-behavior: contain; }
+  #settings.mset .nav .ninner { padding: calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+  #settings.mset .close { top: calc(8px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+  #settings.mset:not(.sub) .content { display: none; }
+  #settings.mset.sub .nav, #settings.mset.sub .close { display: none; }
+  #settings.mset .content { flex: 1 1 auto; flex-direction: column; overscroll-behavior: contain; }
+  #settings.mset .ni { min-height: 48px; display: flex; align-items: center; gap: 12px; font-size: 16px; }
+  #settings.mset .nme { min-height: 56px; }
+  #settings.mset .nsearch { min-height: 44px; }
+  #settings.mset .mset-head { position: sticky; top: 0; z-index: 3; flex: none; display: flex; align-items: center; gap: 4px; min-height: 52px;
+    padding: env(safe-area-inset-top) calc(8px + env(safe-area-inset-right)) 0 calc(4px + env(safe-area-inset-left)); background: var(--bg-pri); border-bottom: 1px solid var(--divider); }
+  #settings.mset .mset-head .ibtn { width: 44px; height: 44px; flex: none; }
+  #settings.mset .mset-head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; color: var(--header); }
+  /* o nome da seção já está no topo */
+  #settings.mset .pane > div:first-child > h2:first-child { display: none; }
+  #settings.mset .pane { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+}
+/* configurações no celular: botões, escolhas, chaves, deslizantes e campos com 44 px de toque */
+@media (max-width: 640px) {
+  #settings.mset .content { overflow-x: hidden; }
+  #settings.mset .pane .btn, #settings.mset .pane .seg button { min-height: 44px; }
+  #settings.mset .pane input[type=range] { height: 44px; }
+  #settings.mset .pane input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), #settings.mset .pane select { min-height: 44px; font-size: 16px; }
+  #settings.mset .pane input[type=color] { width: 44px; height: 44px; }
+  #settings.mset .pane .ibtn, #settings.mset .snd-acts button, #settings.mset .snd-top button { min-width: 44px; min-height: 44px; }
+  /* a chave e o (i) continuam do mesmo tamanho; a área de toque cresce em volta */
+  #settings.mset .switch::before { content: ''; position: absolute; inset: -10px -4px; }
+  #settings.mset .itip::before { content: ''; position: absolute; inset: -12px; }
+  /* explicação do (i): cartão preso embaixo, na largura da tela (antes saía pela direita) */
+  #settings.mset .itip-pop { position: fixed; top: auto; left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-width: none; font-size: 15px; }
+}
+@media (max-width: 640px) {
+  #settings.mset .pane .seg button { min-width: 44px; }
+  /* exemplos "antes → depois" (links sem rastreio, nomes de canal): quebram a linha em vez de sair da tela */
+  #settings.mset .chdemo-row { flex-wrap: wrap; } #settings.mset .chdemo-row > * { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (max-width: 640px) {
+  /* qualidade da transmissão (configurações e janela de transmitir): resolução e quadros um embaixo do outro */
+  .ssq-cols { grid-template-columns: minmax(0, 1fr); }
+}

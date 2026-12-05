@@ -124,12 +124,30 @@ const NAV_ICONS = { onboarding: 'sparkle', users: 'users', signup: 'invite', ser
   overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite' };
 const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
 
+const SETTINGS_KINDS = ['account', 'profile', 'privacy', 'connections', 'appearance', 'accessibility', 'voice', 'stream', 'clips', 'sounds', 'soundboard', 'notifications', 'keys', 'extras', 'advanced', 'app', 'lite', 'news', 'fromdiscord', 'report', 'storage', 'uxstats', 'health', 'users', 'signup', 'servers'];
+// Celular (até 640 px): a lista de seções ocupa a tela toda; tocar numa abre a seção na tela toda, com ‹ e o nome no
+// topo, e o voltar do celular (ou o ‹) volta para a lista; o X na lista fecha. kind 'home' (aba Você) abre na lista.
+// No computador nada muda
 export function openSettings(kind, ctx) {
-  const prev = document.getElementById('settings'); if (prev) (prev._close ? prev._close('swap') : prev.remove()); // abrir de novo: fecha direito a anterior (solta os ouvintes; a entrada do voltar fica para esta)
-  const root = h('div#settings'), pane = h('div.pane'), nav = h('div.nav'), content = h('div.content', pane);
+  const prev = document.getElementById('settings');
+  if (prev?._reuse?.(kind, ctx)) return; // celular: já aberta, só troca a seção (sem fechar e abrir de novo no histórico)
+  if (prev) (prev._close ? prev._close('swap') : prev.remove()); // abrir de novo: fecha direito a anterior (solta os ouvintes; a entrada do voltar fica para esta)
+  const phone = innerWidth <= 640;
+  const root = h('div#settings' + (phone ? '.mset' : '')), pane = h('div.pane'), nav = h('div.nav');
+  let secBack = null;
+  const toList = () => { const b = secBack; secBack = null; root.classList.remove('sub'); b?.(); };
+  const head = phone && h('div.mset-head', h('button.ibtn.mset-back', { type: 'button', 'aria-label': 'Voltar', title: 'Voltar', onclick: toList }, icon('chevl', 24)), h('b.mset-t'));
+  const content = phone ? h('div.content', head, pane) : h('div.content', pane);
+  // a seção ganha uma entrada no histórico por cima da das configurações: voltar mostra a lista
+  const enterSection = (key) => {
+    if (!phone) return;
+    head.querySelector('.mset-t').textContent = key === 'profile' ? 'Perfil' : pageLabel(key);
+    root.classList.add('sub');
+    if (!secBack) secBack = backCloses(() => { secBack = null; root.classList.remove('sub'); });
+  };
   const cleanups = []; const reg = (f) => cleanups.push(f);
   // how: 'back' = fechou pelo voltar do navegador; 'swap' = outra tela de configurações abre no lugar
-  const close = (how) => { settingsPage(null, { closing: true }); if (how !== 'back') unBack(how === 'swap'); cleanups.forEach(f => f()); cleanups.length = 0; root.remove(); document.removeEventListener('keydown', esc); document.removeEventListener('lite-changed', onLite); document.dispatchEvent(new Event('settings-closed')); };
+  const close = (how) => { settingsPage(null, { closing: true }); if (secBack) { const b = secBack; secBack = null; b(how === 'swap'); } if (how !== 'back') unBack(how === 'swap'); cleanups.forEach(f => f()); cleanups.length = 0; root.remove(); document.removeEventListener('keydown', esc); document.removeEventListener('lite-changed', onLite); document.dispatchEvent(new Event('settings-closed')); };
   // (antes o ouvinte de "modo leve mudou" só saía quando o modo leve mudava: segurava a tela inteira na memória a cada abertura)
   const onLite = () => drawNav();
   const esc = (e) => { if (e.key === 'Escape' && !document.getElementById('tedit') && !document.querySelector('.backdrop:not(.leaving)') && !pane.querySelector('.capturing') && !document.querySelector('.popout,.menu,.emoji-picker')) close(); };
@@ -150,7 +168,7 @@ export function openSettings(kind, ctx) {
   let current;
   // telemetria: nome da página (para "abriu e saiu em menos de 2 s")
   const pageLabel = (k) => k === 'profile' ? 'Perfil' : [...USER_GROUPS, ['', SERVER_PAGES], ['', [['app', 'Aplicativo (desktop)'], ['uxstats', 'Estatísticas de uso'], ['health', 'Saúde do servidor'], ['users', 'Usuários'], ['signup', 'Convites de cadastro'], ['servers', 'Servidores']]]].flatMap(([, l]) => l).find(([x]) => x === k)?.[1] || k;
-  const show = (key, initial = false) => { settingsPage(pageLabel(key), { initial }); cleanups.forEach(f => f()); cleanups.length = 0; current = key; pane.replaceChildren(); pane.replaceChildren(R[sKey(key)](reg)); compactHints(pane); nav.querySelectorAll('.ni, .nme').forEach(n => n.classList.toggle('active', n.dataset.k === key)); content.scrollTop = 0; };
+  const show = (key, initial = false) => { settingsPage(pageLabel(key), { initial }); cleanups.forEach(f => f()); cleanups.length = 0; current = key; pane.replaceChildren(); pane.replaceChildren(R[sKey(key)](reg)); compactHints(pane); nav.querySelectorAll('.ni, .nme').forEach(n => n.classList.toggle('active', n.dataset.k === key)); content.scrollTop = 0; if (!initial) enterSection(key); };
   // o Chrome achava que a busca era o campo de usuário (vem antes das senhas de "Minha conta") e a preenchia sozinho:
   // a lista filtrava pelo nome e sumiam todas as abas. Agora a busca se declara busca e texto que entra sem foco é descartado.
   const search = h('input.nsearch', { type: 'search', name: 'settings-search', autocomplete: 'off', spellcheck: false, 'aria-label': 'Buscar configuração', placeholder: 'Buscar configuração…', oninput: () => { if (document.activeElement !== search) search.value = ''; drawNav(); } });
@@ -178,10 +196,12 @@ export function openSettings(kind, ctx) {
   };
   root.append(nav, content, h('button.close', { onclick: close, title: 'Fechar (Esc)' }, icon('x', 20), h('small', 'ESC')));
   document.getElementById('layer').append(root); document.addEventListener('keydown', esc);
-  const first = isServer ? (['storage', 'onboarding'].includes(ctx?.page) ? ctx.page : 'overview') : (['account', 'profile', 'privacy', 'connections', 'appearance', 'accessibility', 'voice', 'stream', 'clips', 'sounds', 'soundboard', 'notifications', 'keys', 'extras', 'advanced', 'app', 'lite', 'news', 'fromdiscord', 'report', 'storage', 'uxstats', 'health', 'users', 'signup', 'servers'].includes(kind) ? kind : 'account');
+  const first = isServer ? (['storage', 'onboarding'].includes(ctx?.page) ? ctx.page : 'overview') : (SETTINGS_KINDS.includes(kind) ? kind : 'account');
   current = first; drawNav(); show(first, true);
   root._close = close;
-  const unBack = backCloses(() => close('back')); whenGone(root, () => unBack()); // voltar do navegador/celular fecha as configurações
+  const unBack = backCloses(() => close('back')); whenGone(root, () => { const b = secBack; secBack = null; b?.(); unBack(); }); // voltar do navegador/celular fecha as configurações
+  if (phone && kind !== 'home') enterSection(first); // abriu numa seção (Editar perfil, Notificações…): ‹ volta para a lista
+  root._reuse = (k) => { if (!phone || isServer || k === 'server' || !root.isConnected) return false; if (k === 'home') toList(); else show(SETTINGS_KINDS.includes(k) ? k : 'account'); return true; };
   document.addEventListener('lite-changed', onLite);
 }
 
