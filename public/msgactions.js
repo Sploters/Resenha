@@ -2,7 +2,7 @@
 import { pearlMenuItem } from './nights.js';
 import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
 import { favMenuItems } from './mediafavs.js';
-import { undoImportModal } from './importer.js';
+import { lazy } from './lazy.js';
 import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
 import { chName } from './chnames.js';
@@ -17,6 +17,7 @@ import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
 import { reminderItem, saveItem } from './reminders.js';
 import { reactionFace } from './msgcards.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes
@@ -78,7 +79,7 @@ export function msgMenu(e, m) {
     [m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
       (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
       ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
-      m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => undoImportModal(ch) }],
+      m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => importerMod.call('undoImportModal', ch) }],
     // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)
     !gid || mine || m.type === 1 ? [] : flaggedMap.has(m.id) ? [{ label: 'Desfazer marcação', fn: () => unflagMessage(m, () => { delete m._show; refreshMsg(m); }) }]
       : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar…', hint: 'Com o motivo, para a moderação', danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],

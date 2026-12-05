@@ -10,7 +10,7 @@ import { styleName } from './themes.js';
 import { S, api, tryApi, toast, notify, confirmBox, guild, channelById, modal, savePrefs, menu } from './state.js';
 import { openIntentModal, myLiveIntent } from './intents.js';
 import { playSound } from './sounds.js';
-import { openClip } from './clipsgallery.js';
+import { lazy } from './lazy.js';
 import { gamesBlock } from './games.js';
 import { stagger } from './motion.js';
 import { intentSection } from './intents.js';
@@ -18,6 +18,7 @@ import { liveIn, boraCard, openBoraModal } from './bora.js';
 import { toggle, section } from './ui.js';
 
 import { openPosts, lfgMini, ensureLfgPosts } from './lfg.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 const ctx = {}; // injetado por app.js: openDM, profile, userMenu, go, joinVoice, watchFriend, voice(), openSettings, renderActiveNow
 export const initActivity = (c) => Object.assign(ctx, c);
 S.activities = new Map();      // 'uid:platform' -> { user_id, platform, game:{id,title}, since, state }
@@ -307,7 +308,8 @@ export function guildGamesPanel(list, redraw) {
 // ícone pequeno (16 px) para a linha de quem está na sala; null se a pessoa não está jogando
 export function voiceGameIcon(uid) {
   const a = activityOf(uid); if (!a) return null;
-  const el = h('span.vgame', { title: '', 'aria-label': `Jogando ${a.game.title}`, onclick: (e) => { hideGameCard(); openGame(a)(e); } }, gameIcon(a, 16));
+  // role img: aria-label não vale num span sem papel (acessibilidade, Lighthouse 2026-12-05)
+  const el = h('span.vgame', { title: '', role: 'img', 'aria-label': `Jogando ${a.game.title}`, onclick: (e) => { hideGameCard(); openGame(a)(e); } }, gameIcon(a, 16));
   el.addEventListener('mouseenter', () => { clearTimeout(gameCardTimer); gameCardTimer = setTimeout(() => showGameCard(el, uid), 250); });
   el.addEventListener('mouseleave', (e) => { clearTimeout(gameCardTimer); if (!e.relatedTarget?.closest?.('.gamecard')) setTimeout(() => { if (gameCard && !gameCard.matches(':hover')) hideGameCard(); }, 150); });
   return el;
@@ -549,7 +551,7 @@ function clipThumb(c, big, rank) {
   return h('div.wk-thumb', src ? h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : '', h('span.wk-play', icon('play', big ? 22 : 14)), h('span.wk-dur', `${c.secs || 0}s`),
     big && h('span.wk-chip.gold.wk-ribbon', icon('trophy', 12), 'Clipe da semana'), rank && h('span.wk-rk', String(rank)));
 }
-const clipAttrs = (c) => { const open = () => openClip(c.id); return { role: 'button', tabindex: 0, title: 'Assistir ao clipe', 'data-clip': c.id, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); }, oncontextmenu: (e) => ctx.userMenu(e, c.author_id) }; };
+const clipAttrs = (c) => { const open = () => clipsMod.call('openClip', c.id); return { role: 'button', tabindex: 0, title: 'Assistir ao clipe', 'data-clip': c.id, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); }, oncontextmenu: (e) => ctx.userMenu(e, c.author_id) }; };
 function clipCard(c, i) {
   const u = uOf(c.author_id);
   if (!c.tag && c.you) c = { ...c, tag: 'you' }; // clipe da sua transmissão no ranking: "Você aparece"
@@ -767,7 +769,7 @@ function clipItem(it, first) {
   return sinceRow('clip', icon('clip', 16),
     [first ? 'Clipe mais visto: ' : 'Também bombou: ', h('b', it.title || 'Clipe')],
     h('span', [`de ${it.author_id === S.me.id ? 'você' : u.display_name}`, it.views > 0 && `${it.views} ${it.views === 1 ? 'visualização' : 'visualizações'}`].filter(Boolean).join(' · ')),
-    h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); openClip(it.id); } }, icon('play', 14), 'Ver clipe'));
+    h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); clipsMod.call('openClip', it.id); } }, icon('play', 14), 'Ver clipe'));
 }
 function nightItem(it) {
   const games = (it.games || []).filter(g => g?.title).slice(0, 2).map(g => shortTitle(g.title)), others = (it.members || []).filter(id => id !== S.me.id);

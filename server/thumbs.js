@@ -18,7 +18,10 @@ const IMAGE = /^[a-f0-9]{24}\.(png|jpe?g|webp|bmp|avif)$/i;
 const GIF = /^[a-f0-9]{24}\.gif$/i;
 // 96: foto de 36–48 px em tela 2x (pede 72–96) caía no degrau de 128, do tamanho de um GIF de perfil comum (128×128):
 // a versão "menor" não ficava menor e ia o original inteiro (Lighthouse, 2026-11-26: GIF de 144 KB num avatar de 36 px)
-const SIZES = [64, 96, 128, 256, 480, 960, 1600];
+// 320 e 640 (2026-12-05): foto do chat no celular (~320 px de tela em densidade 1,75) pedia 588 e caía no degrau de 960,
+// com quase 3x os pixels mostrados; a capa do vídeo também usa esses tamanhos (?s=)
+const SIZES = [64, 96, 128, 256, 320, 480, 640, 960, 1600];
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.bmp': 'image/bmp' };
 
 // HDR = curva PQ (HDR10/Dolby Vision) ou HLG (o HDR do iPhone); 10 bits sem HDR também pesa para decodificar
 export const VIDEO_KINDS = ['h264', 'h264_10', 'h264_hdr', 'hevc', 'hevc10', 'hevc_hdr', 'vp8', 'vp9', 'vp9_hdr', 'av1', 'av1_hdr', 'other'];
@@ -34,6 +37,16 @@ export function videoKind(s) {
 export function createThumbs(dir) {
   const UPLOAD_DIR = path.resolve(dir);
   const thumbOf = (f) => path.join(UPLOAD_DIR, f + '.thumb.jpg');
+  // sem versão menor (não compensou, ainda gerando ou o ffmpeg falhou): o original sai aqui mesmo, com os cabeçalhos do
+  // /files. Antes era um redirecionamento para /files: mais uma ida e volta antes da imagem, e um pedido redirecionado
+  // ainda aberto quando a pessoa saía da página tirava a página do cache de voltar do navegador (bfcache; Lighthouse,
+  // 2026-12-05: "an active network request involved a redirect")
+  const sendOriginal = (res, f, cache) => {
+    const p = path.join(UPLOAD_DIR, f); if (!fs.existsSync(p)) return res.sendStatus(404);
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': cache });
+    res.type(MIME[path.extname(f).toLowerCase()] || 'application/octet-stream'); res.sendFile(p, { dotfiles: 'allow' });
+  };
+  const FOREVER = 'public, max-age=31536000, immutable';
   const pending = new Map(); // arquivo -> Promise<boolean>
   let chain = Promise.resolve();
   const run = (args, ms = 20000) => new Promise((res) => {
@@ -62,6 +75,7 @@ export function createThumbs(dir) {
     if (!VIDEO.test(f)) return res.sendStatus(404);
     ensure(f).then(ok => {
       if (!ok) return res.sendStatus(404);
+      if (req.query.s) return posterRoute(req, res, f);
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=31536000, immutable' });
       res.type('image/jpeg'); res.sendFile(thumbOf(f));
     }, () => res.sendStatus(500));
@@ -111,10 +125,10 @@ export function createThumbs(dir) {
   // para o original, sem chamar o ffmpeg de novo a cada pedido (cada visualização gastava um processo à toa)
   const imgFailed = new Map(), FAIL_MS = 10 * 60e3;
   const imgSlot = (job) => new Promise((res) => { const go = () => { imgRunning++; job().then(res, () => res(false)).finally(() => { imgRunning--; imgQueue.shift()?.(); }); }; imgRunning < 2 ? go() : imgQueue.push(go); });
-  function ensureImg(f, sz) {
+  function ensureImg(f, sz, src = path.join(UPLOAD_DIR, f)) {
     const out = imgOf(f, sz), key = f + ':' + sz;
     if (fs.existsSync(out)) return Promise.resolve(fs.statSync(out).size > 0);
-    const src = path.join(UPLOAD_DIR, f); if (!fs.existsSync(src)) return Promise.resolve(false);
+    if (!fs.existsSync(src)) return Promise.resolve(false);
     const failedAt = imgFailed.get(key); if (failedAt && Date.now() - failedAt < FAIL_MS) return Promise.resolve(false);
     if (!imgPending.has(key)) imgPending.set(key, imgSlot(async () => {
       const tmp = out + '.tmp.webp';
@@ -157,9 +171,8 @@ export function createThumbs(dir) {
   function gifRoute(req, res, f) {
     const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1), out = gifOf(f, sz);
     if (!fs.existsSync(path.join(UPLOAD_DIR, f))) return res.sendStatus(404);
-    const orig = `/files/${f}/imagem.gif`;
     if (fs.existsSync(out)) {
-      if (!fs.statSync(out).size) return res.redirect(301, orig); // não compensa, para sempre
+      if (!fs.statSync(out).size) return sendOriginal(res, f, FOREVER); // não compensa, para sempre
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
       res.type('image/webp'); return res.sendFile(out);
     }
@@ -173,23 +186,34 @@ export function createThumbs(dir) {
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=600' });
       res.type('image/webp'); return res.sendFile(alt);
     }
-    res.set('Cache-Control', 'no-store'); res.redirect(302, orig);
+    sendOriginal(res, f, 'no-store');
   }
   // foto recém-enviada: já prepara as versões que o chat pede (960 = foto sozinha, 480 = várias lado a lado / celular),
   // em segundo plano, enquanto a mensagem ainda está sendo escrita/enviada. Sem isso, a primeira pessoa a abrir a conversa
   // esperava o ffmpeg gerar a miniatura (todos os que estavam olhando o chat ao mesmo tempo, na mensagem nova)
   function warm(f) {
     f = path.basename(String(f || '')); if (!IMAGE.test(f)) return;
-    for (const sz of [960, 480]) ensureImg(f, sz).catch(() => { });
+    for (const sz of [960, 640]) ensureImg(f, sz).catch(() => { }); // 640: celular (srcset do chat)
   }
   function imageRoute(req, res, f) {
     const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1);
-    const original = () => res.redirect(301, `/files/${f}/imagem${path.extname(f)}`);
+    // "não compensa" (marca vazia) vale para sempre; falha do ffmpeg tenta de novo em 10 min
+    const original = () => sendOriginal(res, f, fs.existsSync(imgOf(f, sz)) ? FOREVER : 'public, max-age=600');
     ensureImg(f, sz).then(ok => {
       if (!ok) return original();
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
       res.type('image/webp'); res.sendFile(imgOf(f, sz));
     }, original);
+  }
+  // capa do vídeo no tamanho em que aparece (?s=<lado>): WebP feito da miniatura (JPEG de 480 px); não deu, a miniatura
+  function posterRoute(req, res, f) {
+    const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1);
+    const jpg = () => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': FOREVER }); res.type('image/jpeg'); res.sendFile(thumbOf(f)); };
+    ensureImg(f, sz, thumbOf(f)).then(ok => {
+      if (!ok) return jpg();
+      res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': FOREVER });
+      res.type('image/webp'); res.sendFile(imgOf(f, sz));
+    }, jpg);
   }
   // ---- vídeo enviado que começa a tocar na hora ----
   // MP4 de celular/câmera costuma vir com o índice (moov) no FIM do arquivo: o navegador precisa baixar quase tudo antes de

@@ -303,11 +303,46 @@ const IMG_FILE = /^\/files\/([a-f0-9]{24}\.(?:png|jpe?g|webp|bmp|avif|gif))\//i;
 // Avatares padrão (/avatars/<n>.png, 554–1024 px) têm versões de 64/128/256 px em /avatars/s<lado>/<n>.webp
 // (scripts/avatar-sizes.mjs): antes um avatar de 24 px baixava e decodificava a imagem de 554 px (~13 KB; a de 64 px tem ~1,6 KB).
 const DEF_AV = /^\/avatars\/(\d+)\.(?:png|webp|jpe?g)$/i, AV_SIZES = [64, 128, 256];
+// versão da pasta de avatares (server/static.js, <meta name="lc-av">): com ela o servidor manda cache longo (immutable)
+let AV_V = null; const avV = () => (AV_V ??= (typeof document !== 'undefined' && document.querySelector?.('meta[name="lc-av"]')?.content) || '');
 export function imgUrl(url, size) {
   const px = Math.round(size * Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
-  const d = DEF_AV.exec(String(url || '')); if (d) { const sz = AV_SIZES.find(x => x >= px); return sz ? `/avatars/s${sz}/${d[1]}.webp` : url; }
+  const d = DEF_AV.exec(String(url || '')); if (d) { const sz = AV_SIZES.find(x => x >= px); return sz ? `/avatars/s${sz}/${d[1]}.webp${avV() ? '?v=' + avV() : ''}` : url; }
   const m = IMG_FILE.exec(String(url || '')); if (!m) return url;
   return `/thumbs/${m[1]}?s=${px}`;
+}
+// srcset da foto enviada: as versões do servidor (server/thumbs.js, lado maior até 320/480/640/960 px) com a largura real
+// de cada uma (precisa da largura e altura do anexo); o navegador escolhe pela largura na tela e pela densidade. GIF fica
+// de fora: freeze.js/awaypause.js trocam o src para o quadro parado, e o srcset passaria por cima.
+export function imgSrcset(url, w, hgt) {
+  const m = IMG_FILE.exec(String(url || '')); w = +w; hgt = +hgt;
+  if (!m || /\.gif$/i.test(m[1]) || !(w > 0 && hgt > 0)) return '';
+  const out = [];
+  for (const sz of [320, 480, 640, 960]) {
+    const k = Math.min(1, sz / Math.max(w, hgt)); out.push(`/thumbs/${m[1]}?s=${sz} ${Math.max(1, Math.round(w * k))}w`);
+    if (k === 1) break; // a foto já cabe inteira: as versões maiores seriam iguais
+  }
+  return out.join(', ');
+}
+// capa (background-image) que só baixa quando aparece na tela, e no tamanho em que aparece. A capa do servidor na lateral
+// (GIF animado: ~1 MB em 960 px) era baixada ao abrir o app no celular com a lateral fora da tela, disputando a banda com a
+// foto do chat que é o maior elemento da tela (Lighthouse mobile, 2026-12-05). Já mostrada uma vez: entra na hora (a lateral
+// é redesenhada a toda hora e a capa piscaria).
+const bgShown = new Map(); let bgIO = null;
+const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, encodeURIComponent)}")`;
+export function lazyBg(el, url, size = 480) {
+  if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); return el; }
+  if (typeof IntersectionObserver !== 'function') { el.style.backgroundImage = cssUrl(imgUrl(url, size)); return el; }
+  bgIO ||= new IntersectionObserver((es) => {
+    for (const e of es) {
+      const t = e.target; if (!t.isConnected) { bgIO.unobserve(t); continue; }
+      if (!e.isIntersecting) continue;
+      bgIO.unobserve(t);
+      const max = +t.dataset.bgs || 480, src = imgUrl(t.dataset.bg, Math.min(max, Math.ceil(e.boundingClientRect.width) || max));
+      bgShown.set(t.dataset.bg, src); t.style.backgroundImage = cssUrl(src);
+    }
+  }, { rootMargin: '100px' });
+  el.dataset.bg = url; el.dataset.bgs = size; bgIO.observe(el); return el;
 }
 // foto no tamanho de verdade (com o zoom do enquadramento); sem foto, a inicial do nome
 // nome do status no passar do mouse (a forma da bolinha já diferencia sem depender da cor)
@@ -329,7 +364,9 @@ function avatarImg(key, want, size) {
 export function avatar(u, size = 40, opts = {}) {
   if (u?.bot) return h('div.avatar.botav', { style: { width: size + 'px', height: size + 'px' }, title: 'Bot de música' }, icon('musicbot', Math.round(size * .56)));
   const el = h('div.avatar', { style: { width: size + 'px', height: size + 'px', fontSize: Math.round(size * .42) + 'px', background: u?.avatar ? 'var(--bg-mod-hover, #35373c)' : u?.color || '#5865f2' } }); // com foto: fundo neutro até ela carregar (antes piscava a cor da pessoa)
-  if (u?.avatar) el.append(framePos(avatarImg(u.avatar, imgUrl(u.avatar, Math.max(64, size * Math.min(3, parsePos(u.avatar_pos).z))), size), u.avatar_pos, true)); else el.append((u?.display_name || u?.username || '?')[0].toUpperCase());
+  // piso de 40 (era 64): o avatar de 40 px do chat em tela de densidade 1,75 pedia 112 e levava a versão de 128 (um GIF de
+  // perfil de 53 KB; Lighthouse mobile, 2026-12-05); agora leva a de 96
+  if (u?.avatar) el.append(framePos(avatarImg(u.avatar, imgUrl(u.avatar, Math.max(40, size * Math.min(3, parsePos(u.avatar_pos).z))), size), u.avatar_pos, true)); else el.append((u?.display_name || u?.username || '?')[0].toUpperCase());
   if (opts.status !== false && u) el.append(h('div.status.s-' + (u.status || 'offline'), { title: STATUS_LABEL[u.status] || 'Offline', style: opts.ring ? { borderColor: opts.ring, '--st-hole': opts.ring } : null }));
   return el;
 }
@@ -673,7 +710,11 @@ export function whenGone(el, fn) {
 }
 
 // miniatura de um vídeo enviado (/files/<id>.webm/...): imagem pequena gerada pelo servidor (server/thumbs.js)
-export const thumbUrl = (url) => { const m = /^\/files\/([a-f0-9]{24}\.(?:webm|mp4))\//.exec(String(url || '')); return m ? `/thumbs/${m[1]}` : null; };
+// size: largura da capa na tela (px de tela; o dobro em alta densidade): WebP do tamanho certo em vez do JPEG de 480 px
+export const thumbUrl = (url, size) => {
+  const m = /^\/files\/([a-f0-9]{24}\.(?:webm|mp4))\//.exec(String(url || '')); if (!m) return null;
+  return size ? `/thumbs/${m[1]}?s=${Math.round(size * Math.min(2, Math.max(1, window.devicePixelRatio || 1)))}` : `/thumbs/${m[1]}`;
+};
 
 // ---------- skeletons de carregamento ----------
 // formas cinza com um brilho passando, no lugar de "Carregando…": a tela já mostra o formato do que vai chegar.

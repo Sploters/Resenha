@@ -2,7 +2,6 @@
 // Guarda o estado da conexão (ws, voice, ready…): só este módulo escreve nele; os outros leem pelo import (valor ao vivo).
 import { lobbyChanged } from './lobby.js';
 import { onbUpdated } from './onboarding.js';
-import { nativeEnded } from './nativetest.js';
 import { setNewsActions, maybeShowNews, markSeen as markNewsSeen } from './changelog.js';
 import { onKindsEvent } from './chkinds.js';
 import { onMediaFavs } from './mediafavs.js';
@@ -18,7 +17,7 @@ import { onIncoming as sbIncoming, sbLimited, entryPayload } from './soundboard.
 import { paintTyping as previewTyping, previewMessage } from './chpreview.js';
 import { initBoard, boardState, onDraw } from './board.js';
 import { initCode, codeSet, codeReset } from './code.js';
-import { rpgSet, rpgReset, rpgError } from './rpg.js';
+import { lazy } from './lazy.js';
 import { syncThrottle, startUsageWatch, startPressureWatch } from './lite.js';
 import { onRemoteEvent, remoteReconnected } from './remote.js';
 import { onLfgEvent, onLfgActivity } from './lfg.js';
@@ -31,11 +30,9 @@ import { initCallRating } from './callrate.js';
 import { initVrrFix } from './vrrfix.js';
 import { reportVideoCaps } from './codecs.js';
 import { track, watchClicks, stopTimer, cancelTimer, timing } from './ux.js';
-import { onFilesMessage, onFilesClip } from './files.js';
 import { onForumEvent, onPostReply } from './forum.js';
-import { onClipEvent, onClipStats, openClip } from './clipsgallery.js';
 // alguém clipou a sua transmissão: aviso com "Ver" (só para clipes postados; os guardados no aparelho não chegam ao servidor)
-const clipOfMe = (c) => toast(h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, `${c.author.display_name || 'Alguém'} clipou você`, h('button.btn.grey.sm', { style: { marginLeft: '10px' }, onclick: () => { document.getElementById('toast')?.remove(); openClip(c.id); } }, 'Ver')), false, 8000);
+const clipOfMe = (c) => toast(h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, `${c.author.display_name || 'Alguém'} clipou você`, h('button.btn.grey.sm', { style: { marginLeft: '10px' }, onclick: () => { document.getElementById('toast')?.remove(); clipsMod.call('openClip', c.id); } }, 'Ver')), false, 8000);
 import { onWatchEvent } from './watch.js';
 import { onCallInvite, onCallInviteUpdate, loadPendingInvites } from './callinvite.js';
 import { themeText } from './themes.js';
@@ -66,6 +63,10 @@ import { wsPings, wsPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
 import { renderSlowBar } from './slowmode.js';
+const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
+const nativeTestMod = lazy('nativetest', () => import('./nativetest.js')); // carregado só quando usado (lazy.js)
 // tela de entrar: só para quem não está logado
 const renderAuth = (...a) => import('./auth.js').then(m => m.renderAuth(...a));
 const approveQr = (...a) => import('./auth.js').then(m => m.approveQr(...a));
@@ -496,22 +497,22 @@ export function onEvent(t, d) {
     }
     case 'ADMIN_ALERT': toast('⚠️ ' + d.text, true); notify('Resenha: servidor lento', d.text); break; // só o administrador recebe (server/perf.js)
     case 'LFG_POST': case 'LFG_REQUEST': case 'LFG_ANSWER': case 'LFG_MESSAGE': case 'LFG_JOINED': case 'LFG_LEFT': onLfgEvent(t, d); break;
-    case 'CLIP_STATS': onClipStats(d); onFeedClipStats(d); break; // visualizações, curtidas, compartilhamentos e retenção mudaram
-    case 'CLIP_CREATE': case 'CLIP_UPDATE': case 'CLIP_DELETE': onClipEvent(t, d);
-      if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); onFilesClip(t, d); } break;
+    case 'CLIP_STATS': clipsMod.ifLoaded('onClipStats', d); onFeedClipStats(d); break; // visualizações, curtidas, compartilhamentos e retenção mudaram
+    case 'CLIP_CREATE': case 'CLIP_UPDATE': case 'CLIP_DELETE': clipsMod.ifLoaded('onClipEvent', t, d);
+      if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); filesMod.ifLoaded('onFilesClip', t, d); } break;
     case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': onRemoteEvent(t, d); break;
     case 'CALL_INVITE_UPDATE': onCallInviteUpdate(d); break;
     case 'JOIN_REQUEST_UPDATE': import('./joinreq.js').then(m => m.onJoinRequestUpdate(d)); break;
     case 'READY_CHECK': case 'READY_CHECK_ERR': onReadyCheck(t, d); break; // "Todo mundo pronto?" (public/readycheck.js)
     case 'ROOM_LOBBY_ERR': toast(d.code === 'full' ? 'O lobby está cheio.' : 'Precisa de pelo menos 2 pessoas para sortear times.', true); break;
-    case 'ROOM_STATE': if (d.channel_id === voice?.channelId) { if (d.code && !(S.room?.cid === d.channel_id && S.room.code)) codeSet(d.code); if (!d.code) codeReset(); if (!d.rpg) rpgReset(); if (d.rpg && !(S.room?.cid === d.channel_id && S.room.rpg)) S.focus = 'rpg'; const prevSpot = S.room?.cid === d.channel_id ? S.room.spot : null, prevLobby = S.room?.cid === d.channel_id ? S.room.lobby : null; S.room = { cid: d.channel_id, wb: d.wb, code: !!d.code, spot: d.spot || null, spotBy: d.spot_by || null, lobby: d.lobby || null, rpg: !!d.rpg }; if (JSON.stringify(prevLobby) !== JSON.stringify(d.lobby || null)) lobbyChanged(prevLobby, d.lobby || null); boardState(d.boards);
+    case 'ROOM_STATE': if (d.channel_id === voice?.channelId) { if (d.code && !(S.room?.cid === d.channel_id && S.room.code)) codeSet(d.code); if (!d.code) codeReset(); if (!d.rpg) rpgMod.ifLoaded('rpgReset'); if (d.rpg && !(S.room?.cid === d.channel_id && S.room.rpg)) S.focus = 'rpg'; const prevSpot = S.room?.cid === d.channel_id ? S.room.spot : null, prevLobby = S.room?.cid === d.channel_id ? S.room.lobby : null; S.room = { cid: d.channel_id, wb: d.wb, code: !!d.code, spot: d.spot || null, spotBy: d.spot_by || null, lobby: d.lobby || null, rpg: !!d.rpg }; if (JSON.stringify(prevLobby) !== JSON.stringify(d.lobby || null)) lobbyChanged(prevLobby, d.lobby || null); boardState(d.boards);
       if ((d.spot || null) !== prevSpot && S.prefs.followSpot !== false) { // destaque para todos: acompanha, a não ser que tenha desligado
         if (d.spot) { S.focus = d.spot; if (d.spot_by && d.spot_by !== S.me.id) toast(`${nameOf(d.spot_by, channelById(d.channel_id)?.guild_id)} destacou uma transmissão para a sala`); } else if (S.focus === prevSpot) S.focus = null;
       } if (S.annot && !hasScreenOf(S.annot)) S.annot = null; renderVoiceUI(); } break;
     case 'ROOM_DRAW': if (d.channel_id === voice?.channelId) onDraw(d); break;
     case 'ROOM_CODE': if (d.channel_id === voice?.channelId) codeSet(d); break;
-    case 'RPG_STATE': if (d.channel_id === voice?.channelId && S.room?.rpg) rpgSet(d); break; // Mesa de RPG (public/rpg.js)
-    case 'RPG_ERR': rpgError(d); break;
+    case 'RPG_STATE': if (d.channel_id === voice?.channelId && S.room?.rpg) rpgMod.call('rpgSet', d); break; // Mesa de RPG (public/rpg.js)
+    case 'RPG_ERR': rpgMod.call('rpgError', d); break;
     case 'MUSIC_STATE': if (d.channel_id === voice.channelId) musicOnState(d); break;
     case 'MUSIC_RES': musicOnRes(d); break;
     case 'WATCH_STATE': case 'WATCH_SYNC': case 'WATCH_MEMBERS': case 'WATCH_END': case 'WATCH_RES': case 'WATCH_ASK': onWatchEvent(t, d); break;
@@ -540,7 +541,7 @@ export function onEvent(t, d) {
     case 'SFU_CODEC_FALLBACK': voice.onCodecFallback(d); break;
     case 'SFU_CONSUMER_CLOSED': voice.onSfuConsumerClosed(d); break;
     case 'SFU_SPEAKING': if (voice.channelId === d.channel_id) voice.onSfuSpeaking(d); break;
-    case 'NATIVE_SCREEN_END': nativeEnded(d); voice?.onNativeEnded(d); break;
+    case 'NATIVE_SCREEN_END': nativeTestMod.ifLoaded('nativeEnded', d); voice?.onNativeEnded(d); break;
     case 'NATIVE_SCREEN_LIVE': voice?.onNativeLive(d); break;
     case 'TYPING': {
       let m = S.typing.get(d.channel_id); if (!m) S.typing.set(d.channel_id, m = new Map());
@@ -592,7 +593,7 @@ function onMessage(m) {
   mergeUser(m.author);
   const mine = m.author_id === S.me.id, viewing = S.view.cid === m.channel_id && document.hasFocus() && !vcChatHidden(channelById(m.channel_id)) && !unreadHeld(m.channel_id); // marcada como não lida: continua contando
   const t = S.typing.get(m.channel_id); if (t) { t.delete(m.author_id); renderTyping(); previewTyping(); }
-  previewMessage(m); onFilesMessage(m);
+  previewMessage(m); filesMod.ifLoaded('onFilesMessage', m);
   if (S.view.cid === m.channel_id && m.author_id !== S.me.id) $('#vc-chat-btn:not(.sel)')?.classList.add('unread'); // chat da sala fechado
   ghostFor(m);
   if (S.view.cid === m.channel_id && list && !gap) appendMessage(m);

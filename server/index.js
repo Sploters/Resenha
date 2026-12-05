@@ -349,6 +349,23 @@ function guildFull(gid, { users = true } = {}) {
 
 let eventsSvc = null; // server/events.js (montado mais abaixo)
 let onbSvc = null; // server/onboarding.js (montado mais abaixo)
+// vídeo do chat: largura e altura da capa (a miniatura <arquivo>.thumb.jpg) vão junto do anexo, só na resposta (o banco
+// não muda), para o chat reservar o espaço antes da capa chegar. Sem isso o <video> nascia com 300x150 e crescia quando a
+// capa chegava, empurrando o chat (CLS 0,62 no Lighthouse mobile de 2026-12-05). Lido do começo do JPEG, guardado em
+// memória; miniatura ainda não gerada (é feita no 1º pedido): tenta de novo depois de 1 min.
+const posterDims = new Map(); // arquivo -> { pw, ph } | { at }
+function withPosterSize(atts) {
+  for (const a of atts) {
+    const f = /^\/files\/([a-f0-9]{24}\.(?:mp4|webm))\//.exec(a?.url || '')?.[1]; if (!f) continue;
+    let d = posterDims.get(f);
+    if (!d || (d.at && Date.now() - d.at > 60e3)) {
+      const s = imageSize(path.join(UPLOAD_DIR, f + '.thumb.jpg')); d = s ? { pw: s.width, ph: s.height } : { at: Date.now() };
+      if (posterDims.size > 20000) posterDims.clear(); posterDims.set(f, d);
+    }
+    if (d.pw) { a.pw = d.pw; a.ph = d.ph; }
+  }
+  return atts;
+}
 function messageObj(m) {
   const rx = {};
   for (const r of all('SELECT emoji,user_id FROM reactions WHERE message_id=?', m.id)) (rx[r.emoji] ||= []).push(r.user_id);
@@ -358,7 +375,7 @@ function messageObj(m) {
     ...(m.spoiler_by ? { spoiler: true, spoiler_by_mod: m.spoiler_by !== m.author_id } : {}),
     ...(m.fwd ? { forwarded: JSON.parse(m.fwd) } : {}),
     ...(m.imp ? { imported: { ...JSON.parse(m.imp), batch: m.imp_batch } } : {}), // importada do Discord (server/importer.js)
-    attachments: JSON.parse(m.attachments || '[]'),
+    attachments: withPosterSize(JSON.parse(m.attachments || '[]')),
     reply: reply ? { id: reply.id, content: isE2ee(reply.content) ? reply.content : (reply.content || '').slice(0, 120), author: userPub(reply.author_id) } : (m.reply_to ? { id: m.reply_to, deleted: true } : null),
     reactions: Object.entries(rx).map(([emoji, users]) => ({ emoji, users })),
     ...((m.content || '').startsWith('📊') ? { poll: pollObj(get('SELECT * FROM polls WHERE message_id=?', m.id)) } : {}),

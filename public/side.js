@@ -2,7 +2,7 @@
 import { liveIn, boraCard } from './bora.js';
 import { onbRow } from './onboarding.js';
 import { fxBadge } from './fxui.js';
-import { h, morph, icon, avatar, clock, sameDay, debounce, imgUrl, whenGone } from './util.js';
+import { h, morph, icon, avatar, clock, sameDay, debounce, whenGone, lazyBg } from './util.js';
 import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast } from './state.js';
 import { playSound } from './sounds.js';
 import { previewHooks, hidePreview } from './chpreview.js';
@@ -76,7 +76,7 @@ export function renderSide() {
       canInvite(g) && h('button.srv-cbtn', { type: 'button', title: 'Convidar pessoas', 'aria-label': 'Convidar pessoas para o servidor', onclick: () => inviteModal(g) }, icon('invite', 16)),
       h('button.srv-cbtn', { type: 'button', title: 'Ações do servidor', 'aria-label': 'Ações do servidor', onclick: (e) => menuAt(e.currentTarget) }, icon('more', 16)));
     head = h('div#side-head.srv-head' + (g.banner ? '.has-banner' : '.has-cover'), { style: !g.banner && g.accent ? { borderTop: `3px solid ${g.accent}` } : null },
-      g.banner ? h('div.srv-banner', { style: { backgroundImage: `url("${String(imgUrl(g.banner, 480)).replace(/["\\\n]/g, encodeURIComponent)}")` } }, cbtns)
+      g.banner ? lazyBg(h('div.srv-banner', cbtns), g.banner, 480) // só baixa quando a lateral aparece (util.js lazyBg)
         : h('div.srv-banner.srv-cover', { style: coverOf(g) }, cbtns),
       // como no Discord: o nome ocupa a linha (cortado com "…") e a seta fica na ponta; com o menu aberto ela vira para cima
       h('div.srv-name', h('div.gd' + (gdMenu.gid === g.id ? '.open' : ''), { role: 'button', tabindex: 0, 'aria-haspopup': 'menu', 'aria-expanded': String(gdMenu.gid === g.id), 'aria-label': g.name + ', ações do servidor', title: 'Ações do servidor',

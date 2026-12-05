@@ -1,6 +1,6 @@
 // Trilho de servidores (barra da esquerda): servidores, conversas fixadas, cartão de quem está em call, menu do
 // servidor, convidar e criar/entrar em servidor.
-import { discordStructureModal } from './discordimport.js';
+import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
@@ -22,6 +22,7 @@ import { jumpTo } from './msgactions.js';
 import { openBoraModal } from './bora.js';
 import { notifCard, inboxBadge, showInbox } from './inbox.js';
 import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refreshFolder, closeFolder, canJoin, join } from './gfolders.js';
+const discordImpMod = lazy('discordimport', () => import('./discordimport.js')); // carregado só quando usado (lazy.js)
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
 function guildUnread(g) { return g.channels.some(c => S.unread[c.id]); }
@@ -203,7 +204,7 @@ export function guildMenu(e, g, opts = {}) {
     can(g.id, PERM.MANAGE_CHANNELS) && { icon: 'grid4', label: 'Criar categoria', fn: () => channelModal(g, 4) },
     isRepMod(g.id) && { icon: 'shield', label: 'Reputação (casos da comunidade)', fn: () => openRep(g.id) },
     (can(g.id, PERM.MANAGE_GUILD) || can(g.id, PERM.VIEW_MSGLOG)) && { icon: 'clock', label: 'Registro de auditoria', fn: () => auditModal(g.id) },
-    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar estrutura do Discord', fn: () => discordStructureModal(g) },
+    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar estrutura do Discord', fn: () => discordImpMod.call('discordStructureModal', g) },
   ].filter(Boolean);
   return menu(e, [
     canInvite(g) && { icon: 'invite', brand: true, label: 'Convidar pessoas', fn: () => inviteModal(g) },

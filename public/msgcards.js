@@ -2,18 +2,15 @@
 import { coverMedia, coverReason, freezeGif, isGifName } from './mediasafe.js';
 import { onKindsEvent } from './chkinds.js';
 import { favStarFor } from './mediafavs.js';
-import { importModal } from './importer.js';
+import { lazy } from './lazy.js';
 import { prepVideo } from './media.js';
 import { eventModal } from './events.js';
-import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, imgUrl } from './util.js';
+import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, imgUrl, imgSrcset } from './util.js';
 import { timestampModal } from './timestamp.js';
 import { S, api, tryApi, user, channelById, nameOf, can, PERM, dmPeer, toast, modal, confirmBox, menu, popout, lightbox, emojiUrl, CH, chCan, isChatCh } from './state.js';
 import { chName } from './chnames.js';
-import { openShareClip } from './myclips.js';
 import { pollModal } from './polls.js';
 import { track } from './ux.js';
-import { galleryFocus } from './clipsgallery.js';
-import { saveCustomTheme } from './themeeditor.js';
 import { gradientCss, encodeTheme, GRADIENT_THEMES, themeDef } from './themes.js';
 import { voiceEl } from './voicemsg.js';
 import { guildGamesRow } from './activity.js';
@@ -26,6 +23,10 @@ import { initialsOf } from './usermenu.js';
 import { loadChannel } from './chat.js';
 import { renderReplyBar } from './composer.js';
 import { scheduleModal } from './scheduled.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
+const themeEdMod = lazy('themeeditor', () => import('./themeeditor.js')); // carregado só quando usado (lazy.js)
 // cor fixa por nome para quem veio na importação (a mesma pessoa sempre com a mesma cor)
 const IMP_COLORS = ['#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22'];
 export const impColor = (n) => { let x = 0; for (const c of String(n)) x = (x * 31 + c.codePointAt(0)) | 0; return IMP_COLORS[Math.abs(x) % IMP_COLORS.length]; };
@@ -101,7 +102,7 @@ export function inviteCard(code) {
 // bloco de tema compartilhado no chat
 export function themeCard(t) {
   const inUse = () => { const cur = themeDef(S.prefs.theme, S.prefs.customThemes || []); return !!cur && cur.base === t.base && cur.colors.join() === t.colors.join() && (cur.angle ?? 180) === t.angle; };
-  const btn = h('button.btn', { onclick: () => { saveCustomTheme(t); toast(`Tema "${t.name}" aplicado e salvo em Aparência`); document.querySelectorAll('.themeshare').forEach(c => c.dispatchEvent(new Event('repaint'))); } });
+  const btn = h('button.btn', { onclick: () => themeEdMod.call('saveCustomTheme', t).then(() => { if (!themeEdMod.m) return; toast(`Tema "${t.name}" aplicado e salvo em Aparência`); document.querySelectorAll('.themeshare').forEach(c => c.dispatchEvent(new Event('repaint'))); }) });
   const paint = () => { const on = inUse(); btn.textContent = on ? 'Em uso' : 'Usar tema'; btn.disabled = on; btn.classList.toggle('grey', on); };
   const card = h('div.themeshare', { onrepaint: paint }, h('i.sw', { style: { background: gradientCss(t) } }),
     h('div', h('b', t.name), h('small', `Tema ${t.base === 'light' ? 'claro' : 'escuro'} em gradiente`), h('div.tsdots', t.colors.map(c => h('i', { style: { background: c } })))), btn);
@@ -142,12 +143,12 @@ export function plusMenu(e, ch, fileIn) {
     phone ? { icon: 'file', label: 'Outro arquivo', fn: () => fileIn.click() } : { label: 'Enviar arquivo', fn: () => fileIn.click() },
     phone && '-',
     later && { label: 'Enviar mais tarde…', fn: () => scheduleModal(ch) },
-    { label: 'Compartilhar um clipe', fn: () => openShareClip(ch) },
+    { label: 'Compartilhar um clipe', fn: () => myClipsMod.call('openShareClip', ch) },
     { label: 'Criar enquete', fn: () => pollModal(ch) },
     ch.guild_id && { label: 'Marcar evento', fn: () => eventModal(ch.guild_id) },
     { label: 'Inserir horário', fn: () => { const ta = $('#composer textarea'); if (ta) timestampModal(ta); } },
     { label: 'Compartilhar tema', fn: () => shareThemePicker(ch) },
-    (!ch.guild_id || can(ch.guild_id, PERM.MANAGE_CHANNELS)) && { label: 'Importar conversa do Discord…', fn: () => importModal(ch) },
+    (!ch.guild_id || can(ch.guild_id, PERM.MANAGE_CHANNELS)) && { label: 'Importar conversa do Discord…', fn: () => importerMod.call('importModal', ch) },
   ]);
 }
 
@@ -185,7 +186,8 @@ export function appendAttachments(el, m, canDel) {
   const imgs = atts.filter(a => isImg(a.f) && !a.f.expired);
   // cada foto pode vir coberta (spoiler no envio ou "Esconder mídia até clicar") e GIF fica parado com "GIFs parados" (mediasafe.js)
   if (imgs.length) el.append(h('div.mgrid.n' + Math.min(imgs.length, 5), imgs.map(({ f, i }) => {
-    const im = h('img' + (imgs.length === 1 && f.width && f.height ? '.sized' : ''), { style: imgs.length === 1 && f.width && f.height ? { '--ar': String(f.width / f.height) } : null, src: imgUrl(f.url, chatImgSize(imgs.length)), decoding: 'async', alt: f.alt || f.name, title: f.size ? `${f.name} • ${bytes(f.size)}` : f.name, 'data-size': f.size || '', 'data-full': f.url, 'data-w': f.width || '', 'data-h': f.height || '', loading: 'lazy', onclick: () => lightbox(f.url) });
+    const set = imgSrcset(f.url, f.width, f.height);
+    const im = h('img' + (imgs.length === 1 && f.width && f.height ? '.sized' : ''), { style: imgs.length === 1 && f.width && f.height ? { '--ar': String(f.width / f.height) } : null, src: imgUrl(f.url, chatImgSize(imgs.length)), ...(set ? { sizes: chatImgSize(imgs.length) + 'px', srcset: set } : {}), decoding: 'async', alt: f.alt || f.name, title: f.size ? `${f.name} • ${bytes(f.size)}` : f.name, 'data-size': f.size || '', 'data-full': f.url, 'data-w': f.width || '', 'data-h': f.height || '', loading: 'lazy', onclick: () => lightbox(f.url) });
     const tile = h('div.mtile' + (f.spoiler ? '.spoilfile' : ''), coverMedia(im, coverReason(m, f), m.id + ':' + i), del(f, i), favStarFor(f));
     if (f.alt) tile.append(h('button.alt-tag', { type: 'button', title: f.alt, 'aria-label': 'Texto alternativo: ' + f.alt, onclick: (e) => { e.stopPropagation(); popout(e.currentTarget, h('div.alt-pop', h('b', 'Texto alternativo'), h('p', f.alt))); } }, 'ALT'));
     if (isGifName(f.name)) { tile.classList.add('giftile'); tile.append(h('span.gtag', 'GIF')); freezeGif(im, f.url, tile); }
@@ -209,7 +211,7 @@ function clipMsgCard(m, full, msg = m.id ? m : null) {
   const paintSeen = (cc) => { const n = cc?.stats?.views || 0; seen.replaceChildren(...(n ? [icon('eye', 14), `${n} ${n === 1 ? 'assistiu' : 'assistiram'}`] : [])); };
   if (full) paintSeen(full); else if (c.id) fetchClip(c.id).then(paintSeen);
   return h('div.clipmsg', thumb, h('div.cminfo', h('b', c.title), h('small', [who && `transmissão de ${who}`, !c.has_audio && 'sem áudio'].filter(Boolean).join(' · ') || 'clipe'),
-    h('div.cmfoot', seen, gid && h('button.btn.link.sm', { onclick: () => { galleryFocus(c.id); go(gid, 'clips'); } }, icon('clip', 14), 'Ver na galeria'))));
+    h('div.cmfoot', seen, gid && h('button.btn.link.sm', { onclick: () => { clipsMod.call('galleryFocus', c.id).then(() => go(gid, 'clips')); } }, icon('clip', 14), 'Ver na galeria'))));
 }
 // cartão de um clipe compartilhado por link: busca o clipe pelo id (nome e vídeo sempre atuais, mesmo depois de renomear)
 const clipCache = new Map(); // id -> Promise<clipe | null>
@@ -273,8 +275,11 @@ export function attachEl(f) {
   if (f.voice) return voiceEl(f);
   if (isImg(f)) return h('div.attach', h('img', { src: url, alt: f.name, 'data-size': f.size || '', loading: 'lazy', onclick: () => lightbox(url) }));
   // o vídeo só baixa no play (antes cada vídeo do chat começava a baixar ao abrir o canal); a miniatura vem do servidor
-  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url), box = fsVideo({ src: url, preload: 'none', ...(poster ? { poster } : {}) }); prepVideo(box, poster);
+  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url, chatImgSize(1)), box = fsVideo({ src: url, preload: 'none', ...(poster ? { poster } : {}) }); prepVideo(box, poster);
     box.addEventListener('vc-result', (e) => track('video_play', e.detail + ':' + (f.vc || 'nd'))); // medição: tocou ou não, por codec (server/ux.js)
+    // tamanho da capa vindo do servidor (pw/ph): o espaço fica reservado antes dela chegar (style.css .attach video.sized)
+    const v = f.pw > 0 && f.ph > 0 && box.querySelector('video');
+    if (v) { v.classList.add('sized'); v.style.setProperty('--ar', String(f.pw / f.ph)); v.style.setProperty('--pw', f.pw + 'px'); }
     return h('div.attach', box); }
   if (/^(mp3|ogg|wav|m4a)$/.test(ext)) return h('div.attach', h('audio', { src: url, controls: true, preload: 'none' }));
   return h('div.file', icon('file', 32), h('div', h('a.fn', { href: dl, download: f.name }, f.name), h('div.fs', bytes(f.size))), h('a.ibtn', { href: dl, download: f.name, style: { marginLeft: 'auto' } }, icon('dl')));
