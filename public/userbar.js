@@ -37,6 +37,7 @@ import { renderVoiceUI } from './stage.js';
 import { startShare, stopSharing, mediaDevs, camOptItems, watchOnly, menuAbove, shareKeyHint, liveStrip } from './share.js';
 import { pingEl } from './ping.js';
 import { gameTick } from './desktopsetup.js';
+import { mobileCallHooks } from './mobilecall.js';
 let panelFor = 0;
 export function voicePanel() {
   if (!voice?.active) return h('div.hidden');
@@ -192,6 +193,8 @@ function offerRejoin(cid, r = readLastCall(), quiet) {
   clearTimeout(rejoinT); rejoinT = setTimeout(dismissRejoin, Math.max(5000, REJOIN_MS - (Date.now() - (r?.cid === cid ? r.at : Date.now()))));
   if (!quiet) { renderSide(); toast('Você caiu da chamada. Clique em Reconectar para voltar.'); }
 }
+// barra "Na chamada" do celular (public/mobilecall.js): voltar para a sala, microfone e Reconectar sem passar pela lista
+mobileCallHooks({ voice: () => voice, go: (g, c) => go(g, c), toggle: (k) => voiceToggle(k), rejoin: () => rejoinNow(), dismiss: () => dismissRejoin() });
 function dismissRejoin() { clearTimeout(rejoinT); if (!S.rejoin) return; S.rejoin = null; forgetLastCall(); renderSide(); }
 function rejoinNow() {
   const r = S.rejoin; if (!r) return;
