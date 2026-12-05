@@ -609,7 +609,9 @@ function sheetModal(ch) {
   cls.addEventListener('input', update); lvl.addEventListener('input', update);
   const newAttr = h('input', { placeholder: 'Outro atributo', maxlength: 12, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addAttr(newAttr.value.trim()); newAttr.value = ''; update(); } } });
   const owners = isGM() && !ch ? h('select', callIds().map(u => h('option', { value: u, selected: u === me() }, who(u)))) : null;
-  const body = h('div.rpg-form.sheet', opts('rpg-cls', D ? Object.keys(CLASSES) : []), opts('rpg-race', D ? Object.keys(RACES) : []),
+  // .rpg-ficha, não .sheet: .sheet é a folha inferior do celular (sheet.js, mobile.css: fixa no rodapé, largura toda, com
+  // !important) e, com esse nome, a ficha saía da janela e cobria a tela no computador
+  const body = h('div.rpg-form.rpg-ficha', opts('rpg-cls', D ? Object.keys(CLASSES) : []), opts('rpg-race', D ? Object.keys(RACES) : []),
     h('div.rpg-row', field('Nome', name), field('Nível', lvl)), h('div.rpg-row', field(D ? 'Raça' : 'Origem', race), field('Classe', cls)),
     field('Imagem', img.el), owners && field('Jogador', owners),
     h('div.rpg-field', h('span', 'Atributos'), methodSel, table, info, h('div.rpg-row', newAttr, h('button.btn.grey.sm', { type: 'button', onclick: () => { addAttr(newAttr.value.trim()); newAttr.value = ''; update(); } }, 'Adicionar'))),

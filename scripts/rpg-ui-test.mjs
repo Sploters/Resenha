@@ -54,6 +54,10 @@ try {
   // ---------- ficha D&D pela janela ----------
   ok(await click(pb, '.rpgtile .rpg-player-h .btn', /Nova ficha/), 'botão "Nova ficha"');
   await sleep(300);
+  const box = await pb.evaluate(() => { const m = [...document.querySelectorAll('.backdrop > .modal')].at(-1), f = m?.querySelector('.rpg-form'); if (!f) return null;
+    const a = m.getBoundingClientRect(), b = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, dentro: b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1, titulo: !!m.querySelector('h2, .mh, .title')?.offsetHeight, w: Math.round(b.width), mw: Math.round(a.width) }; });
+  ok(box && box.pos !== 'fixed' && box.dentro && box.mw < 1280, 'a ficha abre dentro da janela (não cobre a tela no computador)', box);
+  await sleep(300);
   const pts0 = await pb.evaluate(() => document.querySelector('.modal .rpg-at-info')?.innerText || '');
   ok(/Pontos: 0 de 27/.test(pts0), 'começa na compra de pontos: tudo 8, 27 pontos para gastar', pts0);
   await pb.evaluate(() => {
