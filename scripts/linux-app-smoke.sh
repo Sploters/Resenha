@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # App de Linux montado (desktop/dist): abre numa tela virtual e confere que a janela sobe e carrega a página.
-# 1) .deb instalado pelo apt: chrome-sandbox setuid root e a sandbox do Chromium LIGADA (sem --no-sandbox);
+# 1) .deb instalado pelo apt: perfil do AppArmor instalado e a sandbox do Chromium LIGADA (sem --no-sandbox), mesmo com
+#    o sistema barrando user namespaces;
 # 2) AppImage rodado direto (sem FUSE na máquina do GitHub: APPIMAGE_EXTRACT_AND_RUN), com o sistema barrando "user
 #    namespaces" como o Ubuntu 24.04 e o Mint 22 fazem (kernel.apparmor_restrict_unprivileged_userns=1): o script de
 #    abertura (desktop/afterpack.js) precisa cair no --no-sandbox sozinho, senão o Electron fecha na hora.
@@ -38,7 +39,7 @@ abre() {
 
 if [ -n "$DEB" ]; then
   sudo apt-get install -y -qq "./$DEB" > /dev/null 2>&1 && ok "deb instalado pelo apt" || bad "apt não instalou o .deb"
-  [ "$(stat -c '%a %U' /opt/Resenha/chrome-sandbox 2>/dev/null)" = "4755 root" ] && ok "chrome-sandbox setuid root" || bad "chrome-sandbox sem setuid root ($(stat -c '%a %U' /opt/Resenha/chrome-sandbox 2>/dev/null))"
+  if sudo apparmor_status --enabled 2>/dev/null; then grep -q "resenha-bin" /etc/apparmor.d/resenha 2>/dev/null && ok "perfil do AppArmor instalado (libera a sandbox do Chromium no resenha-bin)" || bad "sem o perfil do AppArmor do Resenha"; else echo "  (AppArmor desligado nesta máquina)"; fi
   [ -f /usr/share/applications/resenha.desktop ] && grep -q '^Exec=/opt/Resenha/resenha' /usr/share/applications/resenha.desktop && ok "atalho no menu (resenha.desktop)" || bad "sem atalho no menu"
   sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=1 2>/dev/null
   abre ".deb (user namespaces barrados)" não resenha

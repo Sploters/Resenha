@@ -699,7 +699,7 @@ ipcMain.handle('set-settings', (_e, patch) => {
   if (patch.devicePrefs && typeof patch.devicePrefs === 'object' && JSON.stringify(patch.devicePrefs).length < 20000) cfg.devicePrefs = patch.devicePrefs;
   if ('cacheLimitMB' in patch) cfg.cacheLimitMB = Math.max(0, Math.min(65536, Math.round(+patch.cacheLimitMB || 0)));
   if ('hotkeyMute' in patch || 'hotkeyDeafen' in patch || 'hotkeyClip' in patch || 'hotkeyShare' in patch) registerHotkeys();
-  if ('autoStart' in patch) app.setLoginItemSettings({ openAtLogin: cfg.autoStart, args: ['--hidden'] });
+  if ('autoStart' in patch) setAutoStart(cfg.autoStart);
   if ('globalHotkeys' in patch) { registerHotkeys(); applyPtt(); }
   saveCfg(); return true;
 });
@@ -936,6 +936,19 @@ const portable = !!process.env.PORTABLE_EXECUTABLE_DIR;
 // atômica, no mesmo disco); o app aberto segue rodando do arquivo antigo até fechar. Pasta sem permissão de escrita: não
 // atualiza (o app continua na versão atual). O .deb não passa por aqui (doCheckUpdate não procura).
 const LINUX = process.platform === 'linux', appImage = LINUX ? process.env.APPIMAGE || null : null;
+// iniciar com o computador: no Linux o Electron não faz (setLoginItemSettings é só Windows e macOS). O jeito dos desktops
+// de Linux (GNOME, Cinnamon, KDE, XFCE) é um atalho em ~/.config/autostart, abrindo o AppImage ou o script do .deb
+function setAutoStart(on) {
+  if (!LINUX) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const f = path.join(app.getPath('appData'), 'autostart', 'resenha.desktop');
+  try {
+    if (!on) return fs.rmSync(f, { force: true });
+    const exe = appImage || path.join(path.dirname(process.execPath), 'resenha');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const q = exe.replace(/["`$\\]/g, '\\$&'); // aspas, crase, $ e barra escapados (regra do .desktop dentro de aspas)
+    fs.writeFileSync(f, ['[Desktop Entry]', 'Type=Application', 'Name=Resenha', `Exec="${q}" --hidden`, 'Icon=resenha', 'Terminal=false', 'X-GNOME-Autostart-enabled=true', ''].join('\n'));
+  } catch (e) { log('iniciar com o computador: não deu', e.message); }
+}
 function swapAppImage(file, reopen) {
   if (!appImage) return false;
   const tmp = path.join(path.dirname(appImage), '.' + path.basename(appImage) + '.novo');
@@ -1103,7 +1116,8 @@ function installReadyOnStart() {
 app.whenReady().then(() => {
   if (installReadyOnStart()) return;
   // iniciar com o Windows: a entrada antiga no registro tinha o id antigo; apaga e recria com o novo
-  try { app.setLoginItemSettings({ openAtLogin: false, name: OLD_ID }); if (cfg.autoStart) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { }
+  if (LINUX) { if (cfg.autoStart) setAutoStart(true); } // regrava: o AppImage pode ter mudado de pasta
+  else try { app.setLoginItemSettings({ openAtLogin: false, name: OLD_ID }); if (cfg.autoStart) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { }
   log('abertura', ms(), 'ms: Electron pronto');
   // a janela principal abre na hora (fundo escuro + barra) e a página começa a carregar já; sem a janelinha
   // "Iniciando…" no meio (era uma janela a mais para criar antes da principal). O resto vem depois.

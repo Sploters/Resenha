@@ -13,18 +13,13 @@ exports.default = async function afterPack(ctx) {
 
 // Linux: o executável "resenha" vira um script que abre o Electron (resenha-bin). Ubuntu 24.04 (e o Mint 22, base dele)
 // barra os "user namespaces" para programas sem perfil do AppArmor, e a sandbox do Chromium cai no chrome-sandbox, que
-// precisa ser setuid root. No .deb ele é (o pacote ajusta ao instalar); no AppImage não pode ser (o arquivo é montado
-// sem setuid), e o Electron fecha na hora com "The SUID sandbox helper binary was found, but is not configured
-// correctly". Só nesse caso o script abre com --no-sandbox; nos outros a sandbox fica ligada.
+// precisa ser setuid root. O .deb instala um perfil do AppArmor que libera (desktop/build/apparmor-profile.tpl). O
+// AppImage não tem como (não instala nada, e o arquivo é montado sem setuid): o Electron fechava na hora com "The SUID
+// sandbox helper binary was found, but is not configured correctly". Só no AppImage, e só quando o sistema barra, o
+// script abre com --no-sandbox; nos outros casos a sandbox fica ligada.
 const LAUNCHER = `#!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-SB="$HERE/chrome-sandbox"
-userns_ok() {
-  [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] && return 1
-  [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ] && return 1
-  return 0
-}
-if ! userns_ok && ! { [ -u "$SB" ] && [ "$(stat -c %u "$SB" 2>/dev/null)" = 0 ] && [ -z "$APPIMAGE" ]; }; then
+if [ -n "$APPIMAGE" ] && { [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; }; then
   set -- --no-sandbox "$@"
 fi
 exec "$HERE/resenha-bin" "$@"
