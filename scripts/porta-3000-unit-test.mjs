@@ -42,11 +42,15 @@ exit 0`);
   fake('sleep', 'exit 0'); fake('ip', 'exit 0');
   const deploy = (env) => { for (const f of ['docker.log', 'docker.log.novo']) fs.rmSync(path.join(TMP, f), { force: true }); fs.rmSync(path.join(HOME, '.resenha-deploy'), { recursive: true, force: true });
     const r = run(['deploy/servidor.sh', 'instalar', '192.0.2.1', '1'], env); let log = ''; try { log = fs.readFileSync(path.join(TMP, 'docker.log'), 'utf8'); } catch { }
-    return { ...r, main: log.split('\n').find((l) => / --name resenha /.test(l)) || '' }; };
-  for (const tunel of ['1', '0']) {
-    const r = deploy({ TUNEL: tunel });
+    return { ...r, main: log.split('\n').find((l) => / --name resenha /.test(l)) || '', fwd: log.split('\n').find((l) => / --name resenha-vpn /.test(l)) || '' }; };
+  // VPN_IP=1 (padrão): a 3443 fica no encaminhador resenha-vpn (rede do servidor, server/vpnproxy.js) e o Resenha só publica a
+  // porta interna em 127.0.0.1; VPN_IP=0: o jeito antigo (3443 publicada direto no Resenha, sem o resenha-vpn)
+  for (const [tunel, vpn] of [['1', '1'], ['0', '1'], ['1', '0']]) {
+    const r = deploy({ TUNEL: tunel, VPN_IP: vpn });
     const portas = [...r.main.matchAll(/(?:-p|--publish)[ =](\S+)/g)].map((m) => m[1]);
-    ok(r.code === 0 && portas.includes('3443:3443'), `TUNEL=${tunel}: o container sobe com a 3443 (HTTPS) publicada`, r);
+    if (vpn === '0') ok(r.code === 0 && portas.includes('3443:3443') && !r.fwd, `TUNEL=${tunel} VPN_IP=0: o container sobe com a 3443 (HTTPS) publicada, sem o resenha-vpn`, r);
+    else ok(r.code === 0 && !portas.includes('3443:3443') && portas.includes('127.0.0.1:3444:3444') && /VPN_PROXY_PORT=3444 /.test(r.main) && /VPN_PROXY_FROM=\S+/.test(r.main)
+      && / --network host /.test(r.fwd) && /VPN_LISTEN_PORT=3443 /.test(r.fwd) && /server\/vpnproxy\.js/.test(r.fwd), `TUNEL=${tunel}: a 3443 (HTTPS) fica no resenha-vpn, na rede do servidor, e o Resenha só publica a porta interna em 127.0.0.1`, { main: r.main, fwd: r.fwd, out: r.out });
     ok(portas.length > 0 && !portas.some((p) => /(^|:)(3000|3001)(\/tcp)?$/.test(p)) && !/ -P | --publish-all| --network host/.test(r.main), `TUNEL=${tunel}: a 3000 e a porta do túnel não são publicadas`, portas);
     // quem já tinha o deploy anterior (mesmo código, sem o "portas=") precisa trocar o container, senão a 3000 ficaria aberta
     const velho = run(['-c', `cd "$HOME/resenha" && H=$(find server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js package.json package-lock.json Dockerfile -type f 2>/dev/null | LC_ALL=C sort | xargs sha1sum | sha1sum | cut -c1-40); [ "${tunel}" != 0 ] && H=$(echo "$H tunel=3001" | sha1sum | cut -c1-40); echo $H`]).out.trim();

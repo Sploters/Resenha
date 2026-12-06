@@ -12,6 +12,7 @@
 #   FORCAR=1 sh deploy/umbrel.sh   troca na hora mesmo com chamada ativa (todos voltam sozinhos em segundos)
 #   TUNEL=0 sh deploy/umbrel.sh    não mexe no Cloudflare Tunnel (contêiner resenha-tunnel) nem na porta interna
 #   TUNEL=criar sh deploy/umbrel.sh  cria o túnel rápido se não houver (o padrão só ajusta um túnel rápido existente)
+#   VPN_IP=0 sh deploy/umbrel.sh   volta a 3443 (VPN e rede de casa) para o jeito antigo: publicada direto no Resenha, sem o resenha-vpn
 # Depois da troca do container (1º deploy com o túnel na porta interna), de um aparelho na VPN: sh deploy/conferir-tunel.sh
 # Link fixo com domínio próprio (túnel nomeado, ao lado do rápido): sh deploy/tunel-fixo.sh (docs/CONFIGURACAO.md). O deploy
 # não mexe nele nem na pasta ~/resenha-tunnel; só mostra o endereço no fim.
@@ -42,5 +43,5 @@ tar czf - Dockerfile README.md PRIVACIDADE.md SECURITY.md package.json package-l
   # limpa o código antigo para não sobrar arquivo removido/renomeado (os dados ficam em ~/resenha-data)
   cd ~/resenha && rm -rf deploy public server scripts && tar xzf -
   # o resto (montar a imagem, trocar só a interface ou o servidor inteiro, esperar chamada ativa) fica em deploy/servidor.sh
-  TUNEL=${TUNEL:-1} ESPERA_HORAS=${ESPERA_HORAS:-24} FUSO=${FUSO:-America/Sao_Paulo} sh deploy/servidor.sh instalar $IP $FORCAR
+  TUNEL=${TUNEL:-1} VPN_IP=${VPN_IP:-1} ESPERA_HORAS=${ESPERA_HORAS:-24} FUSO=${FUSO:-America/Sao_Paulo} sh deploy/servidor.sh instalar $IP $FORCAR
 "

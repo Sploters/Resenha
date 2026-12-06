@@ -93,6 +93,7 @@ import { mountUpload, mountFiles } from './routes/files.js';
 import { mountNativeScreen } from './routes/nativescreen.js';
 import { mountActivity } from './routes/activity.js';
 import { mountVoiceSessions } from './routes/sessions.js';
+import { startVpnProxyIn } from './clientip.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -1638,6 +1639,8 @@ server.listen(PORT, HOST, () => {
       console.log('');
     });
     hs.on('error', (e) => console.error('HTTPS erro:', e.message));
+    // VPN e rede de casa com o IP de quem acessa (server/vpnproxy.js -> porta interna; server/clientip.js)
+    if (Number(process.env.VPN_PROXY_PORT || 0) > 0) startVpnProxyIn({ port: Number(process.env.VPN_PROXY_PORT), host: HOST, httpsPort: HTTPS_PORT });
   }
   // porta interna só do Cloudflare Tunnel (TUNNEL_PORT; deploy/servidor.sh: rede Docker privada, porta não publicada):
   // só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (server/clientip.js)
