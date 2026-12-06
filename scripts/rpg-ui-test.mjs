@@ -321,6 +321,48 @@ try {
   await click(pa, '.modal button', /^Criar|^Salvar|^Marcar|^Publicar/); await sleep(1000);
   await click(pa, '.rpg-tab', /^Mesa/); await sleep(800);
   ok(await pb.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')) || await pa.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')), 'a próxima sessão aparece no topo da mesa');
+  // ---------- modelos de ficha: campos do modelo, "quem vê" e troca de modelo sem perder nada ----------
+  const esc = async (p) => { for (let i = 0; i < 3 && await p.$('.backdrop'); i++) { await p.keyboard.press('Escape'); await sleep(250); } };
+  const openBruk = async (p, tab) => { await esc(p); await click(p, '.rpg-tab', /^Mesa/); await sleep(300); await click(p, '.rpgtile .rpg-card-id.rpg-open', /Bruk/); await sleep(500);
+    if (tab) { await click(p, '.rpg-sheet .rpg-seg button', tab); await sleep(300); } return p.evaluate(() => document.querySelector('.rpg-sheet')?.innerText || ''); };
+  const setField = (p, re, v) => p.evaluate((r, val) => { const m = [...document.querySelectorAll('.modal')].at(-1), f = [...m.querySelectorAll('.rpg-field')].find(x => new RegExp(r).test(x.firstChild.textContent));
+    const i = f?.querySelector('input, select, textarea'); if (!i) return false; i.value = val; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; }, re.source, v);
+  await esc(pa); await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  const chips = await pa.evaluate(() => [...document.querySelectorAll('.rpgtile .rpg-chip')].map(x => x.textContent).join('|'));
+  ok(/NEX/.test(chips) && /Sanidade/.test(chips) && /Trilha/.test(chips), 'aba Mestre: os campos do modelo (Ordem Paranormal, escolhido antes) aparecem', chips.slice(0, 200));
+  ok(await click(pa, '.rpgtile .rpg-fields-btn'), 'botão "Campos da ficha"'); await sleep(400);
+  await click(pa, '.modal .btn', /Adicionar campo/); await sleep(200);
+  await pa.evaluate(() => { const rows = [...document.querySelectorAll('.modal .rpg-fedit-row')], r = rows.at(-1); const nm = r.querySelector('input'); nm.value = 'Marca secreta';
+    const vis = [...r.querySelectorAll('select')].find(s => s.getAttribute('aria-label') === 'Quem vê'); vis.value = 'gm'; });
+  await click(pa, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  ok(/Marca secreta/.test(await pa.evaluate(() => document.querySelector('.rpgtile').innerText)) && !/Marca secreta/.test(await pb.evaluate(() => document.querySelector('.rpgtile').innerText)), 'mestre cria um campo só dele: o jogador nem vê o nome');
+  // mestre preenche o campo secreto; o dono preenche a Trilha
+  await openBruk(pa); await click(pa, '.rpg-sheet .btn', /^Editar$/); await sleep(400);
+  ok(await setField(pa, /^Marca secreta/, 'Sigilo azul'), 'o mestre vê o campo secreto na janela da ficha');
+  await click(pa, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  ok(/Sigilo azul/.test(await openBruk(pa)), 'o mestre vê o valor na ficha');
+  await openBruk(pb); await click(pb, '.rpg-sheet .btn', /^Editar$/); await sleep(400);
+  ok(await setField(pb, /^Trilha/, 'Atirador de elite') && !(await setField(pb, /^Marca secreta/, 'x')), 'o dono preenche a Trilha e não tem o campo secreto');
+  await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  const fb = await openBruk(pb);
+  ok(/Trilha/.test(fb) && /Atirador de elite/.test(fb) && /NEX/.test(fb) && !/Marca secreta|Sigilo azul/.test(fb), 'ficha do dono: campos do modelo, sem o secreto', fb.slice(0, 300));
+  ok(!(await pb.evaluate(() => document.documentElement.innerHTML.includes('Sigilo azul'))), 'o valor secreto não chega ao navegador do jogador');
+  await pb.screenshot({ path: `${OUT}/11-campos-modelo.png` });
+  // troca para Tormenta20: o que não existe lá vai para "Campos antigos"
+  await esc(pa); await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  await click(pa, '.rpgtile .btn', /Trocar sistema/); await sleep(200); await click(pa, '.menu .it', /Tormenta20/); await sleep(300);
+  ok(/Campos antigos/.test(await pa.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)?.innerText || '')), 'o aviso da troca diz que nada some (Campos antigos)');
+  await click(pa, '.modal .mf .btn', /^Trocar$/); await sleep(800);
+  const tb = await openBruk(pb), hb = await openBruk(pb, /História/), ha = await openBruk(pa, /História/);
+  ok(/Defesa/.test(tb) && /Deslocamento/.test(tb) && !/Trilha/.test(tb), 'Tormenta20: a ficha mostra os campos novos', tb.slice(0, 300));
+  ok(/Campos antigos/i.test(hb) && /Trilha/.test(hb) && /Atirador de elite/.test(hb) && !/Sigilo azul/.test(hb), 'dono: a Trilha fica em "Campos antigos"; o secreto não aparece', hb.slice(0, 400));
+  ok(/Marca secreta/.test(ha) && /Sigilo azul/.test(ha), 'mestre: o campo secreto também ficou guardado');
+  await pb.screenshot({ path: `${OUT}/12-campos-antigos.png` });
+  // exportar segue o modelo: seções e campos antigos, sem o que é só do mestre
+  await openBruk(pb); await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-export')?.click()); await sleep(200); await click(pb, '.menu .it', /PDF/);
+  const pm = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Campos antigos/.test(x.srcdoc || '')); return f ? { def: f.srcdoc.includes('<dt>Defesa</dt>'), trilha: /Atirador de elite/.test(f.srcdoc), segredo: /Sigilo azul|Marca secreta/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
+  ok(pm?.def && pm.trilha && !pm.segredo, 'exportar (PDF) segue o modelo: campos do Tormenta20 e campos antigos, sem o campo só do mestre', pm);
+  await esc(pa); await esc(pb);
   ok(!errs.length, 'sem erros de página', errs);
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser.close(); srv.kill(); }

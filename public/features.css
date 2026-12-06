@@ -2926,6 +2926,14 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 @media (prefers-reduced-motion: reduce) { .rpg-res.land { animation: none !important; } }
 .rpg-sheet { display: flex; flex-direction: column; gap: var(--sp-3, 12px); text-align: left; }
 .rpg-sheet-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3, 12px); } .rpg-sheet-head > .rpg-card-id { flex: 1 1 180px; min-width: 0; } /* celular: os botões descem, o nome não some */ .rpg-sheet-head .rpg-card-id b { font-size: var(--fs-l, 18px); } .rpg-sheet-head > .btn { display: inline-flex; align-items: center; gap: 4px; }
+/* campos do modelo de ficha (D&D, Tormenta20, Ordem Paranormal ou os do mestre) */
+.rpg-fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2, 8px); } .rpg-fgrid > .wide { grid-column: 1 / -1; }
+.rpg-fbar { display: flex; align-items: center; gap: 6px; } .rpg-fbar input { min-width: 0; width: 100%; }
+.rpg-fv { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px var(--sp-3, 12px); margin: 0 0 var(--sp-3, 12px); }
+.rpg-fv > div { min-width: 0; } .rpg-fv dt { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-s, 12px); } .rpg-fv dd { margin: 0; color: var(--header); overflow-wrap: anywhere; }
+.rpg-oldf-x { margin-left: auto; padding: 0 2px; } .rpg-oldf .rpg-fv { margin-top: 6px; }
+.rpg-fedit { display: flex; flex-direction: column; gap: var(--sp-2, 8px); } .rpg-fedit-row { display: flex; flex-direction: column; gap: 6px; padding: var(--sp-2, 8px); border-radius: var(--r-s, 6px); background: var(--bg-sec); }
+.rpg-fedit-row .rpg-row { align-items: end; flex-wrap: wrap; } .rpg-fedit-row .rpg-row > input, .rpg-fedit-row .rpg-row > select { flex: 1 1 140px; min-width: 0; } .rpg-fedit-x { display: flex; gap: var(--sp-2, 8px); flex-wrap: wrap; } .rpg-fedit-x:empty { display: none; }
 .rpg-sheet-insp { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 2px; font-size: var(--fs-s, 12px); } .rpg-sheet-insp > span:first-child { color: var(--yellow, #f0b232); font-weight: 600; }
 .rpg-sheet-bars { display: flex; flex-direction: column; gap: 6px; }
 .rpg-sheet-body { display: flex; flex-direction: column; gap: var(--sp-3, 12px); min-height: 160px; } .rpg-sheet-body .btn { display: inline-flex; align-items: center; gap: 4px; }

@@ -16,7 +16,7 @@
 // efeito (vantagem, desvantagem, bônus, dano por turno), ações por turno, reações oferecidas pelo mestre, chefes com
 // fases, inventário, habilidades e magias, momentos decisivos (votação ou resposta de cada um), diário e descanso.
 // Tudo configurável pelo mestre (cfg): nada aqui é regra fixa de D&D.
-export const LIMITS = { chars: 40, foes: 60, log: 200, dice: 200, count: 100, faces: 1000, tags: 12, conds: 12, attrs: 16, items: 80, abil: 60, journal: 300, events: 30, asks: 20, skills: 40, scenes: 60 };
+export const LIMITS = { chars: 40, foes: 60, log: 200, dice: 200, count: 100, faces: 1000, tags: 12, conds: 12, attrs: 16, items: 80, abil: 60, journal: 300, events: 30, asks: 20, skills: 40, scenes: 60, fields: 40, oldf: 200 };
 const clip = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
 const int = (v, lo, hi, def = 0) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
 const strList = (v, max, len) => (Array.isArray(v) ? [...new Set(v.map(x => clip(x, len)).filter(Boolean))].slice(0, max) : []);
@@ -62,14 +62,42 @@ const OP_SKILLS = [['Acrobacia', 'AGI'], ['Adestramento', 'PRE'], ['Artes', 'PRE
   ['Enganação', 'PRE'], ['Fortitude', 'VIG'], ['Furtividade', 'AGI'], ['Iniciativa', 'AGI'], ['Intimidação', 'PRE'], ['Intuição', 'PRE'], ['Investigação', 'INT'], ['Luta', 'FOR'],
   ['Medicina', 'INT'], ['Ocultismo', 'INT'], ['Percepção', 'PRE'], ['Pilotagem', 'AGI'], ['Pontaria', 'AGI'], ['Profissão', 'INT'], ['Reflexos', 'AGI'], ['Religião', 'PRE'],
   ['Sobrevivência', 'INT'], ['Tática', 'INT'], ['Tecnologia', 'INT'], ['Vontade', 'PRE']].map(([name, attr]) => ({ name, attr }));
+// Tormenta20 (edição Jogo do Ano: o atributo já é o modificador, de -5 a 10 na ficha). Só nomes; o texto é dos livros.
+const T20_SKILLS = [['Acrobacia', 'DES'], ['Adestramento', 'CAR'], ['Atletismo', 'FOR'], ['Atuação', 'CAR'], ['Cavalgar', 'DES'], ['Conhecimento', 'INT'], ['Cura', 'SAB'], ['Diplomacia', 'CAR'],
+  ['Enganação', 'CAR'], ['Fortitude', 'CON'], ['Furtividade', 'DES'], ['Guerra', 'INT'], ['Iniciativa', 'DES'], ['Intimidação', 'CAR'], ['Intuição', 'SAB'], ['Investigação', 'INT'], ['Jogatina', 'CAR'],
+  ['Ladinagem', 'DES'], ['Luta', 'FOR'], ['Misticismo', 'INT'], ['Nobreza', 'INT'], ['Ofício', 'INT'], ['Percepção', 'SAB'], ['Pilotagem', 'DES'], ['Pontaria', 'DES'], ['Reflexos', 'DES'],
+  ['Religião', 'SAB'], ['Sobrevivência', 'SAB'], ['Vontade', 'SAB']].map(([name, attr]) => ({ name, attr }));
+// Campos do modelo de ficha (além de nome, imagem, vida, atributos, perícias, itens, história e anotações, que toda ficha tem).
+// type: text | long (texto longo) | num | list (opts) | bar (atual/máximo) | check (sim/não); group = seção na ficha.
+// vis = quem vê o valor: all (todos), owner (o dono e o mestre), gm (só o mestre); edit = quem muda: owner (o dono e o mestre) ou gm.
+// O servidor aplica as duas regras (view() e char.save): o que a pessoa não pode ver nem sai dele.
+export const FTYPES = ['text', 'long', 'num', 'list', 'bar', 'check'], FVIS = ['all', 'owner', 'gm'];
+const F = (name, type, x = {}) => ({ name, type, group: '', vis: 'all', edit: 'owner', ...x });
+const DND_FIELDS = [F('Antecedente', 'text', { group: 'Identidade' }), F('Tendência', 'list', { group: 'Identidade', opts: ['Leal e bom', 'Neutro e bom', 'Caótico e bom', 'Leal e neutro', 'Neutro', 'Caótico e neutro', 'Leal e mau', 'Neutro e mau', 'Caótico e mau'] }),
+  F('XP', 'num', { group: 'Identidade', min: 0, max: 999999, def: 0 }), F('CA', 'num', { group: 'Combate', min: 0, max: 99, def: 10 }), F('Deslocamento (m)', 'num', { group: 'Combate', min: 0, max: 999, def: 9 }),
+  F('PV temporários', 'num', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Dados de vida', 'text', { group: 'Combate' }),
+  F('Traços de personalidade', 'long', { group: 'Personalidade' }), F('Ideais', 'long', { group: 'Personalidade' }), F('Vínculos', 'long', { group: 'Personalidade' }), F('Defeitos', 'long', { group: 'Personalidade' })];
+const T20_FIELDS = [F('Origem', 'text', { group: 'Identidade' }), F('Divindade', 'text', { group: 'Identidade' }), F('Tamanho', 'list', { group: 'Identidade', opts: ['Minúsculo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Colossal'] }),
+  F('PM', 'bar', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Defesa', 'num', { group: 'Combate', min: 0, max: 99, def: 10 }), F('Deslocamento (m)', 'num', { group: 'Combate', min: 0, max: 999, def: 9 }),
+  F('Proficiências', 'long', { group: 'Combate' }), F('Dinheiro (T$)', 'num', { group: 'Equipamento', min: 0, max: 99999999, def: 0 })];
+const NEX = ['5%', ...Array.from({ length: 19 }, (_, i) => `${(i + 1) * 5}%`).slice(1), '99%'];
+const OP_FIELDS = [F('Origem', 'text', { group: 'Identidade' }), F('Classe', 'list', { group: 'Identidade', opts: ['Combatente', 'Especialista', 'Ocultista'] }), F('Trilha', 'text', { group: 'Identidade' }),
+  F('NEX', 'list', { group: 'Identidade', opts: NEX }), F('Patente', 'list', { group: 'Identidade', opts: ['Recruta', 'Operador', 'Agente especial', 'Oficial de operações', 'Agente de elite'] }),
+  F('Pontos de prestígio', 'num', { group: 'Identidade', min: 0, max: 99999, def: 0 }),
+  F('PE', 'bar', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Sanidade', 'bar', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Defesa', 'num', { group: 'Combate', min: 0, max: 99, def: 10 }),
+  F('Deslocamento (m)', 'num', { group: 'Combate', min: 0, max: 999, def: 9 }), F('Proteção e resistências', 'long', { group: 'Combate' }),
+  // limite de itens por categoria: depende da patente; o mestre preenche (sem número pronto: confira no livro da mesa)
+  ...['I', 'II', 'III', 'IV'].map(k => F(`Limite de itens categoria ${k}`, 'num', { group: 'Inventário', edit: 'gm', min: 0, max: 99 }))];
 export const SYSTEMS = {
   dnd5e: { label: 'D&D 5e', sys: 'dnd5e', attrs: [['FOR', 'Força'], ['DES', 'Destreza'], ['CON', 'Constituição'], ['INT', 'Inteligência'], ['SAB', 'Sabedoria'], ['CAR', 'Carisma']],
-    range: { min: 1, max: 30, def: 10 }, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', skills: DEF_SKILLS, economy: DEF_ECONOMY, trained: 0 },
+    range: { min: 1, max: 30, def: 10 }, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', skills: DEF_SKILLS, economy: DEF_ECONOMY, trained: 0, fields: DND_FIELDS, credit: 'Baseado no SRD 5.1 (CC-BY 4.0, Wizards of the Coast)' },
+  t20: { label: 'Tormenta20', sys: 'livre', attrs: [['FOR', 'Força'], ['DES', 'Destreza'], ['CON', 'Constituição'], ['INT', 'Inteligência'], ['SAB', 'Sabedoria'], ['CAR', 'Carisma']],
+    range: { min: -5, max: 10, def: 0 }, attrRoll: '1d20+{v}', initRoll: '1d20+@DES', skills: T20_SKILLS, economy: ['Padrão', 'Movimento', 'Completa', 'Livre', 'Reação'], trained: 2, fields: T20_FIELDS },
   op: { label: 'Ordem Paranormal', sys: 'livre', attrs: [['AGI', 'Agilidade'], ['FOR', 'Força'], ['INT', 'Intelecto'], ['PRE', 'Presença'], ['VIG', 'Vigor']],
-    range: { min: 0, max: 5, def: 1 }, attrRoll: '{v}d20kh1', initRoll: '{AGI}d20kh1', skills: OP_SKILLS, economy: ['Padrão', 'Movimento', 'Reação'], trained: 5 },
+    range: { min: 0, max: 5, def: 1 }, attrRoll: '{v}d20kh1', initRoll: '{AGI}d20kh1', skills: OP_SKILLS, economy: ['Padrão', 'Movimento', 'Reação'], trained: 5, fields: OP_FIELDS },
   d6: { label: '2d6 + atributo', sys: 'livre', attrs: [['FRI', 'Frieza'], ['FOR', 'Força'], ['CHA', 'Charme'], ['AST', 'Astúcia'], ['EST', 'Estranheza']],
     range: { min: -3, max: 3, def: 0 }, attrRoll: '2d6+{v}', initRoll: '2d6', skills: [], economy: [], trained: 0 },
-  livre: { label: 'Do zero', sys: 'livre', attrs: [], range: { min: -999, max: 9999, def: 0 }, attrRoll: '1d20+{v}', initRoll: '1d20', skills: [], economy: [], trained: 0 },
+  livre: { label: 'Em branco', sys: 'livre', attrs: [], range: { min: -999, max: 9999, def: 0 }, attrRoll: '1d20+{v}', initRoll: '1d20', skills: [], economy: [], trained: 0 },
 };
 const ADV = (v) => (v === 'adv' || v === 'dis' ? v : null);
 const condClean = (x) => ({ name: clip(x?.name, 30), desc: clip(x?.desc, 200), good: x?.good === true ? true : x?.good === false ? false : null,
@@ -165,6 +193,75 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
   db.exec('CREATE TABLE IF NOT EXISTS rpg_tables(channel_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)');
   const tables = new Map(); // channelId -> mesa carregada
   const id = () => Math.floor(rnd() * 36 ** 8).toString(36).padStart(8, '0');
+  // ---------- campos do modelo de ficha ----------
+  const fieldClean = (f, keepId = false) => {
+    const type = FTYPES.includes(f?.type) ? f.type : 'text';
+    const o = { id: (keepId && clip(f?.id, 12)) || id(), name: clip(f?.name, 30) || 'Campo', type, group: clip(f?.group, 30), vis: FVIS.includes(f?.vis) ? f.vis : 'all', edit: f?.edit === 'gm' ? 'gm' : 'owner' };
+    if (type === 'list') o.opts = strList(f?.opts, 40, 40);
+    if (type === 'num' || type === 'bar') { // sem valor inicial: o número nasce vazio (a barra, em 0)
+      o.min = int(f?.min, -1e6, 1e6, type === 'bar' ? 0 : -1e6); o.max = int(f?.max, o.min, 1e8, 1e8);
+      o.def = f?.def != null && f.def !== '' ? int(f.def, o.min, o.max, null) : type === 'bar' ? Math.max(o.min, 0) : null;
+    }
+    return o;
+  };
+  const fdef = (f) => (f.type === 'num' ? f.def ?? null : f.type === 'bar' ? { cur: f.def || 0, max: f.def || 0 } : f.type === 'check' ? false : '');
+  const fval = (f, v) => {
+    if (f.type === 'num') return v === '' || v == null ? null : int(v, f.min, f.max, f.def);
+    if (f.type === 'bar') { const max = int(v?.max, 0, f.max, f.def || 0); return { cur: int(v?.cur, f.min, max, max), max }; }
+    if (f.type === 'list') { const x = clip(v, 40); return f.opts.includes(x) ? x : ''; }
+    if (f.type === 'check') return v === true;
+    return clip(v, f.type === 'long' ? 3000 : 200);
+  };
+  const fEmpty = (v) => v == null || v === '' || v === false || (typeof v === 'object' && !v.cur && !v.max);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // valor levado para outro campo (outro tipo, outra faixa, outras opções): null se não cabe sem perder nada
+  const fcarry = (f, v) => {
+    if (fEmpty(v)) return null;
+    const numeric = typeof v !== 'boolean' && typeof v !== 'object' && String(v).trim() !== '' && Number.isFinite(Number(v));
+    let x = null;
+    if (f.type === 'bar') x = typeof v === 'object' ? v : numeric ? { cur: Number(v), max: Number(v) } : null;
+    else if (f.type === 'check') x = typeof v === 'boolean' ? v : null;
+    else if (typeof v === 'boolean') x = null;
+    else if (typeof v === 'object') x = f.type === 'num' ? null : `${v.cur}/${v.max}`;
+    else if (f.type === 'num') x = numeric ? Number(v) : null;
+    else x = String(v);
+    if (x == null) return null;
+    const out = fval(f, x); return same(out, x) ? out : null;
+  };
+  // "Campos antigos" da ficha: o que não coube no modelo novo fica guardado (e visível para quem podia ver), nada some
+  // b = bônus do atributo (raça, aumentos), guardado junto e devolvido com ele
+  const oldPush = (ch, k, name, v, vis = 'all', b = 0) => { if (fEmpty(v)) return; ch.oldf ||= []; ch.oldf.push({ id: id(), k, name: clip(name, 60), v, vis, ...(b ? { b } : {}) }); if (ch.oldf.length > LIMITS.oldf) ch.oldf.splice(0, ch.oldf.length - LIMITS.oldf); };
+  const oldTake = (ch, k, ok) => { const i = (ch.oldf || []).findIndex(o => o.k === k && ok(o)); return i < 0 ? null : ch.oldf.splice(i, 1)[0]; }; // tira e devolve a entrada
+  const VR = { all: 0, owner: 1, gm: 2 }, visOk = (f, from) => VR[f.vis] >= VR[from || 'all']; // o valor só vai para um campo tão fechado quanto o de onde veio
+  // troca a lista de campos da mesa: cada campo novo pega o valor do antigo de mesmo id (o mestre editou a lista) ou de mesmo
+  // nome (trocou de modelo), ou o que estava em "Campos antigos"; o que não coube vai para lá
+  function setFields(T, list, byId) {
+    const old = T.fields || [], norm = (n) => String(n).toLowerCase();
+    // troca de modelo: o campo novo fica tão fechado quanto o de mesmo nome que já existia ou que está guardado em alguma ficha
+    // (Divindade "só o mestre" no Tormenta20 continua só do mestre depois de ir ao D&D e voltar; escolher de novo o mesmo
+    // modelo não abre o que o mestre fechou)
+    if (!byId) for (const f of list) {
+      const k = 'f:' + norm(f.name), from = [...old.filter(o => norm(o.name) === norm(f.name)), ...T.chars.flatMap(ch => (ch.oldf || []).filter(o => o.k === k))];
+      for (const o of from) { if (VR[o.vis] > VR[f.vis]) f.vis = o.vis; if (o.edit === 'gm') f.edit = 'gm'; }
+    }
+    for (const ch of T.chars) {
+      const fv = ch.fv || {}, out = {}, used = new Set();
+      for (const f of list) {
+        const src = (byId && old.find(o => o.id === f.id && !used.has(o.id))) || old.find(o => !used.has(o.id) && norm(o.name) === norm(f.name) && !(byId && list.some(n => n.id === o.id)));
+        let v = null;
+        if (src) { // mesmo id: o mestre mudou o próprio campo (vale o "quem vê" novo); mesmo nome: só se não abrir o valor
+          used.add(src.id); v = src.id === f.id || visOk(f, src.vis) ? fcarry(f, fv[src.id]) : null;
+          if (v == null && !same(fv[src.id], fdef(src))) oldPush(ch, 'f:' + norm(src.name), src.name, fv[src.id], src.vis);
+        }
+        if (v == null || same(v, fdef(f))) { const o = oldTake(ch, 'f:' + norm(f.name), (x) => visOk(f, x.vis) && fcarry(f, x.v) != null); if (o) v = fcarry(f, o.v); } // desfazer: o guardado volta
+        out[f.id] = v ?? fdef(f);
+      }
+      for (const o of old) if (!used.has(o.id) && !same(fv[o.id], fdef(o))) oldPush(ch, 'f:' + norm(o.name), o.name, fv[o.id], o.vis); // o valor inicial não é dado de ninguém
+      ch.fv = out;
+    }
+    T.fields = list;
+  }
+  const attrLabel = (T, k) => `${T.attrNames?.[k] || k} (${k})`;
   const fresh = (gm) => ({ v: 1, gm, name: 'Mesa de RPG', attrs: [...DEF_ATTRS], conds: DEF_CONDS.map(condClean), condV: 2, sys: 'dnd5e', preset: 'dnd5e', setup: false, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [], active: {}, foes: [], combat: null, log: [] });
   function load(c) {
     let T = tables.get(c); if (T) return T;
@@ -196,7 +293,8 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     T.insp ||= { max: 4, reroll: true, adv: true };
     T.rest ||= { short: { hp: 'quarter', res: 'half' }, long: { hp: 'full', res: 'full' } };
     T.nat ??= true; T.asks ||= []; T.offers ||= []; T.events ||= []; T.journal ||= [];
-    for (const ch of T.chars) { ch.abon ||= {}; ch.prof ||= []; ch.sbon ||= {}; ch.items ||= []; ch.abil ||= []; ch.insp ||= 0; ch.story ??= ''; ch.pnotes ??= ''; }
+    T.fields ??= (SYSTEMS[T.preset]?.fields || []).map(f => fieldClean(f)); // mesas de antes dos modelos: os campos do sistema, vazios
+    for (const ch of T.chars) { ch.fv ||= {}; ch.oldf ||= []; ch.abon ||= {}; ch.prof ||= []; ch.sbon ||= {}; ch.items ||= []; ch.abil ||= []; ch.insp ||= 0; ch.story ??= ''; ch.pnotes ??= ''; }
     for (const f of T.foes) { f.phases ||= []; f.phase ??= -1; f.kind ??= ''; f.desc ??= ''; }
   }
   const condDef = (T, name) => T.conds.find(c => c.name.toLowerCase() === String(name).toLowerCase()) || null;
@@ -321,7 +419,10 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     if (combat) combat.cur = T.combat.order[T.combat.turn]?.id || null;
     // o que é do mestre não sai dele: anotações privadas das fichas alheias, a CD escondida, o diário privado,
     // consequências dos testes antes de encerrar, reações oferecidas a outros
-    const chars = gm ? T.chars : T.chars.map(ch => (ch.owner === uid ? ch : { ...ch, pnotes: undefined }));
+    // campos do modelo: "quem vê" vale aqui (o dono não recebe o que é só do mestre; os outros, só o que é de todos)
+    const fvis = new Map(T.fields.map(f => [f.id, f.vis])), seeF = (k, own) => fvis.get(k) === 'all' || (own && fvis.get(k) === 'owner');
+    const chars = gm ? T.chars : T.chars.map(ch => { const own = ch.owner === uid;
+      return { ...ch, pnotes: own ? ch.pnotes : undefined, fv: Object.fromEntries(Object.entries(ch.fv || {}).filter(([k]) => seeF(k, own))), oldf: own ? (ch.oldf || []).filter(o => o.vis !== 'gm') : [] }; });
     const openAsk = new Set(T.asks.filter(a => a.open && a.dcHidden).map(a => a.id));
     // o app mostra só as últimas 40 linhas (em "Tudo" e em "Rolagens"): vão as últimas 60 e as últimas 40 rolagens, não
     // o histórico inteiro (era ~80% do que cada pessoa recebia a cada dado)
@@ -336,7 +437,8 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     // cenas: o mestre prepara (os jogadores só veem as que já foram mostradas) e uma fica na tela de todos
     const scenes = gm ? T.scenes : T.scenes.filter(s => s.shown);
     return { channel_id: c, gm: T.gm, me_gm: gm, name: T.name, sys: T.sys, preset: T.preset, setup: T.setup, attrs: T.attrs, attrNames: T.attrNames, range: T.range, trained: T.trained,
-      ...(gm ? { systems: Object.entries(SYSTEMS).map(([k, s]) => ({ id: k, label: s.label, attrs: s.attrs.map(a => a[1]), roll: s.attrRoll })) } : {}),
+      ...(gm ? { systems: Object.entries(SYSTEMS).map(([k, s]) => ({ id: k, label: s.label, attrs: s.attrs.map(a => a[1]), roll: s.attrRoll, fields: (s.fields || []).map(f => f.name), credit: s.credit || '' })) } : {}),
+      fields: gm ? T.fields : T.fields.filter(f => f.vis !== 'gm'),
       links: T.links, scenes, scene: T.scenes.find(s => s.id === T.scene) || null, conds: T.conds, attrRoll: T.attrRoll, initRoll: T.initRoll,
       skills: T.skills, economy: T.economy, reactions: T.reactions, insp: T.insp, rest: T.rest, nat: T.nat,
       chars, active: T.active, foes, combat, log: logv, asks, events: T.events,
@@ -395,13 +497,53 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
       switch (String(d.op || '')) {
         case 'preset': { need(gm); // sistema pronto: atributos, rolagens, perícias e ações por turno (as fichas mudam junto)
           const P = SYSTEMS[d.id]; need(P, 'Sistema desconhecido');
-          const keys = P.attrs.map(a => a[0]);
+          const keys = P.attrs.map(a => a[0]), was = { attrNames: T.attrNames, def: T.range?.def, sys: T.sys, range: { ...T.range } };
+          const wasClamp = (v) => (was.sys === 'dnd5e' ? int(v, 1, 30, 10) : int(v, was.range.min ?? -999, was.range.max ?? 9999, was.range.def ?? 0));
           T.sys = P.sys; T.preset = d.id; T.attrs = keys; T.attrNames = Object.fromEntries(P.attrs); T.range = { ...P.range };
           T.attrRoll = P.attrRoll; T.initRoll = P.initRoll; T.skills = structuredClone(P.skills); T.economy = [...P.economy]; T.trained = P.trained; T.setup = true;
-          for (const ch of T.chars) { const old = ch.attrs; ch.attrs = {}; for (const k of keys) ch.attrs[k] = old[k] != null ? clampAttr(T, old[k]) : P.range.def; ch.abon = Object.fromEntries(Object.entries(ch.abon || {}).filter(([k]) => keys.includes(k))); ch.prof = ch.prof.filter(n => skillOf(T, n)); }
+          // nada se perde: atributo que sai ou não cabe na faixa nova e perícia treinada que o sistema não tem vão para
+          // "Campos antigos" da ficha; o atributo guardado lá volta quando o sistema tem a mesma sigla
+          for (const ch of T.chars) {
+            const old = ch.attrs, ob = ch.abon || {}, fits = (o) => clampAttr(T, o.v) === o.v; ch.attrs = {}; ch.abon = {};
+            for (const k of keys) {
+              if (old[k] != null) {
+                // cortado pela faixa na troca anterior e não mexido depois (T20 0 → D&D 1 → T20): volta o valor de antes
+                const o = oldTake(ch, 'a:' + k, (x) => fits(x) && wasClamp(x.v) === old[k]);
+                if (o) { ch.attrs[k] = o.v; if (o.b || ob[k]) ch.abon[k] = o.b || ob[k]; continue; }
+                const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k], 'all', ob[k]);
+                ch.attrs[k] = v; if (ob[k]) ch.abon[k] = ob[k]; continue;
+              }
+              const o = oldTake(ch, 'a:' + k, fits); ch.attrs[k] = o ? o.v : P.range.def; if (o?.b) ch.abon[k] = o.b;
+            }
+            for (const [k, v] of Object.entries(old)) if (!keys.includes(k) && (v !== was.def || ob[k])) oldPush(ch, 'a:' + k, attrLabel(was, k), v, 'all', ob[k]); // no valor inicial e sem bônus: nada a guardar
+            // perícias treinadas: as guardadas que o sistema novo tem voltam a ser treinadas; as que ele não tem vão para lá
+            for (const o of (ch.oldf || []).filter(x => x.k === 'p')) {
+              const names = String(o.v).split(', '), back = names.filter(n => skillOf(T, n)); if (!back.length) continue;
+              for (const n of back) if (!ch.prof.includes(n)) ch.prof.push(n);
+              const rest = names.filter(n => !back.includes(n)); if (rest.length) o.v = rest.join(', '); else ch.oldf = ch.oldf.filter(x => x !== o);
+            }
+            const lost = ch.prof.filter(n => !skillOf(T, n)); if (lost.length) oldPush(ch, 'p', 'Perícias treinadas', lost.join(', '));
+            ch.prof = ch.prof.filter(n => skillOf(T, n));
+          }
+          setFields(T, (P.fields || []).map(f => fieldClean(f)), false);
           log(T, uid, 'info', `escolheu o sistema ${P.label}`); break;
         }
         case 'setup.done': { need(gm); T.setup = true; break; }
+        case 'fields': { need(gm); // campos do modelo de ficha: o mestre cria, edita, ordena e apaga (o valor segue pelo id; o apagado vai para "Campos antigos")
+          const seen = new Set(), list = (Array.isArray(d.list) ? d.list : []).slice(0, LIMITS.fields).map(f => fieldClean(f, T.fields.some(o => o.id === String(f?.id ?? ''))))
+            .filter(f => !seen.has(f.id) && seen.add(f.id));
+          setFields(T, list, true); break;
+        }
+        case 'char.field': { // um campo do modelo direto da ficha (PE, Sanidade, PM…): mesmas regras do char.save
+          const ch = charOf(T, String(d.id)); need(canChar(T, uid, ch), 'Essa ficha é de outro jogador');
+          const f = T.fields.find(x => x.id === String(d.fid)); need(f && (gm || (f.edit !== 'gm' && f.vis !== 'gm')), 'Só o mestre muda esse campo');
+          ch.fv ||= {}; ch.fv[f.id] = fval(f, d.v); break;
+        }
+        case 'char.oldf': { // apagar um campo antigo da ficha (o dono ou o mestre; o que é só do mestre, só ele)
+          const ch = charOf(T, String(d.id)); need(canChar(T, uid, ch), 'Essa ficha é de outro jogador');
+          const o = (ch.oldf || []).find(x => x.id === String(d.oid)); need(o && (gm || o.vis !== 'gm'), 'Esse campo não existe mais');
+          ch.oldf = ch.oldf.filter(x => x !== o); break;
+        }
         case 'attrs': { need(gm); // atributos da mesa: sigla, nome, ordem e faixa; renomear leva o valor junto nas fichas
           const list = (Array.isArray(d.list) ? d.list : []).slice(0, LIMITS.attrs).map(a => ({ k: clip(a?.k, 12).replace(/[\s{}@+-]/g, ''), name: clip(a?.name, 30), from: a?.from ? clip(a.from, 12) : null })).filter(a => a.k);
           need(new Set(list.map(a => a.k.toLowerCase())).size === list.length, 'Duas siglas iguais');
@@ -409,7 +551,8 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
           if (d.range) { const min = int(d.range.min, -999, 9999, T.range.min), max = int(d.range.max, min, 9999, T.range.max); T.range = { min, max, def: int(d.range.def, min, max, Math.max(min, Math.min(max, T.range.def))) }; }
           for (const ch of T.chars) {
             const a = {}, b = {};
-            for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
+            for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.attrs[src] != null && a[x.k] !== ch.attrs[src]) oldPush(ch, 'a:' + src, attrLabel(T, src), ch.attrs[src]); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
+            for (const k of old) if (ch.attrs[k] != null && !(k in a) && !list.some(x => x.from === k)) oldPush(ch, 'a:' + k, attrLabel(T, k), ch.attrs[k], 'all', ch.abon?.[k]); // atributo apagado: o valor fica guardado
             for (const [k, v] of Object.entries(ch.attrs)) if (!old.has(k) && !(k in a)) a[k] = v; // atributo extra que o jogador criou na ficha fica
             ch.attrs = a; ch.abon = b;
           }
@@ -637,7 +780,14 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
           const dnd = T.sys === 'dnd5e', abon = {};
           for (const [k, v] of Object.entries(x.attrs || {}).slice(0, LIMITS.attrs)) { const kk = clip(k, 12); if (kk) attrs[kk] = T.attrs.includes(kk) ? clampAttr(T, v) : dnd ? int(v, 1, 30, 10) : int(v, -999, 9999); }
           for (const [k, v] of Object.entries(x.abon || {})) if (k in attrs && int(v, -10, 10)) abon[k] = int(v, -10, 10);
-          const ch = { id: old?.id || id(), owner, name: clip(x.name, 40) || 'Sem nome', img: imgUrl(x.img), cls: clip(x.cls, 40), race: clip(x.race, 30), level: int(x.level, 0, 999, 1),
+          // campos do modelo: só muda o que a pessoa pode editar (e ver); o resto fica como estava (ou o valor inicial)
+          const fv = { ...(old?.fv || {}) }, xf = x.fv && typeof x.fv === 'object' ? x.fv : {};
+          for (const f of T.fields) {
+            if ((gm || (f.edit !== 'gm' && f.vis !== 'gm')) && Object.hasOwn(xf, f.id)) fv[f.id] = fval(f, xf[f.id]);
+            else if (!(f.id in fv)) fv[f.id] = fdef(f);
+          }
+          for (const k of Object.keys(fv)) if (!T.fields.some(f => f.id === k)) delete fv[k];
+          const ch = { id: old?.id || id(), owner, name: clip(x.name, 40) || 'Sem nome', fv, oldf: old?.oldf || [], img: imgUrl(x.img), cls: clip(x.cls, 40), race: clip(x.race, 30), level: int(x.level, 0, 999, 1),
             story: clip(x.story, 3000), pnotes: clip(x.pnotes, 3000), prof: old?.prof || strList(x.prof, LIMITS.skills, 30), sbon: old?.sbon || {}, items: old?.items || [], abil: old?.abil || [], insp: old?.insp || 0,
             hp: pool(x.hp, old?.hp), res: x.res && clip(x.res.name, 20) ? { name: clip(x.res.name, 20), ...pool(x.res, old?.res) } : null,
             attrs, abon, tags: strList(x.tags, LIMITS.tags, 24), skills: clip(x.skills, 2000), notes: clip(x.notes, 2000), conds: old ? old.conds : [] };

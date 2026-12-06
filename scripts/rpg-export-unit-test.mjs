@@ -44,5 +44,16 @@ ok(f3['word/media/imagem.png']?.length === 4 && new TextDecoder().decode(f3['wor
 ok(new TextDecoder().decode(f2['word/document.xml']).includes('Imagem: ') === false && new TextDecoder().decode((await docx({ ...base, img: 'https://x/y.png' }))['word/document.xml']).includes('https://x/y.png'), 'imagem que não deu para baixar: vai o endereço');
 const html = sheetHtml({ ...base, name: '<script>x</script>' });
 ok(!html.includes('<script>x') && html.includes('&lt;script&gt;') && html.includes('@page'), 'página de impressão: texto escapado e CSS de impressão');
+// campos do modelo de ficha: seções na ordem do mestre, textos longos junto da história, campos antigos no fim
+{
+  const m = { ...base, fgroups: [['Identidade', [['NEX', '25%'], ['Patente', '—']]], ['Combate', [['PE', '4 / 6'], ['Defesa', '14']]]], flong: [['Proteção e resistências', 'Colete leve']], oldf: [['Antecedente', 'Soldado']] };
+  const xml = new TextDecoder().decode((await docx(m))['word/document.xml']), page = sheetHtml(m);
+  const pos = (t, x) => t.indexOf(x);
+  ok(pos(xml, 'Identidade') > 0 && pos(xml, 'Identidade') < pos(xml, 'NEX') && pos(xml, 'NEX') < pos(xml, 'Combate') && pos(xml, 'Combate') < pos(xml, '4 / 6'), 'Word: seções do modelo na ordem, com os valores');
+  ok(pos(page, '<h2>Identidade</h2>') > 0 && pos(page, '<h2>Identidade</h2>') < pos(page, '<h2>Combate</h2>') && page.includes('<dd>25%</dd>') && page.includes('<dd>—</dd>'), 'PDF: seções do modelo na ordem; vazio sai como —');
+  ok(textSecs(m).map(([t]) => t).join('|').includes('História|Proteção e resistências|Observações'), 'texto longo do modelo entra depois da história');
+  ok(xml.includes('Campos antigos') && xml.includes('Soldado') && page.includes('<h2>Campos antigos</h2>'), 'campos antigos no Word e no PDF');
+  ok(!new TextDecoder().decode(f1['word/document.xml']).includes('Campos antigos') && !sheetHtml(base).includes('Campos antigos'), 'sem campos do modelo: nada a mais');
+}
 ok(fileName({ name: 'a/b:c' }, '.docx') === 'a_b_c.docx' && fileName({ name: '' }, '.docx') === 'ficha.docx', 'nome do arquivo sem caracteres proibidos');
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);
