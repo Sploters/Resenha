@@ -476,5 +476,33 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   o('gm', { op: 'preset', id: 't20' }); ok(me('gm').attrs.SAB === 0, 'T20 → D&D → T20: o 0 volta', me('gm').attrs.SAB);
 }
 
+// ---------- modelos de ficha: notas do QA (atributo cortado volta depois de várias trocas; campo fechado vazio segue fechado) ----------
+{
+  let k6 = 0;
+  const R6 = createRpg({ db, get, run, rnd: () => (k6++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R6.op('qa45b', u, d, mm), V = (u) => R6.view('qa45b', u);
+  R6.open('qa45b', 'gm', mm);
+  const F = () => Object.fromEntries(V('gm').fields.map(f => [f.name, f])), me = () => V('gm').chars.find(c => c.name === 'Ivy');
+  o('ana', { op: 'char.save', char: { name: 'Ivy', attrs: { FOR: 15, DES: 14, CON: 13, INT: 10, SAB: 12, CAR: 8 }, abon: { FOR: 2 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  let ivy = me();
+  ok(ivy.attrs.FOR === 15 && ivy.attrs.DES === 14 && ivy.attrs.CON === 13 && ivy.attrs.SAB === 12 && ivy.abon.FOR === 2, 'D&D → OP → T20 → D&D: os atributos voltam aos valores originais', ivy.attrs);
+  ok(!ivy.oldf.some(x => /\((FOR|DES|CON|SAB)\)/.test(x.name)), 'e saem dos campos antigos', ivy.oldf.map(x => x.name));
+  // mexeu à mão no valor cortado: o original não volta sozinho (fica guardado)
+  o('gm', { op: 'preset', id: 'op' }); ivy = me();
+  o('ana', { op: 'char.save', char: { ...ivy, attrs: { ...ivy.attrs, FOR: 3 } } });
+  o('gm', { op: 'preset', id: 'dnd5e' }); ivy = me();
+  ok(ivy.attrs.FOR === 3 && ivy.oldf.some(x => x.name === 'Força (FOR)' && x.v === 15), 'valor mexido à mão fica; o original segue em "Campos antigos"', { FOR: ivy.attrs.FOR });
+  // campo fechado ainda vazio: segue fechado depois de ir a outro modelo e voltar
+  o('gm', { op: 'preset', id: 't20' });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Divindade' ? { ...f, vis: 'gm', edit: 'gm' } : f)) });
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && F().Divindade.edit === 'gm' && !V('ana').fields.some(f => f.name === 'Divindade'), 'campo "só o mestre" vazio: segue só do mestre depois de T20 → D&D → T20', F().Divindade);
+  // o mestre abriu o campo de propósito: a troca de modelo respeita
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Divindade' ? { ...f, vis: 'all', edit: 'owner' } : f)) });
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'all', 'o mestre abriu o campo vazio: depois da troca continua aberto');
+  ok(!JSON.stringify(V('ana')).includes('fmemo'), 'a memória dos campos não vai para os jogadores');
+}
+
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');
 process.exit(fails ? 1 : 0);
