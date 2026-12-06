@@ -30,6 +30,11 @@ ESPERA_HORAS=${ESPERA_HORAS:-24}; FUSO=${FUSO:-America/Sao_Paulo}
 # nomeado. TUNEL=criar: cria o túnel rápido se não houver (deixa o Resenha público na internet). TUNEL=0: não mexe em túnel
 # nem na porta interna.
 TUNEL=${TUNEL:-1}; TUNEL_PORTA=3001
+# VPN e rede de casa com o IP de quem acessa (server/vpnproxy.js): VPN_IP=1 (padrão) põe a 3443 no contêiner resenha-vpn,
+# na rede do servidor, que vê o IP de verdade e o passa ao Resenha pela porta interna VPN_PORTA (publicada só em
+# 127.0.0.1). Antes a 3443 era publicada direto no Resenha e o docker-proxy entregava a VPN inteira com o endereço da
+# entrada do Docker (um IP só nos limites de tentativa). VPN_IP=0 volta ao jeito antigo (-p 3443:3443, sem resenha-vpn).
+VPN_IP=${VPN_IP:-1}; VPN_PORTA=3444
 
 hash_de() { (cd "$HOME/resenha" && find "$@" -type f 2>/dev/null | LC_ALL=C sort | xargs sha1sum | sha1sum | cut -c1-40); }
 # endereço oficial (PUBLIC_URL, server/siteurl.js): o domínio do link fixo (deploy/tunel-fixo.sh, ~/resenha-tunnel/config.yml).
@@ -40,7 +45,9 @@ dominio_oficial() { sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.
 # ~/resenha-voz.env (opcional, fora do repositório): variáveis da voz, como TURN_URL e TURN_SECRET (docs/TURN.md). Só valem
 # com o container novo, então mudar o arquivo também conta como "a voz mudou" (sem o arquivo o hash fica igual ao de antes)
 hash_voz() {
-  H=$(hash_de server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js package.json package-lock.json Dockerfile)
+  H=$(hash_de server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js server/vpnproxy.js package.json package-lock.json Dockerfile)
+  # a 3443 pelo encaminhador (VPN_IP) muda as portas do container e o resenha-vpn: ligar ou desligar troca o container
+  [ "$VPN_IP" != 0 ] && H=$(echo "$H vpn=$VPN_PORTA" | sha1sum | cut -c1-40)
   # a porta do túnel é variável do container: mudar (ou o 1º deploy com ela) também troca o container
   [ "$TUNEL" != 0 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
   # as portas publicadas também são do container: fechar a 3000 (achado 1 do pentest) troca o container
@@ -115,12 +122,24 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   echo "IP na rede de casa: ${LAN:-nenhum}"
   # a 3000 (HTTP, sem criptografia) não é publicada em nenhuma interface: só o healthcheck a usa, dentro do container.
   # Quem entra pela VPN ou pela rede de casa usa a 3443 (HTTPS); o túnel usa a porta interna
+  # 3443: com VPN_IP, quem a abre no servidor é o resenha-vpn (abaixo); o Resenha recebe pela porta interna, só de
+  # 127.0.0.1 do servidor, e só aceita a linha com o IP vinda da entrada do Docker (VPN_PROXY_FROM, server/clientip.js)
+  docker rm -f resenha-vpn >/dev/null 2>&1 || true # solta a 3443 (VPN_IP=0 a publica de novo no Resenha)
+  if [ "$VPN_IP" != 0 ]; then
+    GW=$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null)
+    P3443="-p 127.0.0.1:$VPN_PORTA:$VPN_PORTA -e VPN_PROXY_PORT=$VPN_PORTA -e VPN_PROXY_FROM=${GW:-172.17.0.1}"
+  else P3443="-p 3443:3443"; fi
   docker run -d --name resenha --restart=always \
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
-    -p 3443:3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
+    $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
     -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
+  if [ "$VPN_IP" != 0 ]; then
+    docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \
+      -e VPN_LISTEN_PORT=3443 -e VPN_PROXY_PORT=$VPN_PORTA resenha node server/vpnproxy.js >/dev/null
+    echo "3443 (VPN e rede de casa) pelo resenha-vpn, com o IP de quem acessa"
+  fi
   echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
   sleep 4
   docker logs resenha 2>&1 | head -3
