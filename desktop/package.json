@@ -87,7 +87,8 @@
     "linux": {
       "target": [
         "AppImage",
-        "deb"
+        "deb",
+        "rpm"
       ],
       "icon": "build/icon.png",
       "category": "Network",
@@ -119,6 +120,22 @@
         "libsecret-1-0",
         "libasound2t64 | libasound2",
         "libgbm1"
+      ]
+    },
+    "rpm": {
+      "artifactName": "resenha-${version}.x86_64.${ext}",
+      "depends": [
+        "gtk3",
+        "libnotify",
+        "nss",
+        "libXScrnSaver",
+        "(libXtst or libXtst6)",
+        "xdg-utils",
+        "at-spi2-core",
+        "(libuuid or libuuid1)",
+        "libsecret",
+        "alsa-lib",
+        "mesa-libgbm"
       ]
     },
     "afterPack": "./afterpack.js"

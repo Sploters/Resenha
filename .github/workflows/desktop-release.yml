@@ -1,5 +1,5 @@
 # App desktop: a cada mudança em desktop/ na main, o GitHub monta o instalador do Windows e publica a release; o job
-# linux sobe depois, na mesma release, o AppImage (que se atualiza sozinho) e o .deb.
+# linux sobe depois, na mesma release, o AppImage (que se atualiza sozinho), o .deb e o .rpm.
 # Os apps instalados (inclusive versões antigas) procuram a release mais nova no GitHub ao abrir e de hora em hora,
 # e a página mostra o aviso "Atualizar agora / Depois". Ninguém precisa gerar versão nem arquivos à mão.
 # Versão: a do desktop/package.json se for maior que a última release; senão, a última + 1 no último número.
@@ -140,11 +140,13 @@ jobs:
       - name: Conferir os arquivos do app
         run: node ../scripts/desktop-files-check.mjs
 
-      - name: Montar AppImage e .deb
-        run: npx electron-builder --linux AppImage deb --x64 --publish never -c.extraMetadata.version=${{ needs.release.outputs.v }}
+      - name: Montar AppImage, .deb e .rpm
+        run: |
+          sudo apt-get install -y -qq rpm > /dev/null
+          npx electron-builder --linux AppImage deb rpm --x64 --publish never -c.extraMetadata.version=${{ needs.release.outputs.v }}
 
-      - name: Abrir o .deb instalado e o AppImage
-        run: sudo apt-get install -y -qq xvfb > /dev/null && bash ../scripts/linux-app-smoke.sh
+      - name: Abrir o .deb instalado, o AppImage e o .rpm (Fedora 41)
+        run: sudo apt-get install -y -qq xvfb > /dev/null && bash ../scripts/linux-app-smoke.sh && bash ../scripts/linux-rpm-smoke.sh
 
       - name: Assinar o AppImage
         env:
@@ -156,7 +158,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=${{ needs.release.outputs.v }}
-          gh release upload "v$V" "dist/Resenha-$V-x86_64.AppImage" "dist/Resenha-$V-x86_64.AppImage.sig" "dist/resenha_${V}_amd64.deb" --repo "$GITHUB_REPOSITORY"
+          gh release upload "v$V" "dist/Resenha-$V-x86_64.AppImage" "dist/Resenha-$V-x86_64.AppImage.sig" "dist/resenha_${V}_amd64.deb" "dist/resenha-$V.x86_64.rpm" --repo "$GITHUB_REPOSITORY"
 
   aviso-de-falha:
     name: Avisar que a publicação falhou
