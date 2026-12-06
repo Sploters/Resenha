@@ -2,6 +2,7 @@
   "name": "resenha-desktop",
   "version": "1.0.40",
   "description": "Resenha Desktop — cliente do seu servidor Resenha",
+  "homepage": "https://resenha.io",
   "main": "boot.js",
   "author": "Resenha",
   "private": true,
