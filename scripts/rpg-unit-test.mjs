@@ -323,6 +323,20 @@ ok(prof(1) === 2 && prof(4) === 2 && prof(5) === 3 && prof(13) === 5 && prof(20)
   let res = o('ana', { op: 'roll', expr: '1d20+3', label: 'Ataque' });
   ok(res.posts.length === 1 && res.posts[0].channel_id === 'rolagens' && /Ataque.*\*\*14\*\*/.test(res.posts[0].content) && res.posts[0].uid === 'ana', 'rolagem pública vai para o canal de rolagens', res.posts);
   ok(o('ana', { op: 'roll', expr: '1d20', priv: true }).posts.length === 0 && o('gm', { op: 'roll', expr: '1d20', secret: true }).posts.length === 0, 'privada e secreta não vão para o canal');
+  // rolando como: sem ficha sai o apelido de quem rolou (antes saía "Mestre"); "Mestre" só o mestre, escolhendo
+  db.exec("CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT, display_name TEXT); CREATE TABLE IF NOT EXISTS members(guild_id TEXT, user_id TEXT, nickname TEXT)");
+  for (const [id, u, d] of [['gm', 'mestre1', 'Gui'], ['ana', 'ana1', 'Ana'], ['caio', 'caio1', null], ['dora', 'dora1', 'Dora']]) run('INSERT INTO users VALUES(?,?,?)', id, u, d);
+  for (const [g, u, n] of [['g1', 'ana', 'Aninha'], ['g2', 'caio', 'Caião'], ['g1', 'dora', '  ']]) run('INSERT INTO members VALUES(?,?,?)', g, u, n);
+  const o4 = (u, d) => R3.op('sala', u, d, ['gm', 'ana', 'caio', 'dora']), dice = (r) => r.posts?.[0]?.content.split('**')[1];
+  ok(dice(o4('caio', { op: 'roll', expr: '1d20' })) === 'caio1' && V('caio').log.at(-1).who === 'caio1', 'jogador sem ficha: sai o nome dele (sem apelido neste servidor nem nome de exibição: o usuário), não "Mestre"', V('caio').log.at(-1));
+  ok(dice(o4('dora', { op: 'roll', expr: '1d20' })) === 'Dora', 'apelido em branco: nome de exibição');
+  ok(dice(o4('ana', { op: 'roll', expr: '1d20' })) === 'Dante' && dice(o4('ana', { op: 'roll', expr: '1d20', as: 'c:' + dante.id })) === 'Dante', 'jogador com ficha: sai o personagem');
+  ok(dice(o4('ana', { op: 'roll', expr: '1d20', as: 'me' })) === 'Aninha' && !V('ana').log.at(-1).char, 'jogador com ficha escolhendo ele mesmo: o apelido no servidor, sem ficha');
+  ok(dice(o4('gm', { op: 'roll', expr: '1d20' })) === 'Gui' && dice(o4('gm', { op: 'roll', expr: '1d20', as: 'me' })) === 'Gui', 'mestre sem ficha: por padrão sai o nome dele');
+  res = o4('gm', { op: 'roll', expr: '1d20', as: 'gm', label: 'Goblin' });
+  ok(dice(res) === 'Mestre' && V('gm').log.at(-1).asGM && V('ana').log.at(-1).who === 'Mestre', '"Mestre" só quando o mestre escolhe');
+  ok(/Só o mestre/.test(o4('ana', { op: 'roll', expr: '1d20', as: 'gm' }).error || '') && /Só o mestre/.test(o4('caio', { op: 'roll', expr: '1d20', as: 'gm' }).error || ''), 'jogador não rola como Mestre');
+  ok(/ficha/.test(o4('caio', { op: 'check', key: 'Atletismo', as: 'me' }).error || ''), 'teste de perícia sem ficha: pede uma ficha');
   // cenas preparadas pelo mestre
   res = o('gm', { op: 'scene.save', scene: { title: 'A taverna', text: 'Cheiro de cerveja velha.', img: '/files/taverna.png', kind: 'lugar' } });
   ok(res.ok && !res.posts.length && !V('ana').scenes.length && V('gm').scenes.length === 1, 'cena preparada fica escondida dos jogadores');

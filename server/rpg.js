@@ -342,7 +342,11 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
   const pool = (v, old) => { const max = int(v?.max, 0, 1e6, old?.max ?? 10); return { max, cur: int(v?.cur, -1e6, max, old?.cur ?? max) }; };
   const skillOf = (T, key) => T.skills.find(s => s.name.toLowerCase() === String(key).toLowerCase()) || null;
   // quem rola: a ficha em uso, ou (mestre) qualquer ficha ou inimigo
+  // quem rola: as = 'c:<ficha>' | 'f:<inimigo>' (só o mestre) | 'me' (a própria pessoa, sem ficha) | 'gm' ("Mestre", o
+  // narrador: só o mestre, e só quando escolhe) | vazio (a ficha ativa da pessoa; sem ficha, ela mesma)
   function actorFor(T, uid, as) {
+    if (as === 'me') return { actor: null, isF: false };
+    if (as === 'gm') { if (T.gm !== uid) throw new Error('Só o mestre rola como Mestre'); return { actor: null, isF: false, asGM: true }; }
     if (as) {
       const [k, rid] = String(as).split(':'), isF = k === 'f', a = isF ? foeOf(T, rid) : charOf(T, rid);
       if (!a || (isF ? T.gm !== uid : !canChar(T, uid, a))) throw new Error('Você não pode rolar por esse personagem');
@@ -352,8 +356,18 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
   }
   // toda rolagem passa por aqui: efeitos das condições e a vantagem da inspiração entram nas de d20; fica no histórico
   // com o que é preciso para rolar de novo (inspiração)
+  // nome de quem rola sem ficha: o apelido no servidor da sala, senão o nome de exibição, senão o usuário (antes saía
+  // "Mestre" no canal de rolagens para qualquer um sem ficha)
+  function nameOf(T, uid) {
+    let c = null; for (const [k, x] of tables) if (x === T) { c = k; break; }
+    try {
+      const r = get("SELECT COALESCE(NULLIF(TRIM(m.nickname),''), NULLIF(TRIM(u.display_name),''), u.username) n FROM users u LEFT JOIN members m ON m.user_id=u.id AND m.guild_id=(SELECT guild_id FROM channels WHERE id=?) WHERE u.id=?", c, uid);
+      return r?.n ? clip(r.n, 60) : null;
+    } catch { return null; } // sem as tabelas (testes)
+  }
   function rollFor(T, uid, p) {
-    const gm = T.gm === uid, { actor, isF } = actorFor(T, uid, p.as);
+    const gm = T.gm === uid, { actor, isF, asGM } = actorFor(T, uid, p.as);
+    const whoName = actor ? actor.name : asGM ? 'Mestre' : nameOf(T, uid);
     let expr = clip(p.expr, 120), adv = p.adv === 'adv' || p.adv === 'dis' ? p.adv : null;
     const fxNames = [], d20 = /d20/i.test(expr);
     if (actor && d20) {
@@ -363,7 +377,7 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     const r = roll(expr, { attrs: { ...(isF ? {} : rollAttrs(T, actor)), ...(p.attrs || {}) }, adv, rnd });
     const label = clip(p.label, 60), secret = (!!p.secret && gm) || (isF && !actor.shown);
     const priv = !secret && !!p.priv;
-    const e = { roll: r, label, ...(actor ? { who: actor.name, char: isF ? null : actor.id } : {}), ...(fxNames.length ? { fx: fxNames } : {}), ...(secret ? { gm: true } : {}), ...(priv ? { priv: true } : {}),
+    const e = { roll: r, label, ...(whoName ? { who: whoName } : {}), ...(actor && !isF ? { char: actor.id } : {}), ...(asGM ? { asGM: true } : {}), ...(fxNames.length ? { fx: fxNames } : {}), ...(secret ? { gm: true } : {}), ...(priv ? { priv: true } : {}),
       src: { expr: p.expr, as: actor ? (isF ? 'f:' : 'c:') + actor.id : null, adv: p.adv || null, attrs: p.attrs || null, label: p.label, priv: !!p.priv, secret: !!p.secret, check: p.check || null } };
     if (p.check) {
       const dc = p.check.dc;
@@ -382,7 +396,7 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
   function postRoll(T, uid, e) {
     const r = e.roll, c = e.check;
     const res = c?.ok != null ? (c.ok ? ' ✅ sucesso' : ' ❌ falha') + (c.dc != null && !c.hid ? ` (CD ${c.dc})` : '') : r.crit ? ' 💥 crítico' : r.fumble ? ' 💀 falha crítica' : '';
-    post(T, 'dados', uid, `🎲 **${e.who || 'Mestre'}**${e.label && e.label !== r.expr ? ` · ${e.label}` : ''}: **${r.total}**${res}\n\`${r.expr}\` → ${diceTxt(r)}${r.adv ? (r.adv === 'adv' ? ' · vantagem' : ' · desvantagem') : ''}${e.fx?.length ? ` · ${e.fx.join(', ')}` : ''}`);
+    post(T, 'dados', uid, `🎲 **${e.who || 'Alguém'}**${e.label && e.label !== r.expr ? ` · ${e.label}` : ''}: **${r.total}**${res}\n\`${r.expr}\` → ${diceTxt(r)}${r.adv ? (r.adv === 'adv' ? ' · vantagem' : ' · desvantagem') : ''}${e.fx?.length ? ` · ${e.fx.join(', ')}` : ''}`);
   }
   // teste de perícia ou atributo: 1d20 + modificador do atributo + proficiência (se treinado) + bônus da ficha
   function checkFor(T, uid, d) {
