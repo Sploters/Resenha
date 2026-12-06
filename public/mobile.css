@@ -400,8 +400,9 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* sem mouse não há "parado": controles da transmissão, nome e ⋯ do participante ficam à vista (antes sumiam em 2,5 s e
      tocar no vídeo, que abre a tela cheia, não os trazia de volta) */
-  #stage.sidle .tile.screen .sctl { opacity: 1; transform: none; pointer-events: auto; }
-  #stage.sidle .tile.screen > .label, #stage.sidle .tile.utile .tmore { opacity: 1; }
+  /* mesmo seletor das regras de "parado" do ux.css (:not(:has(:focus-visible))), para vencer por ordem e não perder por especificidade */
+  #stage.sidle .tile.screen:not(:has(:focus-visible)) .sctl { opacity: 1; transform: none; pointer-events: auto; }
+  #stage.sidle .tile.screen:not(:has(:focus-visible)) > .label, #stage.sidle .tile.utile:not(:has(:focus-visible)) .tmore { opacity: 1; }
   /* tela cheia: botões com 44 px e sempre à vista */
   .fsbox .fs-btn { width: 44px; height: 44px; }
   .fsbox.idle .fs-ctl { opacity: 1; pointer-events: auto; }

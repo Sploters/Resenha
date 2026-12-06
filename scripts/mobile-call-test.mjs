@@ -125,6 +125,19 @@ try {
   ok(!s4f.box && s4f.view, '4) voltar fecha a camada e fica na sala', s4f);
   await p.evaluate(() => { HTMLElement.prototype.requestFullscreen = window.__rf; });
   ok(await p.evaluate(() => history.length) <= hist0 + 2, '4) sem entradas sobrando no histórico', { hist0 });
+  // janela flutuante da transmissão no canal de texto: dentro da tela e acima do campo de mensagem (em pé e deitado; deitado,
+  // os 320 px fixos cobriam o botão de enviar)
+  await p.evaluate(([gid, c]) => window.__lc.go(gid, c), [g.id, ch.t]); await sleep(1200);
+  const pipBox = () => p.evaluate(() => { const a = document.querySelector('.livepip')?.getBoundingClientRect(), c = document.getElementById('composer-wrap')?.getBoundingClientRect(); return a && c && { pip: [Math.round(a.left), Math.round(a.top), Math.round(a.right), Math.round(a.bottom)], composerTop: Math.round(c.top), vw: innerWidth, vh: innerHeight }; });
+  const pipOk = (b) => b && b.pip[0] >= 0 && b.pip[1] >= 0 && b.pip[2] <= b.vw && b.pip[3] <= b.composerTop;
+  const pv = await pipBox();
+  ok(pipOk(pv), '4) janela da transmissão acima do campo de mensagem (390x844)', pv);
+  await p.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await sleep(900);
+  await p.screenshot({ path: `${SH}/mcall-6-janela-deitado.png` });
+  const pl = await pipBox();
+  ok(pipOk(pl) && pl.pip[3] - pl.pip[1] <= 390 * .4 + 1, '4) deitado: janela da transmissão menor e acima do botão de enviar (844x390)', pl);
+  await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await sleep(600);
+  await p.evaluate(([gid, c]) => window.__lc.go(gid, c), [g.id, ch.v]); await sleep(800);
   await pb.evaluate(() => window.__lc.voice.toggleScreen()); await sleep(800);
 
   // 5) sair
