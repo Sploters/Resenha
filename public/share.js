@@ -9,6 +9,7 @@ import { controlling as remoteControlling, stopControl, myPlay, requestPlay, lea
 import { yieldStage } from './watch.js';
 import { seg, toggle as uiToggle, qualityPanel, comboLabel, hotkey, NOISE_INFO } from './ui.js';
 import { voice } from './gateway.js';
+import { NATIVE_WHY_TXT } from './callqual.js';
 import { openSettings, go, ctxSettings } from './nav.js';
 import { srcInfo, voiceAct } from './userbar.js';
 import { isLocalMuted, toggleLocalMute } from './usermenu.js';
@@ -430,7 +431,6 @@ export function liveShareModal() {
 }
 // diagnóstico da captura (M13): método em uso, quadros por método, fps efetivo, motivo de não estar no programa nativo,
 // reinícios, o que o controle da transmissão decidiu e o aviso de tela cheia exclusiva. Atualiza a cada 1 s enquanto aberto.
-const NATIVE_WHY_TXT = { win10: 'Windows 10 (a captura nativa desenha uma borda amarela)', nohw: 'sem codificador de vídeo na placa', nocap: 'Windows sem a captura necessária', noexe: 'app desktop sem o componente (atualize o app)', web: 'fora do app desktop para Windows', e2ee: 'chamada protegida (só pelo Chromium)', lowfps: 'menos de 60 FPS pedidos (o nativo entra a partir de 60)', nosfu: 'servidor sem SFU', udp: 'portas UDP da transmissão fechadas', fail: 'o programa nativo falhou', forced: 'Chromium forçado nas configurações (Transmissão > Método de captura)', nomf: 'Windows sem os recursos de mídia (edição "N"): veja Configurações > Transmissão > Codecs', other: 'outro motivo' };
 // escolha do método (WGC / DXGI / Chromium): pedido, ativo, por quê, FPS capturado e codificado, resolução, erros e o
 // histórico de trocas com o motivo de cada uma (eventos "method"/"capnote" do lc-stream, ver native/lc-stream/src/select.rs)
 const CAPM = { wgc: 'WGC', dxgi: 'DXGI', chromium: 'Chromium' };

@@ -1065,7 +1065,7 @@ function currentVoice(uid) { for (const [cid, m] of voice) if (m.has(uid)) retur
 function flatInfo(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
   const out = {};
-  for (const [k, v] of Object.entries(o).slice(0, 24)) {
+  for (const [k, v] of Object.entries(o).slice(0, 40)) { // resumo do envio (public/perfpanel.js hostSummary): 33 campos
     if (!/^[a-zA-Z0-9]{1,20}$/.test(k)) continue;
     if (typeof v === 'string') out[k] = v.slice(0, 100);
     else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || v === null) out[k] = v;
