@@ -125,7 +125,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
   const streams = [], streamLog = path.join(dataDir, 'stream.log'), lastStream = new Map();
   const num = (v, max = 1e7) => (ok(v, max) ? Math.round(v * 10) / 10 : null);
   const flat = (o, depth = 0) => { // objeto pequeno vindo do app: números e textos curtos, sem aninhar fundo
-    if (o == null || depth > 2) return null;
+    if (o == null || depth > 3) return null; // detalhes > camadas > camada > número (com 2, as camadas e o degrau do controle chegavam vazios)
     if (typeof o === 'number') return Number.isFinite(o) ? Math.round(o * 10) / 10 : null;
     if (typeof o === 'boolean') return o;
     if (typeof o === 'string') return o.slice(0, 120);
@@ -141,7 +141,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
     const x = { em: new Date(now).toISOString(), user: req.uid, device: ['desktop', 'mobile', 'app'].includes(b.device) ? b.device : 'desktop', role, problema: str(b.problema, 80),
       versao: str(b.version, 24), navegador: str(b.ua, 200), cpus: num(b.cpus, 1024), ...(role === 'assistindo' ? { streamer: str(b.streamer, 24) } : {}),
       leituras: flat(Array.isArray(b.reads) ? b.reads.slice(-12) : []),
-      detalhes: flat(Object.fromEntries(['path', 'encoder', 'hw', 'via', 'rtt', 'asked', 'gov', 'layers', 'tunnel', 'decoder', 'layerPref'].filter(k => k in b).map(k => [k, b[k]]))) };
+      detalhes: flat(Object.fromEntries(['path', 'natWhy', 'encoder', 'encHist', 'hw', 'via', 'rtt', 'asked', 'gov', 'layers', 'tunnel', 'decoder', 'layerPref', 'travamentos'].filter(k => k in b).map(k => [k, b[k]]))) };
     streams.push(x); if (streams.length > 40) streams.shift();
     appendLog(streamLog, JSON.stringify(x) + '\n');
     res.json({});

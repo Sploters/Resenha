@@ -6,7 +6,9 @@ import { voice } from './gateway.js';
 // =============== Versões do app desktop na call ===============
 // referência: a versão mais nova publicada (ou a minha, se for mais nova que a que o servidor conhece)
 const refVersion = () => { const mine = myDesktopVersion(), l = S.desktopLatest; return isOlder(l, mine) ? mine : l || mine; };
-const appOutdated = (v) => !!v?.app && isOlder(v.app, refVersion());
+// só o administrador da instalação vê quem está desatualizado (selo e aviso); os outros não veem de ninguém (pedido do
+// usuário, 06/12). S.uxAdmin chega logo depois de conectar (gateway.js); até lá, nada aparece
+const appOutdated = (v) => S.uxAdmin === true && !!v?.app && isOlder(v.app, refVersion());
 // selinho ao lado do nome de quem está com o app desatualizado (na lista da sala e no quadro da call)
 export const appBadge = (v) => appOutdated(v) ? h('span.appold', { title: `App desktop ${v.app} — desatualizado (a mais nova é ${refVersion()}). Se a tela ou a voz dessa pessoa não aparecer para você, peça para atualizar.` }, icon('dl', 12), v.app) : null;
 const warnedApp = new Set();

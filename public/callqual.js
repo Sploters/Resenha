@@ -45,6 +45,8 @@ export function levelOf(s) {
 }
 // motivos de a transmissão não sair pelo programa nativo (placa de vídeo, 60+ fps)
 export const NATIVE_WHY = ['win10', 'nohw', 'nocap', 'noexe', 'web', 'e2ee', 'lowfps', 'nosfu', 'udp', 'fail', 'forced', 'nomf', 'other'];
+// o mesmo motivo em palavras (painel de qualidade da transmissão e painel Desempenho)
+export const NATIVE_WHY_TXT = { win10: 'Windows 10 (a captura nativa desenha uma borda amarela)', nohw: 'sem codificador de vídeo na placa', nocap: 'Windows sem a captura necessária', noexe: 'app desktop sem o componente (atualize o app)', web: 'fora do app desktop para Windows', e2ee: 'chamada protegida (só pelo Chromium)', lowfps: 'menos de 60 FPS pedidos (o nativo entra a partir de 60)', nosfu: 'servidor sem SFU', udp: 'portas UDP da transmissão fechadas', fail: 'o programa nativo falhou', forced: 'Chromium forçado nas configurações (Transmissão > Método de captura)', nomf: 'Windows sem os recursos de mídia (edição "N"): veja Configurações > Transmissão > Codecs', other: 'outro motivo' };
 // codificador do Chromium: placa de vídeo (hw) ou processador (sw: libvpx, OpenH264, libaom…)
 export const encKind = (enc) => /libvpx|openh264|libaom|dav1d|svt|software/i.test(enc) && !/mediafoundation|nvenc|amf|qsv|vaapi|videotoolbox|external|accelerat/i.test(enc) ? 'sw' : 'hw';
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
