@@ -34,14 +34,17 @@ function currentAppImage(env = process.env, execPath = process.execPath) {
 // Reabrir o AppImage. O app.relaunch do Electron não serve: ele reabre pelo programa de dentro da montagem do AppImage,
 // que some quando este processo fecha (o app fechava e não voltava). Um sh, fora da montagem, espera este processo sair
 // (até 30 s, por causa da trava de instância única) e abre o AppImage de novo. O ambiente vai sem o que aponta para a
-// montagem antiga (o AppImage novo monta e preenche de novo).
-const REOPEN = 'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i+1)); done; shift; exec "$@"';
-function relaunchAppImage({ target, args = [], pid = process.pid, env = process.env, spawn = require('node:child_process').spawn, log = () => { } }) {
+// montagem antiga (o AppImage novo monta e preenche de novo). O Electron deixa arquivos da montagem abertos para os filhos
+// (app.asar, icudtl.dat): sem fechar, o app reaberto os herdava e a montagem antiga (e o AppImage antigo, já trocado no
+// disco) ficava presa enquanto ele estivesse aberto. O bash fecha tudo além de 0-2 (o sh do Debian/Ubuntu não fecha
+// descritor acima de 9: sem bash, só não fecha).
+const REOPEN = '[ -n "$BASH_VERSION" ] && for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n<&-"; done; i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i+1)); done; shift; exec "$@"';
+function relaunchAppImage({ target, args = [], pid = process.pid, env = process.env, spawn = require('node:child_process').spawn, log = () => { }, shell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh' }) {
   if (!target) return false;
   const clean = {};
   for (const [k, v] of Object.entries(env)) if (!['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD'].includes(k) && !(env.APPDIR && String(v).includes(env.APPDIR))) clean[k] = v;
   try {
-    const p = spawn('/bin/sh', ['-c', REOPEN, 'resenha-reabrir', String(pid), target, ...args], { detached: true, stdio: 'ignore', env: clean });
+    const p = spawn(shell, ['-c', REOPEN, 'resenha-reabrir', String(pid), target, ...args], { detached: true, stdio: 'ignore', env: clean });
     p.on?.('error', (e) => log('reabrir o AppImage falhou', e.message)); p.unref?.();
     return true;
   } catch (e) { log('reabrir o AppImage falhou', e.message); return false; }
