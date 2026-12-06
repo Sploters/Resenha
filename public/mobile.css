@@ -102,9 +102,10 @@ html, body { overscroll-behavior: none; }
 
 /* ---------- navegação inferior no celular (mobile.js) ---------- */
 #mnav { display: none; }
+:root { --mnav-h: 56px; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom)); }
-  #mnav:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: calc(56px + env(safe-area-inset-bottom));
+  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - var(--mnav-h) - env(safe-area-inset-bottom)); }
+  #mnav:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: calc(var(--mnav-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--bg-tert); border-top: 1px solid var(--divider, rgba(255,255,255,.06)); }
   #mnav .mn-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text-muted); background: none; min-width: 0; }
   #mnav .mn-tab.on { color: var(--text-strong, #fff); }
@@ -135,7 +136,7 @@ html, body { overscroll-behavior: none; }
 #app { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #app { margin-top: env(safe-area-inset-top); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top)); }
-  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
+  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - var(--mnav-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
   #app.hide-side #side { width: calc(100vw - 72px); }
 }
 
@@ -269,7 +270,7 @@ html, body { overscroll-behavior: none; }
   .inv-copy .btn { min-height: 44px; } .inv-search input { min-height: 44px; padding: 0; }
   /* cartão "Instale a Resenha": na largura toda, acima da barra de abas e da barra de gestos */
   .appupd { left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb, 0px)); width: auto; }
-  body:has(#mnav:not([hidden])) .appupd { bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body:has(#mnav:not([hidden])) .appupd { bottom: calc(var(--mnav-h) + 12px + env(safe-area-inset-bottom)); }
   .appupd .btn { min-height: 44px; padding: 0 16px; }
 }
 /* ---- configurações no celular: lista de seções na tela toda → seção na tela toda com ‹ (settings.js, .mset) ---- */
@@ -321,7 +322,7 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   /* barra "Na chamada" no topo, fora da sala: o app desce 48 px para ela caber (como a faixa verde dos apps de chamada) */
   html.m-incall #app { margin-top: calc(env(safe-area-inset-top) + 48px); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top) - 48px); }
-  html.m-incall.has-mnav #app { height: calc(var(--app-h, 100dvh) - 56px - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 48px); }
+  html.m-incall.has-mnav #app { height: calc(var(--app-h, 100dvh) - var(--mnav-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 48px); }
   html.m-incall #mcall { position: fixed; top: 0; left: 0; right: 0; z-index: 27; display: flex; align-items: center; gap: 6px; height: calc(48px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) calc(6px + env(safe-area-inset-right)) 0 calc(6px + env(safe-area-inset-left)); background: #1a7f45; color: #fff; }
   #mcall.recovering { background: #a26410; }
@@ -446,4 +447,70 @@ html, body { overscroll-behavior: none; }
   /* teclado: "ESC" do fechar das Configurações, dicas de tecla e linhas de atalho */
   #settings .close small, .fxfoot, .pl-help, .qs-tip { display: none; }
   #settings .perm:has(.keycap), .sbp-keyrow, .keyctl { display: none; }
+}
+
+/* ---------- visual novo do celular, parte 1: base (M1) ----------
+   Mockups aprovados em OpenBot/Shared/resenha-mobile-mockups. Só no celular (o computador e o tablet não mudam):
+   - camadas de cor: fundo, cartão (--m-s1), campo/botão (--m-s2) e realce (--m-s3). No tema Escuro padrão vêm da
+     paleta nova; nos outros temas saem do próprio tema (mistura do fundo com a cor do texto), então claro fica claro;
+   - barra de abas de 64 px com pílula na aba ativa; folhas de baixo com cantos de 22 px e itens de 52 px;
+   - toque com resposta (fundo ao pressionar, sem o "hover" que grudava depois do toque) e sem o flash azul do Android;
+   - esqueletos de carregamento e telas vazias no mesmo estilo. */
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  :root { --mnav-h: 64px; --m-r: 16px; --m-r-l: 22px;
+    --m-s1: color-mix(in srgb, var(--bg-pri), var(--text) 5%); --m-s2: color-mix(in srgb, var(--bg-pri), var(--text) 9%);
+    --m-s3: color-mix(in srgb, var(--bg-pri), var(--text) 14%); --m-line: color-mix(in srgb, var(--text) 9%, transparent);
+    --m-tint: color-mix(in srgb, var(--brand) 22%, transparent); --m-brand-hi: color-mix(in srgb, var(--brand) 62%, #fff); }
+  :root[data-theme="dark"]:not(.classic):not(.grad) {
+    --bg-tert: #0b0d11; --bg-sec: #0e1015; --bg-pri: #0e1015; --bg-float: #161921; --bg-user: #161921; --bg-input: #1f232d;
+    --bg-mod-hover: #1f232d; --bg-mod-sel: #2a2f3b; --text: #e6e8ee; --text-muted: #a3aab8; --divider: #262a34;
+    --m-s1: #161921; --m-s2: #1f232d; --m-s3: #2a2f3b; --m-line: rgba(255, 255, 255, .07); }
+  /* contraste alto continua valendo por cima da paleta nova */
+  :root[data-theme="dark"].high-contrast:not(.classic):not(.grad) { --text-muted: #d0d4da; --divider: #6b6f78; }
+  html { -webkit-tap-highlight-color: transparent; }
+  .btn { border-radius: 12px; }
+
+  /* barra de abas: zona do polegar, 5 abas com nome, pílula na ativa */
+  #mnav:not([hidden]) { padding: 6px 4px env(safe-area-inset-bottom); background: color-mix(in srgb, var(--bg-tert) 94%, transparent);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--m-line); }
+  #mnav .mn-tab { justify-content: flex-start; gap: 4px; padding: 2px 0 0; min-height: 52px; }
+  #mnav .mn-ic { width: 56px; height: 32px; padding: 0; justify-content: center; align-items: center; border-radius: 16px; transition: background-color .2s; }
+  #mnav .mn-ic .icon { width: 24px; height: 24px; }
+  #mnav .mn-tab.on .mn-ic { background: var(--m-tint); color: var(--m-brand-hi); }
+  #mnav .mn-tab:active .mn-ic { background: var(--m-s2); }
+  #mnav .mn-l { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+  #mnav .ibadge { top: -5px; right: 6px; box-shadow: 0 0 0 2px var(--bg-tert); }
+
+  /* folhas de baixo e janelas: cantos maiores, alça, itens grandes; o toque mostra o fundo em vez do azul do mouse */
+  .menu.as-sheet, .popout.as-sheet, .emoji-picker.as-sheet, .sheet { border-radius: var(--m-r-l) var(--m-r-l) 0 0 !important; background: var(--bg-float); box-shadow: 0 -12px 40px rgba(0, 0, 0, .5); }
+  .backdrop > .modal { border-radius: var(--m-r-l) var(--m-r-l) 0 0; }
+  .sheet-scrim { background: rgba(0, 0, 0, .55); }
+  .sh-grip i { width: 40px; opacity: .5; }
+  .menu.as-sheet { padding: 0 8px; }
+  .menu.as-sheet .it { min-height: 52px; padding: 6px 14px; border-radius: 14px; font-size: 16px; color: var(--text); }
+  .menu.as-sheet .it:hover { background: none; color: var(--text); }
+  .menu.as-sheet .it.danger, .menu.as-sheet .it.danger:hover { color: var(--red); background: none; }
+  .menu.as-sheet .it:active { background: var(--m-s2); }
+  .menu.as-sheet .it small, .menu.as-sheet .it .sub { font-size: 13px; color: var(--text-muted); }
+  .menu.as-sheet .it .mic { width: 22px; height: 22px; }
+  .menu.as-sheet .sp { margin: 6px 6px; background: var(--m-line); }
+  .sheet .sh-title b { font-size: 18px; }
+  .mscreen, .mscreen-head { background: var(--bg-pri); }
+  .mscreen-head { height: 56px; box-shadow: 0 1px 0 var(--m-line); }
+  .mscreen-head b { font-size: 18px; }
+
+  /* carregando: blocos no formato do conteúdo, na cor de cartão; vazio: ícone num círculo, frase legível e a ação */
+  .skeleton i { background: var(--m-s1); border-radius: 10px; }
+  .empty { margin-top: 64px; padding: 0 24px; font-size: 16px; line-height: 1.5; }
+  .empty .empty-ic { width: 88px; height: 88px; margin: 0 auto 16px; border-radius: 50%; background: var(--m-s1); align-items: center; }
+  .empty .empty-ic .icon { width: 44px; height: 44px; }
+  .empty .btn { min-height: 44px; margin-top: 12px; }
+}
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  /* aviso rápido: acima do campo de mensagem e da barra de gestos; com as abas, acima delas */
+  #toast { bottom: calc(88px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); border-radius: 14px; font-size: 15px; }
+  html.has-mnav #toast { bottom: calc(var(--mnav-h) + 12px + env(safe-area-inset-bottom)); }
+  /* campos dos formulários: 44 px, cantos e cor de campo */
+  label.f input, label.f select { min-height: 44px; }
+  label.f input, label.f textarea, label.f select { border-radius: 12px; background: var(--m-s2); }
 }
