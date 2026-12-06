@@ -42,7 +42,12 @@ const REOPEN = '[ -n "$BASH_VERSION" ] && for f in /proc/$$/fd/*; do n=${f##*/};
 function relaunchAppImage({ target, args = [], pid = process.pid, env = process.env, spawn = require('node:child_process').spawn, log = () => { }, shell = fs.existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh' }) {
   if (!target) return false;
   const clean = {};
-  for (const [k, v] of Object.entries(env)) if (!['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD'].includes(k) && !(env.APPDIR && String(v).includes(env.APPDIR))) clean[k] = v;
+  // listas (PATH, XDG_DATA_DIRS…): tira só as entradas da montagem; sem PATH o app reaberto não achava o navegador
+  for (const [k, v] of Object.entries(env)) {
+    if (['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD'].includes(k)) continue;
+    const all = String(v).split(path.delimiter), rest = env.APPDIR ? all.filter(x => !x.includes(env.APPDIR)) : all;
+    if (rest.length === all.length) clean[k] = v; else if (rest.some(Boolean)) clean[k] = rest.join(path.delimiter);
+  }
   try {
     const p = spawn(shell, ['-c', REOPEN, 'resenha-reabrir', String(pid), target, ...args], { detached: true, stdio: 'ignore', env: clean });
     p.on?.('error', (e) => log('reabrir o AppImage falhou', e.message)); p.unref?.();
