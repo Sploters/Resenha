@@ -295,7 +295,8 @@ export function limitations() {
 // ---------- medições para o painel Desempenho (public/perfpanel.js) ----------
 // perf.rtt: id da sessão -> [{ at, ms }] do eco de comando; perf.host: id -> resumo de quem transmite (vem no eco);
 // perf.inputs: id -> comandos por segundo que chegaram aqui (quem transmite)
-export const perf = { rtt: new Map(), host: new Map(), inputs: new Map() };
+// perf.hostOf: uid de quem transmite -> resumo dele para quem só assiste (PERF_HOST, sem sessão de jogo)
+export const perf = { rtt: new Map(), host: new Map(), inputs: new Map(), hostOf: new Map() };
 export const sessionsForPing = () => { const a = [...pads().values()].filter(s => s.state === 'active' && s.kind === 'play' && (s.owner === S.me.id || s.controller === S.me.id)); if (S.remote?.state === 'active') a.push(S.remote); return a; };
 export const sendPing = (id) => ctx.send('REMOTE_PING', { id, t: performance.now() });
 
@@ -380,6 +381,15 @@ function onPong(d) {
   const a = perf.rtt.get(d.id) || []; a.push({ at: Date.now(), ms }); if (a.length > 120) a.shift(); perf.rtt.set(d.id, a);
   if (d.h) perf.host.set(d.id, { at: performance.now(), h: d.h });
 }
+// quem só assiste (sem jogar junto): pede o resumo direto a quem transmite, pelo servidor e só na mesma sala de voz
+export const askHost = (uid) => ctx.send('PERF_HOST_ASK', { to: uid });
+async function onHostAsk(d) {
+  if (!hostCache || performance.now() - hostAt > 2000) {
+    hostAt = performance.now();
+    try { hostCache = await import('./perfpanel.js').then(m => m.hostSummary()); } catch { return; }
+  }
+  if (hostCache?.path) ctx.send('PERF_HOST', { to: d.from, h: hostCache }); // sem transmissão não há o que mandar
+}
 function countInputs(id, n) {
   const c = perf.inputs.get(id) || { n: 0, t: performance.now(), rate: 0 }; c.n += n;
   const dt = performance.now() - c.t; if (dt >= 1000) { c.rate = Math.round(c.n * 1000 / dt); c.n = 0; c.t = performance.now(); }
@@ -393,6 +403,8 @@ export function onRemoteEvent(t, d) {
   if (t === 'REMOTE_ERROR') return toast(d.error, true);
   if (t === 'REMOTE_PING') return onPing(d);
   if (t === 'REMOTE_PONG') return onPong(d);
+  if (t === 'PERF_HOST_ASK') return onHostAsk(d);
+  if (t === 'PERF_HOST') { if (d?.from && d.h) perf.hostOf.set(d.from, { at: performance.now(), h: d.h }); return; }
   if (t === 'REMOTE_DC') { // canal direto: quem transmite confirmou (on) ou perdeu; quem joga avisou que o canal existe (ready)
     if (ctlIds().includes(d.id)) { if (d.on) { if (!dc.on.has(d.id)) { if (calm()) dc.on.add(d.id); else dc.want.add(d.id); } } else { dc.on.delete(d.id); dc.want.delete(d.id); } }
     else if (d.ready) { const s = hostSessions().find(x => x.id === d.id); if (s) dcConsume(s.controller); }

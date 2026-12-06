@@ -25,27 +25,38 @@ export function snapshot(uid, stream) {
 }
 
 // ---------- cartão ao passar o mouse no "Ao vivo" da lista de voz ----------
-let card = null, cardTimer = null;
-export function hideStreamCard() { clearTimeout(cardTimer); card?.remove(); card = null; }
-export function streamHover(row, { uid, mine, getStream, onWatch }) {
-  row.addEventListener('mouseenter', () => {
-    clearTimeout(cardTimer);
-    cardTimer = setTimeout(async () => {
-      hideStreamCard();
-      const img = h('img', { draggable: false }), ph = h('div.sc-ph', icon('screen', 32));
-      const prev = h('div.sc-prev', { onclick: () => { hideStreamCard(); onWatch(); } }, ph, img, h('div.sc-hover', mine ? 'Você está transmitindo!' : 'Assistir transmissão'));
-      const watch = h('button.btn.sc-btn' + (mine ? '' : '.green'), { disabled: mine, onclick: () => { hideStreamCard(); onWatch(); } }, icon('screen', 16), mine ? 'Você está transmitindo!' : 'Assistir transmissão');
-      card = h('div.streamcard', { onmouseleave: hideStreamCard },
-        h('div.sc-head', h('span', 'Transmitindo agora'), h('span.live', 'Ao vivo')), prev, watch);
-      document.body.append(card);
-      const r = row.getBoundingClientRect(), cw = 260, ch = card.offsetHeight;
-      card.style.left = Math.min(r.right + 8, innerWidth - cw - 8) + 'px';
-      card.style.top = Math.max(8, Math.min(r.top, innerHeight - ch - 8)) + 'px';
-      const url = await snapshot(uid, getStream());
-      if (url && card?.contains(prev)) { img.src = url; prev.classList.add('has'); }
-    }, 350);
-  });
-  row.addEventListener('mouseleave', (e) => { clearTimeout(cardTimer); if (!e.relatedTarget?.closest?.('.streamcard')) setTimeout(() => { if (card && !card.matches(':hover')) hideStreamCard(); }, 120); });
+// Os ouvintes vão como props do h() (streamHover devolve onmouseenter/onmouseleave): a lista é redesenhada com morph(),
+// que reaproveita a linha da pessoa e troca só os ouvintes do h(). Com addEventListener direto, a linha guardava o ouvinte
+// de quando a pessoa transmitia: depois que ela parava, o cartão "Transmitindo agora" (com o último quadro) seguia abrindo;
+// e quem começava a transmitir com a linha já na tela ficava sem cartão. live() confere na hora de abrir.
+let card = null, cardTimer = null, cardUid = null;
+export function hideStreamCard() { clearTimeout(cardTimer); card?.remove(); card = null; cardUid = null; }
+// a transmissão de alguém acabou: fecha o cartão dela e esquece o quadro guardado (a próxima não mostra o quadro velho)
+export function streamEnded(uid) { thumbs.delete(uid); if (cardUid === uid) hideStreamCard(); }
+export function streamHover({ uid, mine, live, getStream, onWatch }) {
+  return {
+    onmouseenter() {
+      const row = this;
+      clearTimeout(cardTimer);
+      cardTimer = setTimeout(async () => {
+        hideStreamCard();
+        if (!live() || !row.isConnected) return;
+        const img = h('img', { draggable: false }), ph = h('div.sc-ph', icon('screen', 32));
+        const prev = h('div.sc-prev', { onclick: () => { hideStreamCard(); onWatch(); } }, ph, img, h('div.sc-hover', mine ? 'Você está transmitindo!' : 'Assistir transmissão'));
+        const watch = h('button.btn.sc-btn' + (mine ? '' : '.green'), { disabled: mine, onclick: () => { hideStreamCard(); onWatch(); } }, icon('screen', 16), mine ? 'Você está transmitindo!' : 'Assistir transmissão');
+        card = h('div.streamcard', { onmouseleave: hideStreamCard },
+          h('div.sc-head', h('span', 'Transmitindo agora'), h('span.live', 'Ao vivo')), prev, watch);
+        cardUid = uid;
+        document.body.append(card);
+        const r = row.getBoundingClientRect(), cw = 260, ch = card.offsetHeight;
+        card.style.left = Math.min(r.right + 8, innerWidth - cw - 8) + 'px';
+        card.style.top = Math.max(8, Math.min(r.top, innerHeight - ch - 8)) + 'px';
+        const mineCard = card, url = await snapshot(uid, getStream());
+        if (url && card === mineCard && live()) { img.src = url; prev.classList.add('has'); }
+      }, 350);
+    },
+    onmouseleave(e) { clearTimeout(cardTimer); if (!e.relatedTarget?.closest?.('.streamcard')) setTimeout(() => { if (card && !card.matches(':hover')) hideStreamCard(); }, 120); },
+  };
 }
 
 // ---------- janela flutuante (miniatura) ----------

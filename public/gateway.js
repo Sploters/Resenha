@@ -48,6 +48,7 @@ import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite } from './rail.js';
 import { GS, renderGS } from './gsearch.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
+import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
 import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl } from './chat.js';
@@ -446,6 +447,7 @@ export function onEvent(t, d) {
     case 'VOICE_STATE': {
       const prevVs = S.voice.get(d.user_id), before = prevVs?.channel_id, mineCh = voice.channelId;
       if (d.channel_id) S.voice.set(d.user_id, d); else S.voice.delete(d.user_id);
+      if (prevVs?.screen && !d.screen) streamEnded(d.user_id); // parou de transmitir (ou saiu): o cartão e o quadro dela somem
       if (d.channel_id && d.channel_id === voice.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
       if (d.user_id !== S.me.id && (prevVs?.fx || null) !== (d.fx || null)) voice?.setPeerFx(d.user_id);
       if (!!prevVs?.prio !== !!d.prio) voice?.prioCheck(); // orador prioritário ligou/desligou
@@ -500,7 +502,7 @@ export function onEvent(t, d) {
     case 'CLIP_STATS': clipsMod.ifLoaded('onClipStats', d); onFeedClipStats(d); break; // visualizações, curtidas, compartilhamentos e retenção mudaram
     case 'CLIP_CREATE': case 'CLIP_UPDATE': case 'CLIP_DELETE': clipsMod.ifLoaded('onClipEvent', t, d);
       if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); filesMod.ifLoaded('onFilesClip', t, d); } break;
-    case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': onRemoteEvent(t, d); break;
+    case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': case 'PERF_HOST_ASK': case 'PERF_HOST': onRemoteEvent(t, d); break;
     case 'CALL_INVITE_UPDATE': onCallInviteUpdate(d); break;
     case 'JOIN_REQUEST_UPDATE': import('./joinreq.js').then(m => m.onJoinRequestUpdate(d)); break;
     case 'READY_CHECK': case 'READY_CHECK_ERR': onReadyCheck(t, d); break; // "Todo mundo pronto?" (public/readycheck.js)

@@ -93,7 +93,7 @@ ok(last('h', 'REMOTE_PING', pa.id)?.t === 12.5, 'eco: o ping do jogador chega a 
 R.echo('h', pa.id, 'pong', { t: 12.5, h: { encMs: 4 } });
 ok(last('a', 'REMOTE_PONG', pa.id)?.t === 12.5 && last('a', 'REMOTE_PONG', pa.id)?.h?.encMs === 4, 'eco: a resposta volta com o resumo de quem transmite');
 ok(R.echo('b', pa.id, 'ping', { t: 1 }).dropped && R.echo('x', pa.id, 'ping', { t: 1 }).dropped, 'eco: outro jogador ou alguém de fora não usa a sessão de alguém');
-R.echo('h', pa.id, 'pong', { t: 1, h: { lixo: 'x'.repeat(900) } });
+R.echo('h', pa.id, 'pong', { t: 1, h: { lixo: 'x'.repeat(1300) } }); // limite do resumo: 1200
 ok(!last('a', 'REMOTE_PONG', pa.id)?.h || last('a', 'REMOTE_PONG', pa.id).t === 12.5, 'eco: resumo grande demais é descartado');
 ok(R.echo('a', pa.id, 'ping', { t: 'x' }).dropped, 'eco: horário inválido é descartado');
 

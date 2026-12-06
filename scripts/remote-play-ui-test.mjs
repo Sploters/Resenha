@@ -144,6 +144,10 @@ try {
   ok(+pB['FPS exibidos']?.[0] > 0 && pB['Transporte']?.[0] && pB['Codificação']?.[1] === 'anfitrião', 'painel de quem joga: FPS exibidos, transporte e os números de quem transmite marcados como "anfitrião"', { fps: pB['FPS exibidos'], via: pB['Transporte'], enc: pB['Codificação'] });
   ok(/ms/.test(pA['P2 bob · comando']?.[0] || '') && pA['Caminho']?.[0] === 'Chromium' && +pA['FPS enviados']?.[0] > 0, 'painel de quem transmite: caminho, FPS enviados e o comando do Player 2', { cmd: pA['P2 bob · comando'], fps: pA['FPS enviados'] });
   ok(Object.values(pB).every(([v, t]) => v === '—' || ['medido', 'estimado', 'anfitrião'].includes(t)), 'todo número do painel diz a origem; sem dado, "—"');
+  ok(pA['App ou navegador']?.[0] === 'App de computador' && pA['Método de captura']?.[0] === 'Chromium' && pB['App ou navegador']?.[0] === 'App de computador' && pB['App ou navegador'][1] === 'anfitrião', 'de onde sai a transmissão (A é o app simulado; captura do Chromium) nos dois painéis', { a: pA['App ou navegador'], b: pB['App ou navegador'] });
+  await openPerf(C); await sleep(3500); const pC = await pv(C);
+  ok(pC['App ou navegador']?.[0] === 'App de computador' && pC['App ou navegador'][1] === 'anfitrião' && pC['Método de captura']?.[0] === 'Chromium' && pC['Placa de vídeo']?.[0], 'só assistindo (sem jogar): o painel pede e mostra os dados de quem transmite', { app: pC['App ou navegador'], gpu: pC['Placa de vídeo'] });
+  await C.evaluate(() => document.querySelector('#perfpanel .pf-head button')?.click());
   await B.evaluate(() => { window.__copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); [...document.querySelectorAll('#perfpanel .btn')].find(b => b.textContent === 'Copiar').click(); });
   await sleep(200);
   ok(/Resenha · Desempenho/.test(await B.evaluate(() => window.__copied || '')) && /Comando, ida e volta/.test(await B.evaluate(() => window.__copied || '')), 'Copiar: texto com as médias e o p95');
