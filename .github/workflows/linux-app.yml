@@ -1,14 +1,14 @@
-# App de computador no Linux (x64): a cada PR que mexe no app, monta o AppImage e o .deb, abre os dois numa tela virtual
-# (scripts/linux-app-smoke.sh) e guarda os arquivos como artefato da execução, para baixar e testar antes do merge.
+# App de computador no Linux (x64): a cada PR que mexe no app, monta o AppImage, o .deb e o .rpm, abre os três numa tela
+# virtual (scripts/linux-app-smoke.sh; o .rpm num Fedora 41, scripts/linux-rpm-smoke.sh) e guarda os arquivos como artefato da execução, para baixar e testar antes do merge.
 # Não publica nada: a release (com o AppImage que se atualiza sozinho) continua só em desktop-release.yml.
-name: Linux — AppImage e .deb
+name: Linux — AppImage, .deb e .rpm
 
 on:
   pull_request:
-    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', '.github/workflows/linux-app.yml']
+    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', 'scripts/linux-rpm-smoke.sh', '.github/workflows/linux-app.yml']
   push:
     branches: [main]
-    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', '.github/workflows/linux-app.yml']
+    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', 'scripts/linux-rpm-smoke.sh', '.github/workflows/linux-app.yml']
   workflow_dispatch: {}
 
 permissions:
@@ -48,9 +48,12 @@ jobs:
         working-directory: desktop
         run: node ../scripts/desktop-files-check.mjs
 
-      - name: Montar AppImage e .deb (sem publicar)
+      # o .rpm precisa do rpmbuild
+      - name: Montar AppImage, .deb e .rpm (sem publicar)
         working-directory: desktop
-        run: npx electron-builder --linux AppImage deb --x64 --publish never -c.extraMetadata.version=${{ steps.ver.outputs.v }}
+        run: |
+          sudo apt-get install -y -qq rpm > /dev/null
+          npx electron-builder --linux AppImage deb rpm --x64 --publish never -c.extraMetadata.version=${{ steps.ver.outputs.v }}
 
       - name: Tela virtual
         run: sudo apt-get install -y -qq xvfb > /dev/null
@@ -58,7 +61,10 @@ jobs:
       - name: Abrir o .deb instalado e o AppImage
         run: bash scripts/linux-app-smoke.sh
 
-      - name: Guardar o AppImage e o .deb (artefato do PR, 14 dias)
+      - name: Instalar e abrir o .rpm (Fedora 41)
+        run: bash scripts/linux-rpm-smoke.sh
+
+      - name: Guardar o AppImage, o .deb e o .rpm (artefato do PR, 14 dias)
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -66,6 +72,7 @@ jobs:
           path: |
             desktop/dist/*.AppImage
             desktop/dist/*.deb
+            desktop/dist/*.rpm
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
