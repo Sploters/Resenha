@@ -3,7 +3,7 @@
 import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
-import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
+import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue, notifPolicy, alertAllowed } from './state.js';
 import { chName } from './chnames.js';
 import { friendServersBox } from './joinreq.js';
 import { sortable, reordering } from './reorder.js';
@@ -26,6 +26,33 @@ import { isPhone } from './phone.js';
 const discordImpMod = lazy('discordimport', () => import('./discordimport.js')); // carregado só quando usado (lazy.js)
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
+// ---------- quem mandou mensagem (pedido do usuário, 06/12; comportamento aprovado pelo CMO) ----------
+// Mensagem direta não lida: um avatar por pessoa logo abaixo do botão de mensagens, a mais recente em cima, com o número;
+// até 3 e depois "+N" (abre as conversas). Menção direta ou resposta num canal: o avatar de quem mandou, preso ao ícone do
+// servidor (até 3; clicar abre o canal). Some ao ler. A mensagem comum de canal fica só no marcador do servidor.
+// Conversa, canal ou servidor silenciado e Não perturbe (e o modo foco, para servidores): sem avatar, fica só o número
+const newer = (a, b) => (b.length - a.length) || (b > a ? 1 : b < a ? -1 : 0); // ids numéricos em texto: mais novo primeiro
+export function unreadDMs() {
+  if (!alertAllowed('dm')) return [];
+  const pinned = new Set(pinnedDMs()), quiet = (d) => { const p = notifPolicy(d); return p.muted || p.level === 'none'; };
+  return [...S.dms.values()].filter(d => S.unread[d.id]?.count && S.view.cid !== d.id && dmPeer(d) && !pinned.has(dmPeer(d).id) && !quiet(d))
+    .sort((a, b) => newer(String(S.unread[a.id].last_id || ''), String(S.unread[b.id].last_id || '')));
+}
+function dmAvatars(wrap, badge) {
+  const list = unreadDMs(), rest = list.length - 3;
+  return [...list.slice(0, 3).map(dm => { const u = user(dmPeer(dm).id), n = S.unread[dm.id].count;
+    return wrap('.raildm.dmnew', `${u.display_name}: ${n > 99 ? '99+' : n} ${n > 1 ? 'mensagens novas' : 'mensagem nova'}`, h('div.rail-item', { role: 'button', 'aria-label': `Abrir a conversa com ${u.display_name}`, onclick: () => go('@me', dm.id), oncontextmenu: (e) => userMenu(e, u.id) }, u.avatar ? h('img', { src: imgUrl(u.avatar, 48, true), alt: '', draggable: 'false' }) : initialsOf(u.display_name)), badge(n)); }),
+    rest > 0 && wrap('.dmmore', `Mais ${rest} ${rest > 1 ? 'conversas' : 'conversa'} com mensagens novas`, h('div.rail-item.rail-tool', { role: 'button', 'aria-label': `Mais ${rest} conversas com mensagens novas`, onclick: () => openMeSection() }, '+' + rest))];
+}
+function mentioners(g) {
+  if (!alertAllowed('server') || serverMuted(g.id)) return null;
+  const chs = g.channels.filter(c => S.mentionFrom?.[c.id]?.length && !notifPolicy(c).muted && notifPolicy(c).level !== 'none')
+    .sort((a, b) => newer(String(S.unread[a.id]?.last_id || ''), String(S.unread[b.id]?.last_id || '')));
+  const ids = [...new Set(chs.flatMap(c => S.mentionFrom[c.id]))].slice(0, 3);
+  return ids.length ? { ids, cid: chs[0].id } : null;
+}
+const mentionAvatars = (g) => { const m = mentioners(g); if (!m) return null; const names = m.ids.map(id => nameOf(id, g.id)).join(', ');
+  return h('button.rail-ments', { type: 'button', title: `${names} mencionou você em ${g.name}`, 'aria-label': `${names} mencionou você em ${g.name}: abrir`, onclick: (e) => { e.stopPropagation(); gFlyHide(); S.favMode = false; go(g.id, m.cid); } }, avStack(m.ids.map(id => user(id)), 18)); };
 function guildUnread(g) { return g.channels.some(c => S.unread[c.id]); }
 function guildMentions(g) { return g.channels.reduce((n, c) => n + (S.mentions[c.id] || 0), 0); }
 export function renderRail() {
@@ -43,6 +70,7 @@ export function renderRail() {
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
     wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Amigos, conversas e jogos', h('div.rail-item.rail-tool', { onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('dm', 26)), badge(dmMentions + pending)),
+    ...dmAvatars(wrap, badge),
     wrap('.rail-fly' + (S.searchOpen ? '.active' : ''), 'Buscar em tudo (Ctrl+Shift+F)', h('div.rail-item.rail-tool', { 'data-fly': 'gs', onclick: () => toggleGlobalSearch(), style: { fontSize: '0' } }, icon('search', 26))),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',
@@ -56,13 +84,14 @@ export function renderRail() {
       const rooms = voiceRooms(g);
       const w = wrap('.railg' + (S.view.gid === g.id && !S.favMode ? '.active' : '') + (guildUnread(g) && S.view.gid !== g.id ? '.unread' : ''), rooms.length ? null : g.name,
         h('div.rail-item', { 'data-fly': 'g', 'data-gid': g.id, onclick: () => { gFlyHide(); S.favMode = false; go(g.id); }, oncontextmenu: (e) => { gFlyCancel(); guildMenu(e, g); } }, g.icon ? h('img', { src: imgUrl(g.icon, 48), alt: '', draggable: 'false' }) : g.name.split(/\s+/).map(w => w[0]).join('').slice(0, 3)),
-        badge(guildMentions(g)) || (rooms.length ? h('div.vbadge', { title: '' }, icon('voice', 12)) : null), g.id);
+        [badge(guildMentions(g)) || (rooms.length ? h('div.vbadge', { title: '' }, icon('voice', 12)) : null), mentionAvatars(g)], g.id);
       if (rooms.length) { w.onmouseenter = () => { if (!sideHidden()) voiceCard(w, g); }; w.onmouseleave = () => document.getElementById('vcard')?.remove(); }
       return w;
     }),
     wrap('', S.guilds.size ? 'Adicionar um servidor ou chamar a turma (Bora?)' : 'Criar ou entrar num servidor', h('div.rail-item.add', { role: 'button', 'aria-label': 'Adicionar um servidor', onclick: addMenu, style: { fontSize: '0' } }, icon('plus', 24))),
     // caixa de entrada: no pé da barra, logo acima do seu perfil
     wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inbox', 24), inboxBadge())));
+  document.dispatchEvent(new Event('lc-rail')); // celular: avatares na aba Amigos (mobile.js)
 }
 // ordem dos servidores na barra: a que você arrastou (fica na conta); servidores novos vão para o fim. Pastas (gfolders.js)
 // entram na mesma ordem como 'f:<id>' ({ folder }); servidores dentro de uma pasta não aparecem soltos

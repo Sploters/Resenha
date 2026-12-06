@@ -282,6 +282,10 @@ export function onEvent(t, d) {
       d.guilds.forEach(ingestGuild);
       for (const v of d.dm_voice || []) S.voice.set(v.user_id, v);
       for (const dm of d.dms) { S.dms.set(dm.id, dm); dm.recipients.forEach(u => S.users.set(u.id, u)); }
+      // menções e respostas não lidas que o servidor contou (server/index.js buildReadyRaw): o número volta ao servidor na
+      // barra e o avatar de quem mencionou (rail.js), como chegando ao vivo. Canal com notificações em "Nada": sem número
+      S.mentionFrom = {};
+      for (const [c, u] of Object.entries(S.unread || {})) if (u.mentions && notifPolicy(channelById(c)).level !== 'none') { S.mentions[c] = u.mentions; if (u.from?.length) S.mentionFrom[c] = u.from.slice(0, 4); }
       for (const r of d.relationships) { S.rels.set(r.user.id, r); S.users.set(r.user.id, r.user); }
       S.friendLosses = d.friend_losses || []; S.friendLosses.forEach(x => mergeUser(x.user)); noticeFriendLosses(S.friendLosses.filter(x => x.at > seenLoss()));
       setActivities(d.activities); // o servidor já filtrou pela privacidade (mesma regra dos eventos)
@@ -624,6 +628,8 @@ function onMessage(m) {
     const quiet = quietHere() || !alertAllowed(isDM ? 'dm' : 'server');
     if (isMention && pol.level !== 'none') {
       S.mentions[m.channel_id] = (S.mentions[m.channel_id] || 0) + 1;
+      // de quem (avatar na barra, rail.js): menção direta ou resposta a mim; @everyone e cargo só contam o número
+      if (!isDM && (text.includes(`<@${S.me.id}>`) || m.reply?.author?.id === S.me.id)) { const f = (S.mentionFrom ||= {})[m.channel_id] = (S.mentionFrom[m.channel_id] || []).filter(x => x !== m.author.id); f.unshift(m.author.id); f.length = Math.min(f.length, 4); }
       if (!quiet) playSound('mention');
       if (!quiet) attention(isDM ? shownName(m.author.id) : `${nameOf(m.author.id, ch?.guild_id)} em #${ch?.name}`);
       if (!quiet) notify(isDM ? shownName(m.author.id) : `${nameOf(m.author.id, ch?.guild_id)} (#${ch?.name})`, S.prefs.notifPreview === false ? 'Nova mensagem' : (inviteText(themeText(text)) || 'Anexo'), () => go(ch.guild_id || '@me', ch.id), m.channel_id);

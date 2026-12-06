@@ -890,6 +890,19 @@ function buildReadyRaw(uid, extra) {
     const [fid, fat] = String(r.f || '').split(' ');
     unread[r.c] = { count: r.n, last_id: r.l, ...(fid ? { first_id: fid, first_at: +fat || null } : {}) };
   }
+  // menções diretas e respostas ainda não lidas (tabela mentions), por canal: quantas e de quem, a mais recente primeiro.
+  // A barra da esquerda mostra o avatar de quem mencionou (public/rail.js); antes, ao abrir o app, só se sabia que havia não
+  // lidas. Pelo índice (user_id, message_id): só as menções desta pessoa
+  for (const r of all(`SELECT m.channel_id c, m.author_id a, COUNT(*) n, MAX(m.id) l FROM mentions x JOIN messages m ON m.id=x.message_id
+      LEFT JOIN read_states rs ON rs.user_id=? AND rs.channel_id=m.channel_id
+      WHERE x.user_id=? AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? AND m.author_id NOT IN (SELECT value FROM json_each(?))
+      GROUP BY m.channel_id, m.author_id ORDER BY l DESC LIMIT 300`, uid, uid, uid, ign)) {
+    const u = unread[r.c]; if (!u) continue; // canal que a pessoa não vê (ou sem não lidas)
+    u.mentions = (u.mentions || 0) + r.n; if ((u.from ||= []).length < 4) u.from.push(r.a);
+  }
+  // quem mencionou num servidor grande pode não estar na lista de perfis (só parte dos membros vai): entra aqui
+  const haveU = new Set(users.map(u => u.id)), missU = [...new Set(Object.values(unread).flatMap(u => u.from || []))].filter(id => !haveU.has(id));
+  if (missU.length) users.push(...all(`SELECT ${PUB_COLS} FROM users WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(missU)));
   const rels = relObj(uid), me = getUser(uid);
   for (const x of [...dms.flatMap(d => d.recipients), ...rels.map(r => r.user)]) if (x) { const xu = { id: x.id, username: x.username, status: getUser(x.id)?.status }; x.status = statusFor(uid, xu); x.platforms = platformsFor(uid, xu); }
   const rest = JSON.stringify({ user: { ...pubUser(me), status: realStatus(me), platforms: platformsOf(me) }, dms, relationships: rels, friend_losses: friendLossesFor(uid), activities: activity.readyFor(uid), unread, dm_voice: dmVoice, ice: iceServers(uid), ...extra });
