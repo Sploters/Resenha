@@ -22,6 +22,7 @@ import { favList, isFav, favSide } from './favs.js';
 import { channelModal, channelMenu, channelSettings } from './chmenu.js';
 import { roomWatchMark, roomWatchItem } from './voicewatch.js';
 import { voicePanel, rejoinPanel, joinVoice, userbar } from './userbar.js';
+import { sync as syncMobileCall } from './mobilecall.js';
 import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './usermenu.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
@@ -129,6 +130,7 @@ export function renderSide() {
   // painel do usuário: aberto (nome, status, microfone, fone, engrenagem) ou recolhido na barra dos servidores
   // a barra do perfil fica sempre aberta com a lista visível; o painel de voz ocupa só a largura da lista de canais
   const area = h('div#user-area', voice?.active ? h('div.ua-vp', voicePanel()) : S.rejoin && h('div.ua-vp', rejoinPanel()), userbar());
+  syncMobileCall(); // celular: barra "Na chamada" e Reconectar no topo (mobilecall.js)
   const oldHead = side.querySelector(':scope > #side-head'), oldList = side.querySelector(':scope > #side-list'), oldArea = side.querySelector(':scope > #user-area');
   if (oldHead && oldList && oldArea && head.id === 'side-head' && side.children.length === 3) {
     // mesma tela: atualiza só o que mudou (a área do usuário guarda referências a elementos e é recriada)

@@ -17,6 +17,7 @@ import { startBuffer, stopBuffer, stopAllBuffers, pruneBuffers, clipping, saveCl
 import { syncThrottle } from './lite.js';
 import { syncGlobalPtt } from './ptt.js';
 import { syncCallButtons } from './thumbar.js';
+import { sync as syncMobileCall, touchPhone, phoneCall } from './mobilecall.js';
 import { controlling as remoteControlling } from './remote.js';
 import { watchTile, watchVoiceChanged } from './watch.js';
 import { toggle as uiToggle } from './ui.js';
@@ -32,13 +33,17 @@ import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
 import { muteIco, userMenu } from './usermenu.js';
+import { sheet } from './sheet.js';
+import { backCloses } from './backclose.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
 const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
 const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 // =============== Voz: palco ===============
 // tela cheia num <video> próprio fora da árvore que se redesenha: o nativo mostrava pause/minutagem e piscava preto quando a sala era redesenhada
-export function fullscreenStream(stream, clip) { // clip { key, who }: botão de clipe na tela cheia
+// follow (celular): devolve a transmissão de agora da pessoa. Quem transmite pode refazer o envio (qualidade, fonte) e o
+// fluxo antigo acaba; aí a tela cheia troca para o novo em vez de fechar (só fecha se nada novo chegar em 3 s)
+export function fullscreenStream(stream, clip, follow) { // clip { key, who }: botão de clipe na tela cheia
   const v = h('video', { autoplay: true, playsInline: true, muted: true, disablePictureInPicture: true });
   v.muted = true; v.srcObject = stream;
   // controles só com o mouse mexendo: parado por 2,5 s (ou fora da tela), somem junto com o cursor
@@ -48,12 +53,22 @@ export function fullscreenStream(stream, clip) { // clip { key, who }: botão de
   let idleT = 0;
   const wake = () => { box.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => box.classList.add('idle'), 2500); };
   box.addEventListener('mousemove', wake); box.addEventListener('mouseleave', () => { clearTimeout(idleT); box.classList.add('idle'); });
-  const exit = () => { if (document.fullscreenElement === box) document.exitFullscreen?.().catch(() => { }); else box.remove(); };
-  const gone = () => { clearTimeout(idleT); stream.removeEventListener('inactive', exit); box.remove(); v.srcObject = null; };
+  let unBack = null, cur = stream, seek = 0; // unBack: celular sem tela cheia de verdade, o voltar fecha a camada
+  const exit = () => { if (document.fullscreenElement === box) document.exitFullscreen?.().catch(() => { }); else gone(); };
+  const ended = () => {
+    if (!follow) return exit();
+    let n = 0; clearInterval(seek);
+    seek = setInterval(() => { const ns = follow(); if (ns && ns !== cur && ns.active) { clearInterval(seek); cur.removeEventListener('inactive', ended); cur = ns; v.srcObject = ns; v.play?.().catch(() => { }); ns.addEventListener('inactive', ended); } else if (++n >= 30) { clearInterval(seek); exit(); } }, 100);
+  };
+  const gone = () => { clearTimeout(idleT); clearInterval(seek); cur.removeEventListener('inactive', ended); box.remove(); v.srcObject = null; unBack?.(); unBack = null; if (touchPhone()) try { screen.orientation?.unlock?.(); } catch { } };
   box.addEventListener('fullscreenchange', () => { if (document.fullscreenElement !== box) gone(); });
-  stream.addEventListener('inactive', exit);
+  stream.addEventListener('inactive', ended);
   document.body.append(box); v.play?.().catch(() => { });
-  box.requestFullscreen?.().catch(() => gone());
+  // celular: a transmissão é quase sempre deitada (jogo, filme); com a tela cheia o navegador deixa girar sozinho.
+  // iPhone não tem tela cheia para um bloco da página: a camada cobre a tela e girar o aparelho continua valendo
+  const over = () => { box.classList.add('fs-over'); unBack = backCloses(() => { unBack = null; gone(); }); };
+  if (!box.requestFullscreen) { if (touchPhone()) over(); else gone(); return; }
+  box.requestFullscreen().then(() => { if (touchPhone()) screen.orientation?.lock?.('landscape').catch(() => { }); }).catch(() => { if (touchPhone() && box.isConnected) over(); else gone(); });
 }
 const waitAvatar = (u) => { const a = avatar(u, 96, { status: false }); a.classList.add('vwait-av'); return a; }; // câmera ligando: o avatar até o 1º quadro
 const vidCache = new Map(); // reaproveita <video> para não piscar a cada atualização
@@ -269,7 +284,7 @@ function autoClosed() {
 // Antes cada um redesenhava a lista lateral e o palco inteiros na hora (~400 elementos por vez).
 let vuiQ = 0; // 1 = só as falas, 2 = completo
 export function voiceUpdate(speakOnly) {
-  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
+  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); syncMobileCall(); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
   const want = speakOnly ? 1 : 2; if (vuiQ >= want) return;
   const first = !vuiQ; vuiQ = want;
   if (first) queueMicrotask(() => { const k = vuiQ; vuiQ = 0; renderVoiceUI(k === 1); if (k !== 1) { applyCamFlow(); watchVoiceChanged(); } }); // câmera nova com a sala fora da tela também pausa
@@ -328,7 +343,7 @@ export function renderVoiceUI(speakOnly) {
       const upd = () => (info.textContent = vid.videoWidth ? `${vid.videoWidth}×${vid.videoHeight}` : '');
       if (vid.tagName === 'VIDEO') { vid.onresize = vid.onloadedmetadata = upd; upd(); }
             const sctl = streamControls({ key, uid, mine, scr, inRoom, who: nm(uid) });
-            tiles.push(h('div.tile.screen' + (vid.classList.contains('nofr') ? '.waitvid' : '') + (S.focus === key ? '.focus' : '') + (S.annot === key ? '.annotating' : '') + (remoteControlling(uid) ? '.controlling' : '') + (S.room?.cid === voice.channelId && S.room.spot === key ? '.spotlit' : ''), { 'data-key': key, 'data-sid': uid, 'data-uid': uid, onclick: () => { S.focus = S.focus === key ? null : key; renderVoiceUI(); },
+            tiles.push(h('div.tile.screen' + (vid.classList.contains('nofr') ? '.waitvid' : '') + (S.focus === key ? '.focus' : '') + (S.annot === key ? '.annotating' : '') + (remoteControlling(uid) ? '.controlling' : '') + (S.room?.cid === voice.channelId && S.room.spot === key ? '.spotlit' : ''), { 'data-key': key, 'data-sid': uid, 'data-uid': uid, onclick: () => { if (touchPhone() && vid.tagName === 'VIDEO') return fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null, () => voice.peers.get(uid)?.streams.screen); S.focus = S.focus === key ? null : key; renderVoiceUI(); },
               // duplo clique: tela cheia (no 1º teste, cliques repetidos no vídeo procuravam isso)
               ondblclick: (e) => { if (S.annot === key || e.target.closest('button, input, .sctl, .annot-bar, .snote')) return; fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null); },
               oncontextmenu: (e) => menu(e, [!mine && { node: volumeControl(voice, uid, 'screen', 'Volume da transmissão de ' + nm(uid)) }, !mine && '-', ...streamItems({ key, uid, mine, scr, inRoom, who: nm(uid) }, e)]) }, vid, vid.classList.contains('nofr') && h('div.vwait', icon('screen', 28), h('span', mine ? 'Iniciando a prévia…' : `Conectando à transmissão de ${nm(uid)}…`)), !mine && v.screen_note && h('div.snote', icon('screen', 22), h('b', v.screen_note === 'closed' ? 'A janela transmitida foi fechada' : v.screen_note === 'away' ? 'O jogo não está na tela' : 'Janela minimizada'), h('span', v.screen_note === 'closed' ? `${nm(uid)} precisa escolher outra fonte.` : v.screen_note === 'away' ? `A imagem volta quando ${nm(uid)} voltar para o jogo.` : `A imagem volta quando ${nm(uid)} restaurar a janela.`)), mine && healthPill(), mine && (voice.fse?.state === 'confirmed' || voice.captureBlack) && h('button.blackwarn', { title: 'Como corrigir', onclick: (e) => { e.stopPropagation(); liveShareModal(); } }, icon('screen', 18), h('span', voice.fse?.state === 'confirmed' ? 'Tela cheia exclusiva: use "Janela sem bordas" no jogo. Clique para ver as opções.' : 'Transmissão preta — jogos em tela cheia exclusiva/anti-cheat bloqueiam a captura. Use "Janela sem bordas".')), sctl, vid.tagName === 'VIDEO' && boardCanvas('s:' + uid, { interactive: S.annot === key, video: vid }), S.annot === key && vid.tagName === 'VIDEO' && h('div.annot-bar', annotTools('s:' + uid, () => { S.annot = null; renderVoiceUI(); })), vid.tagName === 'VIDEO' && zoomControls(key, vid, scr), S.qstats === key && !mine && qstatsPanel(uid),
@@ -359,7 +374,8 @@ export function renderVoiceUI(speakOnly) {
   if (inRoom && room?.rpg && rpgMod.m) tiles.push(rpgMod.m.rpgTile({ onFocus: () => { S.focus = S.focus === 'rpg' ? null : 'rpg'; renderVoiceUI(); }, onClose: () => voice.send('ROOM_ACT', { act: 'rpg', on: false }) }));
   const hasScreen = tiles.some(t => t.classList.contains('screen') || t.classList.contains('cstream'));
   const allTiles = tiles.length; // antes dos filtros: o botão de layout (onde se religa o filtro) não pode sumir por causa dele
-  if (S.hideMembers && hasScreen) tiles.splice(0, tiles.length, ...tiles.filter(t => !t.classList.contains('utile'))); // oculta os participantes: só as transmissões
+  const phoneParts = phoneCall() && hasScreen && inRoom; // celular: a transmissão fica com o palco e os participantes vão para uma folha (botão no pé)
+  if ((S.hideMembers || phoneParts) && hasScreen) tiles.splice(0, tiles.length, ...tiles.filter(t => !t.classList.contains('utile'))); // oculta os participantes: só as transmissões
   // "Mostrar participantes sem vídeo" desligado (painel de layout): só quem tem câmera, transmissões, lousa e código ficam no
   // palco; a voz de todo mundo continua. Se não sobrar nada com vídeo, mostra todos (palco vazio confundiria)
   if (S.prefs.showNoVideo === false) { const vis = tiles.filter(t => !t.classList.contains('utile') || t.classList.contains('hasvid')); if (vis.length) tiles.splice(0, tiles.length, ...vis); }
@@ -382,13 +398,14 @@ export function renderVoiceUI(speakOnly) {
   // celular: uma linha só com microfone, fone, câmera, tela e sair; efeitos, atividades, mão e soundboard vão para o "Mais"
   // (antes os 9 botões quebravam em duas linhas e o de sair ficava sozinho embaixo; radar V1)
   const more = (el) => { el?.classList?.add('more-narrow'); return el; };
+  const noShare = phoneCall() && !desktop && !voice.screen && !navigator.mediaDevices?.getDisplayMedia;
   const bar = h('div.bar' + (inRoom ? '' : '.joinbar') + (inRoom && barMore ? '.more-open' : ''), inRoom ? [
     // centro = sala e transmissão; microfone, fone, câmera, efeitos, soundboard e música ficam no painel da esquerda
     // (em tela estreita o painel some: aí eles voltam a aparecer aqui, .solo-narrow)
     btn(voice.muted ? 'micoff' : 'mic', voice.muted ? 'Ativar microfone (clique direito: redução de ruído)' : 'Silenciar (clique direito: redução de ruído)', voice.muted, () => voiceToggle('mute'), '.mic.solo-narrow'),
     btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.solo-narrow'),
     ctxOpts(btn('video', 'Câmera (clique direito: escolher a câmera)', !!voice.cam, () => voiceAct(() => voice.toggleCam()), '.solo-narrow'), async () => camOptItems(await mediaDevs())),
-    ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
+    !noShare && ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
     more(fxButton(24, true, '.solo-narrow')),
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
     more(handButton(ch)), // pedir a vez; clique direito: sussurrar e falar com prioridade (public/voicerooms.js)
@@ -409,7 +426,8 @@ export function renderVoiceUI(speakOnly) {
   const slot = document.getElementById('vc-layout-slot');
   if (slot) slot.replaceChildren(...(inRoom && allTiles > 1 ? [h('button#vc-layout' + (document.querySelector('.layoutpop') ? '.open' : ''), { title: 'Mudar o layout do palco', onclick: layoutMenu }, icon('layout', 18), h('span', STAGE_LAYOUTS.find(l => l.id === layout).label), icon('chevdown', 14))] : []));
   { const rp = inRoom && readyPanel(); if (rp) bar.append(rp); } // cartão do "Todo mundo pronto?" acima da barra
-  if (hasScreen) bar.append(h('button.partbtn' + (S.hideMembers ? '.membershid' : ''), { title: S.hideMembers ? 'Mostrar participantes' : 'Ocultar participantes', onclick: () => { S.hideMembers = !S.hideMembers; renderVoiceUI(); } }, icon('caret', 16), icon('users', 18)));
+  if (phoneParts) bar.append(h('button.partbtn.mparts', { type: 'button', 'aria-label': `Participantes (${members.filter(v => !v.bot).length})`, onclick: () => openParts(ch) }, icon('users', 18), h('span', String(members.filter(v => !v.bot).length))));
+  else if (hasScreen) bar.append(h('button.partbtn' + (S.hideMembers ? '.membershid' : ''), { title: S.hideMembers ? 'Mostrar participantes' : 'Ocultar participantes', onclick: () => { S.hideMembers = !S.hideMembers; renderVoiceUI(); } }, icon('caret', 16), icon('users', 18)));
   for (const t of screens) { const sid = t.dataset.sid; if (sid && sid !== S.me.id) voice.setStreamLayer(sid, focusTile && t !== focusTile ? 0 : screens.length > 2 && !focusTile ? 1 : 2); } // miniaturas e grades cheias pedem a camada menor
   const rest = focusTile ? tiles.filter(t => t !== focusTile) : tiles;
   const empty = !tiles.length; // sala vazia: o botão de entrar fica junto do texto, no meio (como no Discord)
@@ -421,6 +439,7 @@ export function renderVoiceUI(speakOnly) {
     !empty ? (focusTile ? (layout === 'cinema' ? [h('div.spot', focusTile)] : layout === 'sidebar' ? [h('div.splitwrap', h('div.spot', focusTile), h('div.strip', rest))] : [h('div.spot', focusTile), h('div.strip', rest)]) : layout === 'side' && tiles.length > 1 ? h('div.grid.sidebyside', tiles) : (() => { const gr = h('div.grid.fit', tiles); if (lastTw) gr.style.setProperty('--tw', lastTw); return gr; })()) : h('div.grid', h('div.empty', h('h2', dm ? 'Chamada' : chName(ch)), h('p', dm ? 'Ninguém está na chamada.' : 'Ninguém está nesta sala de voz ainda.'), !inRoom && bar)),
     voice.error && inRoom && h('div.verr', voice.error),
     !(empty && !inRoom) && bar].flat().filter(Boolean)));
+  if (partSheet) partSheet.fill(); // folha de participantes aberta: acompanha quem entra e sai
   watchStage(); observeTiles(); markNarrow();
   if (flipFrom?.size) flipTiles(stage, flipFrom);
   if (inRoom && wasJoin && animOn()) stage.querySelector(':scope > .bar')?.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }); // acabou de entrar: os controles sobem no lugar do Entrar
@@ -503,4 +522,22 @@ function handButton(ch) {
   ].filter(Boolean)); };
   return h('button.roundbtn.vr-handbtn' + (voice.hand ? '.active' : ''), { title: (voice.hand ? 'Baixar a mão' : 'Pedir a vez') + ' · clique direito: sussurrar' + (canPriority() ? ', falar com prioridade' : ''), 'aria-label': voice.hand ? 'Baixar a mão' : 'Pedir a vez', onclick: toggleHand, oncontextmenu: extra },
     icon('hand', 22), others > 0 && h('span.vr-handn', String(others)));
+}
+
+// celular com transmissão na sala: lista de quem está na chamada numa folha (nome, microfone, fone); tocar abre as opções
+// da pessoa (volume, silenciar para mim...), as mesmas do ⋯ do quadro
+let partSheet = null;
+function openParts(ch) {
+  const body = h('div.mparts-list');
+  const fill = () => {
+    const gid = ch.guild_id, dm = ch.type === 1, list = roomVoice(ch.id).filter(v => !v.bot);
+    if (!list.length || voice.channelId !== ch.id) return partSheet?.close();
+    body.replaceChildren(...list.map(v => { const u = user(v.user_id), nm = dm ? u.display_name : nameOf(v.user_id, gid);
+      return h('button.mpart' + (voice.speaking.has(v.user_id) ? '.speaking' : ''), { type: 'button', 'data-uid': v.user_id, onclick: (e) => userMenu(e, v.user_id, gid) },
+        avatar(u, 36, { status: false }), h('span.mp-n', nm, v.user_id === S.me.id ? h('small', ' (você)') : null),
+        h('span.mp-i', muteIco(v), v.deaf && icon('headoff', 16), v.screen && icon('screen', 16))); }));
+  };
+  fill();
+  const sh = sheet(body, { title: 'Na chamada', cls: 'mparts-sheet', onClose: () => { if (partSheet?.sh === sh) partSheet = null; } });
+  partSheet = { sh, fill, close: () => sh.close() };
 }
