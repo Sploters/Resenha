@@ -63,6 +63,7 @@ export function passwordProblem(pw, username = '') {
 // inteira nem o limite do IP; fica a espera crescente de conta + IP (a mesma de qualquer um naquele IP). Cobre o aparelho
 // ou navegador novo do dono num lugar onde ele já entrou, sem o código do aparelho. Em memória, como as esperas.
 // O aviso de espera lembra o "Entrar com QR Code" (server/qrlogin.js), que não passa por estas esperas: o celular já logado aprova.
+// Diz "no computador": em tela estreita (até 830 px, public/extra2.css) a tela de entrar não mostra o botão do QR Code.
 const ACCT_FREE = 5, ACCT_BASE = 30e3, ACCT_MAX = 15 * 60e3, ACCT_WINDOW = 60 * 60e3;
 const ACCT_ALL = 60, ACCT_ALL_LOCK = 15 * 60e3;
 const IP_MAX = 30, IP_WINDOW = 15 * 60e3, IP_LOCK = 15 * 60e3;
@@ -78,7 +79,7 @@ const ak = (ip, username) => norm(username) + '\n' + ip;
 export function loginBlocked(ip, username, dev) {
   const now = Date.now(), known = now - (okIp.get(ak(ip, username)) || 0) < OKIP_TTL;
   const until = dev ? devf.get(dev)?.until || 0 : Math.max(known ? 0 : ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, known ? 0 : acctAll.get(norm(username))?.until || 0);
-  return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}. Já entrou no celular? Use "Entrar com QR Code".` : null;
+  return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}. Já entrou no celular? No computador, use "Entrar com QR Code".` : null;
 }
 const bump = (m, k, now, window, max, lock) => {
   const x = m.get(k) || { at: [], until: 0 }; x.at = x.at.filter(t => now - t < window); x.at.push(now);

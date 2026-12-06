@@ -41,7 +41,7 @@ console.log('conta do dono travada (60 erradas de 12 IPs em 1 h)');
 for (let k = 0; k < 12; k++) for (let i = 0; i < 5; i++) await login('dono', 'x' + i, `192.0.2.${10 + k}`);
 const trav = await login('dono', PW, '198.51.100.2');
 ok(trav.s === 429, 'sem o aparelho, de um IP novo: a conta espera (como antes)');
-ok(/Tente de novo em/.test(trav.j.error || '') && /Entrar com QR Code/.test(trav.j.error || ''), 'o aviso diz quanto falta e lembra o "Entrar com QR Code"', trav.j.error);
+ok(/Tente de novo em/.test(trav.j.error || '') && /No computador, use "Entrar com QR Code"/.test(trav.j.error || ''), 'o aviso diz quanto falta e lembra o "Entrar com QR Code" no computador (no celular o botão não aparece)', trav.j.error);
 ok((await login('dono', PW, CASA)).s === 200, 'de casa (IP onde o dono já entrou): entra sem o aparelho, mesmo com a conta travada');
 const casaErr = []; for (let i = 0; i < 6; i++) casaErr.push((await login('dono', 'errada' + i, CASA)).s);
 ok(casaErr.slice(0, 5).every((x) => x === 401) && casaErr[5] === 429, 'de casa também vale a espera crescente de conta + IP (5 erradas e espera)', casaErr);
