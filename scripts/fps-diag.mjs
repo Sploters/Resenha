@@ -67,7 +67,7 @@ D.patch = () => { // só para o teste: variar camadas e codec sem mexer em publi
   const orig = v.sfuEncodings.bind(v);
   v.sfuEncodings = (s, t) => { const e = orig(s, t); if (s === 'screen' && e && D.cfg.layers === 1) { const { rid, scaleResolutionDownBy, ...rest } = e[e.length - 1]; return [rest]; } return e; };
   v.hwH264 = async () => D.cfg.codec === 'h264';
-  v.checkHwEncoder = async () => { };
+  v.encWatchStart = () => { }; // o diagnóstico escolhe o codec; o vigia do codificador não troca
   return true;
 };
 // loopback local (sem servidor) para comparar codificadores: H264/VP8/VP9/AV1, uma camada
