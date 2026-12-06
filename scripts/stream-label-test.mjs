@@ -65,6 +65,16 @@ try {
   await A.evaluate(() => { window.__still = false; });
   let back = ''; for (let i = 0; i < 16; i++) { await sleep(500); back = await label(B, aid); const f = +(/ · (\d+) fps$/.exec(back)?.[1] || 0); if (f >= 10) break; }
   ok(+(/ · (\d+) fps$/.exec(back)?.[1] || 0) >= 10, '2) os quadros voltam: o FPS volta', back);
+  // 2b) o palco redesenhando a cada 0,3 s (QA, #68): ainda cai a 0 e volta
+  await B.evaluate(() => { window.__rr = setInterval(() => document.dispatchEvent(new Event('voice-rerender')), 300); });
+  const before = await B.evaluate(() => document.querySelector('.tile.screen .sinfo')); await sleep(700);
+  const swapped = await B.evaluate((el) => el !== document.querySelector('.tile.screen .sinfo'), before);
+  await A.evaluate(() => { window.__still = true; });
+  let z2 = ''; for (let i = 0; i < 16 && !/ · 0 fps$/.test(z2); i++) { await sleep(500); z2 = await label(B, aid); }
+  await A.evaluate(() => { window.__still = false; });
+  let b2 = ''; for (let i = 0; i < 16; i++) { await sleep(500); b2 = await label(B, aid); if (+(/ · (\d+) fps$/.exec(b2)?.[1] || 0) >= 10) break; }
+  await B.evaluate(() => clearInterval(window.__rr));
+  ok(swapped && / · 0 fps$/.test(z2) && +(/ · (\d+) fps$/.exec(b2)?.[1] || 0) >= 10, '2) com o palco redesenhando a cada 0,3 s: cai a 0 e volta', { swapped, z2, b2 });
   // ---------- 3) cor e contraste ----------
   await hover(B);
   for (const theme of ['dark', 'light']) {

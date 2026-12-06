@@ -265,15 +265,19 @@ export function streamGameName(uid, v = S.voice.get(uid)) {
 // Fica no <video> (reaproveitado entre redesenhos), para o número não sumir a cada render; 2 s sem quadro: 0 fps.
 // Quem transmite (prévia) e navegador sem requestVideoFrameCallback: só a resolução, como antes
 function liveInfo(vid, info, viewer) {
-  const show = () => { info.textContent = vid.videoWidth ? `${vid.videoWidth}×${vid.videoHeight}` + (viewer && vid._fps != null ? ` · ${vid._fps} fps` : '') : ''; };
+  vid._info = info; // o rótulo de agora: o render troca o elemento, o <video> fica (QA, #68: redesenhando a cada 0,3 s, o "0 fps" não chegava)
+  const show = () => { const el = vid._info; if (el) el.textContent = vid.videoWidth ? `${vid.videoWidth}×${vid.videoHeight}` + (viewer && vid._fps != null ? ` · ${vid._fps} fps` : '') : ''; };
   vid.onresize = vid.onloadedmetadata = show; show();
   if (!viewer || !vid.requestVideoFrameCallback) return;
   const sample = (first) => {
     if (!first && !info.isConnected) return; // a 1ª leitura vem do render, antes de o quadro entrar na página
-    const stall = setTimeout(() => { if (info.isConnected) { vid._fps = 0; show(); } }, 2000);
+    const stall = setTimeout(() => { if (vid._info?.isConnected) { vid._fps = 0; show(); } }, 2000);
     vid.requestVideoFrameCallback((now, m) => {
       clearTimeout(stall); const last = vid._fpsAt;
-      if (last && now - last.t > 500 && now - last.t < 2500) { vid._fps = Math.max(0, Math.round((m.presentedFrames - last.n) * 1000 / (now - last.t))); show(); }
+      // menos de 0,5 s desde a última leitura (outro redesenho começou outra leitura): mantém a base, senão o número não
+      // mudava com o palco redesenhando sem parar
+      if (last && now - last.t <= 500) { setTimeout(sample, 1000); return; }
+      if (last && now - last.t < 2500) { vid._fps = Math.max(0, Math.round((m.presentedFrames - last.n) * 1000 / (now - last.t))); show(); }
       vid._fpsAt = { n: m.presentedFrames, t: now };
       setTimeout(sample, 1000);
     });
