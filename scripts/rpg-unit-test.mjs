@@ -506,6 +506,37 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
   const zed = V('gm').chars.find(c => c.name === 'Zed');
   ok(zed.attrs.FOR === 16 && !zed.oldf.some(x => /\(FOR\)/.test(x.name)), 'D&D → T20 → OP → D&D (cortado duas vezes): volta o original e sai dos campos antigos', { FOR: zed.attrs.FOR, oldf: zed.oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
+  // notas do QA no #52. (1) mexido à mão e depois passou por "Em branco" (o atributo some): volta o mexido, não o original
+  const ch6 = (n) => V('gm').chars.find(c => c.name === n);
+  o('bia', { op: 'char.save', char: { name: 'Lia', attrs: { FOR: 15, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('bia', { op: 'char.save', char: { ...ch6('Lia'), attrs: { ...ch6('Lia').attrs, FOR: 3 } } });
+  o('gm', { op: 'preset', id: 'livre' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Lia').attrs.FOR === 3 && ch6('Lia').oldf.some(x => x.name === 'Força (FOR)' && x.v === 15), 'mexido à mão → em branco → D&D: volta o valor mexido; o original segue em "Campos antigos"', { FOR: ch6('Lia').attrs.FOR, oldf: ch6('Lia').oldf.map(x => `${x.name}=${x.v}`) });
+  // sem mexer: D&D 15 → OP (cortado) → em branco → D&D volta o 15, sem guardar o valor cortado de novo
+  o('bia', { op: 'char.save', char: { name: 'Teo', attrs: { FOR: 15, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'livre' });
+  ok(ch6('Teo').oldf.filter(x => x.name === 'Força (FOR)').length === 1, 'em branco: o FOR cortado não é guardado de novo (o original já está lá)', ch6('Teo').oldf.map(x => `${x.name}=${x.v}/${x.c}`));
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Teo').attrs.FOR === 15 && !ch6('Teo').oldf.some(x => /\(FOR\)/.test(x.name)), 'D&D → OP → em branco → D&D: volta o 15', ch6('Teo').attrs.FOR);
+  // (2) valor igual ao inicial do sistema, mas da ficha (T20 FOR 0 → 2d6 → em branco → D&D): fica guardado e volta como numa
+  // troca direta (D&D 1, o mínimo); os atributos que o 2d6 pôs no valor inicial e ninguém mexeu não vão para "Campos antigos"
+  o('gm', { op: 'preset', id: 't20' });
+  o('bia', { op: 'char.save', char: { name: 'Rui', attrs: { FOR: 0, DES: 2, CON: 1, INT: 0, SAB: 0, CAR: 3 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'd6' }); o('gm', { op: 'preset', id: 'livre' });
+  ok(ch6('Rui').oldf.some(x => x.name.includes('(FOR)') && x.v === 0) && ch6('Rui').oldf.some(x => x.name.includes('(INT)') && x.v === 0) && !ch6('Rui').oldf.some(x => /\((FRI|CHA|AST|EST)\)/.test(x.name)), 'em branco: FOR 0 e INT 0 da ficha ficam guardados; os do 2d6 no valor inicial não', ch6('Rui').oldf.map(x => `${x.name}=${x.v}`));
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Rui').attrs.FOR === 1 && ch6('Rui').attrs.INT === 1, 'D&D: o 0 vira 1 (como na troca direta), não o 10 inicial', ch6('Rui').attrs);
+  o('gm', { op: 'preset', id: 't20' });
+  ok(ch6('Rui').attrs.FOR === 0 && ch6('Rui').attrs.INT === 0 && ch6('Rui').attrs.CAR === 3, 'de volta ao T20: os valores da ficha voltam', ch6('Rui').attrs);
+  ok(!JSON.stringify(V('ana')).includes('adef'), 'a marca dos valores iniciais não vai para os jogadores');
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  // corte não mexido que some num sistema do meio (QA no #54): D&D CON 28 (+2) → T20 10 → OP (sem CON) → T20 volta 10 com o
+  // bônus, não o 0 inicial; → OP → D&D volta o 28
+  o('bia', { op: 'char.save', char: { name: 'Cid', attrs: { FOR: 10, DES: 10, CON: 28, INT: 10, SAB: 10, CAR: 10 }, abon: { CON: 2 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' });
+  ok(ch6('Cid').attrs.CON === 10 && ch6('Cid').abon.CON === 2, 'D&D 28 → T20 → OP → T20: volta o 10 cortado com o bônus', { CON: ch6('Cid').attrs.CON, abon: ch6('Cid').abon });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Cid').attrs.CON === 28 && ch6('Cid').abon.CON === 2 && !ch6('Cid').oldf.some(x => /\(CON\)/.test(x.name)), '→ OP → D&D: volta o 28 original e sai dos campos antigos', { CON: ch6('Cid').attrs.CON, oldf: ch6('Cid').oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
   // mexeu à mão no valor cortado: o original não volta sozinho (fica guardado)
   o('gm', { op: 'preset', id: 'op' }); ivy = me();
   o('ana', { op: 'char.save', char: { ...ivy, attrs: { ...ivy.attrs, FOR: 3 } } });
