@@ -1,0 +1,53 @@
+# App Android (mobile/): a cada PR que mexe no app (e na main), o GitHub monta o APK de teste (debug) e deixa para
+# baixar no resumo do run, em "Artifacts" → resenha-android-debug (fica 30 dias). Não publica release, não usa chave de
+# assinatura própria nem segredo: o APK de debug sai assinado com a chave de teste que o próprio build cria.
+# Instalar: baixar o .zip no celular, abrir o app-debug.apk de dentro dele e permitir "instalar apps desconhecidos"
+# para o navegador ou o app de arquivos. O app abre https://resenha.io (mobile/capacitor.config.json).
+name: App Android — APK de teste
+
+on:
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/android-apk.yml']
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # o Capacitor 9 pede Node 24+
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - name: Copiar a configuração e os plugins para o projeto Android
+        run: npx cap sync android
+      - name: Montar o APK (debug)
+        working-directory: mobile/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v7
+        with:
+          name: resenha-android-debug
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

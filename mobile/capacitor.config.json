@@ -1,0 +1,18 @@
+{
+  "appId": "io.resenha.app",
+  "appName": "Resenha",
+  "webDir": "www",
+  "backgroundColor": "#1E1F22",
+  "server": {
+    "url": "https://resenha.io",
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "appendUserAgent": "ResenhaApp/Android"
+  },
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}
