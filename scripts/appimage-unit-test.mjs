@@ -46,10 +46,11 @@ ok(currentAppImage({}, inMnt) === null, 'sem nada no ambiente: não é AppImage'
 
 // reabrir (spawn de mentira)
 let call; const fake = (cmd, args, opts) => { call = { cmd, args, opts }; return { on() { }, unref() { call.unref = true; } }; };
-ok(relaunchAppImage({ target: A, args: ['--hidden'], pid: 4242, shell: '/bin/sh', env: { APPIMAGE: A, APPDIR: mnt, ARGV0: 'x', OWD: '/w', HOME: '/home/x', LD_LIBRARY_PATH: mnt + '/usr/lib', LANG: 'pt_BR.UTF-8' }, spawn: fake }) === true, 'reabrir: pedido feito');
+ok(relaunchAppImage({ target: A, args: ['--hidden'], pid: 4242, shell: '/bin/sh', env: { APPIMAGE: A, APPDIR: mnt, ARGV0: 'x', OWD: '/w', HOME: '/home/x', LD_LIBRARY_PATH: mnt + '/usr/lib', LANG: 'pt_BR.UTF-8', PATH: [mnt + '/usr/bin', '/usr/bin', '/snap/bin'].join(path.delimiter), XDG_DATA_DIRS: [mnt + '/usr/share', '/usr/share'].join(path.delimiter) }, spawn: fake }) === true, 'reabrir: pedido feito');
 ok(call.cmd === '/bin/sh' && call.args[3] === '4242' && call.args[4] === A && call.args[5] === '--hidden', 'reabrir: sh espera o processo e abre o AppImage com os mesmos argumentos', call.args.slice(2));
 ok(call.opts.detached === true && call.unref === true && call.opts.stdio === 'ignore', 'reabrir: sh solto do app (sobrevive ao app fechar)');
 ok(!('APPDIR' in call.opts.env) && !('APPIMAGE' in call.opts.env) && !('ARGV0' in call.opts.env) && !('OWD' in call.opts.env) && !('LD_LIBRARY_PATH' in call.opts.env) && call.opts.env.HOME === '/home/x' && call.opts.env.LANG === 'pt_BR.UTF-8', 'reabrir: ambiente sem o que aponta para a montagem antiga', call.opts.env);
+ok(call.opts.env.PATH === ['/usr/bin', '/snap/bin'].join(path.delimiter) && call.opts.env.XDG_DATA_DIRS === '/usr/share', 'reabrir: PATH e XDG_DATA_DIRS ficam, só sem as pastas da montagem (links acham o navegador)', { PATH: call.opts.env.PATH, XDG_DATA_DIRS: call.opts.env.XDG_DATA_DIRS });
 ok(relaunchAppImage({ target: null, spawn: fake }) === false, 'reabrir sem AppImage: não faz nada (fica o app.relaunch)');
 ok(relaunchAppImage({ target: A, env: {}, spawn: () => { throw new Error('sem sh'); }, log }) === false && /reabrir o AppImage falhou/.test(logs.at(-1)), 'reabrir: falha vai para o log e cai no app.relaunch');
 
