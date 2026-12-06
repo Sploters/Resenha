@@ -124,6 +124,9 @@
     },
     "rpm": {
       "artifactName": "resenha-${version}.x86_64.${ext}",
+      "fpm": [
+        "--rpm-auto-add-directories"
+      ],
       "depends": [
         "gtk3",
         "libnotify",
