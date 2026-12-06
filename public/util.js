@@ -305,11 +305,13 @@ const IMG_FILE = /^\/files\/([a-f0-9]{24}\.(?:png|jpe?g|webp|bmp|avif|gif))\//i;
 const DEF_AV = /^\/avatars\/(\d+)\.(?:png|webp|jpe?g)$/i, AV_SIZES = [64, 128, 256];
 // versão da pasta de avatares (server/static.js, <meta name="lc-av">): com ela o servidor manda cache longo (immutable)
 let AV_V = null; const avV = () => (AV_V ??= (typeof document !== 'undefined' && document.querySelector?.('meta[name="lc-av"]')?.content) || '');
-export function imgUrl(url, size) {
-  const px = Math.round(size * Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
+// cover: foto de perfil (recorte quadrado/redondo): o servidor garante o lado menor (?c=1) e a densidade vai até 3x (num
+// celular 3x o avatar de 40 px pedia 80 e aparecia em 120 pixels da tela); são poucos KB por foto
+export function imgUrl(url, size, cover = false) {
+  const px = Math.round(size * Math.min(cover ? 3 : 2, Math.max(1, window.devicePixelRatio || 1)));
   const d = DEF_AV.exec(String(url || '')); if (d) { const sz = AV_SIZES.find(x => x >= px); return sz ? `/avatars/s${sz}/${d[1]}.webp${avV() ? '?v=' + avV() : ''}` : url; }
   const m = IMG_FILE.exec(String(url || '')); if (!m) return url;
-  return `/thumbs/${m[1]}?s=${px}`;
+  return `/thumbs/${m[1]}?s=${px}${cover ? '&c=1' : ''}`;
 }
 // srcset da foto enviada: as versões do servidor (server/thumbs.js, lado maior até 320/480/640/960 px) com a largura real
 // de cada uma (precisa da largura e altura do anexo); o navegador escolhe pela largura na tela e pela densidade. GIF fica
@@ -366,7 +368,7 @@ export function avatar(u, size = 40, opts = {}) {
   const el = h('div.avatar', { style: { width: size + 'px', height: size + 'px', fontSize: Math.round(size * .42) + 'px', background: u?.avatar ? 'var(--bg-mod-hover, #35373c)' : u?.color || '#5865f2' } }); // com foto: fundo neutro até ela carregar (antes piscava a cor da pessoa)
   // piso de 40 (era 64): o avatar de 40 px do chat em tela de densidade 1,75 pedia 112 e levava a versão de 128 (um GIF de
   // perfil de 53 KB; Lighthouse mobile, 2026-12-05); agora leva a de 96
-  if (u?.avatar) el.append(framePos(avatarImg(u.avatar, imgUrl(u.avatar, Math.max(40, size * Math.min(3, parsePos(u.avatar_pos).z))), size), u.avatar_pos, true)); else el.append((u?.display_name || u?.username || '?')[0].toUpperCase());
+  if (u?.avatar) el.append(framePos(avatarImg(u.avatar, imgUrl(u.avatar, Math.max(40, size * Math.min(3, parsePos(u.avatar_pos).z)), true), size), u.avatar_pos, true)); else el.append((u?.display_name || u?.username || '?')[0].toUpperCase());
   if (opts.status !== false && u) el.append(h('div.status.s-' + (u.status || 'offline'), { title: STATUS_LABEL[u.status] || 'Offline', style: opts.ring ? { borderColor: opts.ring, '--st-hole': opts.ring } : null }));
   return el;
 }
