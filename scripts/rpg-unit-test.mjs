@@ -362,5 +362,74 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   ok(/depois/.test(JSON.stringify(JSON.parse(get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data).log.at(-1))), 'flush grava a última ação');
 }
 
+// ---------- modelos de ficha: campos, "quem vê"/"quem edita" no servidor e troca de modelo sem perder nada ----------
+{
+  let k4 = 0;
+  const R4 = createRpg({ db, get, run, rnd: () => (k4++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R4.op('modelos', u, d, mm), V = (u) => R4.view('modelos', u);
+  R4.open('modelos', 'gm', mm);
+  const fid = (u, name) => V(u).fields.find(f => f.name === name)?.id;
+  ok(V('gm').systems.some(s => s.id === 't20' && s.fields.includes('PM')) && V('gm').systems.find(s => s.id === 'dnd5e').credit.includes('SRD 5.1'), 'modelos prontos: Tormenta20 na lista, D&D com o crédito do SRD');
+  ok(V('ana').fields.some(f => f.name === 'CA' && f.type === 'num' && f.def === 10), 'mesa nova (D&D 5e) já vem com os campos do modelo');
+  o('gm', { op: 'preset', id: 'op' });
+  ok(V('ana').fields.map(f => f.name).join() === 'Origem,Classe,Trilha,NEX,Patente,Pontos de prestígio,PE,Sanidade,Defesa,Deslocamento (m),Proteção e resistências', 'Ordem Paranormal: NEX, PE, Sanidade, Defesa, Patente, Trilha', V('ana').fields.map(f => f.name));
+  // o mestre acrescenta um campo só do mestre e um que só ele edita, mas o dono vê
+  const keep = V('gm').fields;
+  ok(o('ana', { op: 'fields', list: keep }).error, 'só o mestre mexe nos campos');
+  ok(o('gm', { op: 'fields', list: [...keep, { name: 'Segredo', type: 'long', vis: 'gm' }, { name: 'Marca', type: 'text', vis: 'owner', edit: 'gm' }, { name: 'Lealdade', type: 'num', min: 0, max: 10, def: 5 }] }).ok, 'mestre acrescenta campos');
+  const ids = Object.fromEntries(['NEX', 'PE', 'Sanidade', 'Defesa', 'Classe', 'Segredo', 'Marca', 'Lealdade', 'Trilha'].map(n => [n, fid('gm', n)]));
+  ok(!fid('ana', 'Segredo') && fid('ana', 'Marca') && ids.Segredo, 'campo só do mestre: o jogador nem vê que existe');
+  o('ana', { op: 'char.save', char: { name: 'Dante', attrs: { AGI: 3, FOR: 2, INT: 1, PRE: 2, VIG: 2 }, hp: { max: 20 }, fv: { [ids.NEX]: '25%', [ids.PE]: { cur: 4, max: 6 }, [ids.Classe]: 'Mago', [ids.Defesa]: 14, [ids.Trilha]: 'Atirador de elite', [ids.Segredo]: 'tentativa', [ids.Marca]: 'tentativa' } } });
+  let dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.NEX] === '25%' && dante.fv[ids.PE].cur === 4 && dante.fv[ids.PE].max === 6 && dante.fv[ids.Defesa] === 14 && dante.fv[ids.Lealdade] === 5, 'valores do jogador entram; o que ele não mandou nasce com o inicial', dante.fv);
+  ok(dante.fv[ids.Classe] === '', 'lista: opção que não existe não entra');
+  ok(dante.fv[ids.Segredo] === '' && dante.fv[ids.Marca] === '', 'o jogador não escreve no campo só do mestre nem no que só o mestre edita');
+  o('gm', { op: 'char.save', char: { ...dante, fv: { ...dante.fv, [ids.Segredo]: 'É o traidor', [ids.Marca]: 'Sigilo azul' } } });
+  const sa = V('ana').chars.find(c => c.name === 'Dante'), sb = V('bia').chars.find(c => c.name === 'Dante');
+  ok(!(ids.Segredo in sa.fv) && !JSON.stringify(V('ana')).includes('traidor') && !JSON.stringify(V('bia')).includes('traidor'), 'quem vê: só do mestre não sai do servidor (nem para o dono)');
+  ok(sa.fv[ids.Marca] === 'Sigilo azul' && !(ids.Marca in sb.fv) && !JSON.stringify(V('bia')).includes('Sigilo'), 'quem vê: "dono e mestre" chega ao dono e não aos outros');
+  ok(sb.fv[ids.NEX] === '25%', 'campo de todos: os outros veem');
+  // o dono salva a ficha (sem os campos que não vê): nada do mestre se perde
+  o('ana', { op: 'char.save', char: { ...sa, fv: { ...sa.fv, [ids.Marca]: 'trocada', [ids.NEX]: '30%' } } });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.Segredo] === 'É o traidor' && dante.fv[ids.Marca] === 'Sigilo azul' && dante.fv[ids.NEX] === '30%', 'o dono salva: muda o que pode, o resto fica', dante.fv);
+  ok(o('bia', { op: 'char.save', char: { id: dante.id, name: 'x' } }).error, 'outro jogador não salva a ficha alheia');
+  ok(o('ana', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 2, max: 6 } }).ok && V('ana').chars.find(c => c.id === dante.id).fv[ids.PE].cur === 2, 'barra direto da ficha (PE gasto)');
+  ok(o('ana', { op: 'char.field', id: dante.id, fid: ids.Marca, v: 'x' }).error && o('ana', { op: 'char.field', id: dante.id, fid: ids.Segredo, v: 'x' }).error && o('bia', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 0, max: 6 } }).error, 'direto da ficha: mesmas regras (o mestre preenche, só do mestre, ficha alheia)');
+  o('ana', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 4, max: 6 } });
+  // valor fora da faixa é cortado; a barra respeita o máximo
+  o('gm', { op: 'char.save', char: { ...dante, fv: { ...dante.fv, [ids.Lealdade]: 99, [ids.PE]: { cur: 50, max: 8 } } } });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.Lealdade] === 10 && dante.fv[ids.PE].cur === 8, 'número na faixa do campo; barra não passa do máximo', dante.fv);
+  // mestre muda o tipo de um campo: o que não cabe vai para "Campos antigos"
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Trilha' ? { ...f, type: 'num' } : f)) });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(typeof dante.fv[ids.Trilha] !== 'string' && dante.oldf.some(x => x.name === 'Trilha' && x.v === 'Atirador de elite'), 'tipo novo que não cabe: o valor vai para os campos antigos', dante.oldf);
+  // troca para Tormenta20: Defesa e Deslocamento ficam; NEX, PE, Sanidade, Segredo... vão para os campos antigos; atributos que saem também
+  o('gm', { op: 'preset', id: 't20' });
+  let v = V('gm'); dante = v.chars.find(c => c.name === 'Dante');
+  ok(v.attrs.join() === 'FOR,DES,CON,INT,SAB,CAR' && v.range.min === -5 && v.attrRoll === '1d20+{v}' && v.skills.some(s => s.name === 'Misticismo') && v.trained === 2, 'Tormenta20: atributos (o valor é o modificador), perícias e +2 treinado');
+  const t20 = Object.fromEntries(v.fields.map(f => [f.name, f.id]));
+  ok(dante.fv[t20.Defesa] === 14 && dante.fv[t20['Deslocamento (m)']] === 9, 'mesmo nome: o valor segue (Defesa 14)', dante.fv);
+  const of = Object.fromEntries(dante.oldf.map(x => [x.name, x]));
+  ok(of.NEX?.v === '30%' && of.PE?.v.max === 8 && of.Segredo?.v === 'É o traidor' && of.Segredo.vis === 'gm' && of['Agilidade (AGI)']?.v === 3 && of['Presença (PRE)']?.v === 2, 'o que o modelo novo não tem vai para "Campos antigos" (com o "quem vê" de antes)', Object.keys(of));
+  ok(!JSON.stringify(V('ana')).includes('traidor') && V('ana').chars.find(c => c.name === 'Dante').oldf.some(x => x.name === 'NEX') && !V('bia').chars.find(c => c.name === 'Dante').oldf.length, 'campos antigos: o dono vê os dele (menos os do mestre); os outros, nada');
+  // volta para Ordem Paranormal: o que estava guardado volta para os campos de mesmo nome
+  o('gm', { op: 'preset', id: 'op' });
+  v = V('gm'); dante = v.chars.find(c => c.name === 'Dante');
+  const op2 = Object.fromEntries(v.fields.map(f => [f.name, f.id]));
+  ok(dante.fv[op2.NEX] === '30%' && dante.fv[op2.PE].max === 8 && dante.fv[op2.Defesa] === 14 && dante.attrs.AGI === 3 && dante.attrs.PRE === 2, 'trocar de volta: valores e atributos guardados voltam', { fv: dante.fv, attrs: dante.attrs });
+  ok(!dante.oldf.some(x => x.name === 'NEX' || x.name === 'Agilidade (AGI)'), 'o que voltou sai dos campos antigos');
+  ok(dante.fv[op2.Trilha] === 'Atirador de elite', 'a Trilha guardada desde a troca de tipo volta para o campo de texto');
+  ok(dante.oldf.some(x => x.name === 'Segredo') && dante.oldf.some(x => x.name === 'Lealdade' && x.v === 10) && !dante.oldf.some(x => /XP|CA|Deslocamento|(DES)/.test(x.name)), 'o que o modelo não tem continua guardado; valor inicial não vira campo antigo', dante.oldf.map(x => x.name));
+  // apagar um campo antigo
+  const sec = dante.oldf.find(x => x.name === 'Segredo'), tri = dante.oldf.find(x => x.name === 'Lealdade');
+  ok(o('ana', { op: 'char.oldf', id: dante.id, oid: sec.id }).error && o('bia', { op: 'char.oldf', id: dante.id, oid: tri.id }).error, 'campo antigo do mestre: o dono não apaga; outro jogador não apaga nada');
+  ok(o('ana', { op: 'char.oldf', id: dante.id, oid: tri.id }).ok && !V('gm').chars.find(c => c.name === 'Dante').oldf.some(x => x.name === 'Lealdade'), 'o dono apaga um campo antigo dele');
+  // mesa de antes dos modelos (sem fields): ganha os campos do sistema, vazios, e a ficha não perde nada
+  run('INSERT INTO rpg_tables VALUES(?,?,?)', 'antiga', JSON.stringify({ v: 1, gm: 'gm', name: 'M', attrs: ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'], conds: [], sys: 'dnd5e', attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [{ id: 'c1', owner: 'ana', name: 'Velha', attrs: { FOR: 12 }, hp: { cur: 5, max: 9 }, conds: [], story: 'antes' }], active: {}, foes: [], combat: null, log: [] }), Date.now());
+  const va = R4.view('antiga', 'ana');
+  ok(va.fields.some(f => f.name === 'CA') && va.chars[0].story === 'antes' && va.chars[0].attrs.FOR === 12 && va.chars[0].hp.cur === 5, 'mesa antiga: ganha os campos do D&D e a ficha fica como estava');
+}
+
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');
 process.exit(fails ? 1 : 0);

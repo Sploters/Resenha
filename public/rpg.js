@@ -365,7 +365,7 @@ function tabMesa() {
   if (gm && !T.setup) out.push(h('section.rpg-setup', h('div.rpg-player-h', icon('dice', 18), h('b', 'Qual sistema vocês jogam?')),
     h('p.muted', 'Define os atributos das fichas e como o teste rola. Dá para mudar os atributos depois em Mestre → Sistema e atributos.'),
     h('div.rpg-sysgrid', (T.systems || []).map(s => h('button.rpg-sys' + (s.id === T.preset ? '.on' : ''), { onclick: () => pickSystem(s) },
-      h('b', s.label), h('span', s.attrs.length ? s.attrs.join(', ') : 'Você cria os atributos'), s.roll && h('small', `Teste: ${s.roll.replace('{m}', 'mod.').replace('{v}', 'valor')}`)))),
+      h('b', s.label), h('span', s.attrs.length ? s.attrs.join(', ') : 'Você cria os atributos e os campos'), s.fields?.length > 0 && h('small', s.fields.slice(0, 5).join(', ') + (s.fields.length > 5 ? '…' : '')), s.roll && h('small', `Teste: ${s.roll.replace('{m}', 'mod.').replace('{v}', 'valor')}`), s.credit && h('small.muted', s.credit)))),
     h('div.rpg-quick', h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Criar meus atributos'), h('button.rpg-link', { onclick: () => send({ op: 'setup.done' }) }, 'Fica D&D 5e'))));
   if (T.next) out.push(nextCard());
   if (T.combat) out.push(tracker(), focusPanel());
@@ -409,8 +409,10 @@ function tabGM() {
       : h('p.rpg-empty', 'Prepare imagens de NPCs, lugares e momentos. Ficam escondidas até você clicar em Mostrar; aí aparecem grandes para todos' + (T.links?.cenas ? ' e vão para o canal de cenas.' : '.'))),
     h('section.rpg-player', h('div.rpg-player-h', h('b', 'Sistema e atributos'), h('span.muted', sysLabel()),
       h('button.btn.grey.sm', { onclick: (e) => menu(e, (T.systems || []).map(s => ({ label: s.label, hint: s.attrs.join(', ') || 'atributos em branco', fn: () => pickSystem(s) }))) }, 'Trocar sistema'),
-      h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Editar atributos')),
+      h('button.btn.grey.sm', { onclick: () => attrsModal() }, icon('edit', 14), 'Editar atributos'), h('button.btn.grey.sm.rpg-fields-btn', { onclick: () => fieldsModal() }, icon('edit', 14), 'Campos da ficha')),
     h('div.rpg-chips', T.attrs.length ? T.attrs.map(k => h('span.rpg-chip', { title: attrName(k) }, h('b', k), attrName(k) !== k && ` ${attrName(k)}`)) : h('span.muted', 'Sem atributos: as fichas só terão vida, recursos e o que for escrito.')),
+    (T.fields || []).length > 0 && h('div.rpg-chips', T.fields.map(f => h('span.rpg-chip', { title: [FTYPE[f.type], fNote(f)].filter(Boolean).join(' · ') }, f.name, f.vis !== 'all' && icon('eyeoff', 11)))),
+    T.systems?.find(s => s.id === T.preset)?.credit && h('p.muted', T.systems.find(s => s.id === T.preset).credit),
     h('p.muted', `Teste de atributo: ${dnd() ? '1d20 + modificador' : T.attrRoll}. ${dnd() ? 'Valores de 1 a 30 (modificador = (valor − 10) ÷ 2).' : `Valores de ${T.range.min} a ${T.range.max}, começando em ${T.range.def}.`}`)),
     h('section.rpg-player', h('div.rpg-player-h', h('b', 'Condições'), h('span.muted', 'o que cada uma muda aparece na ficha, no combate e antes de rolar'),
       h('button.btn.grey.sm', { onclick: () => condModal(null) }, icon('plus', 14), 'Nova')),
@@ -430,7 +432,7 @@ const sysLabel = () => (T.preset === 'custom' ? 'Sistema próprio' : T.systems?.
 function pickSystem(s) {
   const go = () => send({ op: 'preset', id: s.id });
   if (!T.chars.length || s.id === T.preset) return go();
-  modal(`Trocar para ${s.label}?`, 'As fichas passam a ter os atributos do sistema novo: os de mesma sigla ficam com o valor, os outros começam no valor inicial. Perícias e ações por turno também mudam.', null,
+  modal(`Trocar para ${s.label}?`, 'As fichas passam a ter os atributos e os campos do sistema novo: os de mesma sigla ou mesmo nome ficam com o valor. O que o sistema novo não tem não some: vai para "Campos antigos" de cada ficha (aba História) e volta se você trocar de novo. Perícias e ações por turno também mudam.', null,
     [{ label: 'Cancelar', cls: 'grey' }, { label: 'Trocar', fn: go }]);
 }
 function attrsModal() {
@@ -544,6 +546,27 @@ function cfgForm() {
 
 // ---------- janelas ----------
 const field = (label, el) => h('label.rpg-field', h('span', label), el);
+// ---------- campos do modelo de ficha (o servidor aplica "quem vê" e "quem edita"; aqui só chega o que a pessoa pode ver) ----------
+const FTYPE = { text: 'Texto', long: 'Texto longo', num: 'Número', list: 'Lista', bar: 'Barra (atual/máximo)', check: 'Marcar (sim/não)' };
+const FVIS = { all: 'Todos', owner: 'O dono e o mestre', gm: 'Só o mestre' }, FEDIT = { owner: 'O dono e o mestre', gm: 'Só o mestre' };
+const fDef = (f) => (f.type === 'num' ? f.def ?? '' : f.type === 'bar' ? { cur: f.def || 0, max: f.def || 0 } : f.type === 'check' ? false : '');
+const fGet = (ch, f) => ch.fv?.[f.id] ?? fDef(f);
+const fShow = (v) => (v == null || v === '' ? '—' : v === true ? 'Sim' : v === false ? 'Não' : typeof v === 'object' ? `${v.cur} / ${v.max}` : String(v));
+const fMayEdit = (f) => isGM() || (f.edit !== 'gm' && f.vis !== 'gm');
+const fNote = (f) => [f.vis === 'gm' ? 'só o mestre vê' : f.vis === 'owner' ? 'só o dono e o mestre veem' : '', f.edit === 'gm' ? 'o mestre preenche' : ''].filter(Boolean).join(' · ');
+function fInput(f, v, dis) {
+  if (f.type === 'bar') {
+    const cur = h('input', { type: 'number', value: v?.cur ?? 0, disabled: dis, 'aria-label': f.name + ' atual' }), max = h('input', { type: 'number', value: v?.max ?? 0, min: 0, disabled: dis, 'aria-label': f.name + ' máximo' });
+    return { el: h('span.rpg-fbar', cur, h('span.muted', '/'), max), get: () => ({ cur: +cur.value || 0, max: +max.value || 0 }) };
+  }
+  if (f.type === 'check') { const c = h('input', { type: 'checkbox', checked: v === true, disabled: dis }); return { el: c, get: () => c.checked }; }
+  if (f.type === 'list') { const s = h('select', { disabled: dis }, h('option', { value: '' }, '—'), (f.opts || []).map(o => h('option', { value: o, selected: o === v }, o))); return { el: s, get: () => s.value }; }
+  if (f.type === 'long') { const t = h('textarea', { rows: 2, maxlength: 3000, disabled: dis }, v || ''); return { el: t, get: () => t.value }; }
+  const i = h('input', f.type === 'num' ? { type: 'number', value: v ?? '', min: f.min, max: f.max, disabled: dis } : { value: v || '', maxlength: 200, disabled: dis });
+  return { el: i, get: () => (f.type === 'num' ? (i.value === '' ? '' : +i.value) : i.value) };
+}
+// os campos agrupados por seção (Identidade, Combate…), na ordem do mestre
+const fGroups = (list) => { const m = new Map(); for (const f of list) { const g = f.group || 'Outros'; (m.get(g) || m.set(g, []).get(g)).push(f); } return [...m]; };
 function imgField(val) {
   const inp = h('input', { value: val || '', placeholder: 'https://… ou envie uma imagem' });
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
@@ -609,6 +632,10 @@ function sheetModal(ch) {
   cls.addEventListener('input', update); lvl.addEventListener('input', update);
   const newAttr = h('input', { placeholder: 'Outro atributo', maxlength: 12, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); addAttr(newAttr.value.trim()); newAttr.value = ''; update(); } } });
   const owners = isGM() && !ch ? h('select', callIds().map(u => h('option', { value: u, selected: u === me() }, who(u)))) : null;
+  const fin = new Map(), fBox = (T.fields || []).length > 0 && fGroups(T.fields).map(([g, list]) => h('div.rpg-field', h('span', g), h('div.rpg-fgrid', list.map(f => {
+    const dis = !fMayEdit(f), x = fInput(f, fGet(c, f), dis); if (!dis) fin.set(f.id, x);
+    return h('label.rpg-field' + (f.type === 'long' ? '.wide' : ''), h('span', f.name, fNote(f) && h('small.muted', ' · ' + fNote(f))), x.el);
+  }))));
   // .rpg-ficha, não .sheet: .sheet é a folha inferior do celular (sheet.js, mobile.css: fixa no rodapé, largura toda, com
   // !important) e, com esse nome, a ficha saía da janela e cobria a tela no computador
   const body = h('div.rpg-form.rpg-ficha', opts('rpg-cls', D ? Object.keys(CLASSES) : []), opts('rpg-race', D ? Object.keys(RACES) : []),
@@ -616,13 +643,14 @@ function sheetModal(ch) {
     field('Imagem', img.el), owners && field('Jogador', owners),
     h('div.rpg-field', h('span', 'Atributos'), methodSel, table, info, h('div.rpg-row', newAttr, h('button.btn.grey.sm', { type: 'button', onclick: () => { addAttr(newAttr.value.trim()); newAttr.value = ''; update(); } }, 'Adicionar'))),
     h('div.rpg-row', field('Vida máxima', hpMax), field('Vida atual', hpCur), h('div.rpg-field.end', hpHint)),
-    h('div.rpg-row', field('Recurso extra', resName), field('Máximo', resMax)),
+    h('div.rpg-row', field('Recurso extra', resName), field('Máximo', resMax)), fBox,
     field('Tags (separadas por vírgula)', tags), field('Características', skills), field('História', story), field('Observações', notes), field('Anotações privadas', pnotes));
   update();
   const save = () => {
     const attrs = {}, abon = {}; for (const [k, r] of rows) { attrs[k] = +r.base.value || 0; if (+r.bon.value) abon[k] = +r.bon.value; }
     send({ op: 'char.save', char: { id: ch?.id, owner: owners?.value, name: name.value, cls: cls.value, race: race.value, level: +lvl.value, img: img.get(), hp: { max: +hpMax.value, cur: ch ? +hpCur.value : +hpMax.value },
-      res: resName.value.trim() ? { name: resName.value, max: +resMax.value, cur: ch?.res ? ch.res.cur : +resMax.value } : null, attrs, abon, tags: tags.value.split(',').map(x => x.trim()).filter(Boolean), skills: skills.value, notes: notes.value, story: story.value, pnotes: pnotes.value } });
+      res: resName.value.trim() ? { name: resName.value, max: +resMax.value, cur: ch?.res ? ch.res.cur : +resMax.value } : null, attrs, abon, tags: tags.value.split(',').map(x => x.trim()).filter(Boolean), skills: skills.value, notes: notes.value, story: story.value, pnotes: pnotes.value,
+      fv: Object.fromEntries([...fin].map(([id, x]) => [id, x.get()])) } });
   };
   modal(ch ? 'Editar ficha' : 'Nova ficha', ch ? null : 'Tudo pode mudar depois, até no meio da sessão.', body, [
     ch && { label: 'Apagar', cls: 'red', fn: () => { modal('Apagar a ficha?', `${ch.name} some da mesa.`, null, [{ label: 'Cancelar', cls: 'grey' }, { label: 'Apagar', cls: 'red', fn: () => send({ op: 'char.del', id: ch.id }) }]); } },
@@ -825,7 +853,11 @@ function renderSheet() {
         gm && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: 1 }) }, '+1'), gm && ch.insp > 0 && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: -1 }) }, '−1'))),
     can && h('button.btn.grey.sm', { title: 'Mostra o personagem na tela de todos' + (T.links?.chars ? ' e no canal de personagens' : ''), onclick: () => send({ op: 'char.present', id: ch.id }) }, icon('image', 14), 'Apresentar'),
     can && h('button.btn.grey.sm', { onclick: () => sheetModal(ch) }, icon('edit', 14), 'Editar'));
-  const bars = h('div.rpg-sheet-bars', bar(ch.hp, 'hp', 'Vida', can ? () => hpModal(ch, 'c') : null), ch.res && bar(ch.res, 'res', ch.res.name, can ? () => hpModal(ch, 'c', true) : null));
+  const FL = (T.fields || []).filter(f => gm || mine || f.vis === 'all'); // o servidor já tirou o que a pessoa não vê
+  const bars = h('div.rpg-sheet-bars', bar(ch.hp, 'hp', 'Vida', can ? () => hpModal(ch, 'c') : null), ch.res && bar(ch.res, 'res', ch.res.name, can ? () => hpModal(ch, 'c', true) : null),
+    FL.filter(f => f.type === 'bar').map(f => bar(fGet(ch, f), 'res.fb', f.name, can && fMayEdit(f) ? () => fBarModal(ch, f) : null)));
+  const short = FL.filter(f => f.type !== 'bar' && f.type !== 'long');
+  const fvBox = short.length > 0 && h('dl.rpg-fv', short.map(f => h('div', { title: fNote(f) || null }, h('dt', f.name, f.vis !== 'all' && icon('eyeoff', 11)), h('dd', fShow(fGet(ch, f))))));
   const tabs = [['pericias', 'Perícias'], ['inv', `Inventário${ch.items.length ? ` · ${ch.items.length}` : ''}`], ['abil', `Habilidades${ch.abil.length ? ` · ${ch.abil.length}` : ''}`], ['hist', 'História']];
   const tabRow = h('div.rpg-seg', tabs.map(([k, l]) => h('button' + (so.tab === k ? '.on' : ''), { onclick: () => { so.tab = k; renderSheet(); } }, l)));
   let body;
@@ -846,10 +878,15 @@ function renderSheet() {
     can && h('div', h('button.btn.grey.sm', { onclick: () => abilModal(ch, null) }, icon('plus', 14), 'Adicionar'))];
   } else if (so.tab === 'hist') {
     const sec = (t, v) => v && h('div.rpg-focus-sec', h('span.rpg-lab', t), h('p.rpg-pre', v));
-    body = [sec('História', ch.story), sec('Características', ch.skills), sec('Observações', ch.notes), ch.pnotes != null && sec('Anotações privadas (só você e o mestre)', ch.pnotes),
-      !ch.story && !ch.skills && !ch.notes && !ch.pnotes && h('p.rpg-empty', can ? 'Nada escrito ainda. Use "Editar" para contar a história do personagem.' : 'Nada escrito ainda.')];
+    const longs = FL.filter(f => f.type === 'long' && fGet(ch, f)), old = ch.oldf || [];
+    body = [sec('História', ch.story), ...longs.map(f => sec(f.name + (f.vis !== 'all' ? ` (${fNote(f)})` : ''), fGet(ch, f))), sec('Características', ch.skills), sec('Observações', ch.notes), ch.pnotes != null && sec('Anotações privadas (só você e o mestre)', ch.pnotes),
+      old.length > 0 && h('div.rpg-focus-sec.rpg-oldf', h('span.rpg-lab', 'Campos antigos', h('small.muted', ' · de antes da troca de modelo; copie o que quiser para os campos novos')),
+        h('dl.rpg-fv', old.map(o => h('div', { title: o.vis === 'gm' ? 'Só o mestre vê' : null }, h('dt', o.name, o.vis === 'gm' && icon('eyeoff', 11),
+          can && (gm || o.vis !== 'gm') && h('button.ibtn.rpg-oldf-x', { title: 'Apagar este campo antigo', onclick: () => modal('Apagar o campo antigo?', `"${o.name}" some da ficha.`, null, [{ label: 'Cancelar', cls: 'grey' }, { label: 'Apagar', cls: 'red', fn: () => send({ op: 'char.oldf', id: ch.id, oid: o.id }) }]) }, icon('trash', 12))),
+          h('dd.rpg-pre', fShow(o.v)))))),
+      !ch.story && !ch.skills && !ch.notes && !ch.pnotes && !longs.length && !old.length && h('p.rpg-empty', can ? 'Nada escrito ainda. Use "Editar" para contar a história do personagem.' : 'Nada escrito ainda.')];
   } else {
-    body = [attrsRow(ch, can), T.skills.length ? h('ul.rpg-skills', T.skills.map(s => { const p = ch.prof.includes(s.name), tot = skillTotal(ch, s);
+    body = [fvBox, attrsRow(ch, can), T.skills.length ? h('ul.rpg-skills', T.skills.map(s => { const p = ch.prof.includes(s.name), tot = skillTotal(ch, s);
       return h('li', h('button.rpg-prof' + (p ? '.on' : ''), { title: p ? 'Treinada (soma a proficiência)' : 'Não treinada', disabled: !can, onclick: () => send({ op: 'char.prof', id: ch.id, skill: s.name, on: !p }) }),
         h('button.rpg-skill', { disabled: !can, title: can ? `Rolar ${s.name}` : s.name, onclick: () => send({ op: 'check', key: s.name, as }) }, h('span', s.name), h('small', s.attr), h('b', sgn(tot)))); }))
       : h('p.rpg-empty', 'A mesa não tem perícias (o mestre configura nas regras).'),
@@ -857,6 +894,39 @@ function renderSheet() {
   }
   so.el.replaceChildren(head, bars, ch.conds?.length > 0 && h('div.rpg-chips', ch.conds.map(c => condChip(c, can && (() => send({ op: 'cond.del', id: ch.id, name: c.name }))))),
     fxBox(ch), can && h('div', h('button.rpg-link', { onclick: () => condPick('c', ch) }, '+ condição')), tabRow, h('div.rpg-sheet-body', body));
+}
+function fBarModal(ch, f) {
+  const v = fGet(ch, f), x = fInput(f, v, false);
+  modal(`${f.name} de ${ch.name}`, 'Atual e máximo.', h('div.rpg-form', x.el), [{ label: 'Cancelar', cls: 'grey' }, { label: 'Salvar', fn: () => send({ op: 'char.field', id: ch.id, fid: f.id, v: x.get() }) }], { width: '360px' });
+}
+// campos da ficha (mestre): nome, tipo, seção, quem vê, quem edita, opções da lista e faixa do número/barra
+function fieldsModal() {
+  const list = h('div.rpg-fedit');
+  const row = (f = { name: '', type: 'text', group: '', vis: 'all', edit: 'owner' }) => {
+    const name = h('input', { value: f.name, maxlength: 30, placeholder: 'Nome do campo' }), group = h('input', { value: f.group || '', maxlength: 30, placeholder: 'Seção (ex.: Combate)' });
+    const sel = (o, v, label) => h('select', { 'aria-label': label }, Object.entries(o).map(([k, l]) => h('option', { value: k, selected: k === v }, l)));
+    const type = sel(FTYPE, f.type, 'Tipo'), vis = sel(FVIS, f.vis, 'Quem vê'), ed = sel(FEDIT, f.edit, 'Quem edita');
+    const opts = h('input', { value: (f.opts || []).join(', '), placeholder: 'Opções separadas por vírgula' });
+    const min = h('input', { type: 'number', value: f.min ?? '', placeholder: 'mín.' }), max = h('input', { type: 'number', value: f.max ?? '', placeholder: 'máx.' }), def = h('input', { type: 'number', value: f.def ?? '', placeholder: 'inicial' });
+    const extra = h('div.rpg-fedit-x'), sync = () => extra.replaceChildren(...(type.value === 'list' ? [field('Opções', opts)] : type.value === 'num' || type.value === 'bar' ? [field('Mínimo', min), field('Máximo', max), field('Inicial', def)] : []));
+    type.addEventListener('change', sync); sync();
+    const el = h('div.rpg-fedit-row', h('div.rpg-row', name, type, group),
+      h('div.rpg-row', field('Quem vê', vis), field('Quem edita', ed),
+        h('button.ibtn', { type: 'button', title: 'Subir', onclick: () => el.previousElementSibling && list.insertBefore(el, el.previousElementSibling) }, icon('chevl', 14)),
+        h('button.ibtn', { type: 'button', title: 'Descer', onclick: () => el.nextElementSibling && list.insertBefore(el.nextElementSibling, el) }, icon('chevr', 14)),
+        h('button.ibtn', { type: 'button', title: 'Tirar (o valor de cada ficha vai para "Campos antigos")', onclick: () => el.remove() }, icon('trash', 14))), extra);
+    el._get = () => ({ id: f.id, name: name.value.trim(), type: type.value, group: group.value.trim(), vis: vis.value, edit: ed.value, opts: opts.value.split(',').map(x => x.trim()).filter(Boolean),
+      ...(min.value !== '' ? { min: +min.value } : {}), ...(max.value !== '' ? { max: +max.value } : {}), ...(def.value !== '' ? { def: +def.value } : {}) });
+    list.append(el);
+  };
+  (T.fields || []).forEach(row);
+  if (!(T.fields || []).length) row();
+  modal('Campos da ficha', 'Além de nome, imagem, vida, atributos, perícias, itens e história. "Quem vê" e "quem edita" valem no servidor: o que é só do mestre não chega aos jogadores. Tirar um campo não apaga nada: o valor vai para "Campos antigos" de cada ficha.',
+    h('div.rpg-form', list, h('div', h('button.btn.grey.sm', { type: 'button', onclick: () => row() }, icon('plus', 14), 'Adicionar campo'))), [
+      { label: 'Cancelar', cls: 'grey' },
+      { label: 'Salvar', fn: () => { const items = [...list.children].map(el => el._get()).filter(f => f.name);
+        if (new Set(items.map(f => f.name.toLowerCase())).size !== items.length) { toast('Dois campos com o mesmo nome', true); return false; }
+        send({ op: 'fields', list: items }); } }], { width: '640px' });
 }
 function itemModal(ch, it) {
   const x = it || { name: '', kind: 'comum', qty: 1, props: '', desc: '', cons: false, heal: '' };
