@@ -67,13 +67,13 @@ export function createSignup(d) {
 }
 
 export function mountSignup(app, d) {
-  const { auth, wrap, bad, get, all, run, clean, isAdmin, signup, ipLimited, site } = d;
+  const { auth, wrap, bad, get, all, run, clean, isAdmin, signup, ipLimited, waitRes, site } = d;
   // histórico do painel de administração (mesma tabela do server/admin.js; o alvo aqui é o modo ou o código, não uma conta)
   const adminLog = (actor, action, target, detail = '') => { try { run('INSERT INTO admin_log(at, actor_id, action, target_id, target_name, detail) VALUES(?,?,?,?,?,?)', Date.now(), actor, action, null, target, detail || null); } catch { /* tabela criada pelo admin.js */ } };
   const only = (fn) => wrap((req, res) => { if (!isAdmin(req.uid)) return bad(res, 'Só o administrador da instalação', 403); fn(req, res); });
 
   app.get('/api/signup/:code', wrap((req, res) => {
-    if (ipLimited(req, 'signupcheck', 30, 600e3)) return bad(res, 'Muitas tentativas. Espere alguns minutos.', 429);
+    { const w = ipLimited(req, 'signupcheck', 30, 600e3); if (w) return waitRes(res, w); } // diz quanto falta (public/auth.js confere de novo sozinho)
     const c = signup.valid(req.params.code);
     if (!c) return res.json({ ok: false });
     const g = c.guild_id && get('SELECT name FROM guilds WHERE id=?', c.guild_id);
