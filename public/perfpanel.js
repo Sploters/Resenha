@@ -11,6 +11,7 @@ import { S, toast, user } from './state.js';
 import { voice } from './gateway.js';
 import { captureMode } from './voice.js';
 import { perf, myPlay, playersOf, sessionsForPing, sendPing, askHost } from './remote.js';
+import { NATIVE_WHY_TXT } from './callqual.js';
 
 const KEEP = 120; // amostras (1 por segundo)
 let panel = null, timer = 0, target = null, samples = [], prev = new Map(), rvfc = null, askN = 0;
@@ -18,6 +19,32 @@ const nm = (uid) => user(uid)?.display_name || user(uid)?.username || '?';
 const r1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 const pct = (a, q) => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null; };
 const delta = (key, now, vals) => { const p = prev.get(key); prev.set(key, { t: now, ...vals }); return p; };
+const hms = (iso) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : null);
+
+// Linha do tempo para o relatório (o contador do navegador só soma desde o começo, sem dizer quando). As duas são
+// alimentadas pelo vigia da transmissão (streamwatch.js, a cada 5 s), mesmo com o painel fechado:
+//  - travamentos de cada transmissão assistida: hora, quantos e como estava a imagem;
+//  - codificador da sua transmissão: quando o Chromium troca (ex.: placa de vídeo -> OpenH264), a hora da troca.
+const fz = new Map(); // uid -> { last, list }
+export function noteFreezes(uid, st) {
+  if (st?.freezes == null) return;
+  let e = fz.get(uid);
+  if (!e) { if (fz.size >= 10) fz.delete(fz.keys().next().value); fz.set(uid, e = { last: 0, list: [] }); }
+  const n = st.freezes - e.last; e.last = st.freezes;
+  if (n <= 0) return; // n < 0: recebimento novo (o contador recomeça); a lista continua
+  e.list.push({ em: new Date().toISOString(), n, total: st.freezes, fps: r1(st.fps), kbps: st.kbps != null ? Math.round(st.kbps) : null, loss: r1(st.loss) });
+  if (e.list.length > 60) e.list.shift();
+}
+export const freezeTimes = (uid) => fz.get(uid)?.list.slice() || [];
+let encHist = { pid: null, list: [] };
+function noteEncoder(pid, r) {
+  if (encHist.pid !== pid) encHist = { pid, list: [] };
+  const enc = r.encoderImplementation;
+  if (!enc || /^unknown$/i.test(enc) || encHist.list.at(-1)?.enc === enc) return;
+  encHist.list.push({ em: new Date().toISOString(), enc: String(enc).slice(0, 80), hw: r.powerEfficientEncoder ?? null, w: r.frameWidth || null, h: r.frameHeight || null });
+  if (encHist.list.length > 10) encHist.list.shift();
+}
+export const encoderHistory = () => encHist.list.slice();
 
 // par de candidatos em uso: RTT do ICE (medido) e por onde a mídia passa (UDP/TCP, direto ou relay)
 async function transportOf(t) {
@@ -129,7 +156,7 @@ export async function hostSample(now = performance.now(), tag = 'painel') { // t
     if (pr && !pr.closed) {
       try {
         const st = await pr.getStats(); let best = null, src = null; st.forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video' && (!best || (r.frameWidth || 0) > (best.frameWidth || 0))) best = r; if (r.type === 'media-source' && r.kind === 'video') src = r; });
-        if (best) { const p = delta('out:' + tag, now, { fe: best.framesEncoded, te: best.totalEncodeTime, b: best.bytesSent });
+        if (best) { noteEncoder(pr.id, best); const p = delta('out:' + tag, now, { fe: best.framesEncoded, te: best.totalEncodeTime, b: best.bytesSent });
           Object.assign(out, { w: best.frameWidth, h: best.frameHeight, fpsOut: best.framesPerSecond ?? null, fpsCap: src?.framesPerSecond ?? null, limit: best.qualityLimitationReason || 'none', encoder: best.encoderImplementation || null, hwEncoder: best.powerEfficientEncoder ?? null });
           if (p) { const df = best.framesEncoded - p.fe, dt = (now - p.t) / 1000; out.encMs = df > 0 ? (best.totalEncodeTime - p.te) / df * 1000 : null; out.kbps = (best.bytesSent - p.b) * 8 / dt / 1000; } }
       } catch { }
@@ -143,7 +170,11 @@ export async function hostSample(now = performance.now(), tag = 'painel') { // t
   if (!voice.native && voice.sfu?.producers.screen?.closed === false) {
     out.layers = (await voice.sfu.producers.screen.getStats().then(st => [...st.values()], () => [])).filter(r => r.type === 'outbound-rtp' && r.kind === 'video')
       .map(r => ({ rid: r.rid || '0', w: r.frameWidth || 0, h: r.frameHeight || 0, fps: r.framesPerSecond ?? 0, active: r.active, limit: r.qualityLimitationReason, targetKbps: r.targetBitrate ? Math.round(r.targetBitrate / 1000) : null, encoded: r.framesEncoded, sent: r.framesSent, encodeSecs: r.totalEncodeTime, pli: r.pliCount, nack: r.nackCount, huge: r.hugeFramesSent }));
+    // somados: pedidos de quadro-chave (cada um vira um quadro grande, que chega em rajada) e quadros grandes enviados
+    const sum = (k) => out.layers.reduce((a, l) => a + (l[k] || 0), 0); out.pli = sum('pli'); out.nack = sum('nack'); out.huge = sum('huge');
   }
+  // pelo Chromium: por que não foi pelo programa nativo (placa de vídeo, 60+ FPS)
+  if (out.path === 'chromium') { out.natWhy = voice._natWhy || null; out.natWhyText = voice._natWhyText || null; }
   if (voice.tunnel) { out.rtt = voice.tunnel.rtt; out.via = 'Conexão do site (sem ligação direta)'; }
   Object.assign(out, await hostEnv());
   out.players = playersOf(S.me.id).map(p => { const a = perf.rtt.get(p.id) || [], c = perf.inputs.get(p.id); return { slot: p.slot, name: nm(p.controller), cmdRtt: r1(pct(a.slice(-30).map(x => x.ms), .5)), cmdRtt95: r1(pct(a.slice(-30).map(x => x.ms), .95)), cmdPerS: c ? c.rate : null }; });
@@ -151,7 +182,11 @@ export async function hostSample(now = performance.now(), tag = 'painel') { // t
 }
 // resumo que vai no eco para o painel de quem joga (números medidos no PC de quem transmite)
 export async function hostSummary() { const s = await hostSample(performance.now(), 'eco'); return { path: s.path, fpsCap: r1(s.fpsCap), fpsOut: r1(s.fpsOut), encMs: r1(s.encMs), rtt: r1(s.rtt), kbps: Math.round(s.kbps || 0) || null, w: s.w, h: s.h, encoder: s.encoder ? String(s.encoder).slice(0, 60) : null, hwEncoder: s.hwEncoder ?? null,
-  client: s.client, browser: s.browser, os: s.os, capture: s.capture, capMode: s.capMode, surface: s.surface, fullscreen: s.fullscreen, repeats: s.repeats, gpu: s.gpu, gpuFrom: s.gpuFrom, hdr: s.hdr }; }
+  client: s.client, browser: s.browser, os: s.os, capture: s.capture, capMode: s.capMode, surface: s.surface, fullscreen: s.fullscreen, repeats: s.repeats, gpu: s.gpu, gpuFrom: s.gpuFrom, hdr: s.hdr,
+  // o que explica um travamento ou um teto de FPS do lado de quem transmite (só valores simples: o servidor repassa assim)
+  limit: s.limit || null, via: s.via || null, natWhy: s.natWhy || null, natWhyText: s.natWhyText ? String(s.natWhyText).slice(0, 100) : null,
+  askedRes: s.asked?.res ?? null, askedFps: s.asked?.fps ?? null, govStep: s.gov?.step?.h ? `${s.gov.step.h}p${s.gov.step.f}` : null, govNote: s.gov?.note ? String(s.gov.note).slice(0, 100) : null,
+  pli: s.pli ?? null, huge: s.huge ?? null, ...(() => { const e = encoderHistory(); return e.length > 1 ? { encPrev: e.at(-2).enc.slice(0, 60), encAt: e.at(-1).em } : {}; })() }; }
 
 const TAG = { m: ['medido', 'Contador do navegador ou do programa, ou tempo cronometrado aqui'], e: ['estimado', 'Calculado a partir de números medidos'], a: ['anfitrião', 'Medido no PC de quem transmite e mandado a você pelo servidor (eco de comando ou pedido do painel)'] };
 const CAPL = { wgc: 'WGC (programa nativo)', dxgi: 'DXGI (programa nativo)', chromium: 'Chromium' }, SURF = { monitor: 'Tela inteira', window: 'Janela', browser: 'Aba do navegador' };
@@ -163,6 +198,18 @@ const envRows = (o, tag) => [
   row('O que é capturado', SURF[o.surface] || o.surface, '', tag), row('Jogo em tela cheia', yn(o.fullscreen), '', tag, 'Visto pelo programa nativo'),
   row('Placa de vídeo', o.gpu ? o.gpu + (o.gpuFrom === 'navegador' ? ' (a que o navegador usa)' : '') : null, '', tag),
   row('Tela em HDR', yn(o.hdr), '', tag, 'Segundo o navegador; não mostra o Auto HDR do jogo'), row('Quadros repetidos', o.repeats, '', tag, 'Quadros reenviados pelo programa nativo com a tela parada')];
+const LIM = { cpu: 'processador', bandwidth: 'banda' };
+const natWhyTxt = (o) => (o.path === 'chromium' ? o.natWhyText || NATIVE_WHY_TXT[o.natWhy] || o.natWhy || null : null);
+const encBefore = (e) => (e.prev ? `${e.prev} (trocou às ${hms(e.at)})` : null);
+// por que sai assim (as mesmas linhas no painel de quem transmite e no de quem assiste): caminho, pedida, controle, codificador
+const sendRows = (o, tag) => [
+  natWhyTxt(o) ? row('Por que não foi pelo nativo', natWhyTxt(o), '', tag, 'Programa nativo: captura e placa de vídeo, 60+ FPS') : null,
+  o.askedRes ? row('Qualidade pedida', `${o.askedRes === 'source' ? 'original' : o.askedRes + 'p'} a ${o.askedFps} FPS`, '', tag) : null,
+  o.limit && o.limit !== 'none' ? row('Limitado por', LIM[o.limit] || o.limit, '', tag) : null,
+  o.govNote ? row('Controle da transmissão', o.govNote, '', tag, 'Último ajuste automático de resolução/FPS no codificador') : null,
+  o.encPrev ? row('Codificador antes', encBefore({ prev: o.encPrev, at: o.encAt }), '', tag, 'O Chromium trocou de codificador no meio da transmissão') : null,
+  o.pli != null ? row('Pedidos de quadro-chave', o.pli, '', tag, 'Cada um vira um quadro grande, que chega em rajada') : null,
+  o.huge != null ? row('Quadros grandes', o.huge, '', tag) : null];
 const row = (label, v, unit, tag, hint) => h('div.pf-row', { title: hint || '' }, h('span.pf-l', label), h('b.pf-v', v == null || v === '' ? '—' : typeof v === 'number' ? (Number.isInteger(v) ? v : r1(v)) + (unit || '') : v), h('i.pf-t.' + tag, { title: TAG[tag][1] }, TAG[tag][0]));
 const sec = (t, ...kids) => h('section.pf-sec', h('h5', t), ...kids);
 function render(x) {
@@ -174,7 +221,7 @@ function render(x) {
         row('FPS capturados', x.fpsCap, '', 'm'), row('FPS enviados', x.fpsOut, '', 'm'), row('Codificação', x.encMs, ' ms', 'm', 'Tempo médio para comprimir um quadro no último segundo'),
         row('Codificador', x.encoder ? x.encoder + (x.hwEncoder === true ? ' (placa)' : x.hwEncoder === false ? ' (processador)' : '') : null, '', 'm'),
         row('Resolução', x.w ? `${x.w}×${x.h}` : null, '', 'm'), row('Bitrate', x.kbps != null ? (x.kbps >= 1000 ? r1(x.kbps / 1000) + ' Mbps' : Math.round(x.kbps) + ' kbps') : null, '', 'm'),
-        x.limit && x.limit !== 'none' ? row('Limitado por', x.limit === 'cpu' ? 'processador' : x.limit === 'bandwidth' ? 'banda' : x.limit, '', 'm') : null),
+        ...sendRows({ ...x, askedRes: x.asked?.res, askedFps: x.asked?.fps, govNote: x.gov?.note, ...(() => { const e = encoderHistory(); return e.length > 1 ? { encPrev: e.at(-2).enc, encAt: e.at(-1).em } : {}; })() }, 'm')),
       sec('Rede', row('RTT ao servidor', x.rtt, ' ms', 'm', 'Ida e volta da mídia até o servidor de voz (ICE)'), row('Transporte', x.via, '', 'm')),
       sec('Captura', ...envRows(x, 'm')),
       sec('Jogadores', ...(x.players.length ? x.players.flatMap(p => [row(`P${p.slot} ${p.name} · comando`, p.cmdRtt != null ? `${r1(p.cmdRtt)} ms · p95 ${r1(p.cmdRtt95)}` : null, '', 'm', 'Eco pelo mesmo caminho dos comandos: você → servidor → jogador → servidor → você'), row(`P${p.slot} · comandos/s`, p.cmdPerS, '', 'm')]) : [h('p.pf-empty', 'Ninguém jogando agora.')])));
@@ -187,10 +234,13 @@ function render(x) {
         row('Decodificação', x.decMs, ' ms', 'm'), row('Buffer de jitter', x.jbMs, ' ms', 'm', 'Quanto cada quadro esperou para sair no tempo certo'),
         row('Decodificador', x.decoder ? x.decoder + (x.hwDecoder === true ? ' (placa)' : x.hwDecoder === false ? ' (processador)' : '') : null, '', 'm'),
         row('Codec · resolução', x.codec ? `${x.codec} · ${x.w}×${x.h}` : null, '', 'm'), row('Bitrate', x.kbps != null ? (x.kbps >= 1000 ? r1(x.kbps / 1000) + ' Mbps' : Math.round(x.kbps) + ' kbps') : null, '', 'm'),
-        row('Captura → exibição (mínimo)', x.glassEst, ' ms', 'e', 'Piso: soma do que foi medido (codificação + metade do RTT de cada um ao servidor + buffer + decodificação). Não inclui a espera da captura nem a da tela; no teste de referência o real ficou 12 a 14 ms acima')),
+        row('Captura → exibição (mínimo)', x.glassEst, ' ms', 'e', 'Piso: soma do que foi medido (codificação + metade do RTT de cada um ao servidor + buffer + decodificação). Não inclui a espera da captura nem a da tela; no teste de referência o real ficou 12 a 14 ms acima'),
+        row('Travamentos', x.freezes, '', 'm', 'Desde que este recebimento começou (contador do navegador)'),
+        (() => { const f = freezeTimes(target).slice(-4); return f.length ? row('Últimos travamentos', f.map(e => hms(e.em) + (e.n > 1 ? ` (${e.n})` : '')).join(' · '), '', 'm', 'Hora de cada um (lido a cada 5 s, mesmo com este painel fechado)') : null; })()),
       sec('Rede', row('RTT ao servidor', x.rtt, ' ms', 'm'), row('Jitter', x.jitter, ' ms', 'm'), row('Perda', x.loss, '%', 'm'), row('Transporte', x.via, '', 'm')),
       sec('Quem transmite', ...envRows(hI, 'a'), row('Caminho', hI.path === 'nativo' ? 'Programa nativo' : hI.path === 'chromium' ? 'Chromium' : null, '', 'a'), row('FPS capturados', hI.fpsCap, '', 'a'), row('FPS enviados', hI.fpsOut, '', 'a'),
-        row('Codificação', hI.encMs, ' ms', 'a'), row('Codificador', hI.encoder, '', 'a'), row('RTT dele ao servidor', hI.rtt, ' ms', 'a'),
+        row('Codificação', hI.encMs, ' ms', 'a'), row('Codificador', hI.encoder ? hI.encoder + (hI.hwEncoder === true ? ' (placa)' : hI.hwEncoder === false ? ' (processador)' : '') : null, '', 'a'), row('RTT dele ao servidor', hI.rtt, ' ms', 'a'),
+        hI.via ? row('Transporte dele', hI.via, '', 'a') : null, ...sendRows(hI, 'a'),
         !x.hostInfo ? h('p.pf-empty', 'Pedindo os números a quem transmite (a cada 2 s). Se não chegarem, quem transmite está com uma versão antiga do site ou do app.') : null));
   }
 }
@@ -228,11 +278,16 @@ function copyText() {
   const lines = [`Resenha · ${panel?.querySelector('.pf-head b')?.textContent} · ${new Date().toLocaleString()}`, `${samples.length} s de amostras (média · p50 · p95)`,
     ...Object.entries(sm).map(([k, v]) => `${LABELS[k] || k}: ${v.media} · ${v.p50} · ${v.p95}`),
     `caminho/codec: ${last.path || last.hostInfo?.path || '—'} · ${last.codec || last.encoder || '—'} · ${last.w || '—'}×${last.h || '—'} · ${last.via || '—'}`,
-    ...(() => { const e = last.role === 'anfitrião' ? last : last.hostInfo; return e ? [`quem transmite: ${e.client || '—'} · ${e.os || '—'} · captura ${e.capture || '—'} · ${SURF[e.surface] || '—'} · placa ${e.gpu || '—'} · HDR ${yn(e.hdr) || '—'}`] : []; })()];
+    ...(() => { const e = last.role === 'anfitrião' ? last : last.hostInfo; return e ? [`quem transmite: ${e.client || '—'} · ${e.os || '—'} · captura ${e.capture || '—'} · ${SURF[e.surface] || '—'} · placa ${e.gpu || '—'} · HDR ${yn(e.hdr) || '—'}`] : []; })(),
+    ...(() => { const f = target !== S.me.id ? freezeTimes(target) : []; return f.length ? [`travamentos: ${f.map(e => hms(e.em) + (e.n > 1 ? ` (${e.n})` : '')).join(', ')}`] : []; })()];
   navigator.clipboard?.writeText(lines.join('\n')).then(() => toast('Métricas copiadas'), () => toast('Não consegui copiar', true));
 }
 function exportJson() {
-  const data = { app: 'Resenha', painel: panel?.querySelector('.pf-head b')?.textContent, quando: new Date().toISOString(), resumo: summary(), quemTransmite: samples.findLast(x => x.hostInfo)?.hostInfo || null, amostras: samples, legenda: { medido: TAG.m[1], estimado: TAG.e[1], anfitriao: TAG.a[1] } };
+  const mine = target === S.me.id;
+  const data = { app: 'Resenha', painel: panel?.querySelector('.pf-head b')?.textContent, quando: new Date().toISOString(), resumo: summary(), quemTransmite: samples.findLast(x => x.hostInfo)?.hostInfo || null,
+    // linha do tempo (desde o começo, não só os 2 min das amostras): hora de cada travamento; na sua, trocas de codificador e do controle
+    ...(mine ? { codificadores: encoderHistory(), controle: (voice.gov?.steps || []).map(s => ({ em: new Date(s.at).toISOString(), nota: s.note })) } : { travamentos: freezeTimes(target) }),
+    amostras: samples, legenda: { medido: TAG.m[1], estimado: TAG.e[1], anfitriao: TAG.a[1] } };
   const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })), download: `resenha-desempenho-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }

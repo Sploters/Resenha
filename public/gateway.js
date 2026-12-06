@@ -341,7 +341,7 @@ export function onEvent(t, d) {
         loadIntents(); // "A fim de jogar": minha intenção e os convites que chegaram enquanto estava fora (public/intents.js)
       }
       // administrador da instalação? As configurações mostram a seção "Administração" na hora (antes ela entrava depois de abrir)
-      if (S.uxAdmin === undefined) (window.requestIdleCallback || setTimeout)(() => { if (S.uxAdmin === undefined) api('GET', '/ux/access').then(r => { S.uxAdmin ??= !!r?.admin; }, () => { }); }, { timeout: 3000 });
+      if (S.uxAdmin === undefined) (window.requestIdleCallback || setTimeout)(() => { if (S.uxAdmin === undefined) api('GET', '/ux/access').then(r => { S.uxAdmin ??= !!r?.admin; if (S.uxAdmin) { renderSide(); if (voice?.active) renderVoiceUI(); scanOutdated(); } }, () => { }); }, { timeout: 3000 });
       if (qrCode && !S.qrDone) { S.qrDone = true; approveQr(qrCode, S.me).then(ok => { if (ok) toast('Pronto! O outro aparelho entrou na sua conta.'); }); }
       if (!S.synced && !S.syncing) (S.syncing = Promise.all([api('GET', '/me/settings'), restoreDevicePrefs()])).then(([r]) => { // sincroniza preferências entre dispositivos
         // microfone/fone/câmera salvos com id novo: reencontrados ao entrar numa chamada (voice.buildMic) e quando um aparelho

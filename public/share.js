@@ -9,6 +9,7 @@ import { controlling as remoteControlling, stopControl, myPlay, requestPlay, lea
 import { yieldStage } from './watch.js';
 import { seg, toggle as uiToggle, qualityPanel, comboLabel, hotkey, NOISE_INFO } from './ui.js';
 import { voice } from './gateway.js';
+import { NATIVE_WHY_TXT } from './callqual.js';
 import { openSettings, go, ctxSettings } from './nav.js';
 import { srcInfo, voiceAct } from './userbar.js';
 import { isLocalMuted, toggleLocalMute } from './usermenu.js';
@@ -24,13 +25,21 @@ export function noiseMenu(e) {
 const CAP_SHORT = { auto: 'Auto', wgc: 'WGC', dxgi: 'DXGI', chromium: 'Chromium', classic: 'Clássico' };
 const capMethodOpt = (after) => h('div.ss-opt', { title: 'Automático escolhe sozinho; Clássico = a versão anterior' }, h('div.ss-lbl', 'Método de captura', h('small.beta-tag', 'Beta')),
   seg(Object.keys(CAPTURE_METHODS).map(k => [k, CAP_SHORT[k]]), captureMode(S.prefs), (v) => { S.prefs.captureMethod = v; savePrefs(); after(); }));
+// Cursor do mouse na transmissão: oculto por padrão; "Mostrar" liga (pedido do usuário, 06/12: o cursor aparecia para quem
+// assiste). Fica em cursorOn: o "cursor" antigo vinha salvo como true para todo mundo que já tinha transmitido.
+// Quem obedece: o programa nativo (WGC desliga o cursor; DXGI não desenha). O Chromium (navegador e o modo normal do app)
+// ignora o pedido de esconder (getDisplayMedia não tem a opção "cursor"), então ali o cursor aparece mesmo assim
+export const cursorOn = () => S.prefs.screen?.cursorOn === true;
+const CURSOR_NOTE = () => (window.lcDesktop?.nativeCapable
+  ? 'Oculto vale para a transmissão pela placa (modo nativo). Se ela cair no modo normal, o cursor aparece.'
+  : 'No navegador o cursor aparece mesmo oculto: só o app de computador consegue escondê-lo.');
 // swap: "Alterar janela" durante a transmissão: escolhe a nova fonte primeiro; a troca (parar + começar) só acontece no
 // clique em Trocar, e quem assiste continua com ela aberta (ver autoClosed)
 export async function startShare({ swap = false } = {}) {
   if (voice.screen && !swap) return liveShareModal();
   if (!voice.active) return toast('Entre em uma sala de voz primeiro.', true);
   if (voice.noVideo) return toast('Você não tem permissão de vídeo nesta sala: a transmissão de tela está bloqueada.', true);
-  const o = { res: 1080, fps: 30, hint: 'motion', audio: true, cursor: true, ...S.prefs.screen };
+  const o = { res: 1080, fps: 30, hint: 'motion', audio: true, ...S.prefs.screen, cursor: cursorOn() };
   let src = null, list = [], tab = 'screen', timer, loaded = false, touched = false;
   // áudio: 'game' = só o programa (o jogo), 'system' = tudo do PC menos a Resenha, 'none'
   let audMode = o.audio === false ? 'none' : (o.audioMode === 'system' ? 'system' : 'game'), appCap = { ok: false };
@@ -107,7 +116,7 @@ export async function startShare({ swap = false } = {}) {
   const cfg = h('div.ss-cfg',
     h('div.ss-lbl', 'O que você vai transmitir'), srcRow,
     h('div.ss-lbl', 'Canal da transmissão'), h('div.ss-row', h('span.ss-ic', icon('vol', 20)), h('span.ss-name', chName())),
-    h('div.ss-lbl', 'Qualidade da transmissão'), h('div.ss-card', qualityPanel(o, null, { extra: () => [h('div.ss-opt', h('div.ss-lbl', 'Cursor do mouse'), seg([[1, 'Mostrar'], [0, 'Ocultar']], o.cursor === false ? 0 : 1, v => (o.cursor = !!+v))), capPick] })),
+    h('div.ss-lbl', 'Qualidade da transmissão'), h('div.ss-card', qualityPanel(o, null, { extra: () => [h('div.ss-opt', h('div.ss-lbl', 'Cursor do mouse'), seg([[1, 'Mostrar'], [0, 'Ocultar']], o.cursor === true ? 1 : 0, v => (o.cursor = !!+v)), h('div.qinfo', CURSOR_NOTE())), capPick] })),
     h('div.ss-lbl', 'Áudio'), h('div.ss-aud', audRow),
     h('div.ss-lbl', 'Clipes'), clipRow,
     !desktop && h('div.qinfo', 'A tela é escolhida no navegador ao clicar em Transmitir.'));
@@ -130,7 +139,7 @@ export async function startShare({ swap = false } = {}) {
     // 'system'/'screen' só porque era uma tela não muda a preferência das transmissões de janela/jogo
     const keep = mode === 'none' || mode === 'screen' || (mode !== audMode && src?.type === 'screen');
     const screenAudio = src?.type === 'screen' && scrCap() && (mode === 'screen' || mode === 'system') ? mode : (S.prefs.screen?.screenAudio || 'screen');
-    S.prefs.screen = { res: o.res, fps: o.fps, hint: o.hint, audio: o.audio, audioMode: keep ? (S.prefs.screen?.audioMode || 'game') : mode, screenAudio, cursor: o.cursor !== false, bitrate: o.bitrate || 0 }; savePrefs();
+    S.prefs.screen = { res: o.res, fps: o.fps, hint: o.hint, audio: o.audio, audioMode: keep ? (S.prefs.screen?.audioMode || 'game') : mode, screenAudio, cursorOn: o.cursor === true, bitrate: o.bitrate || 0 }; savePrefs();
     m?.close();
     voiceAct(async () => { if (voice.screen) await voice.toggleScreen(); await voice.toggleScreen({ ...o, appAudio, srcInfo: srcInfo(src) }); });
   };
@@ -282,7 +291,7 @@ const bestGameShare = () => ({ res: Math.round((screen.height || 1080) * (device
 async function quickShare(src, { best = false } = {}) {
   hideGameOffer();
   if (desktop && !src) { clipFlash(false, 'Transmissão não iniciada', 'Nada para transmitir', 'share'); return; }
-  const o = { res: 1080, fps: 30, hint: 'motion', audio: true, cursor: true, ...S.prefs.screen, ...(best ? bestGameShare() : {}) };
+  const o = { res: 1080, fps: 30, hint: 'motion', audio: true, ...S.prefs.screen, cursor: cursorOn(), ...(best ? bestGameShare() : {}) };
   const mode = o.audio === false ? 'none' : o.audioMode === 'system' ? 'system' : 'game';
   o.audio = mode !== 'none';
   let appAudio = null;
@@ -430,7 +439,6 @@ export function liveShareModal() {
 }
 // diagnóstico da captura (M13): método em uso, quadros por método, fps efetivo, motivo de não estar no programa nativo,
 // reinícios, o que o controle da transmissão decidiu e o aviso de tela cheia exclusiva. Atualiza a cada 1 s enquanto aberto.
-const NATIVE_WHY_TXT = { win10: 'Windows 10 (a captura nativa desenha uma borda amarela)', nohw: 'sem codificador de vídeo na placa', nocap: 'Windows sem a captura necessária', noexe: 'app desktop sem o componente (atualize o app)', web: 'fora do app desktop para Windows', e2ee: 'chamada protegida (só pelo Chromium)', lowfps: 'menos de 60 FPS pedidos (o nativo entra a partir de 60)', nosfu: 'servidor sem SFU', udp: 'portas UDP da transmissão fechadas', fail: 'o programa nativo falhou', forced: 'Chromium forçado nas configurações (Transmissão > Método de captura)', nomf: 'Windows sem os recursos de mídia (edição "N"): veja Configurações > Transmissão > Codecs', punch: 'o furo no CGNAT do servidor não abriu para o programa nativo', other: 'outro motivo' };
 // escolha do método (WGC / DXGI / Chromium): pedido, ativo, por quê, FPS capturado e codificado, resolução, erros e o
 // histórico de trocas com o motivo de cada uma (eventos "method"/"capnote" do lc-stream, ver native/lc-stream/src/select.rs)
 const CAPM = { wgc: 'WGC', dxgi: 'DXGI', chromium: 'Chromium' };
@@ -452,7 +460,7 @@ function capRows(c, row) {
   if (c.info?.accessLost) out.push(row('DXGI recriado', `${c.info.accessLost}x (troca de resolução, tela cheia, Ctrl+Alt+Del)`));
   if (c.note) out.push(h('div.qinfo.warn', c.note));
   if (c.active === 'dxgi' && c.overlap) out.push(h('div.qinfo.warn', 'DXGI: janelas por cima desta aparecem na transmissão.'));
-  if (c.active === 'dxgi' && S.prefs.screen?.cursor !== false) out.push(h('div.qinfo', 'DXGI: o cursor não aparece.'));
+  if (c.active === 'dxgi' && cursorOn()) out.push(h('div.qinfo', 'DXGI: o cursor não aparece.'));
   // para os testes: tudo isto em texto, para colar no chat e comparar entre PCs
   out.push(h('button.btn.sm.grey', { style: { marginTop: '8px' }, onclick: async (e) => { const x = await voice.captureInfo(); const t = JSON.stringify({ quando: new Date().toISOString(), app: navigator.userAgent.match(/Resenha\/[\d.]+|Electron\/[\d.]+/g)?.join(' ') || '', ...x }, null, 1); try { await navigator.clipboard.writeText(t); e.target.textContent = 'Copiado!'; } catch { e.target.textContent = 'Não consegui copiar'; } } }, 'Copiar relatório do teste'));
   if (c.history?.length) {
