@@ -72,12 +72,15 @@ fn v4(s: &str) -> Option<SocketAddr> { s.to_socket_addrs().ok().and_then(|mut a|
 
 /// furo: endereço do furo (o IP e a porta públicos do servidor); stun: "host:porta". Devolve o socket já ligado ao furo.
 pub fn open(furo: (&str, u16), stun: &[String], on_srflx: impl Fn(&str, u16)) -> Result<UdpSocket, String> {
-    open_with(furo, stun, on_srflx, 50) // 50 x 200 ms: o app ainda leva o endereço ao servidor, que libera
+    // tudo cabe nos 15 s que o app dá para o programa partir (desktop/native.js), junto com a captura e o codificador: no
+    // pior caso, 2 servidores STUN mudos (2 x 0,8 s) + 40 x 200 ms batendo no furo = 9,6 s. Passando disso, sairia "não
+    // respondeu" em vez do motivo do furo (QA, #66)
+    open_with(furo, stun, on_srflx, 40) // o app ainda leva o endereço ao servidor, que libera
 }
 
 pub fn open_with(furo: (&str, u16), stun: &[String], on_srflx: impl Fn(&str, u16), tries: u32) -> Result<UdpSocket, String> {
     let sock = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("furo: UDP: {e}"))?;
-    let me = stun.iter().filter_map(|s| v4(s)).find_map(|a| ask(&sock, a, 3, Duration::from_millis(500)));
+    let me = stun.iter().take(2).filter_map(|s| v4(s)).find_map(|a| ask(&sock, a, 2, Duration::from_millis(400)));
     let (ip, port) = me.ok_or("furo: nenhum servidor STUN respondeu (UDP bloqueado neste PC ou rede?)")?;
     on_srflx(&ip, port);
     let to = v4(&format!("{}:{}", furo.0, furo.1)).ok_or("furo: endereço do servidor inválido")?;
