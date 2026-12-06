@@ -2,7 +2,8 @@
 // 1) mensagens diretas não lidas: um avatar por pessoa, a mais recente em cima, com o número; até 3 e depois "+N";
 // 2) clicar abre a conversa e o avatar some (lida);
 // 3) canal: menção direta e resposta põem o avatar de quem mandou no canto do servidor; mensagem comum, não; clicar abre o canal e some;
-// 4) recarregando a página, o avatar e o número da menção voltam (o servidor manda quem mencionou);
+// 4) recarregando a página, o avatar e o número da menção voltam (o servidor manda quem mencionou); @cargo e @everyone só
+//    contam o número (ao vivo e recarregando) e @everyone desligado no servidor não conta;
 // 5) Não perturbe: sem avatares (o número continua); canal silenciado: menção lá não põe avatar;
 // 6) celular: avatares de quem mandou mensagem direta na aba Amigos.
 // Capturas em .testshots/railavatars. Uso: node scripts/rail-avatars-test.mjs (BROWSER=<Chrome>)
@@ -82,6 +83,23 @@ try {
   const inGeral = await waitFor(() => A.evaluate((c) => window.__lc.S.view.cid === c, geral.id));
   await sleep(800); await A.evaluate(() => window.__lc.go('@me')); await sleep(600);
   ok(inGeral && !(await ments(A, g.id)), '3) clicar no avatar do servidor abre o canal e some', { inGeral, m: await ments(A, g.id) });
+  // ---------- 4b) @cargo e @everyone: só o número, ao vivo e recarregando; @everyone desligado não conta (QA, #70) ----------
+  const role = await api(U.ana.token, 'POST', `/guilds/${g.id}/roles`, { name: 'time' });
+  await api(U.ana.token, 'PATCH', `/guilds/${g.id}/members/me`, { roles: [role.id] }); await sleep(600);
+  await api(U.beto.token, 'POST', `/channels/${geral.id}/messages`, { content: `<@&${role.id}> treino hoje` });
+  await api(U.edu.token, 'POST', `/channels/${geral.id}/messages`, { content: '@everyone reunião às 20h' });
+  const gBadge = () => A.evaluate((gid) => document.querySelector(`#rail .railg[data-id="${gid}"] .badge`)?.textContent || null, g.id);
+  await waitFor(async () => (await gBadge()) === '2');
+  const live = { m: await ments(A, g.id), badge: await gBadge() };
+  ok(!live.m && live.badge === '2', '4b) @cargo e @everyone ao vivo: o número conta, sem avatar', live);
+  await A.reload(); await A.waitForSelector('#rail .rail-wrap'); await sleep(1200);
+  const rl = { m: await ments(A, g.id), badge: await gBadge() };
+  ok(!rl.m && rl.badge === '2', '4b) recarregando: o número volta, sem avatar de @cargo nem de @everyone', rl);
+  await A.evaluate(async (gid) => { const st = await window.__lc.import('state.js'); (st.S.prefs.notifyCfg ||= {})[gid] = { level: 'all', muted: false, noEveryone: true }; st.savePrefs(); }, g.id);
+  await A.reload(); await A.waitForSelector('#rail .rail-wrap'); await sleep(1200);
+  const off = { m: await ments(A, g.id), badge: await gBadge() };
+  ok(!off.m && off.badge === '1','4b) @everyone desligado no servidor: recarregando, só o @cargo conta', off);
+  await A.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, geral.id); await sleep(800); await A.evaluate(() => window.__lc.go('@me')); await sleep(400); // lê o #geral
   // ---------- 5) Não perturbe e canal silenciado ----------
   await A.evaluate(async () => { window.__lc.S.me.status = 'dnd'; (await window.__lc.import('rail.js')).renderRail(); });
   await api(U.duda.token, 'POST', `/channels/${geral.id}/messages`, { content: `<@${U.ana.id}> ei` }); await sleep(1200);

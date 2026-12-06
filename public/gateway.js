@@ -283,9 +283,13 @@ export function onEvent(t, d) {
       for (const v of d.dm_voice || []) S.voice.set(v.user_id, v);
       for (const dm of d.dms) { S.dms.set(dm.id, dm); dm.recipients.forEach(u => S.users.set(u.id, u)); }
       // menções e respostas não lidas que o servidor contou (server/index.js buildReadyRaw): o número volta ao servidor na
-      // barra e o avatar de quem mencionou (rail.js), como chegando ao vivo. Canal com notificações em "Nada": sem número
+      // barra e o avatar de quem mencionou (rail.js), como chegando ao vivo. Canal com notificações em "Nada": sem número;
+      // @everyone/@here (u.everyone) só conta se a pessoa não desligou no servidor
       S.mentionFrom = {};
-      for (const [c, u] of Object.entries(S.unread || {})) if (u.mentions && notifPolicy(channelById(c)).level !== 'none') { S.mentions[c] = u.mentions; if (u.from?.length) S.mentionFrom[c] = u.from.slice(0, 4); }
+      for (const [c, u] of Object.entries(S.unread || {})) {
+        const pol = notifPolicy(channelById(c)), n = (u.mentions || 0) + (pol.noEveryone ? 0 : u.everyone || 0);
+        if (n && pol.level !== 'none') { S.mentions[c] = n; if (u.from?.length) S.mentionFrom[c] = u.from.slice(0, 4); }
+      }
       for (const r of d.relationships) { S.rels.set(r.user.id, r); S.users.set(r.user.id, r.user); }
       S.friendLosses = d.friend_losses || []; S.friendLosses.forEach(x => mergeUser(x.user)); noticeFriendLosses(S.friendLosses.filter(x => x.at > seenLoss()));
       setActivities(d.activities); // o servidor já filtrou pela privacidade (mesma regra dos eventos)

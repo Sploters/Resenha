@@ -892,13 +892,21 @@ function buildReadyRaw(uid, extra) {
   }
   // menções diretas e respostas ainda não lidas (tabela mentions), por canal: quantas e de quem, a mais recente primeiro.
   // A barra da esquerda mostra o avatar de quem mencionou (public/rail.js); antes, ao abrir o app, só se sabia que havia não
-  // lidas. Pelo índice (user_id, message_id): só as menções desta pessoa
-  for (const r of all(`SELECT m.channel_id c, m.author_id a, COUNT(*) n, MAX(m.id) l FROM mentions x JOIN messages m ON m.id=x.message_id
+  // lidas. Pelo índice (user_id, message_id): só as menções desta pessoa. Como ao vivo (public/gateway.js): n = menção
+  // direta, @cargo ou resposta (sempre contam); e = só @everyone/@here (o app desconta se a pessoa desligou no servidor);
+  // f = vira avatar só menção direta (<@id> no texto) ou resposta; @everyone e @cargo só contam o número (QA, #70)
+  const tag = `<@${uid}>`;
+  for (const r of all(`SELECT m.channel_id c, m.author_id a,
+      SUM(x.kind<>'everyone' OR instr(m.content, ?)>0) n, SUM(x.kind='everyone' AND instr(m.content, ?)=0) e,
+      MAX(CASE WHEN x.kind='reply' OR instr(m.content, ?)>0 THEN m.id END) f, MAX(m.id) l
+      FROM mentions x JOIN messages m ON m.id=x.message_id
       LEFT JOIN read_states rs ON rs.user_id=? AND rs.channel_id=m.channel_id
       WHERE x.user_id=? AND m.id > COALESCE(rs.last_id, '0') AND m.author_id<>? AND m.author_id NOT IN (SELECT value FROM json_each(?))
-      GROUP BY m.channel_id, m.author_id ORDER BY l DESC LIMIT 300`, uid, uid, uid, ign)) {
+      GROUP BY m.channel_id, m.author_id ORDER BY COALESCE(f, '0') DESC, l DESC LIMIT 300`, tag, tag, tag, uid, uid, uid, ign)) {
     const u = unread[r.c]; if (!u) continue; // canal que a pessoa não vê (ou sem não lidas)
-    u.mentions = (u.mentions || 0) + r.n; if ((u.from ||= []).length < 4) u.from.push(r.a);
+    if (r.n) u.mentions = (u.mentions || 0) + r.n;
+    if (r.e) u.everyone = (u.everyone || 0) + r.e;
+    if (r.f && (u.from ||= []).length < 4) u.from.push(r.a);
   }
   // quem mencionou num servidor grande pode não estar na lista de perfis (só parte dos membros vai): entra aqui
   const haveU = new Set(users.map(u => u.id)), missU = [...new Set(Object.values(unread).flatMap(u => u.from || []))].filter(id => !haveU.has(id));
