@@ -19,11 +19,14 @@ exports.default = async function afterPack(ctx) {
 // script abre com --no-sandbox; nos outros casos a sandbox fica ligada.
 const LAUNCHER = `#!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-if [ -n "$APPIMAGE" ] && { [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; }; then
+AD="$(readlink -f "$APPDIR" 2>/dev/null)"
+# só quando este script está dentro da montagem do AppImage (um .deb aberto a partir de um AppImage herda APPIMAGE)
+if [ -n "$APPIMAGE" ] && [ -n "$APPDIR" ] && [ -n "$AD" ] && case "$HERE/" in "$AD"/*) true;; *) false;; esac && { [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || [ "$(cat /proc/sys/kernel/unprivileged_userns_clone 2>/dev/null)" = 0 ]; }; then
   set -- --no-sandbox "$@"
 fi
 exec "$HERE/resenha-bin" "$@"
 `;
+exports.LAUNCHER = LAUNCHER; // scripts/appimage-unit-test.mjs
 function linuxLauncher(ctx) {
   const name = ctx.packager.executableName || 'resenha', exe = path.join(ctx.appOutDir, name), bin = path.join(ctx.appOutDir, 'resenha-bin');
   if (!fs.existsSync(exe) || fs.existsSync(bin)) return;

@@ -416,7 +416,7 @@ function createWindow(forceShow) {
   win.on('closed', stopLoadWatch);
   win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => {
     if (!isMain || code === -3 || url.startsWith('file:')) return;
-    if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }
+    if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); relaunchApp(); app.exit(0); return; }
     if (certMismatch && certMismatch === serverHost()) { certMismatch = ''; return showConnect(`O certificado de segurança de ${cfg.server} mudou. Se o servidor foi reinstalado ou o certificado foi trocado, confirme o endereço de novo; se não, alguém pode estar se passando pelo servidor.`); }
     if (!sameServer(url)) return showConnect(`Não foi possível carregar ${cfg.server} (${desc}).`);
     // DNS, tempo esgotado, sem rede…: confere antes de concluir (um tropeço recarrega; queda vira a tela própria)
@@ -718,7 +718,7 @@ ipcMain.handle('relaunch', () => {
   quitting = true;
   // reabre já atualizado; se o instalador não abrir (ou não conferir mais), reabre a versão atual em vez de só fechar
   if (update?.file && update.kind !== 'asar' && !updating && !portable) { updating = true; if (runInstaller(update.file, true)) { app.exit(0); return true; } updating = false; } // por diferença: o relaunch abaixo já abre a nova
-  app.relaunch(); app.exit(0); return true;
+  relaunchApp(); app.exit(0); return true;
 });
 ipcMain.handle('change-server', () => { showConnect(); return true; });
 // "Tentar de novo" da tela de queda (desktop/queda.html, arquivo local): confere de novo e, se o servidor responder, abre
@@ -800,7 +800,7 @@ ipcMain.handle('save-server', async (e, url) => {
     if (p.fp) cfg.certPins[p.host] = p.fp; else delete cfg.certPins[p.host];
     certMismatch = '';
     // o Chromium guarda o "recusado" do certificado anterior até fechar: reabre o app (troca de certificado é rara)
-    if (changed && certRefused.has(p.host)) { cfg.server = url; saveCfg(); log('certificado novo aceito; reabrindo'); app.relaunch(); app.exit(0); return true; }
+    if (changed && certRefused.has(p.host)) { cfg.server = url; saveCfg(); log('certificado novo aceito; reabrindo'); relaunchApp(); app.exit(0); return true; }
   }
   saveCfg(); trustedHosts.add(serverHost()); loadServer(); return true;
 });
@@ -935,7 +935,9 @@ const portable = !!process.env.PORTABLE_EXECUTABLE_DIR;
 // Linux: o AppImage é um arquivo só (process.env.APPIMAGE). A atualização grava o novo ao lado e renomeia por cima (troca
 // atômica, no mesmo disco); o app aberto segue rodando do arquivo antigo até fechar. Pasta sem permissão de escrita: não
 // atualiza (o app continua na versão atual). O .deb não passa por aqui (doCheckUpdate não procura).
-const LINUX = process.platform === 'linux', appImage = LINUX ? process.env.APPIMAGE || null : null;
+const LINUX = process.platform === 'linux', appImage = LINUX ? require('./appimage').currentAppImage() : null;
+// reabre o app; no AppImage o app.relaunch do Electron não volta (desktop/appimage.js relaunchAppImage)
+function relaunchApp() { if (appImage && require('./appimage').relaunchAppImage({ target: appImage, args: process.argv.slice(1), log })) return; app.relaunch(); }
 // iniciar com o computador: no Linux o Electron não faz (setLoginItemSettings é só Windows e macOS). O jeito dos desktops
 // de Linux (GNOME, Cinnamon, KDE, XFCE) é um atalho em ~/.config/autostart, abrindo o AppImage ou o script do .deb
 function setAutoStart(on) {
@@ -953,9 +955,8 @@ function swapAppImage(file, reopen) {
   if (!appImage || !require('./appimage').swapAppImage({ file, target: appImage, log })) return false;
   log('AppImage trocado pela versão', update?.version, appImage);
   if (update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
-  // reabre pelo AppImage novo (o Electron espera este processo fechar antes de abrir o outro: a trava de instância única
-  // não barra a reabertura)
-  if (reopen) app.relaunch({ execPath: appImage, args: process.argv.slice(1) });
+  // reabre pelo AppImage novo, depois que este processo fechar (a trava de instância única não barra a reabertura)
+  if (reopen) relaunchApp();
   return true;
 }
 // instalação silenciosa (sem janelas): /S = silencioso, --updated = atualização da instalação que já existe (mesmo
@@ -1055,7 +1056,7 @@ ipcMain.handle('install-update', async () => {
   updating = true;
   try {
     const file = update.file || await prepareUpdate();
-    if (update.kind === 'asar') { log('reiniciando na versão', update.version, '(por diferença)'); quitting = true; setTimeout(() => { app.relaunch(); app.exit(0); }, 300); return true; }
+    if (update.kind === 'asar') { log('reiniciando na versão', update.version, '(por diferença)'); quitting = true; setTimeout(() => { relaunchApp(); app.exit(0); }, 300); return true; }
     if (!runInstaller(file, true)) { updating = false; return false; } // instalador não abriu: o app continua aberto
     // a página mostra "Instalando…" por um instante; o instalador já está rodando e fecha o app se ele demorar
     quitting = true; setTimeout(() => app.quit(), 500); return true;
