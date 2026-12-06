@@ -8,7 +8,7 @@ exports.default = async function afterPack(ctx) {
     const p = path.join(ctx.appOutDir, f);
     if (fs.existsSync(p)) { const mb = (fs.statSync(p).size / 1048576).toFixed(1); fs.rmSync(p); console.log(`afterPack: ${f} removido (${mb} MB)`); }
   }
-  if (ctx.electronPlatformName === 'linux') linuxLauncher(ctx);
+  if (ctx.electronPlatformName === 'linux') { fixModes(ctx.appOutDir); linuxLauncher(ctx); }
 };
 
 // Linux: o executável "resenha" vira um script que abre o Electron (resenha-bin). Ubuntu 24.04 (e o Mint 22, base dele)
@@ -30,4 +30,16 @@ function linuxLauncher(ctx) {
   fs.renameSync(exe, bin);
   fs.writeFileSync(exe, LAUNCHER.replace(/\r/g, '').replace(/resenha-bin/g, path.basename(bin)), { mode: 0o755 });
   console.log(`afterPack: ${name} -> script que abre ${path.basename(bin)} (sandbox do Chromium no Ubuntu 24.04)`);
+}
+
+// Linux: o Electron baixado vem com arquivos graváveis por todos (0777/0666 na máquina do GitHub) e o .deb os instalava
+// assim em /opt/Resenha: qualquer usuário do computador poderia trocar o programa que os outros abrem. Pastas e
+// executáveis 755, o resto 644 (o chrome-sandbox o pacote ajusta ao instalar).
+function fixModes(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) { fs.chmodSync(p, 0o755); fixModes(p); continue; }
+    fs.chmodSync(p, fs.statSync(p).mode & 0o111 ? 0o755 : 0o644);
+  }
 }

@@ -41,6 +41,7 @@ if [ -n "$DEB" ]; then
   sudo apt-get install -y -qq "./$DEB" > /dev/null 2>&1 && ok "deb instalado pelo apt" || bad "apt não instalou o .deb"
   if sudo apparmor_status --enabled 2>/dev/null; then grep -q "resenha-bin" /etc/apparmor.d/resenha 2>/dev/null && ok "perfil do AppArmor instalado (libera a sandbox do Chromium no resenha-bin)" || bad "sem o perfil do AppArmor do Resenha"; else echo "  (AppArmor desligado nesta máquina)"; fi
   [ -f /usr/share/applications/resenha.desktop ] && grep -q '^Exec=/opt/Resenha/resenha' /usr/share/applications/resenha.desktop && ok "atalho no menu (resenha.desktop)" || bad "sem atalho no menu"
+  W=$(find /opt/Resenha -perm -o+w ! -type l 2>/dev/null | head -3); [ -z "$W" ] && ok "nenhum arquivo do app gravável por outros usuários" || bad "arquivos graváveis por todos em /opt/Resenha: $W"
   sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=1 2>/dev/null
   abre ".deb (user namespaces barrados)" não resenha
 fi
