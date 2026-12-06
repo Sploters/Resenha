@@ -51,6 +51,20 @@ try {
   await click(pa, '.rpg-setup .rpg-link', /Fica D&D/); await sleep(400);
   ok(!/Qual sistema/.test(await st(pa)), 'escolheu: a pergunta some');
 
+  // ---------- rolando como: sem ficha sai o nome de quem rola; "Mestre" só o mestre, escolhendo ----------
+  const asSel = (p) => p.$eval('.rpg-as', s => ({ v: s.value, opts: [...s.options].map(o => o.textContent), gm: s.classList.contains('gm') }));
+  const lastRoll = (p) => p.evaluate(() => document.querySelector('.rpg-side .rpg-log .rpg-li.roll .rpg-li-row')?.innerText || '');
+  const sb0 = await asSel(pb), sa0 = await asSel(pa);
+  ok(sb0.v === 'me' && sb0.opts.join() === 'beto', 'jogador sem ficha: rola com o próprio nome (sem a opção "Mestre")', sb0);
+  ok(sa0.v === 'me' && sa0.opts[0] === 'mestra' && sa0.opts.includes('Mestre (narrador)') && !sa0.gm, 'mestre: por padrão o próprio nome; "Mestre" é só uma opção', sa0);
+  await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-go'); await sleep(700);
+  ok(/beto/.test(await lastRoll(pa)) && !/Mestre/.test(await lastRoll(pa)), 'rolagem do jogador sem ficha sai com o nome dele', await lastRoll(pa));
+  await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
+  ok(/mestra/.test(await lastRoll(pb)), 'rolagem do mestre (padrão) sai com o nome dele', await lastRoll(pb));
+  await pa.select('.rpg-as', 'gm'); await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
+  ok(/Mestre/.test(await lastRoll(pb)) && (await asSel(pa)).gm && (await asSel(pb)).v === 'me', 'mestre escolhe "Mestre": sai como Mestre, o seletor fica destacado e o do jogador não muda', await lastRoll(pb));
+  await pa.select('.rpg-as', 'me'); await sleep(100);
+
   // ---------- ficha D&D pela janela ----------
   ok(await click(pb, '.rpgtile .rpg-player-h .btn', /Nova ficha/), 'botão "Nova ficha"');
   await sleep(300);
@@ -79,6 +93,9 @@ try {
   await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(700);
   const sa = await st(pa);
   ok(/Bruk/.test(sa) && /Meio-orc · Bárbaro · nível 1/.test(sa) && /Vida 14 \/ 14/.test(sa) && /faminto/.test(sa), 'mestra vê a ficha: raça, classe, vida 12+2', sa.slice(0, 300));
+  const sb1 = await asSel(pb), sa1 = await asSel(pa);
+  ok(sb1.opts.join() === 'Bruk' && sb1.v.startsWith('c:'), 'jogador com ficha: rola como o personagem', sb1);
+  ok(sa1.v === 'me' && sa1.opts.includes('Bruk'), 'mestre continua no próprio nome e pode escolher a ficha do jogador', sa1);
 
   // ---------- dados ----------
   await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-mbtn', /\+/); await click(pb, '.rpg-mbtn', /\+/);

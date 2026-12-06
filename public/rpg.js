@@ -167,8 +167,17 @@ const syncToggles = () => {
   if (!advBtns) return; advBtns.adv.classList.toggle('on', adv === 'adv'); advBtns.dis.classList.toggle('on', adv === 'dis'); secretBtn.classList.toggle('on', secret);
   secretBtn.textContent = isGM() ? 'Secreta' : 'Privada'; secretBtn.title = isGM() ? 'Só você (mestre) vê o resultado' : 'Só você e o mestre veem o resultado';
 };
-// quem rola: o mestre escolhe qualquer ficha ou inimigo; o jogador, uma das fichas dele
-function setAs(v) { rollAs = v; if (asSel) asSel.value = v; syncFxPrev(); const [k, id] = v.split(':'); if (k === 'c' && charOf(id)?.owner === me() && T.active[me()] !== id) send({ op: 'char.active', id }); }
+// quem rola: por padrão a ficha ativa da pessoa ou, sem ficha, ela mesma ('me', sai o apelido dela). O mestre também
+// escolhe qualquer ficha, inimigo ou "Mestre" ('gm', o narrador), só de propósito. A escolha é só desta tela e volta ao
+// padrão ao abrir a mesa de novo (rpgReset) ou se deixar de valer (ficha apagada, deixou de ser o mestre).
+function asChoices() {
+  const mine = myChars().map(c => ['c:' + c.id, c.name]), meOpt = ['me', who(me())];
+  const choices = isGM() ? [...mine, meOpt, ['gm', 'Mestre (narrador)'], ...T.chars.filter(c => c.owner !== me()).map(c => ['c:' + c.id, c.name]), ...T.foes.map(f => ['f:' + f.id, `${f.name} (inimigo)`])]
+    : mine.length ? mine : [meOpt];
+  const act = 'c:' + T.active[me()], def = mine.some(([v]) => v === act) ? act : mine[0]?.[0] || 'me';
+  return { choices, def };
+}
+function setAs(v) { rollAs = v; if (asSel) { asSel.value = v; asSel.classList.toggle('gm', v === 'gm'); } syncFxPrev(); const [k, id] = v.split(':'); if (k === 'c' && charOf(id)?.owner === me() && T.active[me()] !== id) send({ op: 'char.active', id }); }
 
 function diceChips(r) {
   return h('span.rpg-dice', r.parts.map((p, i) => [i || p.sign < 0 ? h('span.rpg-op', p.sign < 0 ? '−' : '+') : null,
@@ -708,12 +717,11 @@ function render() {
   const top = bodyEl.scrollTop, typed = keepTyped(bodyEl);
   bodyEl.replaceChildren(...[prompts(), tab === 'mestre' && gm ? tabGM() : tab === 'diario' ? tabJournal() : tabMesa()].flat(2).filter(Boolean)); bodyEl.scrollTop = top;
   typed();
-  // rolando como: o mestre escolhe qualquer um; o jogador, uma das fichas dele
-  const choices = gm ? [['', 'Mestre'], ...T.chars.map(c => ['c:' + c.id, c.name]), ...T.foes.map(f => ['f:' + f.id, `${f.name} (inimigo)`])] : myChars().map(c => ['c:' + c.id, c.name]);
-  if (!gm && (!rollAs || !choices.some(([v]) => v === rollAs))) rollAs = T.active[me()] ? 'c:' + T.active[me()] : '';
-  if (gm && rollAs && !choices.some(([v]) => v === rollAs)) rollAs = '';
-  asSel.replaceChildren(...(choices.length ? choices.map(([v, l]) => h('option', { value: v, selected: v === rollAs }, l)) : [h('option', { value: '' }, 'Sem ficha')]));
-  asSel.disabled = choices.length < 2;
+  // rolando como (asChoices): a ficha da pessoa ou o nome dela; "Mestre" só o mestre, escolhendo
+  const { choices, def } = asChoices();
+  if (!choices.some(([v]) => v === rollAs)) rollAs = def;
+  asSel.replaceChildren(...choices.map(([v, l]) => h('option', { value: v, selected: v === rollAs }, l)));
+  asSel.disabled = choices.length < 2; asSel.classList.toggle('gm', rollAs === 'gm');
   logTabs.forEach(b => b.classList.toggle('on', (b.dataset.all === '1') === logAll));
   sideLog.replaceChildren(...T.log.filter(e => logAll || e.kind === 'roll').slice(-40).reverse().map(logItem));
   if (!sideLog.childElementCount) sideLog.append(h('li.rpg-empty', 'Rolagens e o que acontece na mesa aparecem aqui.'));
