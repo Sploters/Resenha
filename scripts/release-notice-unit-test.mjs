@@ -26,7 +26,7 @@ const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'desktop-rel
 const job = block(yml, /^ {2}aviso-de-falha:\s*$/);
 ok(!!job, 'o workflow tem o job aviso-de-falha');
 const jobText = job ? job.lines.join('\n') : '';
-ok(/^ {4}needs: release$/m.test(jobText) && /^ {4}if: failure\(\)$/m.test(jobText), 'roda depois da release e só quando ela falha');
+ok(/^ {4}needs: \[release, linux\]$/m.test(jobText) && /^ {4}if: failure\(\)$/m.test(jobText), 'roda depois da release (Windows e Linux) e só quando alguma falha');
 const perms = job && block(job.lines, /^ {4}permissions:\s*$/);
 ok(perms && perms.lines.map(l => l.trim()).join(',') === 'issues: write', 'permissão do job: só issues: write', perms?.lines);
 ok(/^permissions: \{\}$/m.test(yml.join('\n')), 'o workflow não dá permissão nenhuma por padrão (cada job pede a sua)');

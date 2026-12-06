@@ -1,7 +1,7 @@
 // Mensagens do canal: carregar, desenhar, histórico em janela (corte do topo e do fim) e o elemento de cada mensagem.
 import { gifEl, isGifMessage } from './gifs.js';
 import { coverMedia, coverReason, freezeGif, isGifName } from './mediasafe.js';
-import { undoImportModal } from './importer.js';
+import { lazy } from './lazy.js';
 import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
@@ -27,6 +27,7 @@ import { impColor, deleteMenu, inviteCard, themeCard, reactionFace, appendAttach
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
 import { renderMembers } from './members.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- mensagens ----------
 // Canal aberto depois de reconectar: pede as mais novas. Se o que estava na tela já era o fim do canal, a lista nova
 // substitui (pega também edições e apagadas do meio-tempo); se a pessoa estava lendo mais acima, entram só as novas.
@@ -197,6 +198,13 @@ export function threadWatch(box) {
   }, { passive: true });
   return box;
 }
+// as fotos das últimas mensagens são o maior elemento da tela ao abrir o canal no fim (o LCP no celular): pedem na hora,
+// na frente das outras imagens, em vez de esperar o loading=lazy (que só pede depois do layout, junto com avatares e
+// capas). Só as 2 últimas; as de cima continuam preguiçosas (Lighthouse mobile, 2026-12-05: LCP de 11,4 s)
+function heroImgs(frag) {
+  const imgs = frag.querySelectorAll('.msg .mgrid img');
+  for (const im of [...imgs].slice(-2)) { im.fetchPriority = 'high'; im.loading = 'eager'; }
+}
 export function renderMessages(keepPos) {
   const box = $('#msgs'); if (!box) return;
   const ch = channelById(S.view.cid), list = S.messages.get(ch.id) || [];
@@ -209,9 +217,11 @@ export function renderMessages(keepPos) {
     if (m.id === nf && prev) frag.append(h('div.newsep', h('span', 'Novas')));
     frag.append(msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null)); prev = m;
   }
+  const stick = !(keepPos && !near);
+  if (stick) heroImgs(frag);
   box.replaceChildren(frag);
   if (S.pending.length) renderPending();
-  box.stick = !(keepPos && !near);
+  box.stick = stick;
   box.scrollTop = box.stick ? box.scrollHeight : old;
   if (ch.type === 11 && postTop === ch.id) { box.stick = false; box.scrollTop = 0; } // post aberto agora: fica no topo (o post) até a pessoa rolar ou comentar // post aberto agora: começa pelo post (como no Reddit), não pelo último comentário
 }
@@ -321,7 +331,7 @@ export function msgEl(m, prev) {
   const impName = m.imported?.n, a = impName ? { id: 'imp', display_name: impName, color: impColor(impName) } : user(m.author_id), col = impName ? null : roleColor(gid, m.author_id);
   const mentioned = m.mentions?.includes(S.me.id) || (m.content || '').includes(`<@${S.me.id}>`);
   if (m.type === 1) return h('div.msg.system', { 'data-mid': m.id }, h('span.arrow', icon(/^importou /.test(m.content) ? 'inbox' : /^platinou /.test(m.content) ? 'trophy' : 'arrowr', 18)), h('span', h('b', { style: { color: col || 'var(--header)' } }, nameOf(m.author_id, gid)), ' ' + m.content), h('span.ts', stamp(m.created_at)),
-    /^importou /.test(m.content) ? h('button.btn.link.sm', { onclick: () => undoImportModal(ch) }, 'Ver importações')
+    /^importou /.test(m.content) ? h('button.btn.link.sm', { onclick: () => importerMod.call('undoImportModal', ch) }, 'Ver importações')
       : h('button.btn.grey.wave', { onclick: () => tryApi('POST', `/channels/${m.channel_id}/messages`, { content: `👋 Bem-vindo(a), <@${m.author_id}>!` }) }, icon('smile', 18), 'Dar boas-vindas'));
   if (isIgnored(m.author_id) && !m._show && m.author_id !== S.me.id) return h('div.msg.flagged.ignored', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('eyeoff', 16),
     h('span', 'Mensagem ignorada'), h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));

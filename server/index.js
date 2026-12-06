@@ -349,6 +349,23 @@ function guildFull(gid, { users = true } = {}) {
 
 let eventsSvc = null; // server/events.js (montado mais abaixo)
 let onbSvc = null; // server/onboarding.js (montado mais abaixo)
+// vídeo do chat: largura e altura da capa (a miniatura <arquivo>.thumb.jpg) vão junto do anexo, só na resposta (o banco
+// não muda), para o chat reservar o espaço antes da capa chegar. Sem isso o <video> nascia com 300x150 e crescia quando a
+// capa chegava, empurrando o chat (CLS 0,62 no Lighthouse mobile de 2026-12-05). Lido do começo do JPEG, guardado em
+// memória; miniatura ainda não gerada (é feita no 1º pedido): tenta de novo depois de 1 min.
+const posterDims = new Map(); // arquivo -> { pw, ph } | { at }
+function withPosterSize(atts) {
+  for (const a of atts) {
+    const f = /^\/files\/([a-f0-9]{24}\.(?:mp4|webm))\//.exec(a?.url || '')?.[1]; if (!f) continue;
+    let d = posterDims.get(f);
+    if (!d || (d.at && Date.now() - d.at > 60e3)) {
+      const s = imageSize(path.join(UPLOAD_DIR, f + '.thumb.jpg')); d = s ? { pw: s.width, ph: s.height } : { at: Date.now() };
+      if (posterDims.size > 20000) posterDims.clear(); posterDims.set(f, d);
+    }
+    if (d.pw) { a.pw = d.pw; a.ph = d.ph; }
+  }
+  return atts;
+}
 function messageObj(m) {
   const rx = {};
   for (const r of all('SELECT emoji,user_id FROM reactions WHERE message_id=?', m.id)) (rx[r.emoji] ||= []).push(r.user_id);
@@ -358,7 +375,7 @@ function messageObj(m) {
     ...(m.spoiler_by ? { spoiler: true, spoiler_by_mod: m.spoiler_by !== m.author_id } : {}),
     ...(m.fwd ? { forwarded: JSON.parse(m.fwd) } : {}),
     ...(m.imp ? { imported: { ...JSON.parse(m.imp), batch: m.imp_batch } } : {}), // importada do Discord (server/importer.js)
-    attachments: JSON.parse(m.attachments || '[]'),
+    attachments: withPosterSize(JSON.parse(m.attachments || '[]')),
     reply: reply ? { id: reply.id, content: isE2ee(reply.content) ? reply.content : (reply.content || '').slice(0, 120), author: userPub(reply.author_id) } : (m.reply_to ? { id: m.reply_to, deleted: true } : null),
     reactions: Object.entries(rx).map(([emoji, users]) => ({ emoji, users })),
     ...((m.content || '').startsWith('📊') ? { poll: pollObj(get('SELECT * FROM polls WHERE message_id=?', m.id)) } : {}),
@@ -597,8 +614,8 @@ const core = {
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
-const { ipLimited } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
-mountSignup(app, { ...core, signup, site, ipLimited, isAdmin: (uid) => reportAdmin()?.id === uid });
+const { ipLimited, waitRes } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
+mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
@@ -1042,6 +1059,18 @@ const remote = createRemote({
   sendUser: (uid, type, d) => { const c = currentVoice(uid), st = c && voice.get(c).get(uid); if (st?.ws?.readyState === 1) send(st.ws, type, d); else dispatch([uid], type, d); },
 });
 function currentVoice(uid) { for (const [cid, m] of voice) if (m.has(uid)) return cid; return null; }
+// resumo do envio de quem transmite (painel Desempenho de quem assiste): só um objeto raso de valores simples e curtos
+// (texto até 100 caracteres, número, sim/não ou nulo; até 24 campos). O resto é descartado
+function flatInfo(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(o).slice(0, 24)) {
+    if (!/^[a-zA-Z0-9]{1,20}$/.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 100);
+    else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean' || v === null) out[k] = v;
+  }
+  return out;
+}
 // A conexão em tempo real de quem está na sala caiu. A voz e a transmissão NÃO passam por ela (vão direto ao SFU, por
 // UDP) e seguem funcionando: a pessoa fica na sala por VOICE_GRACE_MS esperando a conexão nova pedir VOICE_RESUME. Antes
 // saía na hora: para os outros ela sumia e voltava (voz cortada, transmissão encerrada), mesmo que a queda durasse 1 s.
@@ -1090,6 +1119,7 @@ const WS_RATE = {
   VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
   TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_WHISPER: [4, 12], VOICE_TEAM: [4, 12], VOICE_HAND: [2, 10], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
   REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], WATCH: [12, 40],
+  PERF_HOST_ASK: [1, 4], PERF_HOST: [4, 12],
 };
 const WS_ALL = [300, 600];
 // tipos em que só importa o último valor: passando do limite, o último pedido é guardado e aplicado depois (o estado
@@ -1292,6 +1322,15 @@ wss.on('connection', (ws) => {
           if (d.watching) set.add(uid); else set.delete(uid);
           if (set.size) watchers.set(k, set); else watchers.delete(k);
           pushViewers(c, target);
+          break;
+        }
+        case 'PERF_HOST_ASK': case 'PERF_HOST': { // painel Desempenho de quem assiste: pede (ASK) e manda o resumo do envio de quem transmite
+          const c = currentVoice(uid); if (!c) return;
+          const room = voice.get(c), other = String(d.to || '');
+          if (other === uid || !room.has(other) || room.get(uid).ws !== ws) return; // os dois na mesma sala, deste aparelho
+          if (msg.t === 'PERF_HOST_ASK') { if (room.get(other).screen && !otherTeam(room.get(uid), room.get(other))) send(room.get(other).ws, 'PERF_HOST_ASK', { from: uid }); break; }
+          const h = room.get(uid).screen ? flatInfo(d.h) : null; // só quem está transmitindo manda
+          if (h) send(room.get(other).ws, 'PERF_HOST', { from: uid, h });
           break;
         }
         case 'ROOM_ACT': { // abre/fecha a lousa ou o editor de código para a sala toda

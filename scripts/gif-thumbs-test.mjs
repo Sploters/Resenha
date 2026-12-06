@@ -1,8 +1,10 @@
 // GIF no tamanho em que aparece (server/thumbs.js gifRoute + public/util.js imgUrl): WebP ANIMADO menor que o original.
-// - antes de ficar pronto, /thumbs/<id>.gif?s=… vai para o original com 302 sem cache (ninguém espera a conversão);
+// - antes de ficar pronto, /thumbs/<id>.gif?s=… responde o próprio original, sem cache e sem redirecionar (ninguém espera
+//   a conversão; o redirecionamento tirava a página do cache de voltar do navegador);
 // - depois, responde o WebP animado (mais de um quadro, em loop), menor que o GIF, com cache longo;
 // - o tamanho pedido cai no degrau certo (s=100 → 128 px);
-// - GIF minúsculo: depois de processado deixa o 302 (se o WebP não ficar menor, 301 para o original, sem converter de novo).
+// - GIF minúsculo: depois de processado sai do "sem cache" (se o WebP não ficar menor, o original com cache longo, sem
+//   converter de novo).
 // Sem navegador. Uso: node scripts/gif-thumbs-test.mjs   (PORT=3439; precisa do ffmpeg)
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,8 +29,9 @@ try {
   ok(!!id, 'GIF enviado', up.url);
   const u = `${BASE}/thumbs/${id}?s=100`;
   const first = await fetch(u, { redirect: 'manual' });
-  ok(first.status === 302 && /\/files\/[a-f0-9]{24}\.gif\//.test(first.headers.get('location') || '') && /no-store/.test(first.headers.get('cache-control') || ''), 'ainda não pronto: 302 sem cache para o original', { status: first.status, loc: first.headers.get('location') });
-  const done = await until(async () => { const x = await fetch(u, { redirect: 'manual' }); return x.status === 200 ? x : null; }, 60000);
+  const firstBody = Buffer.from(await first.arrayBuffer());
+  ok(first.status === 200 && first.headers.get('content-type') === 'image/gif' && firstBody.length === fs.statSync(GIFF).size && /no-store/.test(first.headers.get('cache-control') || '') && /sandbox/.test(first.headers.get('content-security-policy') || ''), 'ainda não pronto: o original aqui mesmo, sem cache e sem redirecionar', { status: first.status, type: first.headers.get('content-type'), loc: first.headers.get('location') });
+  const done = await until(async () => { const x = await fetch(u, { redirect: 'manual' }); return x.status === 200 && x.headers.get('content-type') === 'image/webp' ? x : null; }, 60000);
   ok(!!done, 'depois de convertido: 200');
   if (done) {
     const buf = Buffer.from(await done.arrayBuffer()), src = fs.statSync(GIFF).size;
@@ -51,8 +54,8 @@ try {
   const up2 = await upload(r.token, TINY), id2 = /\/files\/([a-f0-9]{24}\.gif)\//.exec(up2.url || '')?.[1];
   const u2 = `${BASE}/thumbs/${id2}?s=64`;
   await fetch(u2, { redirect: 'manual' });
-  const fin = await until(async () => { const x = await fetch(u2, { redirect: 'manual' }); return x.status !== 302 ? x : null; }, 30000);
-  ok(!!fin && (fin.status === 200 || (fin.status === 301 && /\/files\//.test(fin.headers.get('location') || ''))), 'GIF minúsculo: depois de processado sai do 302 (WebP, ou 301 para o original se não compensar)', fin?.status);
+  const fin = await until(async () => { const x = await fetch(u2, { redirect: 'manual' }); return !/no-store/.test(x.headers.get('cache-control') || '') ? x : null; }, 30000);
+  ok(!!fin && fin.status === 200 && /immutable/.test(fin.headers.get('cache-control') || '') && /^image\/(webp|gif)$/.test(fin.headers.get('content-type') || ''), 'GIF minúsculo: depois de processado, cache longo (WebP, ou o original se não compensar), sem redirecionar', { status: fin?.status, type: fin?.headers.get('content-type') });
   const gone = await fetch(`${BASE}/thumbs/${'0'.repeat(24)}.gif?s=64`, { redirect: 'manual' });
   ok(gone.status === 404, 'GIF que não existe: 404', gone.status);
 } catch (e) { ok(false, 'erro: ' + e.message); }

@@ -1,6 +1,6 @@
 // Menus e configurações de canal: criar, duplicar, sincronizar permissões e editar.
 import { openMyMessages } from './mymessages.js';
-import { importModal } from './importer.js';
+import { lazy } from './lazy.js';
 import { h, icon, publicOrigin } from './util.js';
 import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, MUTE_TIMES, muteValue, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
 import { chName } from './chnames.js';
@@ -16,6 +16,7 @@ import { openInNewTab } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
 import { SLOW_STEPS, slowLabel } from './slowmode.js';
 import { isPhone } from './phone.js';
+const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
 export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
 // Categoria como pasta: cor, ícone (emoji) e quais canais ficam dentro dela. Devolve { el, patch(), applyKids(catId) }:
@@ -99,7 +100,7 @@ export function channelMenu(e, g, c) {
     can(g.id, PERM.MANAGE_CHANNELS) && can(g.id, PERM.MANAGE_ROLES) && c.type === 4 && g.channels.some(k => k.parent_id === c.id && k.perm_sync === 0) && { label: 'Sincronizar canais com a categoria', hint: 'Os canais com permissões próprias voltam a seguir a categoria', fn: () => syncChildren(g, c) },
     canInvite(g) && { label: 'Convidar pessoas', fn: () => inviteModal(g) },
     isChatCh(c) && { label: 'Apagar minhas mensagens aqui…', fn: () => openMyMessages({ places: [c.id], title: '#' + chName(c) }) },
-    isChatCh(c) && can(g.id, PERM.MANAGE_CHANNELS) && { label: 'Importar conversa do Discord…', fn: () => importModal(c) },
+    isChatCh(c) && can(g.id, PERM.MANAGE_CHANNELS) && { label: 'Importar conversa do Discord…', fn: () => importerMod.call('importModal', c) },
     S.prefs.devMode && { label: 'Copiar ID do canal', fn: () => navigator.clipboard?.writeText(c.id) },
     can(g.id, PERM.MANAGE_CHANNELS) && '-',
     can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Excluir categoria' : 'Excluir canal', hint: c.type === 4 ? 'Os canais dela ficam sem categoria' : null, danger: true, fn: async () => { if (await confirmBox(`Excluir ${c.name}`, 'Isto não pode ser desfeito.', 'Excluir')) tryApi('DELETE', `/channels/${c.id}`); } },

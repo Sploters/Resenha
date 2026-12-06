@@ -4,9 +4,10 @@
 // turma (GET /api/guilds/:id/suggestions): parecidos com o que a galera mais joga e em alta na Steam.
 import { h, icon, avatar } from './util.js';
 import { S, tryApi, modal } from './state.js';
-import { openClip } from './clipsgallery.js';
+import { lazy } from './lazy.js';
 import { openNight } from './nights.js';
 import { peopleModal } from './games.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
 const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
 const nm = (id) => (id === S.me?.id ? 'Você' : uOf(id).display_name || uOf(id).username);
@@ -51,7 +52,7 @@ function cards(r, sug) {
   if (g.messages) out.push(card('No chat', `${num(g.messages)} mensagens`, g.top_emoji && h('p.rt-p', `A reação ${of}: `, h('span.rt-emoji', g.top_emoji.emoji), ` (${num(g.top_emoji.n)} vezes)`)));
   if (g.top_message) out.push(card(`A mensagem ${of}`, null, h('blockquote.rt-quote', `“${g.top_message.content}”`), h('p.rt-p', `— ${nm(g.top_message.author_id)}, ${date(g.top_message.created_at)} · ${g.top_message.reactions} reações`)));
   if (g.top_pearl) out.push(card(`A pérola ${of}${g.pearls > 1 ? ` (de ${g.pearls})` : ''}`, null, h('blockquote.rt-quote', `“${g.top_pearl.content}”`), h('p.rt-p', `— ${nm(g.top_pearl.author_id)}, ${date(g.top_pearl.created_at)}`)));
-  if (g.top_clip) out.push(card(`O clipe ${of}${g.clips > 1 ? ` (de ${g.clips})` : ''}`, g.top_clip.title || 'Clipe', h('p.rt-p', `de ${nm(g.top_clip.author_id)}${g.top_clip.streamer_id && g.top_clip.streamer_id !== g.top_clip.author_id ? `, na tela de ${nm(g.top_clip.streamer_id)}` : ''} · ${g.top_clip.likes} curtidas`), h('button.btn.green', { onclick: () => openClip(g.top_clip.id) }, icon('play', 16), 'Assistir')));
+  if (g.top_clip) out.push(card(`O clipe ${of}${g.clips > 1 ? ` (de ${g.clips})` : ''}`, g.top_clip.title || 'Clipe', h('p.rt-p', `de ${nm(g.top_clip.author_id)}${g.top_clip.streamer_id && g.top_clip.streamer_id !== g.top_clip.author_id ? `, na tela de ${nm(g.top_clip.streamer_id)}` : ''} · ${g.top_clip.likes} curtidas`), h('button.btn.green', { onclick: () => clipsMod.call('openClip', g.top_clip.id) }, icon('play', 16), 'Assistir')));
   if (m.nights || m.messages || m.clips) out.push(card(`${P.my} (só você vê)`, m.nights ? `${m.nights} ${m.nights === 1 ? 'noite' : 'noites'} com a turma` : `${num(m.messages)} mensagens`,
     h('ul.rt-list', ...[
       m.secs > 0 && h('li', `${hours(m.secs)} em sala de voz`),

@@ -416,7 +416,7 @@ function createWindow(forceShow) {
   win.on('closed', stopLoadWatch);
   win.webContents.on('did-fail-load', (_e, code, desc, url, isMain) => {
     if (!isMain || code === -3 || url.startsWith('file:')) return;
-    if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); app.relaunch(); app.exit(0); return; }
+    if (pinnedIp && srvHost === serverHost()) { log('endereço guardado falhou', pinnedIp, desc, '- reabrindo sem ele'); delete cfg.serverIp; saveCfg(); relaunchApp(); app.exit(0); return; }
     if (certMismatch && certMismatch === serverHost()) { certMismatch = ''; return showConnect(`O certificado de segurança de ${cfg.server} mudou. Se o servidor foi reinstalado ou o certificado foi trocado, confirme o endereço de novo; se não, alguém pode estar se passando pelo servidor.`); }
     if (!sameServer(url)) return showConnect(`Não foi possível carregar ${cfg.server} (${desc}).`);
     // DNS, tempo esgotado, sem rede…: confere antes de concluir (um tropeço recarrega; queda vira a tela própria)
@@ -699,7 +699,7 @@ ipcMain.handle('set-settings', (_e, patch) => {
   if (patch.devicePrefs && typeof patch.devicePrefs === 'object' && JSON.stringify(patch.devicePrefs).length < 20000) cfg.devicePrefs = patch.devicePrefs;
   if ('cacheLimitMB' in patch) cfg.cacheLimitMB = Math.max(0, Math.min(65536, Math.round(+patch.cacheLimitMB || 0)));
   if ('hotkeyMute' in patch || 'hotkeyDeafen' in patch || 'hotkeyClip' in patch || 'hotkeyShare' in patch) registerHotkeys();
-  if ('autoStart' in patch) app.setLoginItemSettings({ openAtLogin: cfg.autoStart, args: ['--hidden'] });
+  if ('autoStart' in patch) setAutoStart(cfg.autoStart);
   if ('globalHotkeys' in patch) { registerHotkeys(); applyPtt(); }
   saveCfg(); return true;
 });
@@ -718,7 +718,7 @@ ipcMain.handle('relaunch', () => {
   quitting = true;
   // reabre já atualizado; se o instalador não abrir (ou não conferir mais), reabre a versão atual em vez de só fechar
   if (update?.file && update.kind !== 'asar' && !updating && !portable) { updating = true; if (runInstaller(update.file, true)) { app.exit(0); return true; } updating = false; } // por diferença: o relaunch abaixo já abre a nova
-  app.relaunch(); app.exit(0); return true;
+  relaunchApp(); app.exit(0); return true;
 });
 ipcMain.handle('change-server', () => { showConnect(); return true; });
 // "Tentar de novo" da tela de queda (desktop/queda.html, arquivo local): confere de novo e, se o servidor responder, abre
@@ -800,7 +800,7 @@ ipcMain.handle('save-server', async (e, url) => {
     if (p.fp) cfg.certPins[p.host] = p.fp; else delete cfg.certPins[p.host];
     certMismatch = '';
     // o Chromium guarda o "recusado" do certificado anterior até fechar: reabre o app (troca de certificado é rara)
-    if (changed && certRefused.has(p.host)) { cfg.server = url; saveCfg(); log('certificado novo aceito; reabrindo'); app.relaunch(); app.exit(0); return true; }
+    if (changed && certRefused.has(p.host)) { cfg.server = url; saveCfg(); log('certificado novo aceito; reabrindo'); relaunchApp(); app.exit(0); return true; }
   }
   saveCfg(); trustedHosts.add(serverHost()); loadServer(); return true;
 });
@@ -851,8 +851,11 @@ let checking = null;
 function checkUpdate() { return (checking ||= doCheckUpdate().finally(() => { checking = null; })); }
 async function doCheckUpdate() {
   let found = null;
+  // Linux: só o AppImage se atualiza sozinho, direto pelo GitHub (o servidor só oferece o instalador do Windows); o .deb
+  // não procura (a versão nova vem pelo pacote novo)
+  if (LINUX && !appImage) return;
   // servidor só por HTTPS: num servidor http:// o app procura direto no GitHub
-  if (cfg.server && isHttps(cfg.server)) {
+  if (!LINUX && cfg.server && isHttps(cfg.server)) {
     const r = await getJson(new URL('/api/desktop/update', cfg.server).href);
     if (r?.version && r.url) found = { version: String(r.version), url: new URL(r.url, cfg.server).href, name: r.name || `Resenha-Setup-${r.version}.exe`, signature: r.signature || null };
     // só o app.asar (atualização por diferença), quando o servidor oferece: desktop/overlay.js
@@ -860,11 +863,11 @@ async function doCheckUpdate() {
   } else if (cfg.server) log('atualização: o servidor não é HTTPS; procurando direto no GitHub');
   // GitHub: a API e, se ela não responder (403 do limite por IP), a página de releases + download direto (desktop/ghupdate.js).
   // A assinatura é conferida igual nos dois caminhos (prepareUpdate)
-  if (!found) found = await ghUpd.findGithubUpdate({ repo: REPO, getJson, getLocation, log });
+  if (!found) found = await ghUpd.findGithubUpdate({ repo: REPO, getJson, getLocation, log, kind: LINUX ? 'appimage' : 'setup' });
   if (found && !/^\d+\.\d+\.\d+$/.test(found.version)) return;
   // o nome do arquivo vem de fora: só o formato esperado (vai para a pasta temporária e é executado)
   // e tem de ser o desta versão (Resenha-Setup-<versão>.exe): sem barra, "..", nem outro nome
-  if (found && found.name !== `Resenha-Setup-${found.version}.exe`) { log('atualização: nome de arquivo inesperado', String(found.name).slice(0, 80)); return; }
+  if (found && found.name !== (LINUX ? ghUpd.appImageName(found.version) : `Resenha-Setup-${found.version}.exe`)) { log('atualização: nome de arquivo inesperado', String(found.name).slice(0, 80)); return; }
   if (!found || !newer(found.version, appVersion())) return;
   if (update?.version === found.version) return; // já encontrada (e baixada ou baixando)
   update = found;
@@ -929,6 +932,33 @@ function prepareUpdate() {
 // versão portátil (um .exe solto, sem instalação): o instalador silencioso criaria uma instalação, então abre o
 // instalador normal como antes
 const portable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+// Linux: o AppImage é um arquivo só (process.env.APPIMAGE). A atualização grava o novo ao lado e renomeia por cima (troca
+// atômica, no mesmo disco); o app aberto segue rodando do arquivo antigo até fechar. Pasta sem permissão de escrita: não
+// atualiza (o app continua na versão atual). O .deb não passa por aqui (doCheckUpdate não procura).
+const LINUX = process.platform === 'linux', appImage = LINUX ? require('./appimage').currentAppImage() : null;
+// reabre o app; no AppImage o app.relaunch do Electron não volta (desktop/appimage.js relaunchAppImage)
+function relaunchApp() { if (appImage && require('./appimage').relaunchAppImage({ target: appImage, args: process.argv.slice(1), log })) return; app.relaunch(); }
+// iniciar com o computador: no Linux o Electron não faz (setLoginItemSettings é só Windows e macOS). O jeito dos desktops
+// de Linux (GNOME, Cinnamon, KDE, XFCE) é um atalho em ~/.config/autostart, abrindo o AppImage ou o script do .deb
+function setAutoStart(on) {
+  if (!LINUX) return app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  const f = path.join(app.getPath('appData'), 'autostart', 'resenha.desktop');
+  try {
+    if (!on) return fs.rmSync(f, { force: true });
+    const exe = appImage || path.join(path.dirname(process.execPath), 'resenha');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    const q = exe.replace(/["`$\\]/g, '\\$&'); // aspas, crase, $ e barra escapados (regra do .desktop dentro de aspas)
+    fs.writeFileSync(f, ['[Desktop Entry]', 'Type=Application', 'Name=Resenha', `Exec="${q}" --hidden`, 'Icon=resenha', 'Terminal=false', 'X-GNOME-Autostart-enabled=true', ''].join('\n'));
+  } catch (e) { log('iniciar com o computador: não deu', e.message); }
+}
+function swapAppImage(file, reopen) {
+  if (!appImage || !require('./appimage').swapAppImage({ file, target: appImage, log })) return false;
+  log('AppImage trocado pela versão', update?.version, appImage);
+  if (update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
+  // reabre pelo AppImage novo, depois que este processo fechar (a trava de instância única não barra a reabertura)
+  if (reopen) relaunchApp();
+  return true;
+}
 // instalação silenciosa (sem janelas): /S = silencioso, --updated = atualização da instalação que já existe (mesmo
 // lugar, atalhos e dados), --force-run = abre o app de novo quando termina
 // Instala a versão nova: o app abre o instalador DIRETO (o jeito que sempre funcionou) e só então fecha.
@@ -949,6 +979,7 @@ function runInstaller(file, reopen, quiet = false) {
       return false;
     }
   }
+  if (LINUX) return swapAppImage(file, reopen);
   const args = portable ? [] : ['/S', '--updated', ...(reopen ? ['--force-run'] : [])];
   log('instalando atualização', update?.version, args.join(' '), file);
   if (!portable && update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
@@ -1025,7 +1056,7 @@ ipcMain.handle('install-update', async () => {
   updating = true;
   try {
     const file = update.file || await prepareUpdate();
-    if (update.kind === 'asar') { log('reiniciando na versão', update.version, '(por diferença)'); quitting = true; setTimeout(() => { app.relaunch(); app.exit(0); }, 300); return true; }
+    if (update.kind === 'asar') { log('reiniciando na versão', update.version, '(por diferença)'); quitting = true; setTimeout(() => { relaunchApp(); app.exit(0); }, 300); return true; }
     if (!runInstaller(file, true)) { updating = false; return false; } // instalador não abriu: o app continua aberto
     // a página mostra "Instalando…" por um instante; o instalador já está rodando e fecha o app se ele demorar
     quitting = true; setTimeout(() => app.quit(), 500); return true;
@@ -1083,7 +1114,8 @@ function installReadyOnStart() {
 app.whenReady().then(() => {
   if (installReadyOnStart()) return;
   // iniciar com o Windows: a entrada antiga no registro tinha o id antigo; apaga e recria com o novo
-  try { app.setLoginItemSettings({ openAtLogin: false, name: OLD_ID }); if (cfg.autoStart) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { }
+  if (LINUX) { if (cfg.autoStart) setAutoStart(true); } // regrava: o AppImage pode ter mudado de pasta
+  else try { app.setLoginItemSettings({ openAtLogin: false, name: OLD_ID }); if (cfg.autoStart) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { }
   log('abertura', ms(), 'ms: Electron pronto');
   // a janela principal abre na hora (fundo escuro + barra) e a página começa a carregar já; sem a janelinha
   // "Iniciando…" no meio (era uma janela a mais para criar antes da principal). O resto vem depois.

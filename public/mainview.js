@@ -10,9 +10,8 @@ import { peekDiscoverTab } from './gamestabs.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
 import { playTogetherBtn } from './playtogether.js';
-import { renderFiles, releaseFiles } from './files.js';
+import { lazy } from './lazy.js';
 import { renderForum, paintLocked, forumOfPost } from './forum.js';
-import { renderClips, releaseClips } from './clipsgallery.js';
 import { profileCard } from './card.js';
 import { convoState, safetyModal, unlockModal, setupModal, isVerified, keyChangedSinceVerify } from './e2ee.js';
 import { voice, live, whenLive, $, mergeUser, detached } from './gateway.js';
@@ -28,6 +27,8 @@ import { renderHome } from './home.js';
 import { releaseStage, renderVoiceUI } from './stage.js';
 import { canCallOnWhatsApp, callOnWhatsApp } from './whatsapp.js';
 import { isPhone } from './phone.js';
+const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
 let discoverMod = null;
 const renderRadar = (main) => { main.replaceChildren(screenSkeleton('Radar')); return import('./radar.js').then(m => { if (S.view.kind === 'radar') m.renderRadar(main); }); }; // aba Radar da seção Jogos (scouting do Clash)
 const renderTrophies = (main) => { main.replaceChildren(screenSkeleton('Conquistas')); return import('./achievements.js').then(m => { if (S.view.kind === 'trophies') m.renderTrophies(main); }); }; // aba Conquistas da seção Jogos
@@ -42,7 +43,7 @@ const renderDiscover = (main) => { main.replaceChildren(screenSkeleton('Descobri
 // guardados, e o palco de chamada antigo pelo ResizeObserver (observedStage, que segurava junto o chat e o compositor).
 function releaseOldScreens() {
   releaseMembers();
-  discoverMod?.release(); releaseClips(); releaseFiles();
+  discoverMod?.release(); clipsMod.ifLoaded('releaseClips'); filesMod.ifLoaded('releaseFiles');
   if (S.redrawHome && !document.getElementById('home')) S.redrawHome = null;
   if (!document.getElementById('actfeed')) { S.redrawFeed = null; clearInterval(S.feedClock); S.feedClock = null; } // o relógio de 30 s do "Ativo agora" segurava o painel até o próximo tique
   releaseStage();
@@ -60,16 +61,22 @@ export function renderCallBar() { // mostra/oculta o palco de chamada nas DMs
 export const renderHomeIfHome = () => { if (S.view.kind === 'home') renderMain(); };
 export let openedPost = null, postTop = null; // post de fórum aberto agora: a primeira vez rola para o topo (o post)
 export const freePostTop = () => { postTop = null; };
+// tela carregada só quando aberta (lazy.js): esqueleto enquanto chega; trocou de tela no meio, não desenha
+const lazyScreen = (main, mod, kind, title, draw) => {
+  if (mod.m) return draw(mod.m);
+  main.replaceChildren(screenSkeleton(title));
+  return mod.load().then((m) => { if (S.view.kind === kind && main.isConnected) draw(m); }, () => main.replaceChildren(h('div.empty', { style: { margin: 'auto' } }, h('p', 'Não deu para abrir agora. Confira a conexão.'))));
+};
 export function renderMain() {
   const main = $('#main'); if (!main) return;
   const v = S.view;
   setTimeout(releaseOldScreens); // depois de trocar a tela: solta o que guardava a tela anterior
   if (v.kind === 'home') return renderHome(main);
   if (v.kind === 'welcome') return renderWelcome(main, v.gid);
-  if (v.kind === 'clips') return renderClips(main, v.gid);
+  if (v.kind === 'clips') return lazyScreen(main, clipsMod, 'clips', 'Clipes', (m) => m.renderClips(main, S.view.gid));
   if (v.kind === 'wishlist') return renderGuildWishlist(main, v.gid);
   if (v.kind === 'events') return renderGuildEvents(main, v.gid);
-  if (v.kind === 'files') return renderFiles(main, v.dm ? { dm: v.dm } : { gid: v.gid });
+  if (v.kind === 'files') return lazyScreen(main, filesMod, 'files', 'Arquivos', (m) => m.renderFiles(main, S.view.dm ? { dm: S.view.dm } : { gid: S.view.gid }));
   if (v.kind === 'lfg') return renderLfg(main);
   if (v.kind === 'discover') return renderDiscover(main);
   if (v.kind === 'trophies') return renderTrophies(main);

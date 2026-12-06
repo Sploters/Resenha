@@ -59,6 +59,11 @@ export function passwordProblem(pw, username = '') {
 // contam só para aquele aparelho (mesma espera crescente da conta + IP) e não valem os limites acima. Sem isso, quem
 // errasse 60 vezes de IPs diferentes travava o dono por 15 min, e pela VPN (todo mundo com o mesmo IP, o do Docker)
 // bastavam 30 erradas de qualquer pessoa para travar o login de todos.
+// IP conhecido da conta (onde ela entrou com a senha certa nos últimos OKIP_TTL): ali também não valem o teto da conta
+// inteira nem o limite do IP; fica a espera crescente de conta + IP (a mesma de qualquer um naquele IP). Cobre o aparelho
+// ou navegador novo do dono num lugar onde ele já entrou, sem o código do aparelho. Em memória, como as esperas.
+// O aviso de espera lembra o "Entrar com QR Code" (server/qrlogin.js), que não passa por estas esperas: o celular já logado aprova.
+// Diz "no computador": em tela estreita (até 830 px, public/extra2.css) a tela de entrar não mostra o botão do QR Code.
 const ACCT_FREE = 5, ACCT_BASE = 30e3, ACCT_MAX = 15 * 60e3, ACCT_WINDOW = 60 * 60e3;
 const ACCT_ALL = 60, ACCT_ALL_LOCK = 15 * 60e3;
 const IP_MAX = 30, IP_WINDOW = 15 * 60e3, IP_LOCK = 15 * 60e3;
@@ -66,12 +71,15 @@ const acct = new Map(); // `${nome}\n${ip}` -> { n, last, until }
 const acctAll = new Map(); // nome -> { at: [tempos], until }
 const ipf = new Map(); // ip -> { at: [tempos], until }
 const devf = new Map(); // aparelho -> { n, last, until }
+const OKIP_TTL = 30 * DAY;
+const okIp = new Map(); // `${nome}\n${ip}` -> última entrada com a senha certa
 const fmtWait = (ms) => ms >= 60e3 ? `${Math.ceil(ms / 60e3)} min` : `${Math.ceil(ms / 1e3)} s`;
 const ak = (ip, username) => norm(username) + '\n' + ip;
 // antes de conferir a senha: devolve a mensagem de espera ou null (a mesma para qualquer motivo)
 export function loginBlocked(ip, username, dev) {
-  const now = Date.now(), until = dev ? devf.get(dev)?.until || 0 : Math.max(ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, acctAll.get(norm(username))?.until || 0);
-  return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}.` : null;
+  const now = Date.now(), known = now - (okIp.get(ak(ip, username)) || 0) < OKIP_TTL;
+  const until = dev ? devf.get(dev)?.until || 0 : Math.max(known ? 0 : ipf.get(ip)?.until || 0, acct.get(ak(ip, username))?.until || 0, known ? 0 : acctAll.get(norm(username))?.until || 0);
+  return until > now ? `Muitas tentativas erradas. Tente de novo em ${fmtWait(until - now)}. Já entrou no celular? No computador, use "Entrar com QR Code".` : null;
 }
 const bump = (m, k, now, window, max, lock) => {
   const x = m.get(k) || { at: [], until: 0 }; x.at = x.at.filter(t => now - t < window); x.at.push(now);
@@ -90,14 +98,15 @@ export function loginFailed(ip, username, dev) {
   bump(acctAll, norm(username), now, ACCT_WINDOW, ACCT_ALL, ACCT_ALL_LOCK);
   bump(ipf, ip, now, IP_WINDOW, IP_MAX, IP_LOCK);
 }
-export function loginOk(ip, username, dev) { if (dev) devf.delete(dev); else acct.delete(ak(ip, username)); }
+export function loginOk(ip, username, dev) { if (dev) devf.delete(dev); else acct.delete(ak(ip, username)); okIp.set(ak(ip, username), Date.now()); }
 setInterval(() => {
   const now = Date.now();
   for (const m of [acct, devf]) for (const [k, a] of m) if (now - a.last > ACCT_WINDOW && a.until < now) m.delete(k);
   for (const [k, i] of ipf) if (i.until < now && !i.at.some(t => now - t < IP_WINDOW)) ipf.delete(k);
   for (const [k, i] of acctAll) if (i.until < now && !i.at.some(t => now - t < ACCT_WINDOW)) acctAll.delete(k);
+  for (const [k, t] of okIp) if (now - t > OKIP_TTL) okIp.delete(k);
 }, 600e3).unref();
-export const _loginState = { acct, acctAll, ipf, devf }; // para os testes
+export const _loginState = { acct, acctAll, ipf, devf, okIp }; // para os testes
 
 // ---- sessões ----
 export function initSessions({ db, all, get, run, onRevoke }) {

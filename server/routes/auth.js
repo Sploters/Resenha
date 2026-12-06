@@ -18,17 +18,20 @@ export function mountAuth(app, d) {
   // tentativas por IP: o scrypt da senha trava o servidor ~50 ms por chamada; sem limite, alguém podia testar senhas sem parar
   // (força bruta) ou derrubar a voz/chat de todos só mandando logins. Login: 10 por minuto por IP + conta (a turma atrás do
   // mesmo IP, ex.: proxy do Docker, não se bloqueia entre si). Registro: 20 contas por hora por IP.
+  // passou do limite: devolve quantos segundos faltam para liberar (a tentativa mais antiga que ainda conta sair da janela)
   const ipHits = new Map(); // `${tipo}:${ip}` -> [tempos]
   function ipLimited(req, kind, max, ms, extra = '') {
     const k = kind + ':' + clientIp(req) + extra, now = Date.now(), a = (ipHits.get(k) || []).filter(t => now - t < ms);
-    if (a.length >= max) { ipHits.set(k, a); return true; }
+    if (a.length >= max) { ipHits.set(k, a); return Math.max(1, Math.ceil((a[a.length - max] + ms - now) / 1e3)); }
     a.push(now); ipHits.set(k, a); return false;
   }
   setInterval(() => { const now = Date.now(); for (const [k, a] of ipHits) if (!a.length || now - a[a.length - 1] > 3600e3) ipHits.delete(k); }, 600e3).unref();
+  // 429 com o tempo de espera (Retry-After e retry_after): a tela diz quanto falta e confere de novo sozinha (public/auth.js)
+  const waitRes = (res, w) => { res.set('Retry-After', String(w)); return res.status(429).json({ error: `Muitas tentativas. Tente de novo em ${w >= 60 ? Math.ceil(w / 60) + ' min' : w + ' s'}.`, retry_after: w }); };
   app.post('/api/register', wrap((req, res) => {
     // tentativas (inclusive com código de convite errado): 30 em 10 min por IP. Antes o limite só contava depois do
     // código aceito, e dava para testar códigos sem parar (pentest ARTEX, achado 10)
-    if (ipLimited(req, 'regtry', 30, 600e3)) return bad(res, 'Muitas tentativas. Espere alguns minutos.', 429);
+    { const w = ipLimited(req, 'regtry', 30, 600e3); if (w) return waitRes(res, w); }
     // aberto, só com código de convite ou fechado (server/signup.js; o administrador escolhe no painel)
     { const why = signup.gate(req.body?.code); if (why) return bad(res, why, 403); }
     if (ipLimited(req, 'reg', 20, 3600e3)) return bad(res, 'Muitas contas criadas daqui. Tente mais tarde.', 429);
@@ -81,5 +84,5 @@ export function mountAuth(app, d) {
     res.json({ device: code });
   }));
   app.post('/api/logout', auth, wrap((req, res) => { run('DELETE FROM sessions WHERE token=?', req.tokenHash); res.json({}); }));
-  return { ipLimited };
+  return { ipLimited, waitRes };
 }

@@ -34,13 +34,22 @@ ok(!!devAmigo && devAmigo !== dev, 'cada conta tem o seu');
 ok((await call('POST', '/login-device', { device: devAmigo }, '198.51.100.1', tok)).j.device !== devAmigo, 'código de outra conta não passa a valer para esta');
 ok((await call('POST', '/login-device', {}, '198.51.100.1')).s === 401, 'sem login: nada de código');
 
+// IP conhecido: o dono já entrou com a senha certa de casa (sem o código do aparelho, ex.: navegador novo)
+const CASA = '198.51.100.30';
+ok((await login('dono', PW, CASA)).s === 200, 'o dono entra de casa (o IP fica conhecido da conta)');
 console.log('conta do dono travada (60 erradas de 12 IPs em 1 h)');
 for (let k = 0; k < 12; k++) for (let i = 0; i < 5; i++) await login('dono', 'x' + i, `192.0.2.${10 + k}`);
-ok((await login('dono', PW, '198.51.100.2')).s === 429, 'sem o aparelho: a conta espera para todos (como antes)');
+const trav = await login('dono', PW, '198.51.100.2');
+ok(trav.s === 429, 'sem o aparelho, de um IP novo: a conta espera (como antes)');
+ok(/Tente de novo em/.test(trav.j.error || '') && /No computador, use "Entrar com QR Code"/.test(trav.j.error || ''), 'o aviso diz quanto falta e lembra o "Entrar com QR Code" no computador (no celular o botão não aparece)', trav.j.error);
+ok((await login('dono', PW, CASA)).s === 200, 'de casa (IP onde o dono já entrou): entra sem o aparelho, mesmo com a conta travada');
+const casaErr = []; for (let i = 0; i < 6; i++) casaErr.push((await login('dono', 'errada' + i, CASA)).s);
+ok(casaErr.slice(0, 5).every((x) => x === 401) && casaErr[5] === 429, 'de casa também vale a espera crescente de conta + IP (5 erradas e espera)', casaErr);
 const r1 = await login('dono', PW, '198.51.100.2', dev);
 ok(r1.s === 200 && !!r1.j.token, 'com o aparelho conhecido: o dono entra', r1.s);
-ok((await login('dono', PW, '198.51.100.2', devAmigo)).s === 429, 'com o código de outra conta: continua esperando');
-ok((await login('dono', PW, '198.51.100.2', 'f'.repeat(64))).s === 429, 'com um código inventado: continua esperando');
+// (de outro IP: o .2 virou IP conhecido do dono com a entrada acima)
+ok((await login('dono', PW, '198.51.100.12', devAmigo)).s === 429, 'com o código de outra conta: continua esperando');
+ok((await login('dono', PW, '198.51.100.12', 'f'.repeat(64))).s === 429, 'com um código inventado: continua esperando');
 
 console.log('VPN: todo mundo chega com o mesmo IP');
 const V = '198.51.100.77'; // o IP que todos da VPN dividem
@@ -56,6 +65,12 @@ const w = await login('dono', PW, '198.51.100.9', dev);
 ok(w.s === 429 && /Tente de novo em/.test(w.j.error || ''), 'depois: o aparelho espera, mesmo com a senha certa', w.j.error);
 const dev2 = r1.j.token && (await call('POST', '/login-device', {}, '198.51.100.2', r1.j.token)).j.device;
 ok(!!dev2 && dev2 !== dev && (await login('dono', PW, '198.51.100.2', dev2)).s === 200, 'outro aparelho do dono não espera');
+
+console.log('checagem do código de cadastro no limite');
+{
+  let r; for (let i = 0; i < 31; i++) r = await call('GET', '/signup/NAOEXISTE' + i, null, '198.51.100.40');
+  ok(r.s === 429 && r.j.retry_after > 0 && +r.retry === r.j.retry_after && /Tente de novo em/.test(r.j.error || ''), 'o 429 da checagem diz quanto falta (retry_after e Retry-After)', { s: r.s, j: r.j, h: r.retry });
+}
 
 console.log('no navegador');
 const g = (await call('POST', '/guilds', { name: 'Turma do Convite' }, null, tok)).j;
@@ -92,6 +107,17 @@ try {
     const back = await P.waitForFunction(() => /Turma do Convite/.test(document.querySelector('#msgs .invcard')?.textContent || ''), { timeout: WIN + 10e3 }).then(() => true, () => false);
     ok(back, 'quando o limite passa, o cartão volta sozinho com o servidor do convite', back || await P.evaluate(() => document.querySelector('#msgs .invcard')?.textContent));
     ok(await P.evaluate(() => window.__semRecarregar === 1), 'sem recarregar a página');
+    // link /invite/… aberto no limite de convites: diz quanto falta e entra sozinho quando passa (antes o convite do link se perdia)
+    const A = await (await browser.createBrowserContext()).newPage(); await A.setViewport({ width: 1280, height: 800 });
+    A.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+    await A.evaluateOnNewDocument(() => { window.__toasts = []; new MutationObserver(() => { const t = document.getElementById('toast'); if (t && window.__toasts.at(-1) !== t.textContent) window.__toasts.push(t.textContent); }).observe(document, { childList: true, subtree: true }); });
+    await A.goto(BASE); await A.evaluate((t) => { localStorage.lc_token = t; }, amigoTok);
+    for (let i = 0; i < 100; i++) await call('POST', `/invites/YY${1000 + i}`, null, null, amigoTok);
+    await A.goto(BASE + '/invite/' + code);
+    const t1 = await A.waitForFunction(() => window.__toasts.find(x => /Muitas tentativas de convite/.test(x)), { timeout: 10000 }).then(x => x.jsonValue(), () => null);
+    ok(/Tentamos de novo sozinhos em \d+ s/.test(t1 || ''), 'link de convite no limite: diz quanto falta e que tenta de novo sozinho', t1 || await A.evaluate(() => window.__toasts));
+    const joined = await A.waitForFunction((gid) => window.__lc?.S?.guilds?.has(gid), { timeout: WIN + 15e3 }, g.id).then(() => true, () => false);
+    ok(joined, 'quando o limite passa, o link entra sozinho no servidor, sem recarregar', joined);
   }
 } finally { await browser.close(); }
 

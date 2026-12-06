@@ -1,6 +1,6 @@
 // Trilho de servidores (barra da esquerda): servidores, conversas fixadas, cartão de quem está em call, menu do
 // servidor, convidar e criar/entrar em servidor.
-import { discordStructureModal } from './discordimport.js';
+import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue } from './state.js';
@@ -23,6 +23,7 @@ import { openBoraModal } from './bora.js';
 import { notifCard, inboxBadge, showInbox } from './inbox.js';
 import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refreshFolder, closeFolder, canJoin, join } from './gfolders.js';
 import { isPhone } from './phone.js';
+const discordImpMod = lazy('discordimport', () => import('./discordimport.js')); // carregado só quando usado (lazy.js)
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
 function guildUnread(g) { return g.channels.some(c => S.unread[c.id]); }
@@ -48,7 +49,7 @@ export function renderRail() {
       h('div.rail-item.rail-tool.fav-btn', { onclick: () => openFavs(), style: { fontSize: '0' } }, icon('star', 24)), badge(favList().reduce((n, f) => n + (S.mentions[f.c] || 0), 0))),
     // conversas fixadas: acesso rápido na barra
     ...pinnedDMs().map(uid => dmWith(uid)).filter(Boolean).map(dm => { const u = user(dmPeer(dm).id);
-      return wrap('.raildm' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] && S.view.cid !== dm.id ? '.unread' : ''), u.display_name, h('div.rail-item', { onclick: () => go('@me', dm.id), oncontextmenu: (e) => userMenu(e, u.id) }, u.avatar ? h('img', { src: imgUrl(u.avatar, 48), alt: '', draggable: 'false' }) : initialsOf(u.display_name)), [h('div.rd-st.status.s-' + (u.status || 'offline')), badge(S.mentions[dm.id] || 0)], u.id); }),
+      return wrap('.raildm' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] && S.view.cid !== dm.id ? '.unread' : ''), u.display_name, h('div.rail-item', { onclick: () => go('@me', dm.id), oncontextmenu: (e) => userMenu(e, u.id) }, u.avatar ? h('img', { src: imgUrl(u.avatar, 48, true), alt: '', draggable: 'false' }) : initialsOf(u.display_name)), [h('div.rd-st.status.s-' + (u.status || 'offline')), badge(S.mentions[dm.id] || 0)], u.id); }),
     h('div.sep'),
     ...railGuilds().map(g => {
       if (g.folder) return folderRailItem(g.folder, { wrap, badge, activeGid: S.favMode ? null : S.view.gid });
@@ -160,14 +161,24 @@ export function addServerModal() {
 // room: sala de voz do link "Chamar no WhatsApp" (public/whatsapp.js). Abre só se for uma sala de voz desse servidor em que
 // a pessoa pode entrar (chVisible: a sala sem permissão de conectar fica escondida, public/nav.js); senão, o servidor como
 // antes, sem o aviso "Clique em Entrar". Entrar na chamada é com o botão Entrar
-export async function joinInvite(code, room) {
+// Limite de convites errados (429): diz quanto falta. o.auto (link /invite/… aberto, public/gateway.js): o convite não se
+// perde, tenta de novo sozinho quando o limite passa (até 3 vezes), sem recarregar
+export async function joinInvite(code, room, o = {}) {
   try {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
     for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
-  } catch (e) { toast(e.message, true); return false; }
+  } catch (e) {
+    if (e?.status === 429) {
+      const s = Math.max(1, Math.ceil(+e.data?.retry_after || 60)), w = s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`, again = o.auto && (o.tries || 0) < 3;
+      toast(again ? `Muitas tentativas de convite. Tentamos de novo sozinhos em ${w}.` : `Muitas tentativas de convite. Tente de novo em ${w}.`, true);
+      if (again) setTimeout(() => joinInvite(code, room, { ...o, tries: (o.tries || 0) + 1 }), s * 1e3 + 300);
+      return false;
+    }
+    toast(e.message, true); return false;
+  }
 }
 
 const openRep = (gid) => repModal(gid, (m) => { go(gid, m.channel_id); setTimeout(() => jumpTo(m.id), 600); });
@@ -204,7 +215,7 @@ export function guildMenu(e, g, opts = {}) {
     can(g.id, PERM.MANAGE_CHANNELS) && { icon: 'grid4', label: 'Criar categoria', fn: () => channelModal(g, 4) },
     isRepMod(g.id) && { icon: 'shield', label: 'Reputação (casos da comunidade)', fn: () => openRep(g.id) },
     (can(g.id, PERM.MANAGE_GUILD) || can(g.id, PERM.VIEW_MSGLOG)) && { icon: 'clock', label: 'Registro de auditoria', fn: () => auditModal(g.id) },
-    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar estrutura do Discord', fn: () => discordStructureModal(g) },
+    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar estrutura do Discord', fn: () => discordImpMod.call('discordStructureModal', g) },
   ].filter(Boolean);
   return menu(e, [
     canInvite(g) && { icon: 'invite', brand: true, label: 'Convidar pessoas', fn: () => inviteModal(g) },

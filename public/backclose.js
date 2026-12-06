@@ -40,6 +40,9 @@ export function unwindTo(depth, fn) {
   unwinding = () => fn(location.href !== from);
   history.go(-n);
 }
+// troca de tela (go, link do chat) com um voltar nosso ainda a caminho (fechou uma janela logo antes): espera ele terminar.
+// Sem isso o voltar chegava depois do endereço novo e desfazia a troca (a tela voltava para a anterior)
+export function afterNav(fn) { if (skip || unwinding) waiting.push(fn); else fn(); }
 export const topDepth = () => (stack.length ? stack[stack.length - 1].depth : 0);
 export const navBusy = () => !!(skip || unwinding);
 // f() diz se o histórico deve ficar sem sobras: entradas acima da camada de cima (que ficaram de uma troca, ou o avançar do

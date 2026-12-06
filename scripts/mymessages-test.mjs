@@ -94,7 +94,9 @@ try {
   ok((await call(bia.tok, 'POST', '/me/messages/delete', { places: [ch2.id], until: Date.now() })).deleted === 0 && (await call(bia.tok, 'GET', `/channels/${ch2.id}/messages?limit=50`)).length >= 4, 'ninguém apaga mensagem dos outros (a Bia não apaga as da Ana)');
 
   const A = await page(ana.tok);
-  await A.evaluate(async () => { const m = await import('/mymessages.js'); m.openMyMessages(); });
+  // pelo __lc.import (o mesmo módulo do pacote): um import('/mymessages.js') solto trazia uma segunda cópia do backclose.js, e o
+  // voltar que ela pede ao fechar a janela não era visto pelo go() do pacote, que trocava de canal no meio dele (CI #644)
+  await A.evaluate(async () => { const m = await window.__lc.import('mymessages.js'); m.openMyMessages(); });
   await A.waitForFunction(() => /mensagens? em/.test(document.querySelector('.mm-total')?.textContent || ''), { timeout: 8000 });
   const ui = await A.evaluate(() => ({ total: document.querySelector('.mm-total').textContent, places: [...document.querySelectorAll('.mm-place')].map(x => x.textContent), btn: [...document.querySelectorAll('.modal .mf .btn.red')].pop().textContent }));
   ok(/^8 mensagens em 4 conversas/.test(ui.total) && ui.places.some(t => /você saiu do servidor/.test(t)) && /Apagar 8 mensagens/.test(ui.btn), 'janela mostra a contagem, as conversas e o servidor de que saiu', ui);

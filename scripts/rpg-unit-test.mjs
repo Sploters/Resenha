@@ -323,6 +323,20 @@ ok(prof(1) === 2 && prof(4) === 2 && prof(5) === 3 && prof(13) === 5 && prof(20)
   let res = o('ana', { op: 'roll', expr: '1d20+3', label: 'Ataque' });
   ok(res.posts.length === 1 && res.posts[0].channel_id === 'rolagens' && /Ataque.*\*\*14\*\*/.test(res.posts[0].content) && res.posts[0].uid === 'ana', 'rolagem pública vai para o canal de rolagens', res.posts);
   ok(o('ana', { op: 'roll', expr: '1d20', priv: true }).posts.length === 0 && o('gm', { op: 'roll', expr: '1d20', secret: true }).posts.length === 0, 'privada e secreta não vão para o canal');
+  // rolando como: sem ficha sai o apelido de quem rolou (antes saía "Mestre"); "Mestre" só o mestre, escolhendo
+  db.exec("CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, username TEXT, display_name TEXT); CREATE TABLE IF NOT EXISTS members(guild_id TEXT, user_id TEXT, nickname TEXT)");
+  for (const [id, u, d] of [['gm', 'mestre1', 'Gui'], ['ana', 'ana1', 'Ana'], ['caio', 'caio1', null], ['dora', 'dora1', 'Dora']]) run('INSERT INTO users VALUES(?,?,?)', id, u, d);
+  for (const [g, u, n] of [['g1', 'ana', 'Aninha'], ['g2', 'caio', 'Caião'], ['g1', 'dora', '  ']]) run('INSERT INTO members VALUES(?,?,?)', g, u, n);
+  const o4 = (u, d) => R3.op('sala', u, d, ['gm', 'ana', 'caio', 'dora']), dice = (r) => r.posts?.[0]?.content.split('**')[1];
+  ok(dice(o4('caio', { op: 'roll', expr: '1d20' })) === 'caio1' && V('caio').log.at(-1).who === 'caio1', 'jogador sem ficha: sai o nome dele (sem apelido neste servidor nem nome de exibição: o usuário), não "Mestre"', V('caio').log.at(-1));
+  ok(dice(o4('dora', { op: 'roll', expr: '1d20' })) === 'Dora', 'apelido em branco: nome de exibição');
+  ok(dice(o4('ana', { op: 'roll', expr: '1d20' })) === 'Dante' && dice(o4('ana', { op: 'roll', expr: '1d20', as: 'c:' + dante.id })) === 'Dante', 'jogador com ficha: sai o personagem');
+  ok(dice(o4('ana', { op: 'roll', expr: '1d20', as: 'me' })) === 'Aninha' && !V('ana').log.at(-1).char, 'jogador com ficha escolhendo ele mesmo: o apelido no servidor, sem ficha');
+  ok(dice(o4('gm', { op: 'roll', expr: '1d20' })) === 'Gui' && dice(o4('gm', { op: 'roll', expr: '1d20', as: 'me' })) === 'Gui', 'mestre sem ficha: por padrão sai o nome dele');
+  res = o4('gm', { op: 'roll', expr: '1d20', as: 'gm', label: 'Goblin' });
+  ok(dice(res) === 'Mestre' && V('gm').log.at(-1).asGM && V('ana').log.at(-1).who === 'Mestre', '"Mestre" só quando o mestre escolhe');
+  ok(/Só o mestre/.test(o4('ana', { op: 'roll', expr: '1d20', as: 'gm' }).error || '') && /Só o mestre/.test(o4('caio', { op: 'roll', expr: '1d20', as: 'gm' }).error || ''), 'jogador não rola como Mestre');
+  ok(/ficha/.test(o4('caio', { op: 'check', key: 'Atletismo', as: 'me' }).error || ''), 'teste de perícia sem ficha: pede uma ficha');
   // cenas preparadas pelo mestre
   res = o('gm', { op: 'scene.save', scene: { title: 'A taverna', text: 'Cheiro de cerveja velha.', img: '/files/taverna.png', kind: 'lugar' } });
   ok(res.ok && !res.posts.length && !V('ana').scenes.length && V('gm').scenes.length === 1, 'cena preparada fica escondida dos jogadores');
@@ -360,6 +374,184 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   ok(get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data === before, 'o dado não regrava a mesa na hora (junta as ações)');
   R2.flush();
   ok(/depois/.test(JSON.stringify(JSON.parse(get('SELECT data FROM rpg_tables WHERE channel_id=?', C).data).log.at(-1))), 'flush grava a última ação');
+}
+
+// ---------- modelos de ficha: campos, "quem vê"/"quem edita" no servidor e troca de modelo sem perder nada ----------
+{
+  let k4 = 0;
+  const R4 = createRpg({ db, get, run, rnd: () => (k4++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R4.op('modelos', u, d, mm), V = (u) => R4.view('modelos', u);
+  R4.open('modelos', 'gm', mm);
+  const fid = (u, name) => V(u).fields.find(f => f.name === name)?.id;
+  ok(V('gm').systems.some(s => s.id === 't20' && s.fields.includes('PM')) && V('gm').systems.find(s => s.id === 'dnd5e').credit.includes('SRD 5.1'), 'modelos prontos: Tormenta20 na lista, D&D com o crédito do SRD');
+  ok(V('ana').fields.some(f => f.name === 'CA' && f.type === 'num' && f.def === 10), 'mesa nova (D&D 5e) já vem com os campos do modelo');
+  o('gm', { op: 'preset', id: 'op' });
+  ok(V('ana').fields.map(f => f.name).join() === 'Origem,Classe,Trilha,NEX,Patente,Pontos de prestígio,PE,Sanidade,Defesa,Deslocamento (m),Proteção e resistências,Limite de itens categoria I,Limite de itens categoria II,Limite de itens categoria III,Limite de itens categoria IV', 'Ordem Paranormal: NEX, PE, Sanidade, Defesa, Patente, Trilha e limites de itens', V('ana').fields.map(f => f.name));
+  ok(V('ana').fields.filter(f => /^Limite de itens/.test(f.name)).every(f => f.type === 'num' && f.edit === 'gm' && f.def === null && f.group === 'Inventário'), 'limites de itens por categoria: número que o mestre preenche, sem valor pronto');
+  // o mestre acrescenta um campo só do mestre e um que só ele edita, mas o dono vê
+  const keep = V('gm').fields;
+  ok(o('ana', { op: 'fields', list: keep }).error, 'só o mestre mexe nos campos');
+  ok(o('gm', { op: 'fields', list: [...keep, { name: 'Segredo', type: 'long', vis: 'gm' }, { name: 'Marca', type: 'text', vis: 'owner', edit: 'gm' }, { name: 'Lealdade', type: 'num', min: 0, max: 10, def: 5 }] }).ok, 'mestre acrescenta campos');
+  const ids = Object.fromEntries(['NEX', 'PE', 'Sanidade', 'Defesa', 'Classe', 'Segredo', 'Marca', 'Lealdade', 'Trilha'].map(n => [n, fid('gm', n)]));
+  ok(!fid('ana', 'Segredo') && fid('ana', 'Marca') && ids.Segredo, 'campo só do mestre: o jogador nem vê que existe');
+  o('ana', { op: 'char.save', char: { name: 'Dante', attrs: { AGI: 3, FOR: 2, INT: 1, PRE: 2, VIG: 2 }, hp: { max: 20 }, fv: { [ids.NEX]: '25%', [ids.PE]: { cur: 4, max: 6 }, [ids.Classe]: 'Mago', [ids.Defesa]: 14, [ids.Trilha]: 'Atirador de elite', [ids.Segredo]: 'tentativa', [ids.Marca]: 'tentativa' } } });
+  let dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.NEX] === '25%' && dante.fv[ids.PE].cur === 4 && dante.fv[ids.PE].max === 6 && dante.fv[ids.Defesa] === 14 && dante.fv[ids.Lealdade] === 5, 'valores do jogador entram; o que ele não mandou nasce com o inicial', dante.fv);
+  ok(dante.fv[ids.Classe] === '', 'lista: opção que não existe não entra');
+  ok(dante.fv[ids.Segredo] === '' && dante.fv[ids.Marca] === '', 'o jogador não escreve no campo só do mestre nem no que só o mestre edita');
+  o('gm', { op: 'char.save', char: { ...dante, fv: { ...dante.fv, [ids.Segredo]: 'É o traidor', [ids.Marca]: 'Sigilo azul' } } });
+  const sa = V('ana').chars.find(c => c.name === 'Dante'), sb = V('bia').chars.find(c => c.name === 'Dante');
+  ok(!(ids.Segredo in sa.fv) && !JSON.stringify(V('ana')).includes('traidor') && !JSON.stringify(V('bia')).includes('traidor'), 'quem vê: só do mestre não sai do servidor (nem para o dono)');
+  ok(sa.fv[ids.Marca] === 'Sigilo azul' && !(ids.Marca in sb.fv) && !JSON.stringify(V('bia')).includes('Sigilo'), 'quem vê: "dono e mestre" chega ao dono e não aos outros');
+  ok(sb.fv[ids.NEX] === '25%', 'campo de todos: os outros veem');
+  // o dono salva a ficha (sem os campos que não vê): nada do mestre se perde
+  o('ana', { op: 'char.save', char: { ...sa, fv: { ...sa.fv, [ids.Marca]: 'trocada', [ids.NEX]: '30%' } } });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.Segredo] === 'É o traidor' && dante.fv[ids.Marca] === 'Sigilo azul' && dante.fv[ids.NEX] === '30%', 'o dono salva: muda o que pode, o resto fica', dante.fv);
+  ok(o('bia', { op: 'char.save', char: { id: dante.id, name: 'x' } }).error, 'outro jogador não salva a ficha alheia');
+  ok(o('ana', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 2, max: 6 } }).ok && V('ana').chars.find(c => c.id === dante.id).fv[ids.PE].cur === 2, 'barra direto da ficha (PE gasto)');
+  ok(o('ana', { op: 'char.field', id: dante.id, fid: ids.Marca, v: 'x' }).error && o('ana', { op: 'char.field', id: dante.id, fid: ids.Segredo, v: 'x' }).error && o('bia', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 0, max: 6 } }).error, 'direto da ficha: mesmas regras (o mestre preenche, só do mestre, ficha alheia)');
+  o('ana', { op: 'char.field', id: dante.id, fid: ids.PE, v: { cur: 4, max: 6 } });
+  // valor fora da faixa é cortado; a barra respeita o máximo
+  o('gm', { op: 'char.save', char: { ...dante, fv: { ...dante.fv, [ids.Lealdade]: 99, [ids.PE]: { cur: 50, max: 8 } } } });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(dante.fv[ids.Lealdade] === 10 && dante.fv[ids.PE].cur === 8, 'número na faixa do campo; barra não passa do máximo', dante.fv);
+  // mestre muda o tipo de um campo: o que não cabe vai para "Campos antigos"
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Trilha' ? { ...f, type: 'num' } : f)) });
+  dante = V('gm').chars.find(c => c.name === 'Dante');
+  ok(typeof dante.fv[ids.Trilha] !== 'string' && dante.oldf.some(x => x.name === 'Trilha' && x.v === 'Atirador de elite'), 'tipo novo que não cabe: o valor vai para os campos antigos', dante.oldf);
+  // troca para Tormenta20: Defesa e Deslocamento ficam; NEX, PE, Sanidade, Segredo... vão para os campos antigos; atributos que saem também
+  o('gm', { op: 'preset', id: 't20' });
+  let v = V('gm'); dante = v.chars.find(c => c.name === 'Dante');
+  ok(v.attrs.join() === 'FOR,DES,CON,INT,SAB,CAR' && v.range.min === -5 && v.attrRoll === '1d20+{v}' && v.skills.some(s => s.name === 'Misticismo') && v.trained === 2, 'Tormenta20: atributos (o valor é o modificador), perícias e +2 treinado');
+  const t20 = Object.fromEntries(v.fields.map(f => [f.name, f.id]));
+  ok(dante.fv[t20.Defesa] === 14 && dante.fv[t20['Deslocamento (m)']] === 9, 'mesmo nome: o valor segue (Defesa 14)', dante.fv);
+  const of = Object.fromEntries(dante.oldf.map(x => [x.name, x]));
+  ok(of.NEX?.v === '30%' && of.PE?.v.max === 8 && of.Segredo?.v === 'É o traidor' && of.Segredo.vis === 'gm' && of['Agilidade (AGI)']?.v === 3 && of['Presença (PRE)']?.v === 2, 'o que o modelo novo não tem vai para "Campos antigos" (com o "quem vê" de antes)', Object.keys(of));
+  ok(!JSON.stringify(V('ana')).includes('traidor') && V('ana').chars.find(c => c.name === 'Dante').oldf.some(x => x.name === 'NEX') && !V('bia').chars.find(c => c.name === 'Dante').oldf.length, 'campos antigos: o dono vê os dele (menos os do mestre); os outros, nada');
+  // volta para Ordem Paranormal: o que estava guardado volta para os campos de mesmo nome
+  o('gm', { op: 'preset', id: 'op' });
+  v = V('gm'); dante = v.chars.find(c => c.name === 'Dante');
+  const op2 = Object.fromEntries(v.fields.map(f => [f.name, f.id]));
+  ok(dante.fv[op2.NEX] === '30%' && dante.fv[op2.PE].max === 8 && dante.fv[op2.Defesa] === 14 && dante.attrs.AGI === 3 && dante.attrs.PRE === 2, 'trocar de volta: valores e atributos guardados voltam', { fv: dante.fv, attrs: dante.attrs });
+  ok(!dante.oldf.some(x => x.name === 'NEX' || x.name === 'Agilidade (AGI)'), 'o que voltou sai dos campos antigos');
+  ok(dante.fv[op2.Trilha] === 'Atirador de elite', 'a Trilha guardada desde a troca de tipo volta para o campo de texto');
+  ok(dante.oldf.some(x => x.name === 'Segredo') && dante.oldf.some(x => x.name === 'Lealdade' && x.v === 10) && !dante.oldf.some(x => /XP|CA|Deslocamento|(DES)/.test(x.name)), 'o que o modelo não tem continua guardado; valor inicial não vira campo antigo', dante.oldf.map(x => x.name));
+  // apagar um campo antigo
+  const sec = dante.oldf.find(x => x.name === 'Segredo'), tri = dante.oldf.find(x => x.name === 'Lealdade');
+  ok(o('ana', { op: 'char.oldf', id: dante.id, oid: sec.id }).error && o('bia', { op: 'char.oldf', id: dante.id, oid: tri.id }).error, 'campo antigo do mestre: o dono não apaga; outro jogador não apaga nada');
+  ok(o('ana', { op: 'char.oldf', id: dante.id, oid: tri.id }).ok && !V('gm').chars.find(c => c.name === 'Dante').oldf.some(x => x.name === 'Lealdade'), 'o dono apaga um campo antigo dele');
+  // mesa de antes dos modelos (sem fields): ganha os campos do sistema, vazios, e a ficha não perde nada
+  run('INSERT INTO rpg_tables VALUES(?,?,?)', 'antiga', JSON.stringify({ v: 1, gm: 'gm', name: 'M', attrs: ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'], conds: [], sys: 'dnd5e', attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [{ id: 'c1', owner: 'ana', name: 'Velha', attrs: { FOR: 12 }, hp: { cur: 5, max: 9 }, conds: [], story: 'antes' }], active: {}, foes: [], combat: null, log: [] }), Date.now());
+  const va = R4.view('antiga', 'ana');
+  ok(va.fields.some(f => f.name === 'CA') && va.chars[0].story === 'antes' && va.chars[0].attrs.FOR === 12 && va.chars[0].hp.cur === 5, 'mesa antiga: ganha os campos do D&D e a ficha fica como estava');
+}
+
+// ---------- modelos de ficha: casos do QA (vazamento de "quem vê" na troca de modelo, bônus de atributo, voltas) ----------
+{
+  let k5 = 0;
+  const R5 = createRpg({ db, get, run, rnd: () => (k5++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R5.op('qa45', u, d, mm), V = (u) => R5.view('qa45', u);
+  R5.open('qa45', 'gm', mm);
+  const F = () => Object.fromEntries(V('gm').fields.map(f => [f.name, f])), me = (u) => V(u).chars.find(c => c.name === 'Kai');
+  const setVis = (name, vis, edit) => o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === name ? { ...f, vis, ...(edit ? { edit } : {}) } : f)) });
+  // D&D com bônus de atributo e perícias treinadas
+  o('ana', { op: 'char.save', char: { name: 'Kai', attrs: { FOR: 15, DES: 14, CON: 13, INT: 10, SAB: 12, CAR: 8 }, abon: { FOR: 2, CON: 1, DES: 2 }, hp: { max: 10 } } });
+  let kai = me('gm'); o('ana', { op: 'char.prof', id: kai.id, skill: 'Acrobacia', on: true }); o('ana', { op: 'char.prof', id: kai.id, skill: 'Arcanismo', on: true });
+  // Tormenta20: Divindade só do mestre, com valor
+  o('gm', { op: 'preset', id: 't20' }); setVis('Divindade', 'gm');
+  o('gm', { op: 'char.field', id: kai.id, fid: F().Divindade.id, v: 'Tenebra' });
+  const sees = (u) => JSON.stringify(V(u)).includes('Tenebra');
+  ok(!sees('ana') && !sees('bia') && sees('gm'), 'T20: Divindade só do mestre');
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && !sees('ana') && !sees('bia') && me('gm').fv[F().Divindade.id] === 'Tenebra', 'T20 → D&D → T20: Divindade continua só do mestre (com o valor de volta)', F().Divindade.vis);
+  o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && !sees('bia'), 'escolher de novo o modelo atual não abre o campo fechado');
+  // mesmo nome entre modelos: Origem "dono e mestre" na OP → T20
+  o('gm', { op: 'preset', id: 'op' }); setVis('Origem', 'owner'); o('gm', { op: 'char.field', id: kai.id, fid: F().Origem.id, v: 'Ocultista amador' });
+  o('gm', { op: 'preset', id: 't20' });
+  ok(F().Origem.vis === 'owner' && JSON.stringify(V('ana')).includes('Ocultista amador') && !JSON.stringify(V('bia')).includes('Ocultista amador'), 'OP → T20: Origem "dono e mestre" não abre para os outros');
+  // o mestre tira o campo secreto e recria com o mesmo nome para todos: o valor antigo não aparece
+  o('gm', { op: 'fields', list: V('gm').fields.filter(f => f.name !== 'Divindade') });
+  o('gm', { op: 'fields', list: [...V('gm').fields, { name: 'Divindade', type: 'text', vis: 'all' }] });
+  ok(!sees('bia') && !sees('ana') && me('gm').oldf.some(x => x.name === 'Divindade' && x.v === 'Tenebra' && x.vis === 'gm'), 'campo secreto recriado como "Todos": o valor antigo fica guardado só para o mestre');
+  // estreitar a faixa e desfazer: o valor guardado volta
+  const def = F().Defesa; o('gm', { op: 'char.field', id: kai.id, fid: def.id, v: 18 });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.id === def.id ? { ...f, max: 15 } : f)) });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.id === def.id ? { ...f, max: 99 } : f)) });
+  ok(me('gm').fv[def.id] === 18, 'estreitar a faixa e desfazer: o valor volta', me('gm').fv[def.id]);
+  // T20 → em branco → D&D: atributos com o bônus e perícias treinadas voltam
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'livre' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  kai = me('gm');
+  ok(kai.attrs.FOR === 15 && kai.attrs.DES === 14 && kai.attrs.CON === 13 && kai.abon.FOR === 2 && kai.abon.CON === 1 && kai.abon.DES === 2, 'D&D → OP → T20 → em branco → D&D: atributos e bônus de volta', { attrs: kai.attrs, abon: kai.abon });
+  ok(kai.prof.includes('Acrobacia') && kai.prof.includes('Arcanismo'), 'perícias treinadas guardadas voltam a ser treinadas', kai.prof);
+  // T20 0 → D&D (vira 1) → T20: volta 0
+  o('gm', { op: 'preset', id: 't20' }); kai = me('gm');
+  o('gm', { op: 'char.save', char: { ...kai, attrs: { ...kai.attrs, SAB: 0 } } });
+  o('gm', { op: 'preset', id: 'dnd5e' }); ok(me('gm').attrs.SAB === 1, 'D&D: 0 vira 1 (mínimo do D&D)');
+  o('gm', { op: 'preset', id: 't20' }); ok(me('gm').attrs.SAB === 0, 'T20 → D&D → T20: o 0 volta', me('gm').attrs.SAB);
+}
+
+// ---------- modelos de ficha: notas do QA (atributo cortado volta depois de várias trocas; campo fechado vazio segue fechado) ----------
+{
+  let k6 = 0;
+  const R6 = createRpg({ db, get, run, rnd: () => (k6++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R6.op('qa45b', u, d, mm), V = (u) => R6.view('qa45b', u);
+  R6.open('qa45b', 'gm', mm);
+  const F = () => Object.fromEntries(V('gm').fields.map(f => [f.name, f])), me = () => V('gm').chars.find(c => c.name === 'Ivy');
+  o('ana', { op: 'char.save', char: { name: 'Ivy', attrs: { FOR: 15, DES: 14, CON: 13, INT: 10, SAB: 12, CAR: 8 }, abon: { FOR: 2 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  let ivy = me();
+  ok(ivy.attrs.FOR === 15 && ivy.attrs.DES === 14 && ivy.attrs.CON === 13 && ivy.attrs.SAB === 12 && ivy.abon.FOR === 2, 'D&D → OP → T20 → D&D: os atributos voltam aos valores originais', ivy.attrs);
+  ok(!ivy.oldf.some(x => /\((FOR|DES|CON|SAB)\)/.test(x.name)), 'e saem dos campos antigos', ivy.oldf.map(x => x.name));
+  // corte em cadeia (nota do QA no #48): D&D 16 → T20 (cortado) → OP (cortado de novo) → D&D: volta o 16
+  o('bia', { op: 'char.save', char: { name: 'Zed', attrs: { FOR: 16, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  const zed = V('gm').chars.find(c => c.name === 'Zed');
+  ok(zed.attrs.FOR === 16 && !zed.oldf.some(x => /\(FOR\)/.test(x.name)), 'D&D → T20 → OP → D&D (cortado duas vezes): volta o original e sai dos campos antigos', { FOR: zed.attrs.FOR, oldf: zed.oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
+  // notas do QA no #52. (1) mexido à mão e depois passou por "Em branco" (o atributo some): volta o mexido, não o original
+  const ch6 = (n) => V('gm').chars.find(c => c.name === n);
+  o('bia', { op: 'char.save', char: { name: 'Lia', attrs: { FOR: 15, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('bia', { op: 'char.save', char: { ...ch6('Lia'), attrs: { ...ch6('Lia').attrs, FOR: 3 } } });
+  o('gm', { op: 'preset', id: 'livre' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Lia').attrs.FOR === 3 && ch6('Lia').oldf.some(x => x.name === 'Força (FOR)' && x.v === 15), 'mexido à mão → em branco → D&D: volta o valor mexido; o original segue em "Campos antigos"', { FOR: ch6('Lia').attrs.FOR, oldf: ch6('Lia').oldf.map(x => `${x.name}=${x.v}`) });
+  // sem mexer: D&D 15 → OP (cortado) → em branco → D&D volta o 15, sem guardar o valor cortado de novo
+  o('bia', { op: 'char.save', char: { name: 'Teo', attrs: { FOR: 15, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'livre' });
+  ok(ch6('Teo').oldf.filter(x => x.name === 'Força (FOR)').length === 1, 'em branco: o FOR cortado não é guardado de novo (o original já está lá)', ch6('Teo').oldf.map(x => `${x.name}=${x.v}/${x.c}`));
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Teo').attrs.FOR === 15 && !ch6('Teo').oldf.some(x => /\(FOR\)/.test(x.name)), 'D&D → OP → em branco → D&D: volta o 15', ch6('Teo').attrs.FOR);
+  // (2) valor igual ao inicial do sistema, mas da ficha (T20 FOR 0 → 2d6 → em branco → D&D): fica guardado e volta como numa
+  // troca direta (D&D 1, o mínimo); os atributos que o 2d6 pôs no valor inicial e ninguém mexeu não vão para "Campos antigos"
+  o('gm', { op: 'preset', id: 't20' });
+  o('bia', { op: 'char.save', char: { name: 'Rui', attrs: { FOR: 0, DES: 2, CON: 1, INT: 0, SAB: 0, CAR: 3 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 'd6' }); o('gm', { op: 'preset', id: 'livre' });
+  ok(ch6('Rui').oldf.some(x => x.name.includes('(FOR)') && x.v === 0) && ch6('Rui').oldf.some(x => x.name.includes('(INT)') && x.v === 0) && !ch6('Rui').oldf.some(x => /\((FRI|CHA|AST|EST)\)/.test(x.name)), 'em branco: FOR 0 e INT 0 da ficha ficam guardados; os do 2d6 no valor inicial não', ch6('Rui').oldf.map(x => `${x.name}=${x.v}`));
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Rui').attrs.FOR === 1 && ch6('Rui').attrs.INT === 1, 'D&D: o 0 vira 1 (como na troca direta), não o 10 inicial', ch6('Rui').attrs);
+  o('gm', { op: 'preset', id: 't20' });
+  ok(ch6('Rui').attrs.FOR === 0 && ch6('Rui').attrs.INT === 0 && ch6('Rui').attrs.CAR === 3, 'de volta ao T20: os valores da ficha voltam', ch6('Rui').attrs);
+  ok(!JSON.stringify(V('ana')).includes('adef'), 'a marca dos valores iniciais não vai para os jogadores');
+  o('gm', { op: 'preset', id: 'dnd5e' });
+  // corte não mexido que some num sistema do meio (QA no #54): D&D CON 28 (+2) → T20 10 → OP (sem CON) → T20 volta 10 com o
+  // bônus, não o 0 inicial; → OP → D&D volta o 28
+  o('bia', { op: 'char.save', char: { name: 'Cid', attrs: { FOR: 10, DES: 10, CON: 28, INT: 10, SAB: 10, CAR: 10 }, abon: { CON: 2 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' });
+  ok(ch6('Cid').attrs.CON === 10 && ch6('Cid').abon.CON === 2, 'D&D 28 → T20 → OP → T20: volta o 10 cortado com o bônus', { CON: ch6('Cid').attrs.CON, abon: ch6('Cid').abon });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Cid').attrs.CON === 28 && ch6('Cid').abon.CON === 2 && !ch6('Cid').oldf.some(x => /\(CON\)/.test(x.name)), '→ OP → D&D: volta o 28 original e sai dos campos antigos', { CON: ch6('Cid').attrs.CON, oldf: ch6('Cid').oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
+  // mexeu à mão no valor cortado: o original não volta sozinho (fica guardado)
+  o('gm', { op: 'preset', id: 'op' }); ivy = me();
+  o('ana', { op: 'char.save', char: { ...ivy, attrs: { ...ivy.attrs, FOR: 3 } } });
+  o('gm', { op: 'preset', id: 'dnd5e' }); ivy = me();
+  ok(ivy.attrs.FOR === 3 && ivy.oldf.some(x => x.name === 'Força (FOR)' && x.v === 15), 'valor mexido à mão fica; o original segue em "Campos antigos"', { FOR: ivy.attrs.FOR });
+  // campo fechado ainda vazio: segue fechado depois de ir a outro modelo e voltar
+  o('gm', { op: 'preset', id: 't20' });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Divindade' ? { ...f, vis: 'gm', edit: 'gm' } : f)) });
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && F().Divindade.edit === 'gm' && !V('ana').fields.some(f => f.name === 'Divindade'), 'campo "só o mestre" vazio: segue só do mestre depois de T20 → D&D → T20', F().Divindade);
+  // o mestre abriu o campo de propósito: a troca de modelo respeita
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === 'Divindade' ? { ...f, vis: 'all', edit: 'owner' } : f)) });
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'all', 'o mestre abriu o campo vazio: depois da troca continua aberto');
+  ok(!JSON.stringify(V('ana')).includes('fmemo'), 'a memória dos campos não vai para os jogadores');
 }
 
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');

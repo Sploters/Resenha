@@ -187,6 +187,25 @@ export function onLight(hex) {
   }
   return '#3a3a3a';
 }
+// tema escuro, o contrário: cor escura demais (nome preto no fundo escuro: 1,2:1) clareia, mantendo o tom, até 4,5:1
+// contra o fundo do chat (#313338). Só no estilo do nome, onde a pessoa escolhe qualquer cor (Lighthouse, 2026-12-05)
+const DARK_BG_LUM = hexLum('#313338'), DARK_MIN = 4.5;
+export function onDark(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return hex;
+  const ok = (x) => (hexLum(x) + .05) / (DARK_BG_LUM + .05) >= DARK_MIN;
+  if (ok(hex)) return hex;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  for (let t = .05; t < 1; t += .05) {
+    const c = '#' + [r, g, b].map(v => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0')).join('');
+    if (ok(c)) return c;
+  }
+  return '#dbdee1';
+}
+export function adaptNameColor(c) {
+  if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const x = c.toLowerCase(), l = onLight(x), d = onDark(x);
+  return l === x && d === x ? c : `light-dark(${l}, ${d})`;
+}
 export function adaptColor(c) {
   if (!c || !/^#[0-9a-f]{6}$/i.test(c)) return c;
   let v = adaptCache.get(c); if (!v) { const l = onLight(c.toLowerCase()); v = l === c.toLowerCase() ? c : `light-dark(${l}, ${c})`; adaptCache.set(c, v); }
@@ -205,6 +224,6 @@ export function styleName(el, ns) {
   if (!ns || !el) return el;
   el.classList.add('ns', 'nf-' + (NAME_FONTS[ns.font] ? ns.font : 'default'), 'ne-' + (NAME_EFFECTS[ns.effect] ? ns.effect : 'solid'));
   el.style.color = '';
-  el.style.setProperty('--n1', adaptColor(ns.c1 || '#ffffff')); el.style.setProperty('--n2', adaptColor(ns.c2 || ns.c1 || '#ffffff')); // no tema claro, cores claras escurecem
+  el.style.setProperty('--n1', adaptNameColor(ns.c1 || '#ffffff')); el.style.setProperty('--n2', adaptNameColor(ns.c2 || ns.c1 || '#ffffff')); // claras escurecem no tema claro; escuras clareiam no escuro
   return el;
 }

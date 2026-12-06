@@ -5,6 +5,8 @@
 //   API do player do YouTube (Watch Together).
 // - imagens e vídeo: qualquer endereço (não rodam script); iframes: https em geral (capas de jogo, GIFs da KLIPY/GIPHY, miniaturas, players embutidos dos sites).
 // - conexões: o próprio servidor (API e /gateway) e a checagem de atualização do app no GitHub.
+// - Cloudflare Web Analytics: o script (static.cloudflareinsights.com, que a Cloudflare põe na página com defer: não segura
+//   a pintura) e o envio das medições (cloudflareinsights.com). Bloqueado, dava erro no console a cada abertura.
 // Variáveis: CSP=off desliga, CSP=report só avisa no console do navegador (não bloqueia); CSP_EXTRA="http://host:porta ..."
 // soma origens a script/imagem/mídia/conexão/iframe (os testes usam para os servidores falsos locais).
 import fs from 'node:fs';
@@ -23,12 +25,12 @@ export function buildCsp({ publicDir, extra = process.env.CSP_EXTRA || '' }) {
   const plus = (s) => (x ? `${s} ${x}` : s);
   return [
     "default-src 'self'",
-    plus(`script-src 'self' ${inlineHashes(path.join(publicDir, 'index.html')).join(' ')} 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com`),
+    plus(`script-src 'self' ${inlineHashes(path.join(publicDir, 'index.html')).join(' ')} 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com https://static.cloudflareinsights.com`),
     "style-src 'self' 'unsafe-inline'", // estilos inline (style="..." e el.style) são usados no app todo
     plus("img-src 'self' data: blob: https: http:"),
     plus("media-src 'self' data: blob: https: http:"),
     "font-src 'self' data:",
-    plus("connect-src 'self' blob: data: https://api.github.com"),
+    plus("connect-src 'self' blob: data: https://api.github.com https://cloudflareinsights.com"),
     plus("frame-src 'self' https:"),
     "worker-src 'self' blob:",
     "manifest-src 'self'",

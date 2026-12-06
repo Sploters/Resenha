@@ -97,11 +97,13 @@ export function renderAuth(root, mode, o) {
   const code = h('input.auth-code', { maxLength: 32, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', value: o.signupCode || '', placeholder: 'Ex.: K7QF2M9XPA' });
   code.spellcheck = false; // spellcheck: 'false' (texto) virava true na propriedade
   const codeInfo = h('small.auth-hint'), codeBox = h('label.f.auth-f.hidden', h('span.auth-l', 'Código de convite', h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), code, codeInfo);
-  let regMode = 'open';
+  let regMode = 'open', recheck = 0;
   const checkCode = async () => {
     const v = code.value.trim(); codeInfo.classList.remove('ok', 'bad');
     if (!v) { codeInfo.textContent = 'Quem administra o servidor manda o código (ou um link que já preenche).'; return; }
-    const r = await api('GET', '/signup/' + encodeURIComponent(v)).catch(() => null); if (code.value.trim() !== v) return;
+    // muitas tentativas (429): diz quanto falta e confere de novo sozinho quando liberar (antes o aviso sumia calado)
+    const r = await api('GET', '/signup/' + encodeURIComponent(v)).catch((e) => (e?.status === 429 ? { wait: Math.max(1, Math.ceil(+e.data?.retry_after || 60)) } : null)); if (code.value.trim() !== v) return;
+    if (r?.wait) { codeInfo.classList.add('bad'); codeInfo.textContent = `Muitas tentativas. Confiro de novo sozinho em ${r.wait >= 60 ? Math.ceil(r.wait / 60) + ' min' : r.wait + ' s'}.`; clearTimeout(recheck); recheck = setTimeout(() => { if (code.isConnected) checkCode(); }, r.wait * 1e3 + 300); return; }
     if (!r) { codeInfo.textContent = ''; return; }
     codeInfo.classList.add(r.ok ? 'ok' : 'bad');
     codeInfo.textContent = r.ok ? (r.guild ? `Convite válido: você já entra no servidor ${r.guild}.` : 'Convite válido.') : 'Esse código não vale (errado, expirado ou já usado).';

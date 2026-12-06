@@ -51,8 +51,36 @@ try {
   await click(pa, '.rpg-setup .rpg-link', /Fica D&D/); await sleep(400);
   ok(!/Qual sistema/.test(await st(pa)), 'escolheu: a pergunta some');
 
+  // ---------- rolando como: sem ficha sai o nome de quem rola; "Mestre" só o mestre, escolhendo ----------
+  const asSel = (p) => p.$eval('.rpg-as', s => ({ v: s.value, opts: [...s.options].map(o => o.textContent), gm: s.classList.contains('gm') }));
+  const lastRoll = (p) => p.evaluate(() => document.querySelector('.rpg-side .rpg-log .rpg-li.roll .rpg-li-row')?.innerText || '');
+  const sb0 = await asSel(pb), sa0 = await asSel(pa);
+  ok(sb0.v === 'me' && sb0.opts.join() === 'beto', 'jogador sem ficha: rola com o próprio nome (sem a opção "Mestre")', sb0);
+  ok(sa0.v === 'me' && sa0.opts[0] === 'mestra' && sa0.opts.includes('Mestre (narrador)') && !sa0.gm, 'mestre: por padrão o próprio nome; "Mestre" é só uma opção', sa0);
+  // a 1440 px (viewport deste teste) "Mestre (narrador)" cabe inteiro no seletor (antes cortava ao lado de "Rolando como")
+  const fit = await pa.$eval('.rpg-as', s => { const cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
+    const txt = Math.ceil(c.measureText('Mestre (narrador)').width), room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20; return { txt, room, w: s.clientWidth }; });
+  ok(fit.room >= fit.txt, '"Mestre (narrador)" cabe no seletor a 1440 px', fit);
+  await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-go'); await sleep(700);
+  ok(/beto/.test(await lastRoll(pa)) && !/Mestre/.test(await lastRoll(pa)), 'rolagem do jogador sem ficha sai com o nome dele', await lastRoll(pa));
+  await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
+  ok(/mestra/.test(await lastRoll(pb)), 'rolagem do mestre (padrão) sai com o nome dele', await lastRoll(pb));
+  await pa.select('.rpg-as', 'gm'); await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
+  ok(/Mestre/.test(await lastRoll(pb)) && (await asSel(pa)).gm && (await asSel(pb)).v === 'me', 'mestre escolhe "Mestre": sai como Mestre, o seletor fica destacado e o do jogador não muda', await lastRoll(pb));
+  // saiu da chamada e voltou com a mesa aberta: "rolando como" volta ao padrão (não fica preso em "Mestre")
+  await pa.evaluate(() => window.__lc.voice.leave({ silent: true })); await sleep(800);
+  await pa.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(400);
+  await pa.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(x => /Entrar/.test(x.textContent))?.click());
+  await pa.waitForFunction(() => window.__lc.voice?.active, { timeout: 20000 }); await pa.waitForSelector('#stage .rpgtile .rpg-as', { timeout: 10000 }); await sleep(700);
+  const sa2 = await asSel(pa);
+  ok(sa2.v === 'me' && !sa2.gm, 'mestre sai da chamada e volta: "rolando como" volta ao padrão', sa2);
+
   // ---------- ficha D&D pela janela ----------
   ok(await click(pb, '.rpgtile .rpg-player-h .btn', /Nova ficha/), 'botão "Nova ficha"');
+  await sleep(300);
+  const box = await pb.evaluate(() => { const m = [...document.querySelectorAll('.backdrop > .modal')].at(-1), f = m?.querySelector('.rpg-form'); if (!f) return null;
+    const a = m.getBoundingClientRect(), b = f.getBoundingClientRect(); return { pos: getComputedStyle(f).position, dentro: b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1, titulo: !!m.querySelector('h2, .mh, .title')?.offsetHeight, w: Math.round(b.width), mw: Math.round(a.width) }; });
+  ok(box && box.pos !== 'fixed' && box.dentro && box.mw < 1280, 'a ficha abre dentro da janela (não cobre a tela no computador)', box);
   await sleep(300);
   const pts0 = await pb.evaluate(() => document.querySelector('.modal .rpg-at-info')?.innerText || '');
   ok(/Pontos: 0 de 27/.test(pts0), 'começa na compra de pontos: tudo 8, 27 pontos para gastar', pts0);
@@ -75,6 +103,15 @@ try {
   await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(700);
   const sa = await st(pa);
   ok(/Bruk/.test(sa) && /Meio-orc · Bárbaro · nível 1/.test(sa) && /Vida 14 \/ 14/.test(sa) && /faminto/.test(sa), 'mestra vê a ficha: raça, classe, vida 12+2', sa.slice(0, 300));
+  const sb1 = await asSel(pb), sa1 = await asSel(pa);
+  ok(sb1.opts.join() === 'Bruk' && sb1.v.startsWith('c:'), 'jogador com ficha: rola como o personagem', sb1);
+  ok(sa1.v === 'me' && sa1.opts.includes('Bruk'), 'mestre continua no próprio nome e pode escolher a ficha do jogador', sa1);
+  // a 1440 px, um nome de ficha longo cabe inteiro no seletor (o seletor desce para uma linha só dele; antes cortava). Opção de teste só no DOM, tirada em seguida
+  const longo = await pa.$eval('.rpg-as', s => { const o = new Option('Bruk Destruidor de Mundos', 'x-teste'); s.add(o); s.value = 'x-teste';
+    const cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
+    const r = { txt: Math.ceil(c.measureText(o.text).width), room: s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20, w: s.clientWidth };
+    o.remove(); s.value = 'me'; return r; });
+  ok(longo.room >= longo.txt, 'nome de ficha longo ("Bruk Destruidor de Mundos") cabe no seletor a 1440 px', longo);
 
   // ---------- dados ----------
   await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-mbtn', /\+/); await click(pb, '.rpg-mbtn', /\+/);
@@ -163,6 +200,37 @@ try {
   await modalSet(pb, [['^Nome', 'Poção de cura'], ['^Tipo', 'pocao', 'change']]);
   await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(500);
   ok(/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet').innerText)), 'item entra no inventário');
+  // ---------- exportar a ficha: Word (.docx baixado) e PDF (página de impressão num iframe) ----------
+  const dl = await pb.evaluate(() => new Promise((res) => { const o = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () { if (!this.download) return o.call(this); HTMLAnchorElement.prototype.click = o; const name = this.download; fetch(this.href).then(r => r.arrayBuffer()).then(b => res({ name, pk: new TextDecoder().decode(new Uint8Array(b).slice(0, 2)), size: b.byteLength })); };
+    setTimeout(() => res(null), 8000);
+    document.querySelector('.rpg-sheet .rpg-export')?.click(); setTimeout(() => [...document.querySelectorAll('.menu .it')].find(x => /Word/.test(x.textContent))?.click(), 200); }));
+  ok(dl?.name === 'Bruk.docx' && dl.pk === 'PK' && dl.size > 1000, 'Exportar → Word: baixa Bruk.docx (um ZIP do Word)', dl);
+  await pb.evaluate(() => { window.__printed = 0; document.querySelector('.rpg-sheet .rpg-export')?.click(); }); await sleep(200);
+  await click(pb, '.menu .it', /PDF/);
+  const pdf = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Bruk/.test(x.srcdoc || '')); return f ? { print: /@page/.test(f.srcdoc), hp: /Vida/.test(f.srcdoc), item: /Poção de cura/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
+  ok(pdf?.print && pdf.hp && pdf.item, 'Exportar → PDF: página de impressão com CSS de impressão, vida e itens', pdf);
+  // celular (390 e 360): o cabeçalho da ficha quebra a linha; nome/dono não somem, "Exportar" fica na tela, nada rola de lado
+  for (const w of [390, 360]) {
+    await pb.setViewport({ width: w, height: 844, deviceScaleFactor: 1 }); await sleep(400);
+    const m = await pb.evaluate(() => { const s = document.querySelector('.rpg-sheet'), id = s?.querySelector('.rpg-sheet-head > .rpg-card-id'), ex = s?.querySelector('.rpg-export')?.getBoundingClientRect();
+      const side = Math.max(...[s, s?.closest('.modal'), s?.closest('.backdrop'), document.documentElement].filter(Boolean).map(e => e.scrollWidth - e.clientWidth));
+      return { id: Math.round(id?.getBoundingClientRect().width || 0), exRight: Math.round(ex?.right || 0), vw: innerWidth, side }; });
+    ok(m.id > 100 && m.exRight > 0 && m.exRight <= m.vw && m.side <= 0, `celular ${w}: cabeçalho da ficha cabe (nome visível, Exportar na tela, sem rolar de lado)`, m);
+  }
+  await pb.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 }); await sleep(300);
+  // celular (460, 390, 360): o rolador do mestre cabe na largura da tela mesmo com uma opção longa no seletor, como um inimigo de nome comprido
+  // (antes a opção longa alargava a coluna e o painel passava da borda; nota do QA no #51). Opção de teste só no DOM, tirada em seguida
+  await pa.$eval('.rpg-as', s => s.add(new Option('Goblin Arqueiro Veterano das Montanhas (inimigo)', 'x-teste')));
+  for (const w of [460, 390, 360]) {
+    await pa.setViewport({ width: w, height: 844, deviceScaleFactor: 1 }); await sleep(400);
+    const r = await pa.evaluate(() => { const els = ['.rpg-roller', '.rpg-asrow .ibtn', '.rpg-as', '.rpg-dicerow', '.rpg-go'].map(q => document.querySelector(q)?.getBoundingClientRect());
+      return { vw: document.documentElement.clientWidth, vis: els.every(b => b && b.width > 0), left: Math.round(Math.min(...els.map(b => b ? b.left : 0))), right: Math.round(Math.max(...els.map(b => b ? b.right : 0))),
+        main: Math.round(document.querySelector('.rpg-main')?.getBoundingClientRect().width || 0), tile: Math.round(document.querySelector('.rpgtile')?.getBoundingClientRect().width || 0) }; });
+    ok(r.vis && r.left >= 0 && r.right <= r.vw, `celular ${w}: o rolador cabe na tela (botão de animação, seletor, dados e "Rolar")`, r);
+  }
+  await pa.$eval('.rpg-as', s => s.querySelector('option[value="x-teste"]')?.remove());
+  await pa.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 }); await sleep(300);
   await click(pb, '.rpg-sheet .btn', /^Usar$/); await sleep(500);
   ok(/Bruk usou Poção de cura/.test(await pa.evaluate(() => [...document.querySelectorAll('.rpg-side .rpg-log .rpg-li.note')].map(x => x.innerText).join('|'))) && !/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-sheet-body').innerText)), 'usar a poção: some do inventário e todos veem');
   await pb.keyboard.press('Escape'); await sleep(300);
@@ -298,6 +366,48 @@ try {
   await click(pa, '.modal button', /^Criar|^Salvar|^Marcar|^Publicar/); await sleep(1000);
   await click(pa, '.rpg-tab', /^Mesa/); await sleep(800);
   ok(await pb.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')) || await pa.evaluate(() => /Próxima sessão/.test(document.querySelector('.rpgtile')?.innerText || '')), 'a próxima sessão aparece no topo da mesa');
+  // ---------- modelos de ficha: campos do modelo, "quem vê" e troca de modelo sem perder nada ----------
+  const esc = async (p) => { for (let i = 0; i < 3 && await p.$('.backdrop'); i++) { await p.keyboard.press('Escape'); await sleep(250); } };
+  const openBruk = async (p, tab) => { await esc(p); await click(p, '.rpg-tab', /^Mesa/); await sleep(300); await click(p, '.rpgtile .rpg-card-id.rpg-open', /Bruk/); await sleep(500);
+    if (tab) { await click(p, '.rpg-sheet .rpg-seg button', tab); await sleep(300); } return p.evaluate(() => document.querySelector('.rpg-sheet')?.innerText || ''); };
+  const setField = (p, re, v) => p.evaluate((r, val) => { const m = [...document.querySelectorAll('.modal')].at(-1), f = [...m.querySelectorAll('.rpg-field')].find(x => new RegExp(r).test(x.firstChild.textContent));
+    const i = f?.querySelector('input, select, textarea'); if (!i) return false; i.value = val; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; }, re.source, v);
+  await esc(pa); await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  const chips = await pa.evaluate(() => [...document.querySelectorAll('.rpgtile .rpg-chip')].map(x => x.textContent).join('|'));
+  ok(/NEX/.test(chips) && /Sanidade/.test(chips) && /Trilha/.test(chips), 'aba Mestre: os campos do modelo (Ordem Paranormal, escolhido antes) aparecem', chips.slice(0, 200));
+  ok(await click(pa, '.rpgtile .rpg-fields-btn'), 'botão "Campos da ficha"'); await sleep(400);
+  await click(pa, '.modal .btn', /Adicionar campo/); await sleep(200);
+  await pa.evaluate(() => { const rows = [...document.querySelectorAll('.modal .rpg-fedit-row')], r = rows.at(-1); const nm = r.querySelector('input'); nm.value = 'Marca secreta';
+    const vis = [...r.querySelectorAll('select')].find(s => s.getAttribute('aria-label') === 'Quem vê'); vis.value = 'gm'; });
+  await click(pa, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  ok(/Marca secreta/.test(await pa.evaluate(() => document.querySelector('.rpgtile').innerText)) && !/Marca secreta/.test(await pb.evaluate(() => document.querySelector('.rpgtile').innerText)), 'mestre cria um campo só dele: o jogador nem vê o nome');
+  // mestre preenche o campo secreto; o dono preenche a Trilha
+  await openBruk(pa); await click(pa, '.rpg-sheet .btn', /^Editar$/); await sleep(400);
+  ok(await setField(pa, /^Marca secreta/, 'Sigilo azul'), 'o mestre vê o campo secreto na janela da ficha');
+  await click(pa, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  ok(/Sigilo azul/.test(await openBruk(pa)), 'o mestre vê o valor na ficha');
+  await openBruk(pb); await click(pb, '.rpg-sheet .btn', /^Editar$/); await sleep(400);
+  ok(await setField(pb, /^Trilha/, 'Atirador de elite') && !(await setField(pb, /^Marca secreta/, 'x')), 'o dono preenche a Trilha e não tem o campo secreto');
+  await click(pb, '.modal .mf .btn', /^Salvar$/); await sleep(700);
+  const fb = await openBruk(pb);
+  ok(/Trilha/.test(fb) && /Atirador de elite/.test(fb) && /NEX/.test(fb) && !/Marca secreta|Sigilo azul/.test(fb), 'ficha do dono: campos do modelo, sem o secreto', fb.slice(0, 300));
+  ok(!(await pb.evaluate(() => document.documentElement.innerHTML.includes('Sigilo azul'))), 'o valor secreto não chega ao navegador do jogador');
+  await pb.screenshot({ path: `${OUT}/11-campos-modelo.png` });
+  // troca para Tormenta20: o que não existe lá vai para "Campos antigos"
+  await esc(pa); await click(pa, '.rpg-tab', /Mestre/); await sleep(300);
+  await click(pa, '.rpgtile .btn', /Trocar sistema/); await sleep(200); await click(pa, '.menu .it', /Tormenta20/); await sleep(300);
+  ok(/Campos antigos/.test(await pa.evaluate(() => [...document.querySelectorAll('.modal')].at(-1)?.innerText || '')), 'o aviso da troca diz que nada some (Campos antigos)');
+  await click(pa, '.modal .mf .btn', /^Trocar$/); await sleep(800);
+  const tb = await openBruk(pb), hb = await openBruk(pb, /História/), ha = await openBruk(pa, /História/);
+  ok(/Defesa/.test(tb) && /Deslocamento/.test(tb) && !/Trilha/.test(tb), 'Tormenta20: a ficha mostra os campos novos', tb.slice(0, 300));
+  ok(/Campos antigos/i.test(hb) && /Trilha/.test(hb) && /Atirador de elite/.test(hb) && !/Sigilo azul/.test(hb), 'dono: a Trilha fica em "Campos antigos"; o secreto não aparece', hb.slice(0, 400));
+  ok(/Marca secreta/.test(ha) && /Sigilo azul/.test(ha), 'mestre: o campo secreto também ficou guardado');
+  await pb.screenshot({ path: `${OUT}/12-campos-antigos.png` });
+  // exportar segue o modelo: seções e campos antigos, sem o que é só do mestre
+  await openBruk(pb); await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-export')?.click()); await sleep(200); await click(pb, '.menu .it', /PDF/);
+  const pm = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Campos antigos/.test(x.srcdoc || '')); return f ? { def: f.srcdoc.includes('<dt>Defesa</dt>'), trilha: /Atirador de elite/.test(f.srcdoc), segredo: /Sigilo azul|Marca secreta/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
+  ok(pm?.def && pm.trilha && !pm.segredo, 'exportar (PDF) segue o modelo: campos do Tormenta20 e campos antigos, sem o campo só do mestre', pm);
+  await esc(pa); await esc(pb);
   ok(!errs.length, 'sem erros de página', errs);
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser.close(); srv.kill(); }

@@ -197,6 +197,9 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 .msg h1.md, .msg h2.md, .msg h3.md { margin: 8px 0 4px; display: block; font-weight: 700; } h1.md { font-size: 1.5em; } h2.md { font-size: 1.25em; } h3.md { font-size: 1.1em; }
 .emoji-big { font-size: 2.6rem; line-height: 1.1; }
 .attach img, .attach video { max-width: min(400px, 100%); max-height: 300px; border-radius: 6px; display: block; margin-top: 6px; } .attach img { cursor: pointer; }
+/* vídeo com o tamanho da capa conhecido (pw/ph do servidor): o mesmo tamanho que a capa daria, reservado antes dela chegar
+   (o <video> nascia com 300x150 e crescia, empurrando o chat; CLS no Lighthouse mobile, 2026-12-05) */
+.attach video.sized { aspect-ratio: var(--ar); width: min(var(--pw), 400px, calc(300px * var(--ar))); height: auto; max-height: none; }
 .attach audio { margin-top: 6px; max-width: 100%; }
 .file { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 12px; background: var(--bg-sec); border: 1px solid var(--bg-tert); border-radius: 6px; max-width: 420px; }
 .file .fn { color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .file .fs { font-size: 12px; color: var(--text-muted); }
