@@ -5,15 +5,15 @@
 // - foto deitada também (o lado menor é a altura);
 // - sem c=1 (foto do chat, inteira): continua cabendo o lado maior;
 // - o cliente pede c=1 nos avatares e vai até 3x de densidade (antes parava em 2x).
-// Sem navegador. Uso: node scripts/avatar-thumbs-test.mjs   (PORT=3441; precisa do ffmpeg)
+// Sem navegador. Uso: node scripts/avatar-thumbs-test.mjs   (PORT=3477; precisa do ffmpeg)
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(250); } return null; };
-const FF = process.env.FFMPEG_PATH || 'ffmpeg', FP = process.env.FFMPEG_PATH ? FF.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1') : 'ffprobe';
-const PORT = +(process.env.PORT || 3441), RTC = process.env.RTC_PORT || '41441', DIR = path.resolve('.testdata-avthumbs'), BASE = `http://localhost:${PORT}`;
+const FF = process.env.FFMPEG_PATH || 'ffmpeg';
+const PORT = +(process.env.PORT || 3477), RTC = process.env.RTC_PORT || '41477', DIR = path.resolve('.testdata-avthumbs'), BASE = `http://localhost:${PORT}`;
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 
 // cliente: o endereço que o avatar pede
@@ -36,7 +36,14 @@ execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=960x600', '-frames:v', '1', WIDE]);
 const GIFT = path.join(DIR, 'anim.gif');
 execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=200x320:r=10:d=2', '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', GIFT]);
-const dims = (buf) => { const p = path.join(DIR, 'r' + Math.random().toString(36).slice(2) + '.webp'); fs.writeFileSync(p, buf); const [w, h] = execFileSync(FP, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', p]).toString().trim().split(',').map(Number); return { w, h }; };
+// tamanho lido do cabeçalho do WebP (o ffprobe do Ubuntu não lê WebP animado: dava 0x0)
+const dims = (b) => {
+  if (b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return { w: 0, h: 0 };
+  const k = b.toString('latin1', 12, 16);
+  if (k === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
+  if (k === 'VP8L') { const v = b.readUInt32LE(21); return { w: (v & 0x3fff) + 1, h: ((v >>> 14) & 0x3fff) + 1 }; }
+  return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }; // 'VP8 '
+};
 const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 if (!await until(() => fetch(BASE + '/api/server-info').then(() => true, () => false), 30000)) { console.log('servidor não subiu'); process.exit(1); }
