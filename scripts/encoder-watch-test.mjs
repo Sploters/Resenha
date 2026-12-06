@@ -37,7 +37,7 @@ const waitCodec = async (P, re, s = 20) => { for (let i = 0; i < s * 4; i++) { c
 const notes = (P) => P.evaluate(() => (window.__lc.voice.gov?.steps || []).map(s => s.note));
 // o controle é refeito logo depois da troca (por um instante não existe): espera a nota aparecer
 const hasNote = async (P, re) => { for (let i = 0; i < 20; i++) { if ((await notes(P)).some(x => re.test(x))) return true; await sleep(250); } return false; };
-let n = 0;
+let n = 0; const SKIP = new Error('sem H.264 high');
 async function call(cores, fake) { // Ana transmite (H.264 "da placa"), Beto assiste
   n++;
   const ra = await api('', 'POST', '/register', { username: 'ana' + n, password: 'Teste.senha-123' }), rb = await api('', 'POST', '/register', { username: 'beto' + n, password: 'Teste.senha-123' });
@@ -47,6 +47,8 @@ async function call(cores, fake) { // Ana transmite (H.264 "da placa"), Beto ass
   const vch = await A.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 2), g.id);
   for (const p of [A, B]) { await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(500); await p.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(b => /Entrar/.test(b.textContent))?.click()); }
   await sleep(2500);
+  // o caminho da placa usa o H.264 high (profile 64): Chromium sem ele (o do CI, Linux sem placa) fica sempre no VP8
+  if (!(await A.evaluate(() => !!window.__lc.voice.sfu?.device?.rtpCapabilities?.codecs?.some(x => x.mimeType.toLowerCase() === 'video/h264' && /^64/.test(String(x.parameters?.['profile-level-id']).toLowerCase()))))) { await A.browserContext().close(); await B.browserContext().close(); throw SKIP; }
   await A.evaluate(async (f) => {
     const m = await window.__lc.import('voice.js'); Object.assign(m.ENC, { tick: 300, slow: 5, trial: 5 });
     window.__fakeEnc = f; window.__lc.voice._hw = true; // o navegador disse que a placa codifica H.264
@@ -107,6 +109,6 @@ try {
     ok(/h264/i.test(await codec(c.A)) && !(await c.A.evaluate(() => window.__lc.voice._hwTrial)), '5) limite de CPU: continua na placa, sem testar o VP8', await codec(c.A));
     await c.close();
   }
-} catch (e) { ok(false, 'erro: ' + (e.stack || e.message)); }
+} catch (e) { if (e === SKIP) console.log('  (pulado: este Chromium não envia H.264 high, o caminho da placa; rodar num PC com placa de vídeo)'); else ok(false, 'erro: ' + (e.stack || e.message)); }
 await browser.close();
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
