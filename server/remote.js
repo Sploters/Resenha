@@ -136,7 +136,7 @@ export function createRemote({ voiceOf, sendUser, now = () => Date.now(), newId,
   function echo(uid, id, kind, d) {
     const s = sessions.get(String(id));
     if (!s || s.state !== 'active' || (s.owner !== uid && s.controller !== uid) || typeof d?.t !== 'number' || !Number.isFinite(d.t)) return { dropped: 1 };
-    const h = d.h && typeof d.h === 'object' && !Array.isArray(d.h) && JSON.stringify(d.h).length <= 800 ? d.h : undefined;
+    const h = d.h && typeof d.h === 'object' && !Array.isArray(d.h) && JSON.stringify(d.h).length <= 1200 ? d.h : undefined;
     sendUser(uid === s.owner ? s.controller : s.owner, kind === 'pong' ? 'REMOTE_PONG' : 'REMOTE_PING', { id: s.id, t: d.t, ...(h && kind === 'pong' ? { h } : {}) });
     return {};
   }
