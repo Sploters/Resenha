@@ -175,5 +175,5 @@ export function detachedBar(cid, text) {
   $('#chat')?.append(h('div#detached-bar', h('span', text), h('button.btn', { onclick: () => { $('#detached-bar')?.remove(); loadChannel(cid); } }, 'Ir para o presente')));
 }
 export function mentionAvatar(u) {
-  return u.avatar ? h('img.mav', { src: imgUrl(u.avatar, 20), alt: '', loading: 'lazy' }) : h('span.mav.mini', { style: { background: u.color || '#5865f2' } }, (u.display_name || u.username || '?')[0].toUpperCase());
+  return u.avatar ? h('img.mav', { src: imgUrl(u.avatar, 20, true), alt: '', loading: 'lazy' }) : h('span.mav.mini', { style: { background: u.color || '#5865f2' } }, (u.display_name || u.username || '?')[0].toUpperCase());
 }

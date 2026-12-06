@@ -10,7 +10,9 @@ const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const FFPROBE = process.env.FFPROBE_PATH || (process.env.FFMPEG_PATH ? process.env.FFMPEG_PATH.replace(/ffmpeg(\.exe)?$/i, 'ffprobe$1') : 'ffprobe');
 const VIDEO = /^[a-f0-9]{24}\.(webm|mp4)$/;
 // fotos (anexos, perfis, ícones de servidor): versões menores em WebP no tamanho em que a tela mostra.
-// GET /thumbs/<24 hex>.<png|jpg|jpeg|webp|bmp|avif>?s=<lado>
+// GET /thumbs/<24 hex>.<png|jpg|jpeg|webp|bmp|avif>?s=<lado>[&c=1]
+// c=1 (foto de perfil, recortada em quadrado/círculo): o lado MENOR fica com pelo menos <lado>. Sem isso uma foto em pé de
+// 600x960 pedida em 128 vinha 80x128 e o recorte quadrado esticava os 80 px de largura até 128: avatar borrado.
 const IMAGE = /^[a-f0-9]{24}\.(png|jpe?g|webp|bmp|avif)$/i;
 // GIF (ícone, banner e foto de perfil animados, GIF no chat): WebP ANIMADO no tamanho em que aparece. Um ícone de servidor
 // em GIF de 7,5 MB aparecia em 48 px e era baixado inteiro a cada abertura (trace real, 2026-11-25: ~26 MB de GIF).
@@ -119,21 +121,24 @@ export function createThumbs(dir) {
   // Gera uma vez por tamanho (<arquivo>.w<lado>.webp, ao lado do original), numa fila própria de até 2 por vez (fotos levam
   // dezenas de ms; não esperam miniaturas de vídeo). Se a versão menor não ficar menor que o original (ícone já pequeno),
   // ou se o ffmpeg falhar, a rota manda para o original: a imagem sempre aparece.
-  const imgOf = (f, sz) => path.join(UPLOAD_DIR, `${f}.w${sz}.webp`);
+  const imgOf = (f, sz, c) => path.join(UPLOAD_DIR, `${f}.${c ? 'c' : 'w'}${sz}.webp`);
+  // lado maior até <lado> (foto inteira) ou, no recorte (c), lado menor até <lado>; nunca maior que o original
+  const fit = (sz, c) => `scale='min(${sz},iw)':'min(${sz},ih)':force_original_aspect_ratio=${c ? 'increase' : 'decrease'}`;
   const imgPending = new Map(); let imgRunning = 0; const imgQueue = [];
   // imagem que o ffmpeg não conseguiu converter (arquivo corrompido, formato estranho): por 10 min a rota manda direto
   // para o original, sem chamar o ffmpeg de novo a cada pedido (cada visualização gastava um processo à toa)
   const imgFailed = new Map(), FAIL_MS = 10 * 60e3;
   const imgSlot = (job) => new Promise((res) => { const go = () => { imgRunning++; job().then(res, () => res(false)).finally(() => { imgRunning--; imgQueue.shift()?.(); }); }; imgRunning < 2 ? go() : imgQueue.push(go); });
-  function ensureImg(f, sz, src = path.join(UPLOAD_DIR, f)) {
-    const out = imgOf(f, sz), key = f + ':' + sz;
+  function ensureImg(f, sz, src = path.join(UPLOAD_DIR, f), c = false) {
+    const out = imgOf(f, sz, c), key = f + ':' + sz + (c ? 'c' : '');
     if (fs.existsSync(out)) return Promise.resolve(fs.statSync(out).size > 0);
     if (!fs.existsSync(src)) return Promise.resolve(false);
     const failedAt = imgFailed.get(key); if (failedAt && Date.now() - failedAt < FAIL_MS) return Promise.resolve(false);
     if (!imgPending.has(key)) imgPending.set(key, imgSlot(async () => {
       const tmp = out + '.tmp.webp';
       const ok = await run(['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-frames:v', '1',
-        '-vf', `scale='min(${sz},iw)':'min(${sz},ih)':force_original_aspect_ratio=decrease`, '-c:v', 'libwebp', '-quality', '78', '-compression_level', '4', tmp]);
+        // rosto e traço de desenho em foto de perfil pequena: qualidade 85 (a 78 os contornos borravam; o arquivo segue com poucos KB)
+        '-vf', fit(sz, c), '-c:v', 'libwebp', '-quality', c ? '85' : '78', '-compression_level', '4', tmp]);
       if (!ok || !fs.existsSync(tmp)) { try { fs.unlinkSync(tmp); } catch { } imgFailed.set(key, Date.now()); if (imgFailed.size > 2000) imgFailed.clear(); return false; }
       if (fs.statSync(tmp).size >= fs.statSync(src).size) { fs.unlinkSync(tmp); fs.writeFileSync(out, ''); return false; } // não compensa: marca e usa o original
       fs.renameSync(tmp, out); return true;
@@ -146,11 +151,11 @@ export function createThumbs(dir) {
   // cache), e a próxima abertura já pega o WebP. Não compensou (ficou maior que o original): marca e vai para o original.
   // nome próprio (.a<lado>.webp): as marcas de "não compensa" do conversor antigo (.w<lado>.webp, libwebp) não valem
   // para o novo, então cada GIF é convertido de novo uma vez, em segundo plano
-  const gifOf = (f, sz) => path.join(UPLOAD_DIR, `${f}.a${sz}.webp`);
+  const gifOf = (f, sz, c) => path.join(UPLOAD_DIR, `${f}.a${c ? 'c' : ''}${sz}.webp`);
   const gifPending = new Map(); let gifChain = Promise.resolve();
   const gifFailed = new Map(), GIF_FAIL_MS = 6 * 3600e3;
-  function ensureGif(f, sz) {
-    const out = gifOf(f, sz), key = f + ':' + sz;
+  function ensureGif(f, sz, c = false) {
+    const out = gifOf(f, sz, c), key = f + ':' + sz + (c ? 'c' : '');
     if (gifPending.has(key)) return gifPending.get(key);
     const failedAt = gifFailed.get(key); if (failedAt && Date.now() - failedAt < GIF_FAIL_MS) return Promise.resolve(false);
     const src = path.join(UPLOAD_DIR, f); if (!fs.existsSync(src)) return Promise.resolve(false);
@@ -159,8 +164,8 @@ export function createThumbs(dir) {
       const tmp = out + '.tmp.webp';
       // libwebp_anim: guarda só o que mudou de um quadro para o outro (como o GIF faz); o libwebp grava cada quadro inteiro
       // e um GIF pequeno quase nunca ficava menor. ffmpeg sem o libwebp_anim: o libwebp de antes
-      const enc = (c) => run(['-hide_banner', '-loglevel', 'error', '-y', '-i', src,
-        '-vf', `scale='min(${sz},iw)':'min(${sz},ih)':force_original_aspect_ratio=decrease`, '-c:v', c, '-loop', '0', '-quality', '70', '-compression_level', '4', tmp], 120e3);
+      const enc = (codec) => run(['-hide_banner', '-loglevel', 'error', '-y', '-i', src,
+        '-vf', fit(sz, c), '-c:v', codec, '-loop', '0', '-quality', '70', '-compression_level', '4', tmp], 120e3);
       const ok = (await enc('libwebp_anim')) || (await enc('libwebp'));
       if (!ok || !fs.existsSync(tmp)) { try { fs.unlinkSync(tmp); } catch { } gifFailed.set(key, Date.now()); if (gifFailed.size > 2000) gifFailed.clear(); return false; }
       if (fs.statSync(tmp).size >= fs.statSync(src).size) { fs.unlinkSync(tmp); fs.writeFileSync(out, ''); return false; }
@@ -169,18 +174,18 @@ export function createThumbs(dir) {
     gifPending.set(key, p); return p;
   }
   function gifRoute(req, res, f) {
-    const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1), out = gifOf(f, sz);
+    const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1), c = req.query.c === '1', out = gifOf(f, sz, c);
     if (!fs.existsSync(path.join(UPLOAD_DIR, f))) return res.sendStatus(404);
     if (fs.existsSync(out)) {
       if (!fs.statSync(out).size) return sendOriginal(res, f, FOREVER); // não compensa, para sempre
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
       res.type('image/webp'); return res.sendFile(out);
     }
-    ensureGif(f, sz).catch(() => { });
+    ensureGif(f, sz, c).catch(() => { });
     // enquanto a versão deste tamanho não fica pronta: uma que já existe (deste conversor ou do antigo, .w<lado>.webp),
     // do mesmo tamanho ou maior, com cache curto. Só sem nenhuma vai o original: depois da troca de conversor todos os
     // GIFs voltaram ao original até reconverter, e um de 12 MB foi baixado inteiro na tela inicial (Lighthouse, 2026-11-26)
-    for (const s of SIZES.filter(x => x >= sz)) for (const alt of [gifOf(f, s), imgOf(f, s)]) {
+    for (const s of SIZES.filter(x => x >= sz)) for (const alt of [...(c ? [gifOf(f, s, true), imgOf(f, s, true)] : []), gifOf(f, s), imgOf(f, s)]) {
       let st; try { st = fs.statSync(alt); } catch { continue; }
       if (!st.size) continue;
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=600' });
@@ -196,13 +201,13 @@ export function createThumbs(dir) {
     for (const sz of [960, 640]) ensureImg(f, sz).catch(() => { }); // 640: celular (srcset do chat)
   }
   function imageRoute(req, res, f) {
-    const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1);
+    const want = +req.query.s || 480, sz = SIZES.find(x => x >= want) || SIZES.at(-1), c = req.query.c === '1';
     // "não compensa" (marca vazia) vale para sempre; falha do ffmpeg tenta de novo em 10 min
-    const original = () => sendOriginal(res, f, fs.existsSync(imgOf(f, sz)) ? FOREVER : 'public, max-age=600');
-    ensureImg(f, sz).then(ok => {
+    const original = () => sendOriginal(res, f, fs.existsSync(imgOf(f, sz, c)) ? FOREVER : 'public, max-age=600');
+    ensureImg(f, sz, undefined, c).then(ok => {
       if (!ok) return original();
       res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'public, max-age=31536000, immutable' });
-      res.type('image/webp'); res.sendFile(imgOf(f, sz));
+      res.type('image/webp'); res.sendFile(imgOf(f, sz, c));
     }, original);
   }
   // capa do vídeo no tamanho em que aparece (?s=<lado>): WebP feito da miniatura (JPEG de 480 px); não deu, a miniatura
@@ -249,7 +254,7 @@ export function createThumbs(dir) {
   }
   const remove = (f) => {
     f = path.basename(f); fs.unlink(thumbOf(f), () => { }); fs.unlink(stripOf(f), () => { });
-    for (const sz of SIZES) { fs.unlink(imgOf(f, sz), () => { }); fs.unlink(gifOf(f, sz), () => { }); }
+    for (const sz of SIZES) for (const c of [false, true]) { fs.unlink(imgOf(f, sz, c), () => { }); fs.unlink(gifOf(f, sz, c), () => { }); }
   };
   // codec da imagem de um vídeo enviado, em forma curta: 'h264', 'hevc', 'hevc10', 'hevc_hdr', 'vp9', 'av1'… (null = não
   // deu para ler, ex.: arquivo cifrado da conversa protegida). Usado na medição de quem consegue tocar o quê (server/ux.js)
