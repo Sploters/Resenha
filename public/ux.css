@@ -548,7 +548,9 @@ html.lc-desk video { filter: opacity(.999); }
 .sctl .sc-main { padding: 0 12px 0 10px; } .sctl .sc-ic { width: 34px; }
 .sctl button:hover { background: rgba(0,0,0,.85); }
 .sctl .sc-main:hover { background: #fff; color: #111; }
-.sctl .sc-stop { background: #da373c; } .sctl .sc-stop:hover { background: #a12828; color: #fff; }
+/* "Parar transmissão" e "Parar de assistir": o vermelho de sair/desligar, escurecido para o texto branco passar do AA
+   (4,9:1; o #da373c dava 4,6:1 e o --red, 3,8:1). Por cima do vídeo, igual em todos os temas */
+.sctl .sc-stop, .sctl .sc-leave { background: #d1343a; } .sctl .sc-stop:hover, .sctl .sc-leave:hover { background: #a12828; color: #fff; }
 .sctl button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* miniaturas (faixa ao lado do destaque): só o botão principal, compacto */
 #stage .strip .tile .sctl { top: 6px; right: 6px; } #stage .strip .tile .sctl .sc-ic { display: none; }

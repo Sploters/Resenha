@@ -372,7 +372,7 @@ export function streamControls({ key, uid, mine, scr, inRoom, who }) {
   const more = (e) => { e.stopPropagation(); menu(e, streamItems({ key, uid, mine, scr, inRoom, who }, e)); };
   return h('div.sctl', { onclick: (e) => e.stopPropagation() },
     mine ? h('button.sc-main.sc-stop', { title: 'Parar de compartilhar a tela', onclick: (e) => { e.stopPropagation(); stopSharing(); } }, icon('screenoff', 16), h('span', 'Parar transmissão'))
-      : h('button.sc-main', { title: 'Fechar esta transmissão (você continua na chamada)', onclick: stop }, icon('x', 16), h('span', 'Parar de assistir')),
+      : h('button.sc-main.sc-leave', { title: 'Fechar esta transmissão (você continua na chamada)', onclick: stop }, icon('x', 16), h('span', 'Parar de assistir')),
     !mine && inRoom && (() => { const p = myPlay(uid), on = p?.state === 'active';
       return h('button.sc-ic' + (on ? '.on' : p ? '.wait' : ''), { title: on ? `Você é o Player ${p.slot}: clique para sair do jogo` : p ? 'Aguardando a resposta… (clique para cancelar)' : 'Pedir para jogar', 'aria-label': on ? 'Sair do jogo' : p ? 'Cancelar pedido para jogar' : 'Pedir para jogar',
         onclick: (e) => { e.stopPropagation(); playItem(uid).fn(); } }, icon('gamepad', 16)); })(),
