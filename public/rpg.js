@@ -99,8 +99,11 @@ function fxBox(t, compact = false) {
 }
 
 // ---------- estado vindo do servidor ----------
+let asJoin = null; // entrada na chamada em que "rolando como" foi escolhido (voice.joinedAt)
 export function rpgSet(d) {
   if (d.channel_id !== voice?.channelId) return;
+  // saiu da chamada e voltou com a mesa aberta: "rolando como" volta ao padrão (não fica preso em "Mestre")
+  if (asJoin !== voice.joinedAt) { asJoin = voice.joinedAt; rollAs = ''; }
   const prev = seen; T = d; seen = d.log.at(-1)?.id || null;
   if (tab === 'mestre' && !d.me_gm) tab = 'mesa';
   // a seleção do combate acompanha a vez (até alguém clicar em outro)
@@ -169,7 +172,7 @@ const syncToggles = () => {
 };
 // quem rola: por padrão a ficha ativa da pessoa ou, sem ficha, ela mesma ('me', sai o apelido dela). O mestre também
 // escolhe qualquer ficha, inimigo ou "Mestre" ('gm', o narrador), só de propósito. A escolha é só desta tela e volta ao
-// padrão ao abrir a mesa de novo (rpgReset) ou se deixar de valer (ficha apagada, deixou de ser o mestre).
+// padrão ao abrir a mesa ou entrar na chamada de novo (rpgReset, rpgSet) ou se deixar de valer (ficha apagada, deixou de ser o mestre).
 function asChoices() {
   const mine = myChars().map(c => ['c:' + c.id, c.name]), meOpt = ['me', who(me())];
   const choices = isGM() ? [...mine, meOpt, ['gm', 'Mestre (narrador)'], ...T.chars.filter(c => c.owner !== me()).map(c => ['c:' + c.id, c.name]), ...T.foes.map(f => ['f:' + f.id, `${f.name} (inimigo)`])]

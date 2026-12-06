@@ -63,7 +63,13 @@ try {
   ok(/mestra/.test(await lastRoll(pb)), 'rolagem do mestre (padrão) sai com o nome dele', await lastRoll(pb));
   await pa.select('.rpg-as', 'gm'); await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
   ok(/Mestre/.test(await lastRoll(pb)) && (await asSel(pa)).gm && (await asSel(pb)).v === 'me', 'mestre escolhe "Mestre": sai como Mestre, o seletor fica destacado e o do jogador não muda', await lastRoll(pb));
-  await pa.select('.rpg-as', 'me'); await sleep(100);
+  // saiu da chamada e voltou com a mesa aberta: "rolando como" volta ao padrão (não fica preso em "Mestre")
+  await pa.evaluate(() => window.__lc.voice.leave({ silent: true })); await sleep(800);
+  await pa.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(400);
+  await pa.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(x => /Entrar/.test(x.textContent))?.click());
+  await pa.waitForFunction(() => window.__lc.voice?.active, { timeout: 20000 }); await pa.waitForSelector('#stage .rpgtile .rpg-as', { timeout: 10000 }); await sleep(700);
+  const sa2 = await asSel(pa);
+  ok(sa2.v === 'me' && !sa2.gm, 'mestre sai da chamada e volta: "rolando como" volta ao padrão', sa2);
 
   // ---------- ficha D&D pela janela ----------
   ok(await click(pb, '.rpgtile .rpg-player-h .btn', /Nova ficha/), 'botão "Nova ficha"');
