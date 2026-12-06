@@ -1095,6 +1095,9 @@ export class Voice {
     try {
       this._hw = hw; console.warn('transmissão:', note);
       const vt = this.screen.getVideoTracks()[0]; this.sfuStop('screen'); if (vt) await this.sfuProduce('screen', vt).catch(e => console.warn('produce', e));
+      // parou de transmitir enquanto o envio era refeito (QA, #65: até ~30 ms depois da troca): fecha o envio novo, senão
+      // quem assiste continuava vendo o quadro até a próxima transmissão
+      if (!this.screen || this.native) { this.sfuStop('screen'); return; }
       this.encNote(note);
     } finally { this._codecSw = false; }
   }
@@ -2546,7 +2549,7 @@ export class Voice {
     if (this.tunnel) { this.tunnel.setVideo(kind, null); if (kind === 'screen') this.tunnel.setAudio('screenaudio', null); }
     if (this.sfu) { this.sfuStop(kind); if (kind === 'screen') this.sfuStop('screenaudio'); }
     else for (const p of this.peers.values()) for (const t of s.getTracks()) { const snd = p.senders[kind + t.kind]; if (snd) { try { p.pc.removeTrack(snd); } catch { } delete p.senders[kind + t.kind]; } }
-    if (kind === 'screen') { this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._ew); clearInterval(this._fse); this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
+    if (kind === 'screen') { this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._ew); clearInterval(this._fse); if (this._hwTrial && !this._hwTrial.done) { this._hwTrial = null; this._hw = true; } /* teste do VP8 interrompido: a próxima começa na placa e pode testar de novo */ this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
     s.getTracks().forEach(t => t.stop()); this[kind] = null;
     playSound(kind === 'cam' ? 'camOff' : 'selfStreamStop');
     this.sendState(); this.onUpdate();

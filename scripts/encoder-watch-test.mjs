@@ -109,6 +109,29 @@ try {
     ok(/h264/i.test(await codec(c.A)) && !(await c.A.evaluate(() => window.__lc.voice._hwTrial)), '5) limite de CPU: continua na placa, sem testar o VP8', await codec(c.A));
     await c.close();
   }
+  // ---------- 6) parar logo depois da troca (QA, #65): o envio novo não fica aberto ----------
+  {
+    const c = await call(16, { H264: { encoderImplementation: 'OpenH264', powerEfficientEncoder: false } });
+    await c.A.evaluate(() => { const v = window.__lc.voice, o = v.codecSwitch.bind(v); v.codecSwitch = (hw, note) => { const p = o(hw, note); setTimeout(() => v.toggleScreen(), 5); return p; }; });
+    for (let i = 0; i < 40 && !(await c.A.evaluate(() => !window.__lc.voice.screen)); i++) await sleep(250);
+    await sleep(1500);
+    const st = await c.A.evaluate(() => { const p = window.__lc.voice.sfu?.producers.screen; return { screen: !!window.__lc.voice.screen, open: !!p && !p.closed }; });
+    const seen = await c.B.evaluate((a) => [...window.__lc.voice.sfu.consumers.values()].some(x => x.uid === a && x.source === 'screen' && !x.c.closed), c.aid);
+    ok(!st.screen && !st.open && !seen, '6) parou durante a troca: nenhum envio aberto e quem assiste não recebe mais', { ...st, seen });
+    await c.close();
+  }
+  // ---------- 7) parar no meio do teste do VP8: a próxima transmissão começa na placa ----------
+  {
+    const c = await call(16, { H264: { encoderImplementation: 'FakeHW (placa)', powerEfficientEncoder: true, framesPerSecond: 6 } });
+    await waitCodec(c.A, /vp8/i, 15);
+    const mid = await c.A.evaluate(() => ({ t: !!window.__lc.voice._hwTrial && !window.__lc.voice._hwTrial.done }));
+    await c.A.evaluate(() => window.__lc.voice.toggleScreen()); await sleep(800);
+    const after = await c.A.evaluate(() => ({ t: window.__lc.voice._hwTrial, hw: window.__lc.voice._hw }));
+    await c.A.evaluate(() => { window.__fakeEnc = null; return window.__lc.voice.toggleScreen({ res: 720, fps: 30, audio: false, hint: 'motion' }); });
+    const k = await waitCodec(c.A, /h264|vp8/i, 10);
+    ok(mid.t && after.t === null && after.hw === true && /h264/i.test(k), '7) teste do VP8 interrompido: a próxima começa no H.264 da placa', { mid, after, k });
+    await c.close();
+  }
 } catch (e) { if (e === SKIP) console.log('  (pulado: este Chromium não envia H.264 high, o caminho da placa; rodar num PC com placa de vídeo)'); else ok(false, 'erro: ' + (e.stack || e.message)); }
 await browser.close();
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
