@@ -2082,7 +2082,7 @@ export class Voice {
   async toggleScreenNow(opts) {
     if (this.screen) return this.stopLocal('screen');
     opts = { res: 1080, fps: 30, audio: true, hint: 'motion', ...opts };
-    const video = { frameRate: capFps(opts.fps), cursor: opts.cursor === false ? 'never' : 'always' };
+    const video = { frameRate: capFps(opts.fps), cursor: opts.cursor === true ? 'always' : 'never' }; // cursor: só com "Mostrar" (o padrão é oculto)
     if (opts.res !== 'source') { video.height = { ideal: +opts.res, max: +opts.res }; video.width = { ideal: Math.round(+opts.res * 16 / 9) }; }
     const gdm = () => navigator.mediaDevices.getDisplayMedia({ video, audio: opts.audio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true, suppressLocalAudioPlayback: true } : false, systemAudio: 'include', selfBrowserSurface: 'exclude' });
     const cid = this.channelId;
@@ -2183,7 +2183,7 @@ export class Voice {
     }
     try {
       await d.selectSource(id, o.srcInfo?.name || '');
-      const video = { frameRate: capFps(o.fps), cursor: o.cursor === false ? 'never' : 'always' };
+      const video = { frameRate: capFps(o.fps), cursor: o.cursor === true ? 'always' : 'never' };
       if (o.res !== 'source') { video.height = { ideal: +o.res, max: +o.res }; video.width = { ideal: Math.round(+o.res * 16 / 9) }; }
       const ns = await navigator.mediaDevices.getDisplayMedia({ video, audio: false });
       const vt = ns.getVideoTracks()[0];
@@ -2349,7 +2349,7 @@ export class Voice {
       // game: janela de jogo vai pelo DXGI no programa (o WGC na janela do jogo some com o cursor de quem joga; o programa
       // desenha o cursor para quem assiste). App/programa antigos ignoram o campo
       const si = o.srcInfo, game = !!(si && si.type === 'window' && (si.game || si.fullscreen));
-      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor !== false, ...(game ? { game: true } : {}), ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}) });
+      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor === true, ...(game ? { game: true } : {}), ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}) });
       if (this.native !== my) { if (!this.native) d.nativeStop(); this.sfuReq('native_stop', { producer_id: r.producer_id }).catch(() => { }); return; }
       if (!res?.ok) throw new Error(res?.error || 'falhou');
       Object.assign(my, { pending: false, encoder: res.encoder, gpu: res.gpu || null, w: res.w, h: res.h, producerId: r.producer_id, layers: res.layers || [], layerError: res.layerError || '', prio: res.prio || null, live: this._natLive.has(r.producer_id), capture: res.capture || null, method: my.method || res.capture?.method || (this._capMode ? null : 'wgc'), overlap: my.overlap ?? !!res.capture?.overlap });
