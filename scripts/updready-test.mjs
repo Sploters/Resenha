@@ -7,7 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 const require = createRequire(import.meta.url);
-const { MAX_TRIES, HIDDEN_MS, sha256File, checkReady, startupAction, markHidden, takeHidden } = require('../desktop/updready.js');
+const { MAX_TRIES, HIDDEN_MS, sha256File, checkReady: checkReadyOs, startupAction, markHidden, takeHidden } = require('../desktop/updready.js');
+// o nome aceito depende do sistema: aqui o instalador do Windows (o AppImage do Linux tem os casos dele no fim)
+const checkReady = (r, v) => checkReadyOs(r, v, 'win32');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 // assinatura de mentira com o mesmo contrato de updatekey.verifyUpdate (motivo da recusa, ou null)
@@ -44,6 +46,15 @@ ok(seen.join() === [...Array(MAX_TRIES).fill('install'), 'skip', 'skip'].join(),
 // e quando entra: a abertura seguinte já está na versão nova e só descarta
 ok(startupAction({ ...r, tries: 1 }, '1.0.60', newer, false) === 'drop', 'instalou: na abertura seguinte só descarta a anotação');
 
+// Linux: o AppImage anotado vale (a versão baixada não é descartada na abertura seguinte); o instalador .exe não
+{
+  const ai = path.join(dir, 'Resenha-1.0.65-x86_64.AppImage'); fs.writeFileSync(ai, 'appimage');
+  const h = crypto.createHash('sha256').update('appimage').digest('hex'), s2 = { sig: 'boa', name: path.basename(ai), version: '1.0.65', size: 8, sha256: h };
+  const ra = { version: '1.0.65', name: path.basename(ai), file: ai, sha256: h, signature: s2, tries: 0 };
+  ok(checkReadyOs(ra, verify, 'linux') === ai, 'Linux: AppImage anotado e conferido fica pronto (não baixa de novo)');
+  ok(checkReadyOs(ra, verify, 'win32') === null, 'Windows: AppImage anotado não vale');
+  ok(checkReadyOs(r, verify, 'linux') === null, 'Linux: instalador .exe anotado não vale');
+}
 fs.rmSync(dir, { recursive: true, force: true });
 // abertura escondida (iniciar com o Windows) que instalou: a reabertura logo depois continua escondida, uma vez só
 { const c = {}; markHidden(c, 1000);
