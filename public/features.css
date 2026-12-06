@@ -2896,7 +2896,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .rpg-at-row.warn > b:not(.rpg-at-mod) { color: var(--yellow, #f0b232); }
 .rpg-at-info { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-s, 12px); color: var(--text-muted); } .rpg-at-info .bad { color: var(--yellow, #f0b232); }
 @container (max-width: 860px) { .rpg-rules > summary .muted { display: none; } .rpg-main { grid-template-columns: minmax(0, 1fr) 236px; } .rpg-track { flex-wrap: wrap; } .rpg-track-list { order: 3; flex-basis: 100%; } .rpg-track-round { flex-direction: row; gap: 6px; align-items: baseline; margin-right: auto; } }
-@container (max-width: 560px) { .rpg-main { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; } .rpg-side { border-left: 0; border-top: 1px solid var(--divider); } .rpg-log { max-height: 240px; flex: none; } .rpg-gm { display: none; } }
+@container (max-width: 560px) { .rpg-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; overflow: auto; } .rpg-side { border-left: 0; border-top: 1px solid var(--divider); } .rpg-log { max-height: 240px; flex: none; } .rpg-gm { display: none; } }
 /* Mesa de RPG: avisos, ficha completa, diário, painel do mestre */
 .rpg-open { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; } button.rpg-card-id { min-width: 0; } .rpg-open:hover b { text-decoration: underline; }
 .rpg-insp { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; color: var(--yellow, #f0b232); font-size: var(--fs-s, 12px); font-weight: 700; }
