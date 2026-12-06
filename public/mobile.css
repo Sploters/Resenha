@@ -514,3 +514,66 @@ html, body { overscroll-behavior: none; }
   label.f input, label.f select { min-height: 44px; }
   label.f input, label.f textarea, label.f select { border-radius: 12px; background: var(--m-s2); }
 }
+
+/* ---------- visual novo do celular, parte 2: servidores e canais (M2) ----------
+   - servidores numa fileira no topo (rola de lado; Mensagens e Caixa já são abas, então saem da fileira) e a lista de
+     canais na largura toda embaixo dela;
+   - topo do servidor compacto: nome grande, convidar e "mais" como botões de 44 px na mesma linha (a capa fica para o
+     computador); com gente na call, o botão da call vira o cartão "ao vivo" para entrar com um toque;
+   - seções com nome normal e canais em cartões: linhas de 56 px, ícone num quadrado, nome com 16 px, contadores
+     redondos; quem está na sala aparece dentro do cartão, embaixo da sala. */
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  #rail { --m-strip: 80px; top: 0; right: 0; width: auto; height: var(--m-strip); flex-direction: row; align-items: center; gap: 12px;
+    padding: 8px 16px 12px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: var(--bg-sec); }
+  #rail::-webkit-scrollbar { display: none; }
+  #app.nav-open #rail { z-index: 33; }
+  #rail .sep, #rail .rail-msgs, #rail .rail-inbox { display: none; }
+  #rail .rail-wrap { width: auto; }
+  #rail .rail-wrap::before, #rail .rail-wrap[data-tip]::after { display: none; }
+  #rail .rail-item { width: 52px; height: 52px; border-radius: 17px; }
+  #rail .rail-item, #rail .rail-item:hover { background: var(--m-s2); color: var(--text-strong); }
+  #rail .rail-item.add { color: var(--green); }
+  #rail .rail-wrap.active .rail-item { background: color-mix(in srgb, var(--brand) 40%, var(--m-s2)); }
+  #rail .rail-wrap.active .rail-item { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--m-brand-hi); }
+  #rail .rail-wrap.unread:not(.active) .rail-item::after { content: ''; position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-strong); border: 3px solid var(--bg-sec); }
+  #side, #app.hide-side #side { left: 0; width: 100vw; padding-top: 80px; }
+  /* painel do usuário: começava 64 px antes da lista (no pé da barra vertical); agora a lista começa na borda */
+  #user-area { left: 8px; }
+  #user-area > .ua-vp { margin-left: 0; }
+
+  :root:not(.classic) #side-head .srv-cover { height: 0; }
+  :root:not(.classic) #side-head .srv-cbtns { top: 4px; right: 8px; gap: 0; }
+  :root:not(.classic) #side-head .srv-cbtn { width: 44px; height: 44px; border-radius: 22px; background: none; color: var(--text); }
+  :root:not(.classic) #side-head .srv-cbtn:active { background: var(--m-s2); }
+  :root:not(.classic) #side-head .srv-cbtn .icon { width: 22px; height: 22px; }
+  :root:not(.classic) #side-head.srv-head .srv-name { min-height: 52px; padding: 4px 100px 4px 8px; }
+  :root:not(.classic) #side-head.srv-head .gd { height: 44px; padding: 0 8px; font-size: 20px; font-weight: 700; }
+  :root:not(.classic) #side-head .srv-cta.inv { display: none; }
+  :root:not(.classic) #side-head .srv-cta:not(.inv) { height: auto; min-height: 68px; margin: 4px 16px 12px; padding: 12px 14px; gap: 12px; justify-content: flex-start;
+    border-radius: var(--m-r-l); font-size: 17px; font-weight: 700; color: var(--text-strong); text-align: left;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--green) 20%, transparent), color-mix(in srgb, var(--brand) 16%, transparent));
+    border: 1px solid color-mix(in srgb, var(--green) 35%, transparent); }
+  :root:not(.classic) #side-head .srv-cta:not(.inv) > .icon { width: 22px; height: 22px; margin: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 11px var(--green); fill: #04170d; }
+  :root:not(.classic) #side-head .srv-cta:not(.inv) .srv-cta-l { flex: 1; min-width: 0; }
+  :root:not(.classic) #side-head .srv-cta:not(.inv) .vtimer { font-size: 13px; padding: 4px 8px; border-radius: 10px; background: rgba(0, 0, 0, .25); }
+  #side .side-tools.st-strip { gap: 8px; padding: 4px 16px 8px; justify-content: space-between; }
+  #side .side-tools .st-btn { flex: 1; height: 44px; border-radius: 14px; background: var(--m-s1); }
+
+  :root:not(.classic) #side-list.srv-list { padding: 0 16px 24px; }
+  :root:not(.classic) #side-list.srv-list .catblk { border-top: 0; margin: 14px 0 0; padding: 0; }
+  :root:not(.classic) #side-list.srv-list .cat { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 700; padding: 6px 4px 8px; }
+  :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat):not(.cat-lazy), :root:not(.classic) #side-list.srv-list > div:not([class]) { background: var(--m-s1); overflow: hidden; }
+  :root:not(.classic) #side-list.srv-list .catblk > .cat + div { border-top-left-radius: var(--m-r); border-top-right-radius: var(--m-r); }
+  :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat):last-child { border-bottom-left-radius: var(--m-r); border-bottom-right-radius: var(--m-r); }
+  :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat) + div { border-top: 1px solid var(--m-line); }
+  :root:not(.classic) #side-list.srv-list > div:not([class]) { border-radius: var(--m-r); margin-bottom: 8px; }
+  :root:not(.classic) #side-list.srv-list .ch { min-height: 56px; margin: 0; padding: 8px 12px; gap: 12px; border-radius: 0; font-size: 16px; }
+  :root:not(.classic) #side-list.srv-list .ch.unread .name { font-weight: 700; }
+  :root:not(.classic) #side-list.srv-list .ch.active { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+  :root:not(.classic) #side-list.srv-list .ch:active { background: var(--m-s2); }
+  :root:not(.classic) #side-list.srv-list .ch .chic { width: 36px; height: 36px; border-radius: 11px; background: var(--m-s2); }
+  :root:not(.classic) #side-list.srv-list .ch .chic .icon { width: 20px !important; height: 20px !important; }
+  :root:not(.classic) #side-list.srv-list .ch :is(.pill, .ubadge) { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; font-size: 13px; }
+  :root:not(.classic) #side-list.srv-list .vusers:not(.byteam) { margin: -4px 12px 8px 60px; }
+  :root:not(.classic) #side-list.srv-list .vuser { min-height: 40px; font-size: 15px; }
+}
