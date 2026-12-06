@@ -2835,8 +2835,9 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* rolador */
 .rpg-roller { display: flex; flex-direction: column; gap: 6px; }
 .rpg-asrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--fs-s, 12px); color: var(--text-muted); }
-.rpg-as { flex: 1 1 11em; min-width: 0; padding: 4px 6px; border: 0; border-radius: var(--r-s, 6px); background: var(--bg-sec); color: var(--text); }
-.rpg-as.gm { box-shadow: inset 0 0 0 1px var(--yellow, #f0b232); } /* rolando como Mestre: escolhido de propósito, fica à vista. 11em cabe "Mestre (narrador)"; painel estreito: o seletor desce para baixo de "Rolando como" em vez de cortar */
+.rpg-asrow > span { margin-right: auto; }
+.rpg-as { flex: 1 1 auto; min-width: 0; max-width: 100%; padding: 4px 6px; border: 0; border-radius: var(--r-s, 6px); background: var(--bg-sec); color: var(--text); }
+.rpg-as.gm { box-shadow: inset 0 0 0 1px var(--yellow, #f0b232); } /* rolando como Mestre: escolhido de propósito, fica à vista. O seletor quer a largura da opção mais longa (nome de ficha ou "Mestre (narrador)"); sem espaço, desce para uma linha só dele, embaixo de "Rolando como" e do botão de animação, em vez de cortar */
 .rpg-res { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-3, 12px) var(--sp-2, 8px); border-radius: var(--r-m, 10px); background: var(--bg-sec); animation: rpg-pop .25s ease-out; }
 .rpg-res.idle { animation: none; padding: var(--sp-4, 16px) var(--sp-2, 8px); }
 .rpg-res-who { font-size: var(--fs-s, 12px); color: var(--text-muted); text-align: center; }
