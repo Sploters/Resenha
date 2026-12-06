@@ -54,6 +54,11 @@ const lixo = await new Promise((res) => {
   c.on('close', () => res('fechou')); c.on('error', () => res('fechou')); c.setTimeout(4000, () => { c.destroy(); res('aberta'); });
 });
 ok(lixo === 'fechou', 'sem a linha PROXY (pedido direto): a conexão cai', lixo);
+const semIp = await new Promise((res) => {
+  const c = net.connect({ host: '127.0.0.1', port: VPN_P }, () => c.write('PROXY UNKNOWN\r\nGET / HTTP/1.1\r\n'));
+  c.on('close', () => res('fechou')); c.on('error', () => res('fechou')); c.setTimeout(4000, () => { c.destroy(); res('aberta'); });
+});
+ok(semIp === 'fechou', 'linha PROXY sem IP (UNKNOWN), mesmo do encaminhador: a conexão cai (não segue como 127.0.0.1)', semIp);
 
 console.log('a 3443 direta continua');
 ok((await req(HTTPS_P, 'GET', '/server-info')).s === 200, 'HTTPS direto (sem o encaminhador) abre como antes');

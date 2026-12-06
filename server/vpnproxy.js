@@ -13,7 +13,8 @@ const LISTEN = Number(process.env.VPN_LISTEN_PORT || 3443);
 const TO_PORT = Number(process.env.VPN_PROXY_PORT || 3444), TO_HOST = process.env.VPN_PROXY_HOST || '127.0.0.1';
 const strip = (a) => String(a || '').trim().replace(/^::ffff:/i, '');
 
-// a linha PROXY v1: as duas pontas da mesma família; senão UNKNOWN (o Resenha usa o endereço da conexão, como antes)
+// a linha PROXY v1: as duas pontas da mesma família (num mesmo socket sempre são); senão UNKNOWN, e o Resenha derruba a
+// conexão (sem IP de quem acessa ela não entra)
 export function proxyLine(src, dst, sport, dport) {
   const s = strip(src), d = strip(dst);
   const fam = net.isIPv4(s) && net.isIPv4(d) ? 'TCP4' : net.isIPv6(s) && net.isIPv6(d) ? 'TCP6' : null;

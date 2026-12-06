@@ -45,9 +45,11 @@ export function startVpnProxyIn({ port, host, httpsPort }) {
       buf = Buffer.concat([buf, d]); const i = buf.indexOf('\r\n');
       if (i < 0) { if (buf.length > 107) c.destroy(); return; } // a linha PROXY v1 tem no máximo 107 bytes
       c.removeListener('data', onData); c.pause(); clearTimeout(t);
-      const m = /^PROXY (?:UNKNOWN.*|(TCP4|TCP6) (\S+) (\S+) (\d+) (\d+))$/.exec(buf.subarray(0, i).toString('latin1'));
-      if (!m) return c.destroy();
-      const ip = m[1] && net.isIP(strip(m[2])) ? strip(m[2]) : null, rest = buf.subarray(i + 2);
+      // só TCP4/TCP6 com IP válido: sem IP (UNKNOWN ou inválido) a conexão cai, senão ela seguiria como 127.0.0.1 e, com
+      // TRUST_PROXY_FROM=127.0.0.1, o CF-Connecting-IP dela passaria a valer (QA no #58)
+      const m = /^PROXY (TCP4|TCP6) (\S+) (\S+) (\d+) (\d+)$/.exec(buf.subarray(0, i).toString('latin1'));
+      const ip = m && net.isIP(strip(m[2])) ? strip(m[2]) : null, rest = buf.subarray(i + 2);
+      if (!ip) return c.destroy();
       let lp = 0;
       const up = net.connect({ host: '127.0.0.1', port: httpsPort }, () => {
         lp = up.localPort; if (ip) viaVpn.set(lp, ip);
