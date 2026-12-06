@@ -530,6 +530,13 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   ok(ch6('Rui').attrs.FOR === 0 && ch6('Rui').attrs.INT === 0 && ch6('Rui').attrs.CAR === 3, 'de volta ao T20: os valores da ficha voltam', ch6('Rui').attrs);
   ok(!JSON.stringify(V('ana')).includes('adef'), 'a marca dos valores iniciais não vai para os jogadores');
   o('gm', { op: 'preset', id: 'dnd5e' });
+  // corte não mexido que some num sistema do meio (QA no #54): D&D CON 28 (+2) → T20 10 → OP (sem CON) → T20 volta 10 com o
+  // bônus, não o 0 inicial; → OP → D&D volta o 28
+  o('bia', { op: 'char.save', char: { name: 'Cid', attrs: { FOR: 10, DES: 10, CON: 28, INT: 10, SAB: 10, CAR: 10 }, abon: { CON: 2 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' });
+  ok(ch6('Cid').attrs.CON === 10 && ch6('Cid').abon.CON === 2, 'D&D 28 → T20 → OP → T20: volta o 10 cortado com o bônus', { CON: ch6('Cid').attrs.CON, abon: ch6('Cid').abon });
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  ok(ch6('Cid').attrs.CON === 28 && ch6('Cid').abon.CON === 2 && !ch6('Cid').oldf.some(x => /\(CON\)/.test(x.name)), '→ OP → D&D: volta o 28 original e sai dos campos antigos', { CON: ch6('Cid').attrs.CON, oldf: ch6('Cid').oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
   // mexeu à mão no valor cortado: o original não volta sozinho (fica guardado)
   o('gm', { op: 'preset', id: 'op' }); ivy = me();
   o('ana', { op: 'char.save', char: { ...ivy, attrs: { ...ivy.attrs, FOR: 3 } } });

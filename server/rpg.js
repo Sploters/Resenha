@@ -538,7 +538,12 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
               const o = chain(k, oldTake(ch, 'a:' + k, fits, true)); if (o) { ch.attrs[k] = o.v; if (o.b) ch.abon[k] = o.b; continue; }
               // guardado que não cabe na faixa daqui (D&D 14 no T20): entra cortado e o original fica marcado para voltar depois
               const g = (ch.oldf || []).findLast(x => x.k === 'a:' + k && x.c == null);
-              if (g) { ch.attrs[k] = g.c = clampAttr(T, g.v); if (g.b) ch.abon[k] = g.b; } else { ch.attrs[k] = P.range.def; ch.adef.push(k); }
+              // corte não mexido que passou por um sistema sem o atributo (D&D CON 28 → T20 10 → OP → T20): volta o valor cortado
+              // (o original segue guardado para voltar onde couber); se não couber aqui, corta de novo e guarda o do meio
+              const cu = g ? null : (ch.oldf || []).findLast(x => x.k === 'a:' + k && x.c != null);
+              if (g) { ch.attrs[k] = g.c = clampAttr(T, g.v); if (g.b) ch.abon[k] = g.b; }
+              else if (cu) { const cv = clampAttr(T, cu.c); ch.attrs[k] = cv; if (cu.b) ch.abon[k] = cu.b; if (cv !== cu.c) oldPush(ch, 'a:' + k, attrLabel(was, k), cu.c, 'all', cu.b, cv); }
+              else { ch.attrs[k] = P.range.def; ch.adef.push(k); }
             }
             for (const [k, v] of Object.entries(old)) {
               if (keys.includes(k)) continue;
