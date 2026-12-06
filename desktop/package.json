@@ -2,6 +2,7 @@
   "name": "resenha-desktop",
   "version": "1.0.40",
   "description": "Resenha Desktop — cliente do seu servidor Resenha",
+  "homepage": "https://resenha.io",
   "main": "boot.js",
   "author": "Resenha",
   "private": true,
@@ -48,6 +49,7 @@
       "queda.js",
       "queda.html",
       "ghupdate.js",
+      "appimage.js",
       "build/thumb-*.png"
     ],
     "win": {
@@ -55,7 +57,21 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "native/lc-input.exe",
+          "to": "lc-input.exe"
+        },
+        {
+          "from": "native/lc-stream.exe",
+          "to": "lc-stream.exe"
+        },
+        {
+          "from": "native/lc-audio.exe",
+          "to": "lc-audio.exe"
+        }
+      ]
     },
     "nsis": {
       "guid": "2c1e8a76-ec63-5cd5-8636-5e22fa2d2ccf",
@@ -68,20 +84,43 @@
       "splashImage": "build/splash.bmp",
       "artifactName": "Resenha-Portable-${version}.${ext}"
     },
-    "extraResources": [
-      {
-        "from": "native/lc-input.exe",
-        "to": "lc-input.exe"
-      },
-      {
-        "from": "native/lc-stream.exe",
-        "to": "lc-stream.exe"
-      },
-      {
-        "from": "native/lc-audio.exe",
-        "to": "lc-audio.exe"
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Network",
+      "executableName": "resenha",
+      "synopsis": "Chat de voz, texto e transmissão do seu servidor Resenha",
+      "description": "Resenha Desktop: cliente do seu servidor Resenha (voz, texto e transmissão de tela).",
+      "maintainer": "Resenha <Sploters@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "Resenha"
+        }
       }
-    ],
+    },
+    "appImage": {
+      "artifactName": "Resenha-${version}-x86_64.${ext}"
+    },
+    "deb": {
+      "artifactName": "resenha_${version}_amd64.${ext}",
+      "appArmorProfile": "build/apparmor-profile.tpl",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libasound2t64 | libasound2",
+        "libgbm1"
+      ]
+    },
     "afterPack": "./afterpack.js"
   },
   "devDependencies": {

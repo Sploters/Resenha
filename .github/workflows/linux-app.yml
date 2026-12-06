@@ -1,0 +1,71 @@
+# App de computador no Linux (x64): a cada PR que mexe no app, monta o AppImage e o .deb, abre os dois numa tela virtual
+# (scripts/linux-app-smoke.sh) e guarda os arquivos como artefato da execução, para baixar e testar antes do merge.
+# Não publica nada: a release (com o AppImage que se atualiza sozinho) continua só em desktop-release.yml.
+name: Linux — AppImage e .deb
+
+on:
+  pull_request:
+    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', '.github/workflows/linux-app.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'scripts/linux-app-smoke.sh', '.github/workflows/linux-app.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      # versão de teste = a da última release (o app de teste se atualiza sozinho quando sair a próxima com AppImage)
+      - name: Número da versão
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)
+          echo "v=${LAST:-$(node -p "require('./desktop/package.json').version")}" >> "$GITHUB_OUTPUT"
+
+      - name: Dependências do app desktop
+        working-directory: desktop
+        run: npm ci
+
+      - name: Conferir os arquivos do app
+        working-directory: desktop
+        run: node ../scripts/desktop-files-check.mjs
+
+      - name: Montar AppImage e .deb (sem publicar)
+        working-directory: desktop
+        run: npx electron-builder --linux AppImage deb --x64 --publish never -c.extraMetadata.version=${{ steps.ver.outputs.v }}
+
+      - name: Tela virtual
+        run: sudo apt-get install -y -qq xvfb > /dev/null
+
+      - name: Abrir o .deb instalado e o AppImage
+        run: bash scripts/linux-app-smoke.sh
+
+      - name: Guardar o AppImage e o .deb (artefato do PR, 14 dias)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: resenha-linux-x64-${{ steps.ver.outputs.v }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            desktop/dist/*.AppImage
+            desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

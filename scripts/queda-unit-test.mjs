@@ -97,6 +97,15 @@ f = await gh.findGithubUpdate({ repo: REPO, getJson: async () => ({ tag_name: 'v
 ok(f?.via === 'download direto', 'API respondeu sem o instalador (release ainda subindo): tenta o caminho direto');
 f = await gh.findGithubUpdate({ repo: REPO, getJson: async () => ({ message: 'API rate limit exceeded' }), getLocation: async () => 'https://evil.com/x/releases/tag/v9.9.9', log });
 ok(f === null, 'redirecionamento para fora do repositório: recusado');
+// Linux: o AppImage (o instalador do Windows nunca serve)
+const LX = { tag_name: 'v1.0.65', assets: [...API_OK.assets, { name: 'Resenha-1.0.65-x86_64.AppImage', browser_download_url: 'https://github.com/a.AppImage' }, { name: 'Resenha-1.0.65-x86_64.AppImage.sig', browser_download_url: 'https://github.com/a.AppImage.sig' }] };
+f = await gh.findGithubUpdate({ repo: REPO, getJson: async () => LX, getLocation: async () => null, log, kind: 'appimage' });
+ok(f?.name === 'Resenha-1.0.65-x86_64.AppImage' && f.sigUrl === 'https://github.com/a.AppImage.sig' && f.version === '1.0.65', 'Linux: acha o AppImage e a assinatura dele', f);
+f = await gh.findGithubUpdate({ repo: REPO, getJson: async () => API_OK, getLocation: async () => 'https://github.com/Sploters/Resenha/releases/tag/v1.0.64', log, kind: 'appimage' });
+ok(f === null, 'Linux: release só com o instalador do Windows (o AppImage ainda subindo): nada, procura de novo depois', f);
+f = await gh.findGithubUpdate({ repo: REPO, getJson: async () => null, getLocation: async () => 'https://github.com/Sploters/Resenha/releases/tag/v1.0.65', log, kind: 'appimage' });
+ok(f?.url.endsWith('/releases/download/v1.0.65/Resenha-1.0.65-x86_64.AppImage') && f.sigUrl.endsWith('.AppImage.sig'), 'Linux, API sem resposta: AppImage direto pela página de releases', f);
+ok(gh.appImageName('1.2.3') === 'Resenha-1.2.3-x86_64.AppImage', 'nome do AppImage');
 
 console.log(fails ? `\n${fails} FALHA(S)` : '\nqueda-unit-test: tudo ok');
 process.exit(fails ? 1 : 0);

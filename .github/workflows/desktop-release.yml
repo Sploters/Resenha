@@ -1,4 +1,5 @@
-# App desktop: a cada mudança em desktop/ na main, o GitHub monta o instalador do Windows e publica a release.
+# App desktop: a cada mudança em desktop/ na main, o GitHub monta o instalador do Windows e publica a release; o job
+# linux sobe depois, na mesma release, o AppImage (que se atualiza sozinho) e o .deb.
 # Os apps instalados (inclusive versões antigas) procuram a release mais nova no GitHub ao abrir e de hora em hora,
 # e a página mostra o aviso "Atualizar agora / Depois". Ninguém precisa gerar versão nem arquivos à mão.
 # Versão: a do desktop/package.json se for maior que a última release; senão, a última + 1 no último número.
@@ -22,6 +23,8 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+    outputs:
+      v: ${{ steps.ver.outputs.v }}
     defaults:
       run:
         working-directory: desktop
@@ -110,9 +113,54 @@ jobs:
   # release que não saiu: o dono fica sabendo por uma issue (o GitHub notifica quem é mencionado e quem acompanha o
   # repositório). Uma issue só: enquanto houver uma aberta com a etiqueta publicacao-falhou, cada falha nova vira um
   # comentário nela. Feche a issue quando a publicação voltar a funcionar. Testado por scripts/release-notice-unit-test.mjs
+  # Linux (x64): AppImage + .deb da mesma versão, na release que o job acima criou. O AppImage é assinado como o instalador
+  # do Windows (os apps de Linux só trocam o próprio arquivo pelo que confere com a chave pública). Se falhar, a release
+  # do Windows já saiu; os apps de Linux ficam na versão anterior e a issue de aviso abre igual.
+  linux:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Conferir os arquivos do app
+        run: node ../scripts/desktop-files-check.mjs
+
+      - name: Montar AppImage e .deb
+        run: npx electron-builder --linux AppImage deb --x64 --publish never -c.extraMetadata.version=${{ needs.release.outputs.v }}
+
+      - name: Abrir o .deb instalado e o AppImage
+        run: sudo apt-get install -y -qq xvfb > /dev/null && bash ../scripts/linux-app-smoke.sh
+
+      - name: Assinar o AppImage
+        env:
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_UPDATE_KEY }}
+        run: node ../scripts/update-sign.mjs sign "dist/Resenha-${{ needs.release.outputs.v }}-x86_64.AppImage" "${{ needs.release.outputs.v }}"
+
+      - name: Subir na release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ needs.release.outputs.v }}
+          gh release upload "v$V" "dist/Resenha-$V-x86_64.AppImage" "dist/Resenha-$V-x86_64.AppImage.sig" "dist/resenha_${V}_amd64.deb" --repo "$GITHUB_REPOSITORY"
+
   aviso-de-falha:
     name: Avisar que a publicação falhou
-    needs: release
+    needs: [release, linux]
     if: failure()
     runs-on: ubuntu-latest
     timeout-minutes: 5
