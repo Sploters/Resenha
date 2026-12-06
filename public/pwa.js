@@ -4,6 +4,9 @@
 // - iPhone/iPad (Safari não tem botão de instalar): o cartão explica Compartilhar → Adicionar à Tela de Início.
 // Só funciona em HTTPS com certificado válido (ou localhost). No app desktop não roda: ele já é um app.
 // O cartão aparece depois de 20 s de uso; "Agora não" esconde por 14 dias.
+// App Android (mobile/: Capacitor abrindo https://resenha.io): já é um app, então sem cartão nem "Instalar"; a página
+// ganha html.native-app; links para outro site, nova aba e download abrem no navegador do celular (a WebView do app não
+// tem abas nem baixa arquivos; os envios têm endereço público aleatório, sem login).
 import { h, icon } from './util.js';
 import { isPhone } from './phone.js';
 
@@ -12,8 +15,35 @@ const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.
 const KEY = 'lc_pwa_later';
 const later = () => { try { return Date.now() - (+localStorage.getItem(KEY) || 0) < 14 * 864e5; } catch { return false; } };
 
+// o app se identifica no fim do user agent (mobile/capacitor.config.json appendUserAgent) e pela ponte do Capacitor
+export const nativeApp = () => /\bResenhaApp\//.test(navigator.userAgent) || window.Capacitor?.isNativePlatform?.() === true;
+
+// abre fora do app: navegador do celular (aba do Chrome por cima, plugin Browser); sem a ponte, outro site ainda sai da
+// WebView sozinho (o Capacitor manda endereço de fora para o navegador). blob:, data: e mailto: seguem o caminho normal.
+export function openOutside(url) {
+  let u; try { u = new URL(url, location.href); } catch { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const away = u.origin !== location.origin, nat = window.Capacitor?.nativePromise;
+  if (nat) { nat('Browser', 'open', { url: u.href, toolbarColor: '#1E1F22' }).catch(() => { if (away) location.href = u.href; }); return true; }
+  if (away) { location.href = u.href; return true; }
+  return false;
+}
+
+function initNativeApp() {
+  document.documentElement.classList.add('native-app');
+  const open = window.open;
+  window.open = function (url, ...rest) { return url && openOutside(String(url)) ? null : open.call(window, url, ...rest); };
+  // depois dos cliques da página (ex.: "Abrir link externo?" do chat cancela o clique e chama window.open)
+  addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0) return;
+    const a = e.target instanceof Element && e.target.closest('a[href]'); if (!a) return;
+    let u; try { u = new URL(a.href, location.href); } catch { return; }
+    if ((u.origin !== location.origin || a.target === '_blank' || a.hasAttribute('download')) && openOutside(u.href)) e.preventDefault();
+  });
+}
+
 let deferred = null, card = null;
-export const canInstall = () => !!deferred || (isIos() && !standalone());
+export const canInstall = () => !nativeApp() && (!!deferred || (isIos() && !standalone()));
 
 export async function installApp() {
   if (deferred) { deferred.prompt(); const r = await deferred.userChoice.catch(() => null); deferred = null; card?.remove(); return r?.outcome === 'accepted'; }
@@ -22,7 +52,7 @@ export async function installApp() {
 }
 
 export function showCard(force) {
-  if (card || standalone() || (!force && later())) return;
+  if (card || standalone() || nativeApp() || (!force && later())) return;
   const ios = !deferred && isIos();
   const close = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { } card?.remove(); card = null; };
   card = h('div.appupd.pwacard', { role: 'dialog', 'aria-label': 'Instalar a Resenha' },
@@ -40,10 +70,12 @@ export function showCard(force) {
 
 export function initPwa() {
   if (window.lcDesktop) return; // app desktop: já é um app
+  const app = nativeApp(); if (app) initNativeApp();
   // HTTPS com certificado autoassinado (:3443 na VPN): o Chrome nunca registra o service worker ("SSL certificate error
   // when fetching the script"). Lembra a falha por 1 dia para não repetir a tentativa (e o aviso) a cada abertura.
   let failedAt = 0; try { failedAt = +localStorage.lc_sw_fail || 0; } catch { }
   if ('serviceWorker' in navigator && isSecureContext && Date.now() - failedAt > 864e5) navigator.serviceWorker.register('/sw.js').then(() => { try { localStorage.removeItem('lc_sw_fail'); } catch { } }, (e) => { if (e?.name === 'SecurityError') try { localStorage.lc_sw_fail = Date.now(); } catch { } });
+  if (app) return; // app Android: nada de "Instalar"
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; setTimeout(() => showCard(false), 20000); });
   addEventListener('appinstalled', () => { deferred = null; card?.remove(); card = null; });
   // iPhone no Safari: não há aviso do navegador; o cartão com as instruções aparece só em tela de celular/tablet

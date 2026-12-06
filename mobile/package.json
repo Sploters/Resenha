@@ -1,0 +1,17 @@
+{
+  "name": "resenha-mobile",
+  "private": true,
+  "description": "App do Resenha para celular (Capacitor): abre https://resenha.io dentro do app. Build de teste: .github/workflows/android-apk.yml",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.0"
+  }
+}
