@@ -525,7 +525,9 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
             for (const k of keys) {
               if (old[k] != null) {
                 // cortado pela faixa numa troca anterior e não mexido depois (D&D 15 → OP 5 → T20 5 → D&D; T20 0 → D&D 1 → T20): volta o de antes
-                const o = oldTake(ch, 'a:' + k, (x) => fits(x) && x.c != null && x.c === old[k]);
+                let o = oldTake(ch, 'a:' + k, (x) => fits(x) && x.c != null && x.c === old[k]);
+                // cortado em cadeia (D&D 16 → T20 10 → OP 5 → D&D): o guardado também foi cortado de outro; volta o primeiro
+                for (let p; o && (p = oldTake(ch, 'a:' + k, (x) => fits(x) && x.c != null && x.c === o.v));) o = { ...p, b: p.b || o.b };
                 if (o) { ch.attrs[k] = o.v; if (o.b || ob[k]) ch.abon[k] = o.b || ob[k]; continue; }
                 const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k], 'all', ob[k], v);
                 ch.attrs[k] = v; if (ob[k]) ch.abon[k] = ob[k]; continue;

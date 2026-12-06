@@ -501,6 +501,11 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   let ivy = me();
   ok(ivy.attrs.FOR === 15 && ivy.attrs.DES === 14 && ivy.attrs.CON === 13 && ivy.attrs.SAB === 12 && ivy.abon.FOR === 2, 'D&D → OP → T20 → D&D: os atributos voltam aos valores originais', ivy.attrs);
   ok(!ivy.oldf.some(x => /\((FOR|DES|CON|SAB)\)/.test(x.name)), 'e saem dos campos antigos', ivy.oldf.map(x => x.name));
+  // corte em cadeia (nota do QA no #48): D&D 16 → T20 (cortado) → OP (cortado de novo) → D&D: volta o 16
+  o('bia', { op: 'char.save', char: { name: 'Zed', attrs: { FOR: 16, DES: 10, CON: 10, INT: 10, SAB: 10, CAR: 10 }, hp: { max: 10 } } });
+  o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  const zed = V('gm').chars.find(c => c.name === 'Zed');
+  ok(zed.attrs.FOR === 16 && !zed.oldf.some(x => /\(FOR\)/.test(x.name)), 'D&D → T20 → OP → D&D (cortado duas vezes): volta o original e sai dos campos antigos', { FOR: zed.attrs.FOR, oldf: zed.oldf.map(x => `${x.name}=${x.v}/${x.c}`) });
   // mexeu à mão no valor cortado: o original não volta sozinho (fica guardado)
   o('gm', { op: 'preset', id: 'op' }); ivy = me();
   o('ana', { op: 'char.save', char: { ...ivy, attrs: { ...ivy.attrs, FOR: 3 } } });
