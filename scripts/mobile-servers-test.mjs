@@ -53,6 +53,8 @@ try {
   ok(rows.length >= 3 && rows.every(r => r.h >= 56 && r.ic === 36), '3) linhas de 56 px com ícone de 36 px', rows);
   const card = await p.evaluate(() => { const d = document.querySelector('#side-list.srv-list .catblk > .cat + div'); const cs = getComputedStyle(d); return { bg: cs.backgroundColor, rad: cs.borderTopLeftRadius }; });
   ok(card.bg === 'rgb(22, 25, 33)' && card.rad === '16px', '3) cartão na cor de cartão, cantos de 16 px', card);
+  const loose = await p.evaluate(() => { const d = document.querySelector('#side-list.srv-list > div:not([class])'); if (!d) return null; const cs = getComputedStyle(d); return { bg: cs.backgroundColor, rad: cs.borderTopLeftRadius, n: d.querySelectorAll('.ch').length }; });
+  ok(loose && loose.n >= 1 && loose.bg === 'rgb(22, 25, 33)' && loose.rad === '16px', '3) canais sem categoria também num cartão', loose);
   await p.screenshot({ path: `${SH}/mserv-1-lista.png` });
   // 4) não lidas e menção
   for (const t of ['oi', 'tudo bem?', `<@${ana.id}> bora jogar?`]) { await call(bia.tok, 'POST', `/channels/${jogos.id}/messages`, { content: t }); await sleep(60); }

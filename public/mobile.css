@@ -562,7 +562,7 @@ html, body { overscroll-behavior: none; }
   :root:not(.classic) #side-list.srv-list { padding: 0 16px 24px; }
   :root:not(.classic) #side-list.srv-list .catblk { border-top: 0; margin: 14px 0 0; padding: 0; }
   :root:not(.classic) #side-list.srv-list .cat { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 700; padding: 6px 4px 8px; }
-  :root:not(.classic) #side-list.srv-list :is(.catblk > div:not(.cat):not(.cat-lazy), > div:not([class])) { background: var(--m-s1); overflow: hidden; }
+  :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat):not(.cat-lazy), :root:not(.classic) #side-list.srv-list > div:not([class]) { background: var(--m-s1); overflow: hidden; }
   :root:not(.classic) #side-list.srv-list .catblk > .cat + div { border-top-left-radius: var(--m-r); border-top-right-radius: var(--m-r); }
   :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat):last-child { border-bottom-left-radius: var(--m-r); border-bottom-right-radius: var(--m-r); }
   :root:not(.classic) #side-list.srv-list .catblk > div:not(.cat) + div { border-top: 1px solid var(--m-line); }
