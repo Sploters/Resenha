@@ -851,8 +851,11 @@ let checking = null;
 function checkUpdate() { return (checking ||= doCheckUpdate().finally(() => { checking = null; })); }
 async function doCheckUpdate() {
   let found = null;
+  // Linux: só o AppImage se atualiza sozinho, direto pelo GitHub (o servidor só oferece o instalador do Windows); o .deb
+  // não procura (a versão nova vem pelo pacote novo)
+  if (LINUX && !appImage) return;
   // servidor só por HTTPS: num servidor http:// o app procura direto no GitHub
-  if (cfg.server && isHttps(cfg.server)) {
+  if (!LINUX && cfg.server && isHttps(cfg.server)) {
     const r = await getJson(new URL('/api/desktop/update', cfg.server).href);
     if (r?.version && r.url) found = { version: String(r.version), url: new URL(r.url, cfg.server).href, name: r.name || `Resenha-Setup-${r.version}.exe`, signature: r.signature || null };
     // só o app.asar (atualização por diferença), quando o servidor oferece: desktop/overlay.js
@@ -860,11 +863,11 @@ async function doCheckUpdate() {
   } else if (cfg.server) log('atualização: o servidor não é HTTPS; procurando direto no GitHub');
   // GitHub: a API e, se ela não responder (403 do limite por IP), a página de releases + download direto (desktop/ghupdate.js).
   // A assinatura é conferida igual nos dois caminhos (prepareUpdate)
-  if (!found) found = await ghUpd.findGithubUpdate({ repo: REPO, getJson, getLocation, log });
+  if (!found) found = await ghUpd.findGithubUpdate({ repo: REPO, getJson, getLocation, log, kind: LINUX ? 'appimage' : 'setup' });
   if (found && !/^\d+\.\d+\.\d+$/.test(found.version)) return;
   // o nome do arquivo vem de fora: só o formato esperado (vai para a pasta temporária e é executado)
   // e tem de ser o desta versão (Resenha-Setup-<versão>.exe): sem barra, "..", nem outro nome
-  if (found && found.name !== `Resenha-Setup-${found.version}.exe`) { log('atualização: nome de arquivo inesperado', String(found.name).slice(0, 80)); return; }
+  if (found && found.name !== (LINUX ? ghUpd.appImageName(found.version) : `Resenha-Setup-${found.version}.exe`)) { log('atualização: nome de arquivo inesperado', String(found.name).slice(0, 80)); return; }
   if (!found || !newer(found.version, appVersion())) return;
   if (update?.version === found.version) return; // já encontrada (e baixada ou baixando)
   update = found;
@@ -929,6 +932,22 @@ function prepareUpdate() {
 // versão portátil (um .exe solto, sem instalação): o instalador silencioso criaria uma instalação, então abre o
 // instalador normal como antes
 const portable = !!process.env.PORTABLE_EXECUTABLE_DIR;
+// Linux: o AppImage é um arquivo só (process.env.APPIMAGE). A atualização grava o novo ao lado e renomeia por cima (troca
+// atômica, no mesmo disco); o app aberto segue rodando do arquivo antigo até fechar. Pasta sem permissão de escrita: não
+// atualiza (o app continua na versão atual). O .deb não passa por aqui (doCheckUpdate não procura).
+const LINUX = process.platform === 'linux', appImage = LINUX ? process.env.APPIMAGE || null : null;
+function swapAppImage(file, reopen) {
+  if (!appImage) return false;
+  const tmp = path.join(path.dirname(appImage), '.' + path.basename(appImage) + '.novo');
+  try { fs.copyFileSync(file, tmp); fs.chmodSync(tmp, 0o755); fs.renameSync(tmp, appImage); }
+  catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } log('atualização: não deu para trocar o AppImage', appImage, e.message); return false; }
+  log('AppImage trocado pela versão', update?.version, appImage);
+  if (update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
+  // reabre pelo AppImage novo (o Electron espera este processo fechar antes de abrir o outro: a trava de instância única
+  // não barra a reabertura)
+  if (reopen) app.relaunch({ execPath: appImage, args: process.argv.slice(1) });
+  return true;
+}
 // instalação silenciosa (sem janelas): /S = silencioso, --updated = atualização da instalação que já existe (mesmo
 // lugar, atalhos e dados), --force-run = abre o app de novo quando termina
 // Instala a versão nova: o app abre o instalador DIRETO (o jeito que sempre funcionou) e só então fecha.
@@ -949,6 +968,7 @@ function runInstaller(file, reopen, quiet = false) {
       return false;
     }
   }
+  if (LINUX) return swapAppImage(file, reopen);
   const args = portable ? [] : ['/S', '--updated', ...(reopen ? ['--force-run'] : [])];
   log('instalando atualização', update?.version, args.join(' '), file);
   if (!portable && update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
