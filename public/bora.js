@@ -168,13 +168,25 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
     catch (e) { out.textContent = 'Não consegui mandar: ' + e.message; } finally { test.disabled = false; }
   } }, 'Testar');
   const copy = h('button.btn.grey.sm', { onclick: () => { if (!topicIn.value.trim()) { topicIn.value = newTopic(); saveTopic(); } navigator.clipboard?.writeText(topicIn.value.trim()).then(() => (out.textContent = 'Tópico copiado.'), () => { }); } }, 'Gerar e copiar');
+  // celular (até 640 px): os mesmos controles em 3 passos numerados, com botões na largura toda (o texto corrido com
+  // "1) 2) 3)" era difícil de seguir no celular, que é justamente onde a pessoa configura o ntfy)
+  const phone = innerWidth <= 640;
+  if (phone) { copy.textContent = 'Gerar e copiar o tópico'; test.textContent = 'Mandar um aviso de teste'; copy.className = test.className = 'btn push-go'; topicIn.setAttribute('autocapitalize', 'off'); topicIn.setAttribute('autocorrect', 'off'); }
+  const pushHelp = phone
+    ? [h('p.hintline', 'Com o Resenha fechado, o "Bora?", os convites para a call e os lembretes chegam no celular pelo app ntfy. Com Não perturbe ligado, nada chega.'),
+      h('ol.push-steps',
+        h('li', h('b', 'Instale o app ntfy'), h('span', 'É grátis, para Android e iPhone.'), h('a.btn.grey.push-go', { href: 'https://ntfy.sh/', target: '_blank', rel: 'noopener' }, 'Abrir o site do ntfy')),
+        h('li', h('b', 'Copie o seu tópico'), h('span', 'No app ntfy, toque em + e cole o tópico. Ele funciona como uma senha: não compartilhe.'), copy),
+        h('li', h('b', 'Teste'), h('span', 'Um aviso deve chegar no celular em alguns segundos.'), test)),
+      h('label.push-topic-l', h('span', 'Seu tópico'), topicIn), out]
+    : [h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
+      h('div.bora-topic', topicIn, copy, test), out];
   box.append(
     row('Avisos de "Bora?"', 'Quando alguém do servidor chama a turma: aviso com som e as respostas Tô dentro / Mais tarde / Hoje não. "Formou!" chega sempre que você topou.',
       seg({ all: 'Avisar', off: 'Só o cartão' }, S.prefs.boraNotify === 'off' ? 'off' : 'all', (v) => { S.prefs.boraNotify = v; savePrefs(); })),
     h('div.bora-push',
       h('b', 'Avisos no celular (ntfy)'),
-      h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
-      h('div.bora-topic', topicIn, copy, test), out,
+      ...pushHelp,
       row('No celular: Bora', 'Chamaram a turma, formou e começou (até 8 avisos por dia).', toggle(S.prefs.pushBora !== false, (v) => { S.prefs.pushBora = v; savePrefs(); })),
       row('No celular: convites para a call', 'Alguém chamou você para a sala ou para jogar.', toggle(S.prefs.pushInvites !== false, (v) => { S.prefs.pushInvites = v; savePrefs(); })),
       row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); })),

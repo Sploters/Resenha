@@ -9,6 +9,7 @@ import { ack } from './unread.js';
 import { openSettings, go, ctxSettings } from './nav.js';
 import { renderRail } from './rail.js';
 import { renderSide } from './side.js';
+import { navBusy } from './backclose.js';
 import { profile, initialsOf, openDM } from './usermenu.js';
 import { msgEl } from './chat.js';
 import { jumpTo } from './msgactions.js';
@@ -96,7 +97,18 @@ export async function showInbox(e) {
   const pending = [...S.rels.values()].filter(r => r.type === 3).length;
   const reqCount = () => [...S.rels.values()].filter(r => r.type === 3).length;
   const drawTabs = () => tabs.replaceChildren(...[['unread', 'Não lidas'], ['mentions', 'Menções'], ['reminders', 'Lembretes'], ['requests', 'Pedidos'], ['deals', 'Promoções']].map(([k, l]) => h('button' + (inboxTab === k ? '.on' : ''), { onclick: () => { inboxTab = k; drawTabs(); draw(); } }, l, k === 'deals' && dealsUnseen() > 0 && h('span.ib-tabn', dealsUnseen()), k === 'reminders' && firedCount() > 0 && h('span.ib-tabn', firedCount()), k === 'requests' && reqCount() > 0 && h('span.ib-tabn', reqCount()))));
-  const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inbox', 36)), h('b', t), h('p', p));
+  // celular sem avisos fora do app (ntfy): a Caixa vazia oferece ligar, e abre direto no passo a passo
+  // A Caixa (folha) fecha antes: o voltar que tira a entrada dela do histórico é pedido logo depois (backclose.js). As
+  // configurações só abrem quando esse voltar termina; abrindo antes, a entrada nova entrava no meio e o voltar seguinte
+  // saía do app (QA, #37). A seção é rolada até o passo a passo quando aparece
+  const pushCta = () => innerWidth <= 640 && !S.prefs.pushTopic && h('button.btn.ib-push', { type: 'button', onclick: () => {
+    closeFloating();
+    let n = 0;
+    const open = () => { if (navBusy() && ++n < 40) return void setTimeout(open, 25); openSettings('notifications', ctxSettings()); scroll(); };
+    const scroll = (k = 0) => { const el = document.querySelector('#settings .bora-push'); if (el) el.scrollIntoView({ block: 'start' }); else if (k < 40) setTimeout(() => scroll(k + 1), 50); };
+    setTimeout(open, 0);
+  } }, icon('bell', 18), 'Receber avisos com o app fechado');
+  const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inbox', 36)), h('b', t), h('p', p), pushCta());
   const chBox = ({ ch, u }) => {
     const g = ch.guild_id ? guild(ch.guild_id) : null, dm = ch.type === 1, peer = dm && dmPeer(ch), cat = ch.parent_id && channelById(ch.parent_id);
     const list = h('div.ib-list', skeleton('rows', 4));
