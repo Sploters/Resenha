@@ -7,7 +7,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const fileName = (d, ext) => (String(d.name || 'ficha').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim().slice(0, 60) || 'ficha') + ext;
 // blocos de texto livre, na ordem da ficha; vazio não entra
-export const textSecs = (d) => [['Características', d.skills], ['História', d.story], ['Observações', d.notes],
+export const textSecs = (d) => [['Características', d.skills], ['História', d.story], ...(d.flong || []), ['Observações', d.notes],
   d.pnotes != null && ['Anotações privadas (só o dono e o mestre veem)', d.pnotes]].filter((x) => x && String(x[1] || '').trim());
 // linhas de "rótulo: valor" do topo
 export const facts = (d) => [['Nível', d.level], ['Origem', d.origin], ['Classe', d.cls], ['Vida', d.hp], ['Recurso', d.res],
@@ -31,9 +31,11 @@ ul.it { margin: 0; padding-left: 18px; } ul.it li { margin: 3px 0; break-inside:
 </style></head><body>
 <header>${d.img ? `<img src="${esc(d.img)}" alt="">` : ''}<div><h1>${esc(d.name)}</h1><div class="sub">${esc(d.sub || '')}</div></div></header>
 <dl>${facts(d).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+${(d.fgroups || []).map(([g, l]) => `<h2>${esc(g)}</h2><dl>${l.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`).join('')}
 ${d.attrs.length ? `<h2>Atributos</h2><table><tr>${d.attrs.map((a) => `<th>${esc(a.k)}</th>`).join('')}</tr><tr>${d.attrs.map((a) => `<td>${esc(a.v)}${a.mod ? ` (${esc(a.mod)})` : ''}</td>`).join('')}</tr></table>` : ''}
 ${list('Itens', d.items)}${list('Habilidades', d.abil)}
 ${textSecs(d).map(([t, v]) => `<h2>${esc(t)}</h2><p class="txt">${esc(v)}</p>`).join('')}
+${d.oldf?.length ? `<h2>Campos antigos</h2><dl>${d.oldf.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
 </body></html>`;
 }
 export function printSheet(d) {
@@ -70,9 +72,12 @@ export function docxXml(d, img) {
     body.push(h2('Atributos'), `<w:tbl><w:tblPr><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((s) => `<w:${s} w:val="single" w:sz="4" w:color="BBBBBB"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${d.attrs.map(() => `<w:gridCol w:w="${Math.floor(9000 / d.attrs.length)}"/>`).join('')}</w:tblGrid>`
       + `<w:tr>${d.attrs.map((a) => cell(a.k, true)).join('')}</w:tr><w:tr>${d.attrs.map((a) => cell(`${a.v}${a.mod ? ` (${a.mod})` : ''}`)).join('')}</w:tr></w:tbl>`);
   }
+  const kv = (t, rows) => { if (!rows?.length) return; body.push(h2(t)); for (const [k, v] of rows) body.push(para(run(k + ': ', { b: true }) + run(v), { after: 40 })); };
+  for (const [g, l] of d.fgroups || []) kv(g, l); // campos do modelo, por seção
   const list = (t, arr) => { if (!arr.length) return; body.push(h2(t)); for (const x of arr) body.push(para(run('• ' + x.name, { b: true }) + (x.info ? run('  ' + x.info, { color: '555555' }) : '') + (x.desc ? run('\n' + x.desc) : ''), { after: 80 })); };
   list('Itens', d.items); list('Habilidades', d.abil);
   for (const [t, v] of textSecs(d)) body.push(h2(t), para(run(v)));
+  kv('Campos antigos', d.oldf);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1000" w:bottom="1000" w:left="1000" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 }
 export function docxFiles(d, img) {

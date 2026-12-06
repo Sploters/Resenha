@@ -851,6 +851,10 @@ export const sheetData = (ch) => ({
   items: (ch.items || []).map(it => ({ name: it.name + (it.qty > 1 ? ` ×${it.qty}` : ''), info: [KIND_ITEM[it.kind], it.props, it.eq && 'equipado', it.heal && `cura ${it.heal}`].filter(Boolean).join(' · '), desc: it.desc || '' })),
   abil: (ch.abil || []).map(a => ({ name: a.name, info: [KIND_ABIL[a.kind], a.cost && ch.res ? `${a.cost} ${ch.res.name.toLowerCase()}` : a.cost ? `custo ${a.cost}` : '', a.roll].filter(Boolean).join(' · '), desc: a.desc || '' })),
   skills: ch.skills || '', story: ch.story || '', notes: ch.notes || '', pnotes: ch.pnotes ?? null,
+  // campos do modelo, na ordem e nas seções do mestre; só o que a pessoa vê (o servidor já tirou o resto da ficha dela)
+  ...(() => { const FL = (T.fields || []).filter(f => isGM() || ch.owner === me() || f.vis === 'all');
+    return { fgroups: fGroups(FL.filter(f => f.type !== 'long')).map(([g, l]) => [g, l.map(f => [f.name, fShow(fGet(ch, f))])]),
+      flong: FL.filter(f => f.type === 'long').map(f => [f.name, fGet(ch, f)]), oldf: (ch.oldf || []).map(o => [o.name, fShow(o.v)]) }; })(),
 });
 function exportMenu(e, ch) {
   const go = (fn) => import('./rpgexport.js').then(m => m[fn](sheetData(ch))).catch(x => toast('Não consegui exportar a ficha: ' + (x?.message || x), true));

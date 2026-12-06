@@ -85,7 +85,9 @@ const OP_FIELDS = [F('Origem', 'text', { group: 'Identidade' }), F('Classe', 'li
   F('NEX', 'list', { group: 'Identidade', opts: NEX }), F('Patente', 'list', { group: 'Identidade', opts: ['Recruta', 'Operador', 'Agente especial', 'Oficial de operações', 'Agente de elite'] }),
   F('Pontos de prestígio', 'num', { group: 'Identidade', min: 0, max: 99999, def: 0 }),
   F('PE', 'bar', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Sanidade', 'bar', { group: 'Combate', min: 0, max: 9999, def: 0 }), F('Defesa', 'num', { group: 'Combate', min: 0, max: 99, def: 10 }),
-  F('Deslocamento (m)', 'num', { group: 'Combate', min: 0, max: 999, def: 9 }), F('Proteção e resistências', 'long', { group: 'Combate' })];
+  F('Deslocamento (m)', 'num', { group: 'Combate', min: 0, max: 999, def: 9 }), F('Proteção e resistências', 'long', { group: 'Combate' }),
+  // limite de itens por categoria: depende da patente; o mestre preenche (sem número pronto: confira no livro da mesa)
+  ...['I', 'II', 'III', 'IV'].map(k => F(`Limite de itens categoria ${k}`, 'num', { group: 'Inventário', edit: 'gm', min: 0, max: 99 }))];
 export const SYSTEMS = {
   dnd5e: { label: 'D&D 5e', sys: 'dnd5e', attrs: [['FOR', 'Força'], ['DES', 'Destreza'], ['CON', 'Constituição'], ['INT', 'Inteligência'], ['SAB', 'Sabedoria'], ['CAR', 'Carisma']],
     range: { min: 1, max: 30, def: 10 }, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', skills: DEF_SKILLS, economy: DEF_ECONOMY, trained: 0, fields: DND_FIELDS, credit: 'Baseado no SRD 5.1 (CC-BY 4.0, Wizards of the Coast)' },
@@ -196,7 +198,10 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     const type = FTYPES.includes(f?.type) ? f.type : 'text';
     const o = { id: (keepId && clip(f?.id, 12)) || id(), name: clip(f?.name, 30) || 'Campo', type, group: clip(f?.group, 30), vis: FVIS.includes(f?.vis) ? f.vis : 'all', edit: f?.edit === 'gm' ? 'gm' : 'owner' };
     if (type === 'list') o.opts = strList(f?.opts, 40, 40);
-    if (type === 'num' || type === 'bar') { o.min = int(f?.min, -1e6, 1e6, type === 'bar' ? 0 : -1e6); o.max = int(f?.max, o.min, 1e8, 1e8); o.def = int(f?.def, o.min, o.max, Math.max(o.min, Math.min(o.max, 0))); }
+    if (type === 'num' || type === 'bar') { // sem valor inicial: o número nasce vazio (a barra, em 0)
+      o.min = int(f?.min, -1e6, 1e6, type === 'bar' ? 0 : -1e6); o.max = int(f?.max, o.min, 1e8, 1e8);
+      o.def = f?.def != null && f.def !== '' ? int(f.def, o.min, o.max, null) : type === 'bar' ? Math.max(o.min, 0) : null;
+    }
     return o;
   };
   const fdef = (f) => (f.type === 'num' ? f.def ?? null : f.type === 'bar' ? { cur: f.def || 0, max: f.def || 0 } : f.type === 'check' ? false : '');

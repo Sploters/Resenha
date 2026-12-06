@@ -371,7 +371,8 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   ok(V('gm').systems.some(s => s.id === 't20' && s.fields.includes('PM')) && V('gm').systems.find(s => s.id === 'dnd5e').credit.includes('SRD 5.1'), 'modelos prontos: Tormenta20 na lista, D&D com o crédito do SRD');
   ok(V('ana').fields.some(f => f.name === 'CA' && f.type === 'num' && f.def === 10), 'mesa nova (D&D 5e) já vem com os campos do modelo');
   o('gm', { op: 'preset', id: 'op' });
-  ok(V('ana').fields.map(f => f.name).join() === 'Origem,Classe,Trilha,NEX,Patente,Pontos de prestígio,PE,Sanidade,Defesa,Deslocamento (m),Proteção e resistências', 'Ordem Paranormal: NEX, PE, Sanidade, Defesa, Patente, Trilha', V('ana').fields.map(f => f.name));
+  ok(V('ana').fields.map(f => f.name).join() === 'Origem,Classe,Trilha,NEX,Patente,Pontos de prestígio,PE,Sanidade,Defesa,Deslocamento (m),Proteção e resistências,Limite de itens categoria I,Limite de itens categoria II,Limite de itens categoria III,Limite de itens categoria IV', 'Ordem Paranormal: NEX, PE, Sanidade, Defesa, Patente, Trilha e limites de itens', V('ana').fields.map(f => f.name));
+  ok(V('ana').fields.filter(f => /^Limite de itens/.test(f.name)).every(f => f.type === 'num' && f.edit === 'gm' && f.def === null && f.group === 'Inventário'), 'limites de itens por categoria: número que o mestre preenche, sem valor pronto');
   // o mestre acrescenta um campo só do mestre e um que só ele edita, mas o dono vê
   const keep = V('gm').fields;
   ok(o('ana', { op: 'fields', list: keep }).error, 'só o mestre mexe nos campos');

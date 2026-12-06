@@ -358,6 +358,10 @@ try {
   ok(/Campos antigos/i.test(hb) && /Trilha/.test(hb) && /Atirador de elite/.test(hb) && !/Sigilo azul/.test(hb), 'dono: a Trilha fica em "Campos antigos"; o secreto não aparece', hb.slice(0, 400));
   ok(/Marca secreta/.test(ha) && /Sigilo azul/.test(ha), 'mestre: o campo secreto também ficou guardado');
   await pb.screenshot({ path: `${OUT}/12-campos-antigos.png` });
+  // exportar segue o modelo: seções e campos antigos, sem o que é só do mestre
+  await openBruk(pb); await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-export')?.click()); await sleep(200); await click(pb, '.menu .it', /PDF/);
+  const pm = await pb.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].find(x => /Campos antigos/.test(x.srcdoc || '')); return f ? { def: f.srcdoc.includes('<dt>Defesa</dt>'), trilha: /Atirador de elite/.test(f.srcdoc), segredo: /Sigilo azul|Marca secreta/.test(f.srcdoc) } : null; }, { timeout: 5000 }).then(h => h.jsonValue(), () => null);
+  ok(pm?.def && pm.trilha && !pm.segredo, 'exportar (PDF) segue o modelo: campos do Tormenta20 e campos antigos, sem o campo só do mestre', pm);
   await esc(pa); await esc(pb);
   ok(!errs.length, 'sem erros de página', errs);
 } catch (e) { console.log('ERRO', e); fails++; }
