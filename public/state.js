@@ -6,6 +6,7 @@ import { themeDef, paintTheme, SOLID_THEMES, adaptColor } from './themes.js';
 import { openViewer } from './viewer.js';
 import { quietNow } from './quiet.js';
 import { e2eeOutgoing, decryptDeep } from './e2ee.js';
+import { isPhone } from './phone.js';
 
 export const PERM = { ADMIN: 1, MANAGE_GUILD: 2, MANAGE_CHANNELS: 4, MANAGE_MESSAGES: 8, KICK: 16, CREATE_INVITE: 32, MANAGE_ROLES: 64, BAN: 128, MODERATE: 256, VOICE_MOD: 512, VIEW_MSGLOG: 1024, PRIORITY: 2048 };
 export const PERM_LABELS = [
@@ -485,7 +486,7 @@ export function menu(e, items, opts = {}) {
       const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
       // tela estreita (celular): não há espaço para abrir ao lado e o submenu cobria o menu cortando itens (radar V14).
       // Lá, tocar troca o menu pelo submenu, com "‹ voltar" no topo para o menu de antes
-      const narrow = () => innerWidth <= 640;
+      const narrow = () => isPhone();
       const swap = () => { const back = { label: '‹ ' + (typeof i.label === 'string' ? i.label : 'Voltar'), keepFloat: false, fn: () => setTimeout(() => menu(e, items, opts), 0) }; picked = true; setTimeout(() => menu(e, [back, '-', ...i.sub], opts), 0); };
       row.onmouseenter = () => { if (!narrow()) open(); }; row.onclick = () => (narrow() ? swap() : open());
     } else { row.onmouseenter = closeDeeper; row.onclick = () => {

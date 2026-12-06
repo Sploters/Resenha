@@ -36,6 +36,7 @@ import { openMyMessages } from './mymessages.js';
 import { track, clearUx, uxOn, settingsPage } from './ux.js';
 import { e2eeLoad, e2eeState, e2eeSupported, myFingerprintKey, setupModal, unlockModal, changePassModal, newKeyModal, resetModal, lockHere, setPaused } from './e2ee.js';
 import { syncGlobalPtt, globalPttSupported } from './ptt.js';
+import { isPhone } from './phone.js';
 
 const SWATCHES = ['#4b8bff', '#5865f1', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#3ba55d', '#faa61a', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#95a5a6', '#2c2f33', '#ffffff'];
 const save = () => savePrefs();
@@ -132,7 +133,7 @@ export function openSettings(kind, ctx) {
   const prev = document.getElementById('settings');
   if (prev?._reuse?.(kind, ctx)) return; // celular: já aberta, só troca a seção (sem fechar e abrir de novo no histórico)
   if (prev) (prev._close ? prev._close('swap') : prev.remove()); // abrir de novo: fecha direito a anterior (solta os ouvintes; a entrada do voltar fica para esta)
-  const phone = innerWidth <= 640;
+  const phone = isPhone();
   const root = h('div#settings' + (phone ? '.mset' : '')), pane = h('div.pane'), nav = h('div.nav');
   let secBack = null;
   const toList = () => { const b = secBack; secBack = null; root.classList.remove('sub'); b?.(); };

@@ -4,10 +4,11 @@
 // (server/qrlogin.js). Criar conta: só o formulário.
 import { h, icon, avatar, loadPublicOrigin } from './util.js';
 import { api, modal, loginDevice } from './state.js';
+import { isPhone } from './phone.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 // celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
-const touch = () => innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+const touch = () => isPhone() && matchMedia('(pointer: coarse)').matches;
 // login e códigos: o teclado do celular não põe maiúscula, não corrige nem sublinha
 const plain = (el) => { el.setAttribute('autocapitalize', 'none'); el.setAttribute('autocorrect', 'off'); el.spellcheck = false; return el; };
 

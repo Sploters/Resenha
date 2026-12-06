@@ -18,7 +18,7 @@
    altura toda. Esses botões continuam no painel de voz da esquerda; em tela estreita (sem o painel) ficam só os de
    microfone, fone e câmera (.solo-narrow) */
 #stage.wt-cover > .bar > :not(.solo-narrow) { display: none !important; }
-@media (min-width: 641px) { #vcall #stage.wt-cover > .bar { display: none !important; } }
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) { #vcall #stage.wt-cover > .bar { display: none !important; } }
 /* app desktop: o iframe do YouTube desenhado pela página, sempre pelo mesmo caminho (igual ao filtro dos <video> em ux.css) */
 html.lc-desk #wt .wt-player iframe { filter: opacity(.999); }
 

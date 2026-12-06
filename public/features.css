@@ -86,7 +86,7 @@ html.anim .btn:active, html.anim .roundbtn:active { transform: scale(.95); }
 /* ---- esconder lista de canais ---- */
 #hide-side.sel { color: #fff; }
 #app.hide-side #side { width: 0; } #app.hide-side #side > :not(#user-area) { display: none; } /* lista oculta: o avatar do perfil (pb-av) continua no pé da barra dos servidores (ux.css) */
-@media (max-width: 640px) { #app.hide-side #side { width: calc(100vw - 72px - 24px); overflow: visible; } #app.hide-side #side > :not(#user-area) { display: revert; } #app.hide-side #user-area { display: block; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #app.hide-side #side { width: calc(100vw - 72px - 24px); overflow: visible; } #app.hide-side #side > :not(#user-area) { display: revert; } #app.hide-side #user-area { display: block; } }
 
 /* ---- tempo de chamada no painel de voz ---- */
 
@@ -130,7 +130,7 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 .vnav { position: fixed; top: 50%; transform: translateY(-50%); width: 48px; height: 72px; border: 0; border-radius: 8px; background: rgba(0,0,0,.45); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; z-index: 3; }
 .vnav:hover { background: rgba(0,0,0,.75); } .vnav.prev { left: 16px; } .vnav.next { right: 16px; }
 .vhint { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 12px; color: rgba(255,255,255,.55); white-space: nowrap; pointer-events: none; }
-@media (max-width: 640px) { .vhint { display: none; } .vinfo b { max-width: 30vw; } .vnav { width: 36px; height: 56px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .vhint { display: none; } .vinfo b { max-width: 30vw; } .vnav { width: 36px; height: 56px; } }
 
 /* ---------- prévia de canais ---------- */
 #chprev { position: fixed; z-index: 75; width: min(440px, calc(100vw - 280px)); min-width: 300px; display: flex; flex-direction: column; background: var(--bg-pri); border-radius: 8px; box-shadow: 0 10px 32px rgba(0,0,0,.45); border: 1px solid var(--divider); overflow: hidden; animation: chprev-in .12s ease-out; }
@@ -324,7 +324,7 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 #app { --side-w: 300px; }
 @media (max-width: 900px) { #app { --side-w: 200px; } }
 #app.hide-side { --side-w: 0px; }
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) {
   #app.ct-on #side { margin-top: var(--ct-h); }
   /* o primeiro ícone do menu lateral (Mensagens diretas) começa na altura do cabeçalho da lista (#side-head), logo abaixo das abas */
   #app.ct-on #rail { padding-top: var(--ct-h); }
@@ -752,7 +752,7 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .lpanel .lrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 2px; }
 .lpanel .lrow b { display: block; color: var(--header); font-size: 14px; font-weight: 600; } .lpanel .lrow small { display: block; color: var(--text-muted); font-size: 12px; line-height: 1.3; margin-top: 2px; }
 .lpanel .lrow .switch { flex: none; }
-@media (max-width: 640px) { #vc-layout span { display: none; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #vc-layout span { display: none; } }
 select.gpucompat { flex: none; align-self: center; min-width: 140px; height: 36px; padding: 0 10px; border: 1px solid var(--divider, #3f4147); border-radius: 6px; background: var(--bg-tert, #1e1f22); color: var(--header, #f2f3f5); cursor: pointer; }
 select.gpucompat:focus { outline: 2px solid var(--brand, #5865f2); outline-offset: 1px; }
 /* galeria de clipes */
@@ -816,7 +816,7 @@ select.gpucompat:focus { outline: 2px solid var(--brand, #5865f2); outline-offse
 .clipplayer .pttlin { flex: 1; min-width: 0; max-width: 520px; height: 30px; padding: 0 8px; border: 0; border-radius: 4px; background: var(--bg-tert, #1e1f22); color: var(--header); font-size: 16px; font-weight: 600; outline: 2px solid var(--brand, #5865f2); }
 .clipplayer .pmeta { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
 .clipplayer .pbar .btn { display: flex; align-items: center; gap: 6px; flex: none; }
-@media (max-width: 640px) { #clipsview .cbody { padding: 12px 12px 32px; } #clipsview .cgrid { grid-template-columns: 1fr; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #clipsview .cbody { padding: 12px 12px 32px; } #clipsview .cgrid { grid-template-columns: 1fr; } }
 /* palco estreito: os botões da transmissão viram uma linha própria dentro da barra, acima dos botões redondos
    (antes ficavam soltos 44 px acima da barra, por cima dos quadros); os quadros encolhem para dar o espaço */
 #stage.narrow .bar { row-gap: 8px; padding-top: 12px; }
@@ -912,7 +912,7 @@ select.gpucompat:focus { outline: 2px solid var(--brand, #5865f2); outline-offse
 .lfgform .lfgset { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 4px; } .lfgform .lfgset b { color: var(--header); }
 .lfgform .lfghint { margin: 12px 0 0; }
 .lfgform .lfgsave { display: flex; justify-content: flex-end; margin-top: 12px; }
-@media (max-width: 640px) { #lfgview .lfgbody { padding: 12px; } .lfggrid { grid-template-columns: 1fr; } #lfgview #topbar .topic { display: none; } .lfgform .lfgrow { grid-template-columns: 1fr; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #lfgview .lfgbody { padding: 12px; } .lfggrid { grid-template-columns: 1fr; } #lfgview #topbar .topic { display: none; } .lfgform .lfgrow { grid-template-columns: 1fr; } }
 
 .lfgform .lfgrow, .lfgform > label.f, .lfgform > div.f.flab { margin-top: 12px; }
 .lfgform .lfgchips.pick { margin-bottom: 4px; }
@@ -1077,7 +1077,7 @@ select.gpucompat:focus { outline: 2px solid var(--brand, #5865f2); outline-offse
 .ntest .ntbig { background: var(--bg-sec); border-radius: 8px; padding: 8px 10px; } .ntest .ntbig b { display: block; font-size: 26px; color: var(--header); line-height: 1.1; } .ntest .ntbig span { font-size: 12px; color: var(--text-muted); }
 .ntest .ntsmall { font-size: 12px; color: var(--text-muted); }
 .ntest .ntres:not(:empty) { margin-top: 12px; padding: 10px 12px; background: var(--bg-tert); border-radius: 8px; font-size: 12px; white-space: pre-wrap; user-select: text; }
-@media (max-width: 640px) { .ntest .ntview { grid-template-columns: 1fr; } .ntest .ntlive { flex-direction: row; flex-wrap: wrap; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .ntest .ntview { grid-template-columns: 1fr; } .ntest .ntlive { flex-direction: row; flex-wrap: wrap; } }
 .qinfo.ok { color: var(--green, #23a55a); }
 
 /* ---------- cortar clipe ---------- */
@@ -1150,7 +1150,7 @@ select.gpucompat:focus { outline: 2px solid var(--brand, #5865f2); outline-offse
 /* controles do centro da sala: só sala/transmissão; os pessoais (mic, fone, câmera, efeitos, soundboard, música) ficam
    no painel da esquerda e só reaparecem aqui quando o painel some (tela estreita) */
 #stage .bar .solo-narrow, .bar .roundbtn.solo-narrow { display: none; }
-@media (max-width: 640px) { #stage .bar .solo-narrow, .bar .roundbtn.solo-narrow { display: inline-flex; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #stage .bar .solo-narrow, .bar .roundbtn.solo-narrow { display: inline-flex; } }
 
 /* ---------- novidades ---------- */
 .newsintro { color: var(--text-muted); margin: 0 0 12px; font-size: 14px; }
@@ -1608,7 +1608,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 #filesview .fv-limit { margin-top: 24px; color: var(--text-muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
 .fv-video .fsvid { display: block; width: 100%; }
 .fv-video video { width: 100%; max-height: var(--vmax, 70vh); border-radius: 8px; background: #000; object-fit: contain; }
-@media (max-width: 640px) { #filesview .fv-body { padding: 12px 12px 32px; } #filesview .fv-tool { margin: -16px -12px 12px; padding: 12px; } #filesview .fv-grid { grid-template-columns: 1fr; } #filesview .fv-grid.dense { grid-template-columns: repeat(2, 1fr); } #filesview .fv-more { opacity: 1; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #filesview .fv-body { padding: 12px 12px 32px; } #filesview .fv-tool { margin: -16px -12px 12px; padding: 12px; } #filesview .fv-grid { grid-template-columns: 1fr; } #filesview .fv-grid.dense { grid-template-columns: repeat(2, 1fr); } #filesview .fv-more { opacity: 1; } }
 
 /* ===== Reputação: aviso no compositor, mensagem marcada, casos ===== */
 #softmute-bar:not(.hidden) { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 6px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #f0b232 16%, transparent); border: 1px solid color-mix(in srgb, #f0b232 45%, transparent); color: var(--text); font-size: 13px; }
@@ -1664,7 +1664,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 #gsearch .gs-grip { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
 #gsearch .gs-grip:hover, #gsearch .gs-grip:active { background: color-mix(in srgb, var(--brand, #5865f2) 50%, transparent); }
 @media (max-width: 900px) { #gsearch { width: 280px !important; } }
-@media (max-width: 640px) { #gsearch { position: absolute; z-index: 31; top: 0; bottom: 0; left: 72px; width: calc(100% - 72px) !important; border-left: 0; } #gsearch .gs-grip { display: none; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #gsearch { position: absolute; z-index: 31; top: 0; bottom: 0; left: 72px; width: calc(100% - 72px) !important; border-left: 0; } #gsearch .gs-grip { display: none; } }
 
 /* ===== Canais favoritos ===== */
 #side-head.fav-head { cursor: default; gap: 8px; justify-content: flex-start; } #side-head.fav-head:hover { background: none; }
@@ -1715,7 +1715,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .gtabs .dtab .icon { fill: currentColor; flex: none; }
 .gtitle { font-weight: 600; color: var(--header); }
 #lfgview #topbar, #discoverview #topbar { overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 640px) { .gtitle { display: none; } .gtabs .dtab span { display: none; } .gtabs .dtab.on span { display: inline; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .gtitle { display: none; } .gtabs .dtab span { display: none; } .gtabs .dtab.on span { display: inline; } }
 /* Estatísticas de uso (painel do administrador, uxstats.js). Cores dos gráficos: azul e laranja, validadas para
    daltonismo nos dois temas (série 1 e 2); o texto usa sempre as cores de texto, nunca a da série */
 .uxstats { --ux-s1: #3987e5; --ux-s2: #d95926; --ux-track: var(--bg-tert); }
@@ -1770,7 +1770,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .ux-trow > span:first-child { color: var(--text); } .ux-trow b { color: var(--header); font-variant-numeric: tabular-nums; } .ux-trow small { color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
 .ux-hist { display: flex; align-items: flex-end; gap: 2px; height: 22px; }
 .ux-hist i { flex: 1; background: var(--ux-s1); border-radius: 2px 2px 0 0; min-height: 0; }
-@media (max-width: 640px) { .ux-trow { grid-template-columns: minmax(0, 1fr) 64px 64px; } .ux-trow > :nth-child(4), .ux-trow > :nth-child(5) { display: none; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .ux-trow { grid-template-columns: minmax(0, 1fr) 64px 64px; } .ux-trow > :nth-child(4), .ux-trow > :nth-child(5) { display: none; } }
 /* avaliação depois da chamada (callrate.js): cartão discreto no canto, não bloqueia nada */
 #callrate { position: fixed; right: 20px; bottom: 20px; z-index: 900; width: 320px; max-width: calc(100vw - 32px); background: var(--bg-float, #111214); color: var(--text); border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: cr-in .18s ease-out; }
 #callrate.leaving { opacity: 0; transform: translateY(8px); transition: opacity .18s, transform .18s; }
@@ -1783,7 +1783,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 #callrate .cr-btn .icon { fill: currentColor; }
 #callrate .cr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 #callrate .cr-chip { border: 0; border-radius: 4px; padding: 5px 10px; font: inherit; font-size: 12px; color: var(--text); background: var(--bg-mod-hover); cursor: pointer; } #callrate .cr-chip:hover { background: var(--bg-mod-sel, #404249); color: var(--header); }
-@media (max-width: 640px) { #callrate { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #callrate { right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); } }
 :root.reduce-motion #callrate { animation: none; }
 /* "Ver o que é enviado" (uxview.js) */
 .uxv-open { display: inline-flex; align-items: center; gap: 6px; padding-left: 0; } .uxv-open .icon { fill: currentColor; }
@@ -2036,7 +2036,7 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .mc-info .mc-more:hover { background: var(--bg-mod-hover, #35373c); color: var(--header); }
 .myclips .mc-empty { margin: 30px auto; max-width: 420px; text-align: center; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .myclips .mc-empty b { color: var(--header); font-size: 16px; }
-@media (max-width: 640px) { .myclips .mc-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .myclips .mc-grid { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- "A fim de jogar" (public/intents.js): topo do Ativo agora, janela e avisos ---------- */
 #active-now .an-intents { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
@@ -2608,7 +2608,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .au-row .btn.sm { display: inline-flex; align-items: center; gap: 6px; }
 .au-code { font-family: var(--font-code, monospace); font-size: 15px; letter-spacing: .08em; color: var(--header); }
 .au-pw code.au-link { overflow-wrap: anywhere; font-size: 15px; }
-@media (max-width: 640px) { .au-modes { grid-template-columns: 1fr; } .au-new select, .au-new .btn { flex: 1 1 100%; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .au-modes { grid-template-columns: 1fr; } .au-new select, .au-new .btn { flex: 1 1 100%; } }
 
 /* ---------- Cortar áudio (soundboard) ---------- */
 .atrim .attrack { height: 84px; margin: 6px 8px 8px; }
@@ -3001,7 +3001,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .rpg-chan { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 0; border-radius: 999px; background: var(--bg-tert); color: var(--text-muted); font-size: var(--fs-xs, 11px); font-weight: 600; cursor: pointer; }
 .rpg-chan:hover { color: var(--text-strong); background: var(--bg-mod-sel); } .rpg-chan .icon { fill: currentColor; } .rpg-chan.add { background: none; border: 1px dashed var(--divider); }
 .rpg-linkrow { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 8px; align-items: center; } .rpg-linkrow > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .rpg-linkrow small { flex-basis: 100%; }
-@media (max-width: 640px) { .rpg-scene { grid-template-columns: 1fr; } .rpg-linkrow { grid-template-columns: 1fr; } .rpg-aedit-row { grid-template-columns: 90px 1fr auto; } .rpg-aedit-row .ibtn:nth-of-type(-n+2) { display: none; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .rpg-scene { grid-template-columns: 1fr; } .rpg-linkrow { grid-template-columns: 1fr; } .rpg-aedit-row { grid-template-columns: 90px 1fr auto; } .rpg-aedit-row .ibtn:nth-of-type(-n+2) { display: none; } }
 
 /* Mesa de RPG na lista da sala de voz: linha "bot" e d20 ao lado do nome de quem está na mesa */
 .vrpg { cursor: default; } .vrpg-av { width: 24px; height: 24px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: color-mix(in srgb, var(--brand) 22%, var(--bg-tert)); color: var(--brand); }
@@ -3087,7 +3087,7 @@ body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
 /* barra da chamada no celular (radar V1): uma linha com microfone, fone, câmera, tela, "Mais" e sair (sempre o último);
    o "Mais" abre os outros (efeitos, atividades, mão, soundboard) numa linha acima */
 #stage .bar .only-narrow { display: none; }
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #stage .bar { flex-wrap: nowrap; gap: 8px; justify-content: center; }
   #stage .bar .roundbtn { width: 48px; height: 48px; min-width: 48px; flex: none; }
   #stage .bar .only-narrow { display: inline-flex; }
@@ -3151,7 +3151,7 @@ html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, fil
 
 /* sala de voz com o chat aberto: palco e chat viram duas ilhas, com o mesmo respiro (8 px) e os cantos (14 px) da lista
    lateral, em vez de dois painéis colados por uma linha */
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) {
   :root:not(.classic):not(.grad) #main:has(> #content > #chat.side)::before { background: transparent; }
   :root:not(.classic):not(.grad) #content:has(> #vcall + #chat.side) { gap: var(--isl); background: transparent; overflow: visible; }
   :root:not(.classic):not(.grad) #content:has(> #vcall + #chat.side) > #vcall { border-radius: var(--isl-r); overflow: hidden; }
@@ -3186,11 +3186,11 @@ html.anim .rail-item:has(img) { transition: transform .12s, box-shadow .15s, fil
 #vwatch-banner { border-color: color-mix(in srgb, var(--brand) 60%, var(--divider)); }
 body:has(#call-banner) #bora-banner, body:has(#intent-banner) #bora-banner { top: 112px; }
 body:has(#call-banner) #vwatch-banner, body:has(#intent-banner) #vwatch-banner, body:has(#bora-banner) #vwatch-banner { top: 112px; }
-@media (max-width: 640px) { #bora-banner, #vwatch-banner { left: 8px; right: 8px; width: auto; flex-wrap: wrap; top: calc(8px + env(safe-area-inset-top)); } #bora-banner .ib-btns, #vwatch-banner .ib-btns { width: 100%; justify-content: flex-end; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #bora-banner, #vwatch-banner { left: 8px; right: 8px; width: auto; flex-wrap: wrap; top: calc(8px + env(safe-area-inset-top)); } #bora-banner .ib-btns, #vwatch-banner .ib-btns { width: 100%; justify-content: flex-end; } }
 #bora-banner { flex-wrap: wrap; } #bora-banner .ib-btns { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
 #remind-banner { flex-wrap: wrap; } #remind-banner .ib-btns { width: 100%; justify-content: flex-end; }
 body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, body:has(#bora-banner) #remind-banner, body:has(#vwatch-banner) #remind-banner { top: 140px; }
-@media (max-width: 640px) { #remind-banner { left: 8px; right: 8px; width: auto; top: calc(8px + env(safe-area-inset-top)); } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #remind-banner { left: 8px; right: 8px; width: auto; top: calc(8px + env(safe-area-inset-top)); } }
 /* Caixa de entrada → Lembretes (public/inbox.js) */
 .ib-rem { position: relative; } .ib-rem .ib-rdone { position: absolute; top: 6px; right: 6px; z-index: 2; }
 .ib-rem .ib-why svg { vertical-align: -2px; fill: currentColor; } .ib-rgone { padding: 6px 14px 12px; color: var(--text-muted); font-size: 13px; font-style: italic; }
@@ -3212,7 +3212,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .sched-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sched-txt small { color: var(--text-muted); font-size: 12px; }
 .sched-txt span { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sched-btns { display: flex; gap: 2px; flex: none; }
-@media (max-width: 640px) { #sched-bar { margin: 0 8px 6px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #sched-bar { margin: 0 8px 6px; } }
 /* "@ Ligado" na faixa "Respondendo a" (public/composer.js): a resposta avisa quem escreveu a original */
 #reply-bar .rp-sp { flex: 1; }
 #reply-bar .rp-ping { font-size: 12px; font-weight: 700; padding: 2px 8px; margin-right: 8px; border-radius: 4px; color: var(--text-muted); }
@@ -3229,15 +3229,15 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .fd-t th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); padding: 8px 12px; border-bottom: 1px solid var(--divider); }
 .fd-t td { padding: 9px 12px; vertical-align: top; color: var(--text); border-bottom: 1px solid var(--divider); line-height: 1.4; } .fd-t tr:last-child td { border-bottom: 0; }
 .fd-t td:first-child { width: 34%; } .fd-t td b { color: var(--header); font-weight: 600; }
-@media (max-width: 640px) { .fd-t, .fd-t tbody, .fd-t tr, .fd-t td { display: block; width: 100% !important; } .fd-t thead { display: none; } .fd-t td:first-child { padding-bottom: 0; border-bottom: 0; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .fd-t, .fd-t tbody, .fd-t tr, .fd-t td { display: block; width: 100% !important; } .fd-t thead { display: none; } .fd-t td:first-child { padding-bottom: 0; border-bottom: 0; } }
 /* abas da Caixa de entrada numa linha só: com "Lembretes" não cabiam no celular ("Não lidas" quebrava, "Promoções" sumia) */
 .ib-tabs { overflow-x: auto; scrollbar-width: none; } .ib-tabs::-webkit-scrollbar { display: none; }
 .ib-tabs button { white-space: nowrap; flex: none; }
 .evcard .ev-call { color: var(--yellow, #f0b232); } .evcard .ev-call svg { fill: currentColor; }
 /* celular bem estreito (320–360 px): 6 botões de 48 px não cabiam (microfone e sair cortados nas bordas) */
 @media (max-width: 360px) {
-  #stage .bar { gap: 6px; padding-left: 4px; padding-right: 4px; }
-  #stage .bar .roundbtn { width: 42px; height: 42px; min-width: 42px; }
+  #stage .bar { gap: 4px; padding-left: 4px; padding-right: 4px; }
+  #stage .bar .roundbtn { width: 44px; height: 44px; min-width: 44px; } /* 6 x 44 + 5 x 4 = 284 px: cabe em 320 e continua no mínimo da Apple */
 }
 /* denúncia com motivo (public/mod.js reportMessage) */
 .rpt-opts { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
@@ -3268,7 +3268,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 #bora-banner, #vwatch-banner, #remind-banner { flex-wrap: wrap; border-color: color-mix(in srgb, var(--brand) 40%, var(--divider)); }
 #bora-banner .ib-btns, #vwatch-banner .ib-btns, #remind-banner .ib-btns { width: 100%; justify-content: flex-end; }
 #bora-banner.formed { border-color: var(--green); }
-@media (min-width: 641px) { #bora-banner, #vwatch-banner, #remind-banner { top: 64px; } }
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) { #bora-banner, #vwatch-banner, #remind-banner { top: 64px; } }
 /* som de entrada (Configurações → Soundboard, I10) */
 .es-per { margin: 8px 0 12px; }
 .es-per summary { cursor: pointer; color: var(--text-muted); font-size: 13px; margin-bottom: 6px; }
@@ -3307,7 +3307,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .ach-react small { font-size: 12px; font-weight: 700; }
 .ach-react.on { border-color: var(--brand, #5865f2); background: color-mix(in srgb, var(--brand, #5865f2) 18%, transparent); }
 .ach-vs { color: var(--brand, #5865f2) !important; font-weight: 700; }
-@media (max-width: 640px) { .ach-fcard { flex-wrap: wrap; } .ach-reacts { width: 100%; justify-content: flex-end; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .ach-fcard { flex-wrap: wrap; } .ach-reacts { width: 100%; justify-content: flex-end; } }
 /* Rivalidades (I9) */
 .rv { display: flex; flex-direction: column; gap: 14px; }
 .rv-game { display: flex; flex-direction: column; gap: 8px; }

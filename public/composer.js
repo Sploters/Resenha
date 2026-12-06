@@ -17,6 +17,7 @@ import { freePostTop } from './mainview.js';
 import { renderMessages, msgEl } from './chat.js';
 import { plusMenu } from './msgcards.js';
 import { quickReply, jumpToTop } from './msgactions.js';
+import { isPhone } from './phone.js';
 // ---------- compositor ----------
 // Rascunho por canal, guardado neste aparelho (lc_drafts): trocar de canal, recarregar ou o navegador descartar a aba
 // (no celular é comum) não apaga o que estava sendo escrito. Até 50 canais; o mais antigo sai.
@@ -77,7 +78,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) flush
 const MSG_MAX = 4000, MSG_WARN = 500; // limite do servidor para texto comum (server/e2ee.js)
 // celular (tela estreita com toque): Enter quebra a linha e a mensagem sai pelo botão de enviar, como nos apps de
 // conversa; o campo não abre o teclado sozinho ao entrar no canal. No computador, Enter envia como sempre
-const touchCompose = () => innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+const touchCompose = () => isPhone() && matchMedia('(pointer: coarse)').matches;
 export function composer(ch, label) {
   // sem permissão de enviar (canal só leitura para os seus cargos): no lugar do campo, um aviso
   if (ch.guild_id && needsRules(ch.guild_id)) return rulesLock(ch.guild_id); // regras do servidor ainda não aceitas (onboarding.js)
@@ -137,8 +138,8 @@ export function composer(ch, label) {
   // passar o mouse não fecha um seletor de GIF/emoji que já está aberto (só o clique troca)
   // celular: só o toque abre (lá o painel é uma folha com fundo escurecido, e o "passar o mouse" que o toque simula abria
   // a folha antes do clique, que caía no fundo e a fechava)
-  extrasBtn.addEventListener('mouseenter', () => { if (innerWidth <= 640) return; if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
-  extrasBtn.addEventListener('mouseleave', () => { if (innerWidth <= 640) return; if (cxOpen()) cxLater(); });
+  extrasBtn.addEventListener('mouseenter', () => { if (isPhone()) return; if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
+  extrasBtn.addEventListener('mouseleave', () => { if (isPhone()) return; if (cxOpen()) cxLater(); });
   extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
   // botão de enviar: só aparece no celular (mobile.css). Tocar nele não tira o foco do campo (o teclado continua aberto)
   const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),

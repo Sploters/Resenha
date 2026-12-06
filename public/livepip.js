@@ -1,5 +1,6 @@
 import { h, icon } from './util.js';
 import { S, toast } from './state.js';
+import { isPhone } from './phone.js';
 
 // ---------- prévia (quadro) de uma transmissão ----------
 const thumbs = new Map(); // uid -> { url, at }
@@ -63,11 +64,20 @@ export function streamHover({ uid, mine, live, getStream, onWatch }) {
 // ctx: { voice, roomName(), openRoom(), settings(), stop(), streamOf(uid), nameOf(uid) }
 let pip = null, pipKey = null;
 const pos = { x: null, y: null, w: 320 };
+// celular: no máximo 40% da altura e a largura da tela menos 16 px, e sempre acima do campo de mensagem e da barra de abas
+// (deitado, os 320 px fixos a 24 px do pé cobriam o botão de enviar)
+const pipW = () => isPhone() ? Math.max(160, Math.min(pos.w, innerWidth - 16, Math.round(innerHeight * .4 * 16 / 9))) : pos.w;
+const floorY = () => {
+  let y = innerHeight;
+  if (isPhone()) for (const id of ['composer-wrap', 'mnav']) { const r = document.getElementById(id)?.getBoundingClientRect(); if (r?.height && r.top < y) y = r.top; }
+  return y;
+};
 const clamp = () => {
   if (!pip) return;
-  const w = pip.offsetWidth, hh = pip.offsetHeight;
+  pip.style.width = pipW() + 'px';
+  const w = pip.offsetWidth, hh = pip.offsetHeight, fy = floorY();
   pos.x = Math.max(8, Math.min(pos.x ?? innerWidth - w - 24, innerWidth - w - 8));
-  pos.y = Math.max(8, Math.min(pos.y ?? innerHeight - hh - 24, innerHeight - hh - 8));
+  pos.y = Math.max(8, Math.min(pos.y ?? fy - hh - 24, fy - hh - 8));
   pip.style.transform = `translate(${pos.x}px,${pos.y}px)`;
 };
 // volta para dentro da tela por uma curva (ponto do meio deslocado para o lado), assentando com ease-out
@@ -109,7 +119,7 @@ function resizer() {
   return h('div.lp-resize', {
     onpointerdown: (e) => {
       e.stopPropagation(); const el = e.currentTarget, sx = e.clientX, w0 = pos.w; el.setPointerCapture(e.pointerId);
-      const mv = (m) => { pos.w = Math.max(240, Math.min(640, w0 + m.clientX - sx)); pip.style.width = pos.w + 'px'; clamp(); };
+      const mv = (m) => { pos.w = Math.max(240, Math.min(640, w0 + m.clientX - sx)); clamp(); };
       const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
       el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
     },
@@ -141,10 +151,10 @@ export function updatePip(ctx) {
           h('button.ibtn', { title: mineUp ? 'Parar transmissão' : 'Fechar transmissão', onclick: () => (mineUp ? ctx.stop() : (voice.closeStream(theirs), updatePip(ctx))) }, icon(mineUp ? 'screen' : 'x', 20)))),
       resizer());
   }
-  pip.style.width = pos.w + 'px';
   clamp();
+  if (isPhone()) setTimeout(clamp, 400); // a tela nova (e o campo de mensagem) entra depois da transição
 }
-addEventListener('resize', clamp);
+addEventListener('resize', () => { clamp(); setTimeout(clamp, 400); }); // girar o celular troca o layout depois do resize
 
 // ---------- janela flutuante do sistema (Picture-in-Picture): fica por cima de outros apps ----------
 // usa um <video> próprio e fixo, fora da árvore que se redesenha (remover o <video> da página fecharia a janela)

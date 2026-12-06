@@ -59,7 +59,7 @@
 @keyframes v2-pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ---------- ilhas ---------- */
-@media (min-width: 641px) {
+@media (min-width: 641px) and (min-height: 501px), (min-width: 641px) and (pointer: fine), (min-width: 641px) and (pointer: none) {
   :root:not(.classic):not(.grad) #app {
     --isl: 8px; --isl-r: 14px;
     background: radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--srv, transparent) 18%, transparent), transparent 70%), var(--bg-tert);

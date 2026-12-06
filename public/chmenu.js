@@ -15,6 +15,7 @@ import { playInviteModal } from './callinvite.js';
 import { openInNewTab } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
 import { SLOW_STEPS, slowLabel } from './slowmode.js';
+import { isPhone } from './phone.js';
 const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
 export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -82,7 +83,7 @@ export function channelMenu(e, g, c) {
     c.type === 2 && { label: 'Faltam pessoas', hint: 'Publica um anúncio em Procurar jogadores', fn: () => import('./lfg.js').then(m => m.quickPost(c.id)) }, // I15: anúncio em dois toques
     c.type === 2 && roomWatchItem(c),
     ...roomTeamItems(c), // Separar por times (só para quem está na sala; public/voicerooms.js)
-    c.type !== 4 && c.type !== 2 && !window.matchMedia?.('(max-width: 640px)').matches && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
+    c.type !== 4 && c.type !== 2 && !isPhone() && { label: 'Abrir em nova aba', fn: () => openInNewTab(g.id, c.id) },
     c.type !== 4 && { label: isFav(c.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', fn: () => toggleFav(c) },
     c.type !== 4 && { label: 'Copiar link do canal', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${g.id}/${c.id}`); toast('Link do canal copiado: quem abrir vai direto para ele'); } },
     c.type !== 4 && isFav(c.id) && favGroupMenuItem(c.id),

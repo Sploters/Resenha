@@ -9,6 +9,7 @@ import { shortWhen } from './side.js';
 import { joinVoice } from './userbar.js';
 import { initialsOf, openDM } from './usermenu.js';
 import { jumpTo } from './msgactions.js';
+import { isPhone } from './phone.js';
 // ---------- busca em tudo (lupa no topo da barra) ----------
 // a lista da esquerda vira o painel de busca: onde procurar, ordem (novas/antigas/relevantes) e resultados agrupados por
 // servidor e por conversa; abrir um grupo mostra as mensagens ali mesmo
@@ -16,7 +17,7 @@ export const GS = { q: '', scope: 'all', sort: 'new', groups: null, loading: fal
 // Buscar em tudo é um painel próprio, ao lado da lista de canais (antes tomava o lugar dela): continua aberto enquanto
 // você troca de servidor e de canal, para comparar o resultado da busca com o que está nos canais. A largura é ajustável
 // arrastando a borda (fica na conta). No celular abre por cima e fecha ao escolher um resultado.
-const gsNarrow = () => matchMedia('(max-width: 640px)').matches;
+const gsNarrow = () => isPhone();
 const gsNarrowClose = () => { if (gsNarrow()) closeGlobalSearch(); };
 export function renderGS() {
   const box = $('#gsearch'); if (!box) return;

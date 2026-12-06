@@ -23,6 +23,7 @@ import { initialsOf } from './usermenu.js';
 import { loadChannel } from './chat.js';
 import { renderReplyBar } from './composer.js';
 import { scheduleModal } from './scheduled.js';
+import { isPhone } from './phone.js';
 const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
@@ -136,7 +137,7 @@ export function plusMenu(e, ch, fileIn) {
     i.addEventListener('change', () => { const dt = new DataTransfer(); [...i.files].forEach(f => dt.items.add(f)); i.remove(); if (!dt.files.length) return; fileIn.files = dt.files; fileIn.dispatchEvent(new Event('change')); });
     document.body.append(i); i.click();
   };
-  const phone = innerWidth <= 640 && matchMedia('(pointer: coarse)').matches;
+  const phone = isPhone() && matchMedia('(pointer: coarse)').matches;
   menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) - (later ? 33 : 0) }, [
     phone && { icon: 'video', label: 'Tirar foto ou vídeo', fn: () => pick('image/*,video/*', 'environment') },
     phone && { icon: 'image', label: 'Foto ou vídeo da galeria', fn: () => pick('image/*,video/*') },

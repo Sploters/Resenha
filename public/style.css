@@ -291,10 +291,10 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 input[type=range] { width: 100%; accent-color: var(--brand); }
 
 @media (max-width: 900px) { #members, #results { display: none; } #side { width: 200px; } }
-@media (max-width: 640px) { #side { position: absolute; z-index: 30; left: 72px; height: 100%; transform: translateX(-130%); transition: transform .2s; } #app.nav-open #side { transform: none; } .msg { padding-right: 12px; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #side { position: absolute; z-index: 30; left: 72px; height: 100%; transform: translateX(-130%); transition: transform .2s; } #app.nav-open #side { transform: none; } .msg { padding-right: 12px; } }
 /* celular: a barra dos servidores sai junto com a lista de canais (☰ traz as duas). Antes ficava fixa e o chat tinha só ~300
    de 390 px, com uma ponta da lista escondida aparecendo na borda */
-@media (max-width: 640px) {
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #rail { position: absolute; z-index: 31; left: 0; height: 100%; transform: translateX(-100%); transition: transform .2s; }
   #app.nav-open #rail { transform: none; }
   #side { transform: translateX(calc(-100% - 80px)); }

@@ -16,6 +16,7 @@
 // 7) Membros do servidor em tela cheia, com ‹ Voltar (no computador é a coluna da direita, que não cabe no celular).
 // 8) Janelas (modal) viram folhas presas embaixo, com alça: arrastar para baixo fecha (as que pedem confirmação, não).
 import { h, icon } from './util.js';
+import { phoneMq } from './phone.js';
 import { S, menu, savePrefs, closeFloating } from './state.js';
 import { setMobileNav } from './nav.js';
 import { showInbox, inboxBadge } from './inbox.js';
@@ -24,7 +25,7 @@ import { backCloses, unwindTo, topDepth, navBusy, tidyHistory } from './backclos
 import { dragToClose } from './sheet.js';
 import { setReply } from './msgactions.js';
 
-const narrow = matchMedia('(max-width: 640px)');
+const narrow = phoneMq;
 const root = document.documentElement;
 
 // ---------- 1) altura visível ----------
