@@ -813,6 +813,21 @@ function openSheet(ch, t = 'pericias') {
 }
 const skillTotal = (ch, s) => { const sc = score(ch, s.attr), m = dnd() ? mod(sc) : (ch.attrs[s.attr] != null ? sc : 0); return m + (ch.prof.includes(s.name) && dnd() ? prof(ch.level) : 0) + (ch.sbon?.[s.name] || 0); };
 const KIND_ITEM = { comum: 'Comum', arma: 'Arma', armadura: 'Armadura', pocao: 'Poção', especial: 'Especial' }, KIND_ABIL = { habilidade: 'Habilidade', magia: 'Magia', caracteristica: 'Característica' };
+// ---------- exportar a ficha (PDF pela impressão do navegador ou Word .docx; public/rpgexport.js, carregado só no clique) ----------
+// Só texto pronto vai para o módulo. As anotações privadas só existem aqui para o dono e o mestre (o servidor tira para os outros)
+export const sheetData = (ch) => ({
+  name: ch.name || 'Personagem', sub: subtitle(ch), level: ch.level, origin: ch.race || '', cls: ch.cls || '',
+  img: ch.img ? new URL(ch.img, location.href).href : null,
+  attrs: attrKeys(ch).map(k => ({ k: attrName(k), v: score(ch, k), mod: dnd() ? sgn(mod(score(ch, k))) : null })),
+  hp: `${ch.hp.cur} / ${ch.hp.max}`, res: ch.res ? `${ch.res.name}: ${ch.res.cur} / ${ch.res.max}` : null, tags: ch.tags || [],
+  items: (ch.items || []).map(it => ({ name: it.name + (it.qty > 1 ? ` ×${it.qty}` : ''), info: [KIND_ITEM[it.kind], it.props, it.eq && 'equipado', it.heal && `cura ${it.heal}`].filter(Boolean).join(' · '), desc: it.desc || '' })),
+  abil: (ch.abil || []).map(a => ({ name: a.name, info: [KIND_ABIL[a.kind], a.cost && ch.res ? `${a.cost} ${ch.res.name.toLowerCase()}` : a.cost ? `custo ${a.cost}` : '', a.roll].filter(Boolean).join(' · '), desc: a.desc || '' })),
+  skills: ch.skills || '', story: ch.story || '', notes: ch.notes || '', pnotes: ch.pnotes ?? null,
+});
+function exportMenu(e, ch) {
+  const go = (fn) => import('./rpgexport.js').then(m => m[fn](sheetData(ch))).catch(x => toast('Não consegui exportar a ficha: ' + (x?.message || x), true));
+  menu(e, [{ label: 'PDF (imprimir ou salvar como PDF)', icon: 'file', fn: () => go('printSheet') }, { label: 'Word (.docx)', icon: 'dl', fn: () => go('docxSheet') }]);
+}
 function renderSheet() {
   const so = sheetOpen, ch = charOf(so.id);
   if (!ch) return so.el.replaceChildren(h('p.rpg-empty', 'Essa ficha foi apagada.'));
@@ -824,7 +839,8 @@ function renderSheet() {
         mine && ch.insp > 0 && T.insp.reroll && h('button.rpg-link', { onclick: () => send({ op: 'insp.use', id: ch.id, mode: 'reroll' }) }, 'Gastar: rolar de novo a última'),
         gm && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: 1 }) }, '+1'), gm && ch.insp > 0 && h('button.rpg-link', { onclick: () => send({ op: 'insp', id: ch.id, delta: -1 }) }, '−1'))),
     can && h('button.btn.grey.sm', { title: 'Mostra o personagem na tela de todos' + (T.links?.chars ? ' e no canal de personagens' : ''), onclick: () => send({ op: 'char.present', id: ch.id }) }, icon('image', 14), 'Apresentar'),
-    can && h('button.btn.grey.sm', { onclick: () => sheetModal(ch) }, icon('edit', 14), 'Editar'));
+    can && h('button.btn.grey.sm', { onclick: () => sheetModal(ch) }, icon('edit', 14), 'Editar'),
+    h('button.btn.grey.sm.rpg-export', { title: 'Baixar a ficha em PDF ou Word', onclick: (e) => exportMenu(e, ch) }, icon('dl', 14), 'Exportar'));
   const bars = h('div.rpg-sheet-bars', bar(ch.hp, 'hp', 'Vida', can ? () => hpModal(ch, 'c') : null), ch.res && bar(ch.res, 'res', ch.res.name, can ? () => hpModal(ch, 'c', true) : null));
   const tabs = [['pericias', 'Perícias'], ['inv', `Inventário${ch.items.length ? ` · ${ch.items.length}` : ''}`], ['abil', `Habilidades${ch.abil.length ? ` · ${ch.abil.length}` : ''}`], ['hist', 'História']];
   const tabRow = h('div.rpg-seg', tabs.map(([k, l]) => h('button' + (so.tab === k ? '.on' : ''), { onclick: () => { so.tab = k; renderSheet(); } }, l)));
