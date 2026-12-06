@@ -219,6 +219,18 @@ try {
     ok(m.id > 100 && m.exRight > 0 && m.exRight <= m.vw && m.side <= 0, `celular ${w}: cabeçalho da ficha cabe (nome visível, Exportar na tela, sem rolar de lado)`, m);
   }
   await pb.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 }); await sleep(300);
+  // celular (460, 390, 360): o rolador do mestre cabe na largura da tela mesmo com uma opção longa no seletor, como um inimigo de nome comprido
+  // (antes a opção longa alargava a coluna e o painel passava da borda; nota do QA no #51). Opção de teste só no DOM, tirada em seguida
+  await pa.$eval('.rpg-as', s => s.add(new Option('Goblin Arqueiro Veterano das Montanhas (inimigo)', 'x-teste')));
+  for (const w of [460, 390, 360]) {
+    await pa.setViewport({ width: w, height: 844, deviceScaleFactor: 1 }); await sleep(400);
+    const r = await pa.evaluate(() => { const els = ['.rpg-roller', '.rpg-asrow .ibtn', '.rpg-as', '.rpg-dicerow', '.rpg-go'].map(q => document.querySelector(q)?.getBoundingClientRect());
+      return { vw: document.documentElement.clientWidth, vis: els.every(b => b && b.width > 0), left: Math.round(Math.min(...els.map(b => b ? b.left : 0))), right: Math.round(Math.max(...els.map(b => b ? b.right : 0))),
+        main: Math.round(document.querySelector('.rpg-main')?.getBoundingClientRect().width || 0), tile: Math.round(document.querySelector('.rpgtile')?.getBoundingClientRect().width || 0) }; });
+    ok(r.vis && r.left >= 0 && r.right <= r.vw, `celular ${w}: o rolador cabe na tela (botão de animação, seletor, dados e "Rolar")`, r);
+  }
+  await pa.$eval('.rpg-as', s => s.querySelector('option[value="x-teste"]')?.remove());
+  await pa.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 }); await sleep(300);
   await click(pb, '.rpg-sheet .btn', /^Usar$/); await sleep(500);
   ok(/Bruk usou Poção de cura/.test(await pa.evaluate(() => [...document.querySelectorAll('.rpg-side .rpg-log .rpg-li.note')].map(x => x.innerText).join('|'))) && !/Poção de cura/.test(await pb.evaluate(() => document.querySelector('.rpg-sheet .rpg-sheet-body').innerText)), 'usar a poção: some do inventário e todos veem');
   await pb.keyboard.press('Escape'); await sleep(300);
