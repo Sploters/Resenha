@@ -26,6 +26,7 @@ import { sync as syncMobileCall } from './mobilecall.js';
 import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './usermenu.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
+import { isPhone } from './phone.js';
 // ---------- barra lateral ----------
 export const chIcon = (c, sz = 20) => icon(CH_KINDS[c.type]?.[0] || 'hash', sz);
 // menu de ações do servidor aberto pelo nome (div.gd): seta para cima e aria-expanded enquanto ele está na tela
@@ -385,7 +386,9 @@ export async function moveChannelsTo(g, catId, into, out) {
 }
 // atributos de uma linha de canal ou do título de uma categoria para arrastar e receber canais
 function chDragHooks(g, c) {
-  if (!can(g.id, PERM.MANAGE_CHANNELS)) return {};
+  // celular: sem arrastar (segurar o canal abre o menu dele; no Android, segurar um item arrastável começava a arrastar).
+  // A ordem muda em Configurações do servidor → Canais
+  if (!can(g.id, PERM.MANAGE_CHANNELS) || isPhone()) return {};
   const mark = (e, spot) => { const el = e.currentTarget; el.classList.toggle('cdrop-before', spot === 'before'); el.classList.toggle('cdrop-after', spot === 'after'); };
   return {
     draggable: true,
@@ -425,7 +428,7 @@ export function movedNotice(by, to) {
 }
 function vuserRow(g, v) {
   if (v.bot) return botRow(v);
-  const u = user(v.user_id), drag = canMoveVoice(g.id, v.user_id), mine = v.user_id === S.me.id;
+  const u = user(v.user_id), drag = !isPhone() && canMoveVoice(g.id, v.user_id), mine = v.user_id === S.me.id;
   // cartão "Transmitindo agora" só enquanto transmite: ouvintes do h(), que o morph() tira quando a transmissão acaba
   const hov = v.screen ? streamHover({ uid: v.user_id, mine, live: () => !!S.voice.get(v.user_id)?.screen, getStream: () => (mine ? voice.screen : voice.peers.get(v.user_id)?.streams.screen), onWatch: () => watchFromList(v) }) : {};
   return h('div.vuser' + (v.hold ? '.hold' : '') + (drag ? '.vdraggable' : ''), { 'data-uid': v.user_id, oncontextmenu: (e) => userMenu(e, v.user_id, g.id), onclick: (e) => profile(e.currentTarget, v.user_id, g.id), ...hov,

@@ -137,6 +137,7 @@ let capturing = null;
 export function captureKey(button, current, onSet, { combo = true, label = '', mouse = false, empty = null, placeholder = null } = {}) {
   const paint = (c) => (button.textContent = `${label}${!c && empty ? empty : comboLabel(c)}`);
   paint(current);
+  button.classList.add('keycap'); // só toque: a linha com tecla de atalho some (mobile.css)
   button.onclick = () => {
     if (capturing?.button === button) return;
     capturing?.cancel();

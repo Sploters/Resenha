@@ -17,6 +17,18 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
+// aviso mostrado por aqui (Android: a página não cria aviso direto; state.js notify): tocar abre o app e diz à página qual
+// aviso foi, para ela fazer o que ele pede (abrir a conversa, aceitar o convite…)
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const id = e.notification.data?.lcId;
+  e.waitUntil((async () => {
+    const c = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(x => 'focus' in x);
+    if (c) { await c.focus(); if (id) c.postMessage({ type: 'lc-notif-click', id }); return; }
+    await self.clients.openWindow('/');
+  })());
+});
+
 const put = async (req, res) => { if (res && res.ok && res.type === 'basic') { const c = await caches.open(CACHE); await c.put(req, res.clone()); } return res; };
 // limpa versões antigas dos módulos quando chega uma nova (só a mais nova de cada arquivo fica)
 async function prune(url) {

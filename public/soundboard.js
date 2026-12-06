@@ -3,6 +3,7 @@ import { h, icon, avatar, initials, whenGone, soundEmoji, debounce } from './uti
 import { S, api, tryApi, toast, savePrefs, modal, popout, closeFloating, can, PERM, confirmBox, menu, emojiPicker } from './state.js';
 import { toggle, slider, comboFromEvent, comboLabel, captureKey, hotkey } from './ui.js';
 import { trimAudio, decodeAudio, MAX_FILE } from './soundtrim.js';
+import { touchOnly } from './phone.js';
 
 const MAX_BYTES = 2 * 1024 * 1024, MAX_SECS = 15;
 const vol = (s) => s.volume ?? s.vol ?? 100;
@@ -253,8 +254,8 @@ export function openSoundboard(anchor, voice, { openSettings } = {}) {
     return h('div.sbsnd', { title: s.name + (key ? ` · atalho: ${comboLabel(key)}` : ''), onclick: () => trigger(s, voice),
       oncontextmenu: (e) => menu(e, [{ label: 'Tocar só para mim (prévia)', icon: 'voice', keepFloat: true, fn: () => trigger(s, voice, { preview: true }) },
         { label: fav ? 'Remover dos favoritos' : 'Favoritar', icon: 'star', keepFloat: true, fn: () => { toggleFav(s.id); draw(); } }, '-',
-        { label: key ? 'Trocar atalho…' : 'Definir atalho…', icon: 'keyboard', hint: key ? comboLabel(key) : null, keepFloat: true, fn: () => keyDialog(s) },
-        key && { label: 'Remover atalho', keepFloat: true, fn: () => assignKey(s, '') },
+        !touchOnly() && { label: key ? 'Trocar atalho…' : 'Definir atalho…', icon: 'keyboard', hint: key ? comboLabel(key) : null, keepFloat: true, fn: () => keyDialog(s) },
+        key && !touchOnly() && { label: 'Remover atalho', keepFloat: true, fn: () => assignKey(s, '') },
         canEdit && '-', canEdit && { label: 'Editar / excluir…', icon: 'edit', fn: () => { closeFloating(); editSound(src, s); } }].filter(Boolean), { keepFloat: true }) },
       h('button.sbpv', { type: 'button', title: 'Prévia (só você ouve)', 'aria-label': 'Prévia de ' + s.name, onclick: (e) => { e.stopPropagation(); trigger(s, voice, { preview: true }); } },
         h('span.e', soundEmoji(s.emoji)), h('span.pv', icon('voice', 16))),

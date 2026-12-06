@@ -218,6 +218,9 @@ html, body { overscroll-behavior: none; }
   #msgs .msg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #msgs .msg.editing, #msgs .msg.editing * { -webkit-user-select: text; user-select: text; }
   #msgs .msg.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
+  /* segurar canal, categoria, conversa, membro e pessoa na sala também abre o menu (mobile.js 10) */
+  #side .ch, #side .cat, #side .vuser, #members .mem { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #side .ch.lp-hold, #side .cat.lp-hold, #side .vuser.lp-hold, #members .mem.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
   /* deslizar para a esquerda responde: o ícone aparece atrás da mensagem */
   #msgs .msg.sw-reply { position: relative; }
   #msgs .msg .sw-ico { position: absolute; top: 50%; right: -52px; width: 36px; height: 36px; margin-top: -18px; display: flex; align-items: center; justify-content: center;
@@ -407,4 +410,40 @@ html, body { overscroll-behavior: none; }
   .fsbox .fs-btn { width: 44px; height: 44px; }
   .fsbox.idle .fs-ctl { opacity: 1; pointer-events: auto; }
   .fsbox .fs-ctl { top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); }
+}
+
+/* ---------- só toque (celular e tablet, sem mouse) ---------- */
+/* O que só aparecia com o mouse em cima fica à vista; a barra de ações da mensagem e as ações do canal vêm ao segurar
+   (mobile.js 10). Some o que só serve com teclado: o "ESC" do fechar, as dicas de tecla e as linhas de atalho. Mesmo
+   critério de touchOnly() (phone.js). No computador (mouse) nada muda */
+@media (hover: none) and (pointer: coarse) {
+  /* conversa: horário em toda mensagem (como nos apps de conversa) e "Dar boas-vindas" */
+  .msg .time-s { visibility: visible; }
+  .msg.system .wave { display: inline-block; }
+  /* anexos: apagar (quem enviou) e favoritar */
+  .mtile .adel { display: flex; }
+  .mtile .mfstar, .attach .mfstar { opacity: 1; }
+  /* lista de canais: + da categoria e a seta de abrir/fechar */
+  .cat .add { opacity: 1; }
+  :root:not(.classic) #side-list.srv-list .catblk > .cat > .cat-l > .icon:first-child { opacity: 1; }
+  /* Ativos agora, Caixa, arquivos, conquistas, soundboard, galeria, filas de vídeo e de música, temas */
+  #active-now .an-mem .an-dm, #active-now .ansec-x { opacity: 1; }
+  .ib-msg .ib-jump { opacity: 1; }
+  #filesview .fv-tile .fv-more { opacity: 1; }
+  .ach-card .ach-del { opacity: 1; }
+  .sbp-pad .sbp-edit { opacity: 1; }
+  .sbsnd .sbpv .pv { display: flex; }
+  .gal-card .gal-meta { opacity: 1; }
+  .wt-qi .wt-qa { opacity: 1; }
+  .muitem .muacts { opacity: 1; }
+  .ncard.tgrad .tact { display: flex; }
+  /* clipes: play na miniatura e anterior/próximo no player */
+  .clipcard .cthumb .cplay { opacity: 1; }
+  .clipplayer .pnav:not(:disabled) { opacity: 1; }
+  /* janela flutuante da transmissão (título e botões) e a bolinha da barra do vídeo */
+  .livepip .lp-top, .livepip .lp-bottom { opacity: 1; }
+  .wt-seek::-webkit-slider-thumb { margin-top: -3px; opacity: 1; }
+  /* teclado: "ESC" do fechar das Configurações, dicas de tecla e linhas de atalho */
+  #settings .close small, .fxfoot, .pl-help, .qs-tip { display: none; }
+  #settings .perm:has(.keycap), .sbp-keyrow, .keyctl { display: none; }
 }
