@@ -2925,7 +2925,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 @keyframes rpg-glow-r { from { background: color-mix(in srgb, var(--red) 28%, var(--bg-sec)); } to { background: var(--bg-sec); } }
 @media (prefers-reduced-motion: reduce) { .rpg-res.land { animation: none !important; } }
 .rpg-sheet { display: flex; flex-direction: column; gap: var(--sp-3, 12px); text-align: left; }
-.rpg-sheet-head { display: flex; align-items: center; gap: var(--sp-3, 12px); } .rpg-sheet-head .rpg-card-id b { font-size: var(--fs-l, 18px); } .rpg-sheet-head > .btn { display: inline-flex; align-items: center; gap: 4px; }
+.rpg-sheet-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3, 12px); } .rpg-sheet-head > .rpg-card-id { flex: 1 1 180px; min-width: 0; } /* celular: os botões descem, o nome não some */ .rpg-sheet-head .rpg-card-id b { font-size: var(--fs-l, 18px); } .rpg-sheet-head > .btn { display: inline-flex; align-items: center; gap: 4px; }
 /* campos do modelo de ficha (D&D, Tormenta20, Ordem Paranormal ou os do mestre) */
 .rpg-fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2, 8px); } .rpg-fgrid > .wide { grid-column: 1 / -1; }
 .rpg-fbar { display: flex; align-items: center; gap: 6px; } .rpg-fbar input { min-width: 0; width: 100%; }
