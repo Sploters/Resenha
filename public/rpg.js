@@ -754,9 +754,9 @@ export function rpgTile({ onFocus, onClose }) {
   logTabs = [h('button.rpg-ltab', { 'data-all': '1', onclick: () => { logAll = true; render(); } }, 'Tudo'), h('button.rpg-ltab', { 'data-all': '0', onclick: () => { logAll = false; render(); } }, 'Rolagens')];
   const side = h('div.rpg-side',
     h('div.rpg-roller',
-      h('div.rpg-asrow', h('span', 'Rolando como'), asSel, h('button.ibtn', { title: 'Animação e som', onclick: (e) => menu(e, [
+      h('div.rpg-asrow', h('span', 'Rolando como'), h('button.ibtn', { title: 'Animação e som', onclick: (e) => menu(e, [
         { label: 'Animação dos dados', checked: fxp.anim, fn: () => { fxp.anim = !fxp.anim; saveFx(); } },
-        { label: 'Som nas rolagens e avisos', checked: fxp.sound, fn: () => { fxp.sound = !fxp.sound; saveFx(); if (fxp.sound) beep('ping'); } }]) }, icon('sliders', 16))),
+        { label: 'Som nas rolagens e avisos', checked: fxp.sound, fn: () => { fxp.sound = !fxp.sound; saveFx(); if (fxp.sound) beep('ping'); } }]) }, icon('sliders', 16)), asSel),
       resultEl,
       h('div.rpg-dicerow', [4, 6, 8, 10, 12, 20, 100].map(f => h('button.rpg-dbtn', { title: `Adicionar 1d${f}`, onclick: () => addDie(f) }, 'd' + f)), custom),
       h('div.rpg-exprrow', h('button.rpg-mbtn', { title: 'Modificador −1', onclick: () => addMod(-1) }, '−'), exprIn, h('button.rpg-mbtn', { title: 'Modificador +1', onclick: () => addMod(1) }, '+')),

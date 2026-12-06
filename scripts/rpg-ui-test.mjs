@@ -106,6 +106,12 @@ try {
   const sb1 = await asSel(pb), sa1 = await asSel(pa);
   ok(sb1.opts.join() === 'Bruk' && sb1.v.startsWith('c:'), 'jogador com ficha: rola como o personagem', sb1);
   ok(sa1.v === 'me' && sa1.opts.includes('Bruk'), 'mestre continua no próprio nome e pode escolher a ficha do jogador', sa1);
+  // a 1440 px, um nome de ficha longo cabe inteiro no seletor (o seletor desce para uma linha só dele; antes cortava). Opção de teste só no DOM, tirada em seguida
+  const longo = await pa.$eval('.rpg-as', s => { const o = new Option('Bruk Destruidor de Mundos', 'x-teste'); s.add(o); s.value = 'x-teste';
+    const cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
+    const r = { txt: Math.ceil(c.measureText(o.text).width), room: s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20, w: s.clientWidth };
+    o.remove(); s.value = 'me'; return r; });
+  ok(longo.room >= longo.txt, 'nome de ficha longo ("Bruk Destruidor de Mundos") cabe no seletor a 1440 px', longo);
 
   // ---------- dados ----------
   await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-mbtn', /\+/); await click(pb, '.rpg-mbtn', /\+/);
