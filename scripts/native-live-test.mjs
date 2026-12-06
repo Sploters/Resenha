@@ -93,7 +93,7 @@ try {
   ok(st.native && st.picked === 'window:1234:0', 'modo nativo ligado com a janela escolhida', st);
   ok(!st.prod.includes('screen') && st.prod.includes('screenaudio'), 'vídeo NÃO vai pelo Chromium; o áudio do sistema vai', st.prod);
   const cfg = helpers[0]?.cfg || {};
-  ok(cfg.cursor === true, 'o programa recebe a opção do cursor', cfg.cursor);
+  ok(cfg.cursor === false, 'o programa recebe a opção do cursor (oculto, o padrão)', cfg.cursor);
   ok(cfg.fps === 120 && cfg.height === 720 && cfg.key?.length === 40 && cfg.serverKey?.length === 40 && ['localhost', '127.0.0.1'].includes(cfg.host) && cfg.port >= 41011, 'o programa recebeu fps, altura, chaves SRTP e o endereço do servidor', { fps: cfg.fps, height: cfg.height, port: cfg.port, host: cfg.host, kbps: cfg.kbps });
   const prev = await A.evaluate(() => window.__lc.voice.screen.getVideoTracks()[0].getConstraints());
   ok(prev.frameRate?.ideal === 10 && prev.frameRate?.max === 13, 'captura do Chromium fica só como prévia leve (10 fps)', prev.frameRate);
