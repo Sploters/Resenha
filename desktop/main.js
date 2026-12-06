@@ -950,10 +950,7 @@ function setAutoStart(on) {
   } catch (e) { log('iniciar com o computador: não deu', e.message); }
 }
 function swapAppImage(file, reopen) {
-  if (!appImage) return false;
-  const tmp = path.join(path.dirname(appImage), '.' + path.basename(appImage) + '.novo');
-  try { fs.copyFileSync(file, tmp); fs.chmodSync(tmp, 0o755); fs.renameSync(tmp, appImage); }
-  catch (e) { try { fs.rmSync(tmp, { force: true }); } catch { } log('atualização: não deu para trocar o AppImage', appImage, e.message); return false; }
+  if (!appImage || !require('./appimage').swapAppImage({ file, target: appImage, log })) return false;
   log('AppImage trocado pela versão', update?.version, appImage);
   if (update?.version) { cfg.pendingUpdate = { version: update.version, at: Date.now() }; saveCfg(); }
   // reabre pelo AppImage novo (o Electron espera este processo fechar antes de abrir o outro: a trava de instância única

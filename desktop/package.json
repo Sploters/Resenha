@@ -49,6 +49,7 @@
       "queda.js",
       "queda.html",
       "ghupdate.js",
+      "appimage.js",
       "build/thumb-*.png"
     ],
     "win": {
