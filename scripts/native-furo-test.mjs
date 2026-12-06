@@ -70,6 +70,10 @@ async function page(tok, desk, furo) {
 const viewerFps = (B, uid) => B.evaluate(async (uid) => {
   const v = window.__lc.voice, find = () => [...v.sfu.consumers.values()].filter(x => x.uid === uid && x.source === 'screen' && !x.c.closed).at(-1);
   const rd = async (e) => { let s; (await e.c.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') s = r; }); return s; };
+  // assistir (a transmissão não abre sozinha para quem está na sala)
+  const btn = () => document.querySelector(`.tile.cstream[data-key="s:${uid}"] .btn`);
+  for (let i = 0; i < 40 && !btn() && !v.peers.get(uid)?.streams.screen; i++) await new Promise(r => setTimeout(r, 250));
+  btn()?.click(); v.openStream(uid);
   let e, a; for (let i = 0; i < 40 && !(e = find(), a = e && await rd(e)); i++) await new Promise(r => setTimeout(r, 250));
   if (!a) return -1;
   await new Promise(r => setTimeout(r, 4000)); const b = await rd(e);
