@@ -628,11 +628,26 @@ export const elsewhere = () => (S.devices || []).some(d => d.tab !== tabId);
 export const quietHere = () => S.prefs.quietElsewhere !== false && elsewhere() && !(document.hasFocus() && !document.hidden);
 // notificações abertas por conversa: lida em qualquer aparelho (READ_STATE), as daqui fecham na hora
 const openNotifs = new Map(); // tag (id do canal) -> Set<Notification>
+// Android (Chrome): a página não pode criar o aviso direto (new Notification dá TypeError, "Illegal constructor"). Vai pelo
+// service worker (sw.js); tocar no aviso abre o app e o sw.js devolve o id, para a página fazer o que o aviso pede
+const swClicks = new Map(); // id -> onclick dos avisos mostrados pelo service worker
+let swSeq = 0;
+navigator.serviceWorker?.addEventListener?.('message', (e) => {
+  if (e.data?.type !== 'lc-notif-click') return;
+  const f = swClicks.get(e.data.id); swClicks.delete(e.data.id); window.focus(); f?.();
+});
 export function notify(title, body, onclick, tag) {
   if (!S.prefs.desktopNotif || !('Notification' in window) || Notification.permission !== 'granted') return;
   if (quietHere()) return;
   // silent: o som do aviso é o do app (com o volume das notificações), não o do sistema por cima
-  const n = new Notification(title, { body: plainTs(body).slice(0, 140), silent: true, ...(tag ? { tag: 'lc-' + tag } : {}) });
+  const opts = { body: plainTs(body).slice(0, 140), silent: true, ...(tag ? { tag: 'lc-' + tag } : {}) };
+  let n;
+  try { n = new Notification(title, opts); } catch {
+    const id = ++swSeq;
+    if (onclick) { swClicks.set(id, onclick); if (swClicks.size > 50) swClicks.delete(swClicks.keys().next().value); }
+    navigator.serviceWorker?.ready?.then(r => r.showNotification(title, { ...opts, data: { lcId: id } })).catch(() => { });
+    return null;
+  }
   n.onclick = () => { window.focus(); onclick?.(); n.close(); };
   if (tag) { const set = openNotifs.get(tag) || openNotifs.set(tag, new Set()).get(tag); set.add(n); n.onclose = () => { set.delete(n); if (!set.size) openNotifs.delete(tag); }; }
   return n;

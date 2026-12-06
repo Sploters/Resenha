@@ -231,6 +231,7 @@
     "mobile-test": 109,
     "mobile-nav-test": 30,
     "mobile-chat-test": 30,
+    "mobile-touch-test": 30,
     "mobile-auth-test": 30,
     "mobile-settings-test": 40,
     "msglink-test": 4,

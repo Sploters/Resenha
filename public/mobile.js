@@ -116,14 +116,19 @@ function replyTo(el) {
 // O iPhone não dispara o "clique direito" ao segurar; o Android dispara, mas tarde e às vezes com a seleção de texto junto.
 // Aqui: 450 ms parado em cima da mensagem abre o mesmo menu do clique direito (msgMenu), que no celular é uma folha.
 // O toque que abriu não vira clique (não abre link nem imagem, nem o item da folha que ficou embaixo do dedo, por mais que
-// a pessoa segure), e o "clique direito" do próprio Android é ignorado
+// a pessoa segure), e o "clique direito" do próprio Android é ignorado.
+// O mesmo vale para canal, categoria, conversa, membro e pessoa na sala de voz: no computador é o clique direito (ações do
+// canal, convite, editar, avisar quando tiver gente), que no toque não existia (no iPhone não dispara; no Android chega tarde)
+const LP_SEL = '#msgs .msg[data-mid]:not(.editing), #side .ch, #side .cat, #side .vuser[data-uid], #members .mem[data-uid]';
+const LP_ANY = '#msgs .msg, #side .ch, #side .cat, #side .vuser, #members .mem';
 let lp = null, lpHeld = false, lpEnd = 0; // lpHeld: o dedo que abriu a folha ainda está na tela; lpEnd: quando ele saiu
 const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp.el.classList.remove('lp-hold'); lp = null; } };
 addEventListener('touchstart', (e) => {
   lpCancel();
-  if (!narrow.matches || e.touches.length !== 1 || isOpen()) return;
-  const tg = e.target, el = tg instanceof Element && tg.closest('#msgs .msg[data-mid]:not(.editing)');
+  if (!narrow.matches || e.touches.length !== 1) return;
+  const tg = e.target, el = tg instanceof Element && tg.closest(LP_SEL);
   if (!el || tg.closest('input, textarea, button, [contenteditable=true], video, audio, .vc-bar')) return;
+  if (isOpen() !== !!el.closest('#side')) return; // lista aberta: só os itens dela; fechada: o resto (mensagem, membro)
   const t = e.touches[0], x = t.clientX, y = t.clientY;
   lp = { el, x, y, t: setTimeout(() => {
     const cur = lp; lp = null; if (!cur?.el.isConnected) return;
@@ -141,7 +146,7 @@ addEventListener('touchcancel', lpLift, { passive: false });
 addEventListener('scroll', lpCancel, { passive: true, capture: true });
 document.addEventListener('click', (e) => { if (lpHeld || Date.now() - lpEnd < 400) { e.preventDefault(); e.stopImmediatePropagation(); lpEnd = 0; } }, true);
 document.addEventListener('contextmenu', (e) => {
-  if (!narrow.matches || !e.isTrusted || !e.target.closest?.('#msgs .msg')) return;
+  if (!narrow.matches || !e.isTrusted || !e.target.closest?.(LP_ANY)) return;
   // menu nativo do Android logo depois do nosso (ou no meio do toque): fica só o nosso
   if (lp || lpHeld || Date.now() - lpEnd < 1500) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);

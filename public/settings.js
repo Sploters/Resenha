@@ -36,7 +36,7 @@ import { openMyMessages } from './mymessages.js';
 import { track, clearUx, uxOn, settingsPage } from './ux.js';
 import { e2eeLoad, e2eeState, e2eeSupported, myFingerprintKey, setupModal, unlockModal, changePassModal, newKeyModal, resetModal, lockHere, setPaused } from './e2ee.js';
 import { syncGlobalPtt, globalPttSupported } from './ptt.js';
-import { isPhone } from './phone.js';
+import { isPhone, touchOnly } from './phone.js';
 
 const SWATCHES = ['#4b8bff', '#5865f1', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#3ba55d', '#faa61a', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#95a5a6', '#2c2f33', '#ffffff'];
 const save = () => savePrefs();
@@ -173,7 +173,9 @@ export function openSettings(kind, ctx) {
   // o Chrome achava que a busca era o campo de usuário (vem antes das senhas de "Minha conta") e a preenchia sozinho:
   // a lista filtrava pelo nome e sumiam todas as abas. Agora a busca se declara busca e texto que entra sem foco é descartado.
   const search = h('input.nsearch', { type: 'search', name: 'settings-search', autocomplete: 'off', spellcheck: false, 'aria-label': 'Buscar configuração', placeholder: 'Buscar configuração…', oninput: () => { if (document.activeElement !== search) search.value = ''; drawNav(); } });
-  const groups = isServer ? [[guild(gid)?.name || 'Servidor', SERVER_PAGES]] : USER_GROUPS.map(([t, l]) => [t, desktop && t === 'Aplicativo' ? [...l, ['app', 'Aplicativo (desktop)', 'iniciar bandeja hardware']] : l]);
+  // só toque: sem a seção Atalhos (teclas do teclado)
+  const touch = touchOnly();
+  const groups = isServer ? [[guild(gid)?.name || 'Servidor', SERVER_PAGES]] : USER_GROUPS.map(([t, l]) => [t, desktop && t === 'Aplicativo' ? [...l, ['app', 'Aplicativo (desktop)', 'iniciar bandeja hardware']] : touch ? l.filter(([k]) => k !== 'keys') : l]);
   // Administração (só o administrador da instalação): o servidor diz se é; a lista ganha a seção quando a resposta chega
   const ADMIN_GROUP = ['Administração', [['health', 'Saúde do servidor', 'monitoramento cpu memória ram disco rede upload banda sfu worker erros logs alertas vps'], ['uxstats', 'Estatísticas de uso', 'telemetria estatísticas uso dados painel admin cliques funil'], ['users', 'Usuários', 'contas usuários banir suspender excluir apagar conta senha redefinir esqueceu sessões admin'], ['signup', 'Convites de cadastro', 'convite código cadastro registro criar conta fechar abrir cadastro admin'], ['servers', 'Servidores', 'servidores todos excluir entrar admin']]];
   if (!isServer && S.uxAdmin) groups.push(ADMIN_GROUP);

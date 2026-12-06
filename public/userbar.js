@@ -38,6 +38,7 @@ import { startShare, stopSharing, mediaDevs, camOptItems, watchOnly, menuAbove, 
 import { pingEl } from './ping.js';
 import { gameTick } from './desktopsetup.js';
 import { mobileCallHooks } from './mobilecall.js';
+import { touchOnly } from './phone.js';
 let panelFor = 0;
 export function voicePanel() {
   if (!voice?.active) return h('div.hidden');
@@ -90,7 +91,8 @@ function sbButton() {
   const full = (a) => openSoundboard(a, voice, { openSettings: (k) => openSettings(k, ctxSettings()) });
   const k = hotkey('keySb');
   const b = h('button.vp-sb', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : `Soundboard${k ? ` (${comboLabel(k)})` : ''} · clique direito: atalho`, 'aria-label': 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => full(e.currentTarget),
-    oncontextmenu: (e) => menu(e, [{ label: k ? `Atalho para abrir: ${comboLabel(k)}` : 'Definir atalho para abrir…', icon: 'keyboard', fn: () => sbOpenKeyDialog() }, { label: 'Atalhos dos sons…', icon: 'soundboard', fn: () => openSettings('soundboard', ctxSettings()) }]) }, icon('soundboard', 20));
+    // só toque: o menu é só de teclas de atalho
+    oncontextmenu: (e) => !touchOnly() && menu(e, [{ label: k ? `Atalho para abrir: ${comboLabel(k)}` : 'Definir atalho para abrir…', icon: 'keyboard', fn: () => sbOpenKeyDialog() }, { label: 'Atalhos dos sons…', icon: 'soundboard', fn: () => openSettings('soundboard', ctxSettings()) }]) }, icon('soundboard', 20));
   quickSoundsHover(b, voice, full);
   return b;
 }
