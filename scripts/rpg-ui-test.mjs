@@ -57,6 +57,10 @@ try {
   const sb0 = await asSel(pb), sa0 = await asSel(pa);
   ok(sb0.v === 'me' && sb0.opts.join() === 'beto', 'jogador sem ficha: rola com o próprio nome (sem a opção "Mestre")', sb0);
   ok(sa0.v === 'me' && sa0.opts[0] === 'mestra' && sa0.opts.includes('Mestre (narrador)') && !sa0.gm, 'mestre: por padrão o próprio nome; "Mestre" é só uma opção', sa0);
+  // a 1440 px (viewport deste teste) "Mestre (narrador)" cabe inteiro no seletor (antes cortava ao lado de "Rolando como")
+  const fit = await pa.$eval('.rpg-as', s => { const cs = getComputedStyle(s), c = document.createElement('canvas').getContext('2d'); c.font = cs.font;
+    const txt = Math.ceil(c.measureText('Mestre (narrador)').width), room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 20; return { txt, room, w: s.clientWidth }; });
+  ok(fit.room >= fit.txt, '"Mestre (narrador)" cabe no seletor a 1440 px', fit);
   await click(pb, '.rpg-dbtn', /^d20$/); await click(pb, '.rpg-go'); await sleep(700);
   ok(/beto/.test(await lastRoll(pa)) && !/Mestre/.test(await lastRoll(pa)), 'rolagem do jogador sem ficha sai com o nome dele', await lastRoll(pa));
   await click(pa, '.rpg-dbtn', /^d20$/); await click(pa, '.rpg-go'); await sleep(700);
