@@ -322,6 +322,7 @@
     "storage-test": 7,
     "streamhealth-test": 31,
     "streamwatch-test": 108,
+    "encoder-watch-test": 90,
     "perf-report-test": 45,
     "sync-rep-files-test": 21,
     "tab-lifecycle-test": 37,
