@@ -432,5 +432,49 @@ ok(R2.canClose(C, 'beto', ['beto', 'ana']) && !R2.canClose(C, 'ana', ['beto', 'a
   ok(va.fields.some(f => f.name === 'CA') && va.chars[0].story === 'antes' && va.chars[0].attrs.FOR === 12 && va.chars[0].hp.cur === 5, 'mesa antiga: ganha os campos do D&D e a ficha fica como estava');
 }
 
+// ---------- modelos de ficha: casos do QA (vazamento de "quem vê" na troca de modelo, bônus de atributo, voltas) ----------
+{
+  let k5 = 0;
+  const R5 = createRpg({ db, get, run, rnd: () => (k5++ % 100000) / 100000 }), mm = ['gm', 'ana', 'bia'], o = (u, d) => R5.op('qa45', u, d, mm), V = (u) => R5.view('qa45', u);
+  R5.open('qa45', 'gm', mm);
+  const F = () => Object.fromEntries(V('gm').fields.map(f => [f.name, f])), me = (u) => V(u).chars.find(c => c.name === 'Kai');
+  const setVis = (name, vis, edit) => o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.name === name ? { ...f, vis, ...(edit ? { edit } : {}) } : f)) });
+  // D&D com bônus de atributo e perícias treinadas
+  o('ana', { op: 'char.save', char: { name: 'Kai', attrs: { FOR: 15, DES: 14, CON: 13, INT: 10, SAB: 12, CAR: 8 }, abon: { FOR: 2, CON: 1, DES: 2 }, hp: { max: 10 } } });
+  let kai = me('gm'); o('ana', { op: 'char.prof', id: kai.id, skill: 'Acrobacia', on: true }); o('ana', { op: 'char.prof', id: kai.id, skill: 'Arcanismo', on: true });
+  // Tormenta20: Divindade só do mestre, com valor
+  o('gm', { op: 'preset', id: 't20' }); setVis('Divindade', 'gm');
+  o('gm', { op: 'char.field', id: kai.id, fid: F().Divindade.id, v: 'Tenebra' });
+  const sees = (u) => JSON.stringify(V(u)).includes('Tenebra');
+  ok(!sees('ana') && !sees('bia') && sees('gm'), 'T20: Divindade só do mestre');
+  o('gm', { op: 'preset', id: 'dnd5e' }); o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && !sees('ana') && !sees('bia') && me('gm').fv[F().Divindade.id] === 'Tenebra', 'T20 → D&D → T20: Divindade continua só do mestre (com o valor de volta)', F().Divindade.vis);
+  o('gm', { op: 'preset', id: 't20' });
+  ok(F().Divindade.vis === 'gm' && !sees('bia'), 'escolher de novo o modelo atual não abre o campo fechado');
+  // mesmo nome entre modelos: Origem "dono e mestre" na OP → T20
+  o('gm', { op: 'preset', id: 'op' }); setVis('Origem', 'owner'); o('gm', { op: 'char.field', id: kai.id, fid: F().Origem.id, v: 'Ocultista amador' });
+  o('gm', { op: 'preset', id: 't20' });
+  ok(F().Origem.vis === 'owner' && JSON.stringify(V('ana')).includes('Ocultista amador') && !JSON.stringify(V('bia')).includes('Ocultista amador'), 'OP → T20: Origem "dono e mestre" não abre para os outros');
+  // o mestre tira o campo secreto e recria com o mesmo nome para todos: o valor antigo não aparece
+  o('gm', { op: 'fields', list: V('gm').fields.filter(f => f.name !== 'Divindade') });
+  o('gm', { op: 'fields', list: [...V('gm').fields, { name: 'Divindade', type: 'text', vis: 'all' }] });
+  ok(!sees('bia') && !sees('ana') && me('gm').oldf.some(x => x.name === 'Divindade' && x.v === 'Tenebra' && x.vis === 'gm'), 'campo secreto recriado como "Todos": o valor antigo fica guardado só para o mestre');
+  // estreitar a faixa e desfazer: o valor guardado volta
+  const def = F().Defesa; o('gm', { op: 'char.field', id: kai.id, fid: def.id, v: 18 });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.id === def.id ? { ...f, max: 15 } : f)) });
+  o('gm', { op: 'fields', list: V('gm').fields.map(f => (f.id === def.id ? { ...f, max: 99 } : f)) });
+  ok(me('gm').fv[def.id] === 18, 'estreitar a faixa e desfazer: o valor volta', me('gm').fv[def.id]);
+  // T20 → em branco → D&D: atributos com o bônus e perícias treinadas voltam
+  o('gm', { op: 'preset', id: 'op' }); o('gm', { op: 'preset', id: 't20' }); o('gm', { op: 'preset', id: 'livre' }); o('gm', { op: 'preset', id: 'dnd5e' });
+  kai = me('gm');
+  ok(kai.attrs.FOR === 15 && kai.attrs.DES === 14 && kai.attrs.CON === 13 && kai.abon.FOR === 2 && kai.abon.CON === 1 && kai.abon.DES === 2, 'D&D → OP → T20 → em branco → D&D: atributos e bônus de volta', { attrs: kai.attrs, abon: kai.abon });
+  ok(kai.prof.includes('Acrobacia') && kai.prof.includes('Arcanismo'), 'perícias treinadas guardadas voltam a ser treinadas', kai.prof);
+  // T20 0 → D&D (vira 1) → T20: volta 0
+  o('gm', { op: 'preset', id: 't20' }); kai = me('gm');
+  o('gm', { op: 'char.save', char: { ...kai, attrs: { ...kai.attrs, SAB: 0 } } });
+  o('gm', { op: 'preset', id: 'dnd5e' }); ok(me('gm').attrs.SAB === 1, 'D&D: 0 vira 1 (mínimo do D&D)');
+  o('gm', { op: 'preset', id: 't20' }); ok(me('gm').attrs.SAB === 0, 'T20 → D&D → T20: o 0 volta', me('gm').attrs.SAB);
+}
+
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo');
 process.exit(fails ? 1 : 0);

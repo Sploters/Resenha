@@ -229,19 +229,31 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     const out = fval(f, x); return same(out, x) ? out : null;
   };
   // "Campos antigos" da ficha: o que não coube no modelo novo fica guardado (e visível para quem podia ver), nada some
-  const oldPush = (ch, k, name, v, vis = 'all') => { if (fEmpty(v)) return; ch.oldf ||= []; ch.oldf.push({ id: id(), k, name: clip(name, 60), v, vis }); if (ch.oldf.length > LIMITS.oldf) ch.oldf.splice(0, ch.oldf.length - LIMITS.oldf); };
-  const oldTake = (ch, k, fit) => { const i = (ch.oldf || []).findIndex(o => o.k === k && fit(o.v) != null); if (i < 0) return null; const v = fit(ch.oldf[i].v); ch.oldf.splice(i, 1); return v; };
+  // b = bônus do atributo (raça, aumentos), guardado junto e devolvido com ele
+  const oldPush = (ch, k, name, v, vis = 'all', b = 0) => { if (fEmpty(v)) return; ch.oldf ||= []; ch.oldf.push({ id: id(), k, name: clip(name, 60), v, vis, ...(b ? { b } : {}) }); if (ch.oldf.length > LIMITS.oldf) ch.oldf.splice(0, ch.oldf.length - LIMITS.oldf); };
+  const oldTake = (ch, k, ok) => { const i = (ch.oldf || []).findIndex(o => o.k === k && ok(o)); return i < 0 ? null : ch.oldf.splice(i, 1)[0]; }; // tira e devolve a entrada
+  const VR = { all: 0, owner: 1, gm: 2 }, visOk = (f, from) => VR[f.vis] >= VR[from || 'all']; // o valor só vai para um campo tão fechado quanto o de onde veio
   // troca a lista de campos da mesa: cada campo novo pega o valor do antigo de mesmo id (o mestre editou a lista) ou de mesmo
   // nome (trocou de modelo), ou o que estava em "Campos antigos"; o que não coube vai para lá
   function setFields(T, list, byId) {
     const old = T.fields || [], norm = (n) => String(n).toLowerCase();
+    // troca de modelo: o campo novo fica tão fechado quanto o de mesmo nome que já existia ou que está guardado em alguma ficha
+    // (Divindade "só o mestre" no Tormenta20 continua só do mestre depois de ir ao D&D e voltar; escolher de novo o mesmo
+    // modelo não abre o que o mestre fechou)
+    if (!byId) for (const f of list) {
+      const k = 'f:' + norm(f.name), from = [...old.filter(o => norm(o.name) === norm(f.name)), ...T.chars.flatMap(ch => (ch.oldf || []).filter(o => o.k === k))];
+      for (const o of from) { if (VR[o.vis] > VR[f.vis]) f.vis = o.vis; if (o.edit === 'gm') f.edit = 'gm'; }
+    }
     for (const ch of T.chars) {
       const fv = ch.fv || {}, out = {}, used = new Set();
       for (const f of list) {
         const src = (byId && old.find(o => o.id === f.id && !used.has(o.id))) || old.find(o => !used.has(o.id) && norm(o.name) === norm(f.name) && !(byId && list.some(n => n.id === o.id)));
         let v = null;
-        if (src) { used.add(src.id); v = fcarry(f, fv[src.id]); if (v == null && !same(fv[src.id], fdef(src))) oldPush(ch, 'f:' + norm(src.name), src.name, fv[src.id], src.vis); }
-        if (v == null) v = oldTake(ch, 'f:' + norm(f.name), (x) => fcarry(f, x));
+        if (src) { // mesmo id: o mestre mudou o próprio campo (vale o "quem vê" novo); mesmo nome: só se não abrir o valor
+          used.add(src.id); v = src.id === f.id || visOk(f, src.vis) ? fcarry(f, fv[src.id]) : null;
+          if (v == null && !same(fv[src.id], fdef(src))) oldPush(ch, 'f:' + norm(src.name), src.name, fv[src.id], src.vis);
+        }
+        if (v == null || same(v, fdef(f))) { const o = oldTake(ch, 'f:' + norm(f.name), (x) => visOk(f, x.vis) && fcarry(f, x.v) != null); if (o) v = fcarry(f, o.v); } // desfazer: o guardado volta
         out[f.id] = v ?? fdef(f);
       }
       for (const o of old) if (!used.has(o.id) && !same(fv[o.id], fdef(o))) oldPush(ch, 'f:' + norm(o.name), o.name, fv[o.id], o.vis); // o valor inicial não é dado de ninguém
@@ -485,19 +497,31 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
       switch (String(d.op || '')) {
         case 'preset': { need(gm); // sistema pronto: atributos, rolagens, perícias e ações por turno (as fichas mudam junto)
           const P = SYSTEMS[d.id]; need(P, 'Sistema desconhecido');
-          const keys = P.attrs.map(a => a[0]), was = { attrNames: T.attrNames, def: T.range?.def };
+          const keys = P.attrs.map(a => a[0]), was = { attrNames: T.attrNames, def: T.range?.def, sys: T.sys, range: { ...T.range } };
+          const wasClamp = (v) => (was.sys === 'dnd5e' ? int(v, 1, 30, 10) : int(v, was.range.min ?? -999, was.range.max ?? 9999, was.range.def ?? 0));
           T.sys = P.sys; T.preset = d.id; T.attrs = keys; T.attrNames = Object.fromEntries(P.attrs); T.range = { ...P.range };
           T.attrRoll = P.attrRoll; T.initRoll = P.initRoll; T.skills = structuredClone(P.skills); T.economy = [...P.economy]; T.trained = P.trained; T.setup = true;
           // nada se perde: atributo que sai ou não cabe na faixa nova e perícia treinada que o sistema não tem vão para
           // "Campos antigos" da ficha; o atributo guardado lá volta quando o sistema tem a mesma sigla
           for (const ch of T.chars) {
-            const old = ch.attrs; ch.attrs = {};
+            const old = ch.attrs, ob = ch.abon || {}, fits = (o) => clampAttr(T, o.v) === o.v; ch.attrs = {}; ch.abon = {};
             for (const k of keys) {
-              if (old[k] != null) { const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k]); ch.attrs[k] = v; continue; }
-              ch.attrs[k] = oldTake(ch, 'a:' + k, (x) => (clampAttr(T, x) === x ? x : null)) ?? P.range.def;
+              if (old[k] != null) {
+                // cortado pela faixa na troca anterior e não mexido depois (T20 0 → D&D 1 → T20): volta o valor de antes
+                const o = oldTake(ch, 'a:' + k, (x) => fits(x) && wasClamp(x.v) === old[k]);
+                if (o) { ch.attrs[k] = o.v; if (o.b || ob[k]) ch.abon[k] = o.b || ob[k]; continue; }
+                const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k], 'all', ob[k]);
+                ch.attrs[k] = v; if (ob[k]) ch.abon[k] = ob[k]; continue;
+              }
+              const o = oldTake(ch, 'a:' + k, fits); ch.attrs[k] = o ? o.v : P.range.def; if (o?.b) ch.abon[k] = o.b;
             }
-            for (const [k, v] of Object.entries(old)) if (!keys.includes(k) && v !== was.def) oldPush(ch, 'a:' + k, attrLabel(was, k), v); // no valor inicial: nada a guardar
-            ch.abon = Object.fromEntries(Object.entries(ch.abon || {}).filter(([k]) => keys.includes(k)));
+            for (const [k, v] of Object.entries(old)) if (!keys.includes(k) && (v !== was.def || ob[k])) oldPush(ch, 'a:' + k, attrLabel(was, k), v, 'all', ob[k]); // no valor inicial e sem bônus: nada a guardar
+            // perícias treinadas: as guardadas que o sistema novo tem voltam a ser treinadas; as que ele não tem vão para lá
+            for (const o of (ch.oldf || []).filter(x => x.k === 'p')) {
+              const names = String(o.v).split(', '), back = names.filter(n => skillOf(T, n)); if (!back.length) continue;
+              for (const n of back) if (!ch.prof.includes(n)) ch.prof.push(n);
+              const rest = names.filter(n => !back.includes(n)); if (rest.length) o.v = rest.join(', '); else ch.oldf = ch.oldf.filter(x => x !== o);
+            }
             const lost = ch.prof.filter(n => !skillOf(T, n)); if (lost.length) oldPush(ch, 'p', 'Perícias treinadas', lost.join(', '));
             ch.prof = ch.prof.filter(n => skillOf(T, n));
           }
@@ -528,7 +552,7 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
           for (const ch of T.chars) {
             const a = {}, b = {};
             for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.attrs[src] != null && a[x.k] !== ch.attrs[src]) oldPush(ch, 'a:' + src, attrLabel(T, src), ch.attrs[src]); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
-            for (const k of old) if (ch.attrs[k] != null && !(k in a) && !list.some(x => x.from === k)) oldPush(ch, 'a:' + k, attrLabel(T, k), ch.attrs[k]); // atributo apagado: o valor fica guardado
+            for (const k of old) if (ch.attrs[k] != null && !(k in a) && !list.some(x => x.from === k)) oldPush(ch, 'a:' + k, attrLabel(T, k), ch.attrs[k], 'all', ch.abon?.[k]); // atributo apagado: o valor fica guardado
             for (const [k, v] of Object.entries(ch.attrs)) if (!old.has(k) && !(k in a)) a[k] = v; // atributo extra que o jogador criou na ficha fica
             ch.attrs = a; ch.abon = b;
           }

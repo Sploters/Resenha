@@ -431,7 +431,7 @@ function tabGM() {
 const sysLabel = () => (T.preset === 'custom' ? 'Sistema próprio' : T.systems?.find(s => s.id === T.preset)?.label || (dnd() ? 'D&D 5e' : 'Sistema próprio'));
 function pickSystem(s) {
   const go = () => send({ op: 'preset', id: s.id });
-  if (!T.chars.length || s.id === T.preset) return go();
+  if (!T.chars.length) return go(); // mesmo modelo de novo também pergunta: os campos voltam aos do modelo
   modal(`Trocar para ${s.label}?`, 'As fichas passam a ter os atributos e os campos do sistema novo: os de mesma sigla ou mesmo nome ficam com o valor. O que o sistema novo não tem não some: vai para "Campos antigos" de cada ficha (aba História) e volta se você trocar de novo. Perícias e ações por turno também mudam.', null,
     [{ label: 'Cancelar', cls: 'grey' }, { label: 'Trocar', fn: go }]);
 }
@@ -553,6 +553,7 @@ const fDef = (f) => (f.type === 'num' ? f.def ?? '' : f.type === 'bar' ? { cur: 
 const fGet = (ch, f) => ch.fv?.[f.id] ?? fDef(f);
 const fShow = (v) => (v == null || v === '' ? '—' : v === true ? 'Sim' : v === false ? 'Não' : typeof v === 'object' ? `${v.cur} / ${v.max}` : String(v));
 const fMayEdit = (f) => isGM() || (f.edit !== 'gm' && f.vis !== 'gm');
+const oldShow = (o) => fShow(o.v) + (o.b ? ` (bônus ${o.b > 0 ? '+' : ''}${o.b})` : '');
 const fNote = (f) => [f.vis === 'gm' ? 'só o mestre vê' : f.vis === 'owner' ? 'só o dono e o mestre veem' : '', f.edit === 'gm' ? 'o mestre preenche' : ''].filter(Boolean).join(' · ');
 function fInput(f, v, dis) {
   if (f.type === 'bar') {
@@ -854,7 +855,7 @@ export const sheetData = (ch) => ({
   // campos do modelo, na ordem e nas seções do mestre; só o que a pessoa vê (o servidor já tirou o resto da ficha dela)
   ...(() => { const FL = (T.fields || []).filter(f => isGM() || ch.owner === me() || f.vis === 'all');
     return { fgroups: fGroups(FL.filter(f => f.type !== 'long')).map(([g, l]) => [g, l.map(f => [f.name, fShow(fGet(ch, f))])]),
-      flong: FL.filter(f => f.type === 'long').map(f => [f.name, fGet(ch, f)]), oldf: (ch.oldf || []).map(o => [o.name, fShow(o.v)]) }; })(),
+      flong: FL.filter(f => f.type === 'long').map(f => [f.name, fGet(ch, f)]), oldf: (ch.oldf || []).map(o => [o.name, oldShow(o)]) }; })(),
 });
 function exportMenu(e, ch) {
   const go = (fn) => import('./rpgexport.js').then(m => m[fn](sheetData(ch))).catch(x => toast('Não consegui exportar a ficha: ' + (x?.message || x), true));
@@ -903,7 +904,7 @@ function renderSheet() {
       old.length > 0 && h('div.rpg-focus-sec.rpg-oldf', h('span.rpg-lab', 'Campos antigos', h('small.muted', ' · de antes da troca de modelo; copie o que quiser para os campos novos')),
         h('dl.rpg-fv', old.map(o => h('div', { title: o.vis === 'gm' ? 'Só o mestre vê' : null }, h('dt', o.name, o.vis === 'gm' && icon('eyeoff', 11),
           can && (gm || o.vis !== 'gm') && h('button.ibtn.rpg-oldf-x', { title: 'Apagar este campo antigo', onclick: () => modal('Apagar o campo antigo?', `"${o.name}" some da ficha.`, null, [{ label: 'Cancelar', cls: 'grey' }, { label: 'Apagar', cls: 'red', fn: () => send({ op: 'char.oldf', id: ch.id, oid: o.id }) }]) }, icon('trash', 12))),
-          h('dd.rpg-pre', fShow(o.v)))))),
+          h('dd.rpg-pre', oldShow(o)))))),
       !ch.story && !ch.skills && !ch.notes && !ch.pnotes && !longs.length && !old.length && h('p.rpg-empty', can ? 'Nada escrito ainda. Use "Editar" para contar a história do personagem.' : 'Nada escrito ainda.')];
   } else {
     body = [fvBox, attrsRow(ch, can), T.skills.length ? h('ul.rpg-skills', T.skills.map(s => { const p = ch.prof.includes(s.name), tot = skillTotal(ch, s);
