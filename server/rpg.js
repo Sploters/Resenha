@@ -229,19 +229,22 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
     const out = fval(f, x); return same(out, x) ? out : null;
   };
   // "Campos antigos" da ficha: o que não coube no modelo novo fica guardado (e visível para quem podia ver), nada some
-  // b = bônus do atributo (raça, aumentos), guardado junto e devolvido com ele
-  const oldPush = (ch, k, name, v, vis = 'all', b = 0) => { if (fEmpty(v)) return; ch.oldf ||= []; ch.oldf.push({ id: id(), k, name: clip(name, 60), v, vis, ...(b ? { b } : {}) }); if (ch.oldf.length > LIMITS.oldf) ch.oldf.splice(0, ch.oldf.length - LIMITS.oldf); };
+  // b = bônus do atributo (raça, aumentos), guardado junto e devolvido com ele; c = o valor cortado que ficou no lugar (atributo
+  // fora da faixa do sistema novo): enquanto a ficha seguir com esse valor, o original volta no sistema em que ele cabe
+  const oldPush = (ch, k, name, v, vis = 'all', b = 0, c = null) => { if (fEmpty(v)) return; ch.oldf ||= []; ch.oldf.push({ id: id(), k, name: clip(name, 60), v, vis, ...(b ? { b } : {}), ...(c != null ? { c } : {}) }); if (ch.oldf.length > LIMITS.oldf) ch.oldf.splice(0, ch.oldf.length - LIMITS.oldf); };
   const oldTake = (ch, k, ok) => { const i = (ch.oldf || []).findIndex(o => o.k === k && ok(o)); return i < 0 ? null : ch.oldf.splice(i, 1)[0]; }; // tira e devolve a entrada
   const VR = { all: 0, owner: 1, gm: 2 }, visOk = (f, from) => VR[f.vis] >= VR[from || 'all']; // o valor só vai para um campo tão fechado quanto o de onde veio
   // troca a lista de campos da mesa: cada campo novo pega o valor do antigo de mesmo id (o mestre editou a lista) ou de mesmo
   // nome (trocou de modelo), ou o que estava em "Campos antigos"; o que não coube vai para lá
   function setFields(T, list, byId) {
-    const old = T.fields || [], norm = (n) => String(n).toLowerCase();
+    const old = T.fields || [], norm = (n) => String(n).toLowerCase(), memo = (T.fmemo ||= {}); // fmemo: o último "quem vê/quem edita" de cada nome de campo
+    for (const o of old) memo[norm(o.name)] = { vis: o.vis, edit: o.edit };
     // troca de modelo: o campo novo fica tão fechado quanto o de mesmo nome que já existia ou que está guardado em alguma ficha
     // (Divindade "só o mestre" no Tormenta20 continua só do mestre depois de ir ao D&D e voltar; escolher de novo o mesmo
     // modelo não abre o que o mestre fechou)
     if (!byId) for (const f of list) {
-      const k = 'f:' + norm(f.name), from = [...old.filter(o => norm(o.name) === norm(f.name)), ...T.chars.flatMap(ch => (ch.oldf || []).filter(o => o.k === k))];
+      // inclusive campo fechado ainda vazio (sem valor guardado): o fmemo lembra a restrição do mestre
+      const k = 'f:' + norm(f.name), from = [...old.filter(o => norm(o.name) === norm(f.name)), ...T.chars.flatMap(ch => (ch.oldf || []).filter(o => o.k === k)), ...(memo[norm(f.name)] ? [memo[norm(f.name)]] : [])];
       for (const o of from) { if (VR[o.vis] > VR[f.vis]) f.vis = o.vis; if (o.edit === 'gm') f.edit = 'gm'; }
     }
     for (const ch of T.chars) {
@@ -260,6 +263,7 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
       ch.fv = out;
     }
     T.fields = list;
+    for (const f of list) memo[norm(f.name)] = { vis: f.vis, edit: f.edit };
   }
   const attrLabel = (T, k) => `${T.attrNames?.[k] || k} (${k})`;
   const fresh = (gm) => ({ v: 1, gm, name: 'Mesa de RPG', attrs: [...DEF_ATTRS], conds: DEF_CONDS.map(condClean), condV: 2, sys: 'dnd5e', preset: 'dnd5e', setup: false, attrRoll: '1d20+{m}', initRoll: '1d20+@DES', chars: [], active: {}, foes: [], combat: null, log: [] });
@@ -512,7 +516,6 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
         case 'preset': { need(gm); // sistema pronto: atributos, rolagens, perícias e ações por turno (as fichas mudam junto)
           const P = SYSTEMS[d.id]; need(P, 'Sistema desconhecido');
           const keys = P.attrs.map(a => a[0]), was = { attrNames: T.attrNames, def: T.range?.def, sys: T.sys, range: { ...T.range } };
-          const wasClamp = (v) => (was.sys === 'dnd5e' ? int(v, 1, 30, 10) : int(v, was.range.min ?? -999, was.range.max ?? 9999, was.range.def ?? 0));
           T.sys = P.sys; T.preset = d.id; T.attrs = keys; T.attrNames = Object.fromEntries(P.attrs); T.range = { ...P.range };
           T.attrRoll = P.attrRoll; T.initRoll = P.initRoll; T.skills = structuredClone(P.skills); T.economy = [...P.economy]; T.trained = P.trained; T.setup = true;
           // nada se perde: atributo que sai ou não cabe na faixa nova e perícia treinada que o sistema não tem vão para
@@ -521,13 +524,16 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
             const old = ch.attrs, ob = ch.abon || {}, fits = (o) => clampAttr(T, o.v) === o.v; ch.attrs = {}; ch.abon = {};
             for (const k of keys) {
               if (old[k] != null) {
-                // cortado pela faixa na troca anterior e não mexido depois (T20 0 → D&D 1 → T20): volta o valor de antes
-                const o = oldTake(ch, 'a:' + k, (x) => fits(x) && wasClamp(x.v) === old[k]);
+                // cortado pela faixa numa troca anterior e não mexido depois (D&D 15 → OP 5 → T20 5 → D&D; T20 0 → D&D 1 → T20): volta o de antes
+                const o = oldTake(ch, 'a:' + k, (x) => fits(x) && x.c != null && x.c === old[k]);
                 if (o) { ch.attrs[k] = o.v; if (o.b || ob[k]) ch.abon[k] = o.b || ob[k]; continue; }
-                const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k], 'all', ob[k]);
+                const v = clampAttr(T, old[k]); if (v !== old[k]) oldPush(ch, 'a:' + k, attrLabel(was, k), old[k], 'all', ob[k], v);
                 ch.attrs[k] = v; if (ob[k]) ch.abon[k] = ob[k]; continue;
               }
-              const o = oldTake(ch, 'a:' + k, fits); ch.attrs[k] = o ? o.v : P.range.def; if (o?.b) ch.abon[k] = o.b;
+              const o = oldTake(ch, 'a:' + k, fits); if (o) { ch.attrs[k] = o.v; if (o.b) ch.abon[k] = o.b; continue; }
+              // guardado que não cabe na faixa daqui (D&D 14 no T20): entra cortado e o original fica marcado para voltar depois
+              const g = (ch.oldf || []).find(x => x.k === 'a:' + k && x.c == null);
+              if (g) { ch.attrs[k] = g.c = clampAttr(T, g.v); if (g.b) ch.abon[k] = g.b; } else ch.attrs[k] = P.range.def;
             }
             for (const [k, v] of Object.entries(old)) if (!keys.includes(k) && (v !== was.def || ob[k])) oldPush(ch, 'a:' + k, attrLabel(was, k), v, 'all', ob[k]); // no valor inicial e sem bônus: nada a guardar
             // perícias treinadas: as guardadas que o sistema novo tem voltam a ser treinadas; as que ele não tem vão para lá
@@ -565,7 +571,7 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
           if (d.range) { const min = int(d.range.min, -999, 9999, T.range.min), max = int(d.range.max, min, 9999, T.range.max); T.range = { min, max, def: int(d.range.def, min, max, Math.max(min, Math.min(max, T.range.def))) }; }
           for (const ch of T.chars) {
             const a = {}, b = {};
-            for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.attrs[src] != null && a[x.k] !== ch.attrs[src]) oldPush(ch, 'a:' + src, attrLabel(T, src), ch.attrs[src]); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
+            for (const x of list) { const src = x.from && old.has(x.from) ? x.from : x.k; a[x.k] = clampAttr(T, ch.attrs[src] ?? T.range.def); if (ch.attrs[src] != null && a[x.k] !== ch.attrs[src]) oldPush(ch, 'a:' + x.k, attrLabel(T, src), ch.attrs[src], 'all', 0, a[x.k]); if (ch.abon?.[src]) b[x.k] = ch.abon[src]; }
             for (const k of old) if (ch.attrs[k] != null && !(k in a) && !list.some(x => x.from === k)) oldPush(ch, 'a:' + k, attrLabel(T, k), ch.attrs[k], 'all', ch.abon?.[k]); // atributo apagado: o valor fica guardado
             for (const [k, v] of Object.entries(ch.attrs)) if (!old.has(k) && !(k in a)) a[k] = v; // atributo extra que o jogador criou na ficha fica
             ch.attrs = a; ch.abon = b;
@@ -801,6 +807,8 @@ export function createRpg({ db, get, run, all = () => [], rnd = Math.random, now
             else if (!(f.id in fv)) fv[f.id] = fdef(f);
           }
           for (const k of Object.keys(fv)) if (!T.fields.some(f => f.id === k)) delete fv[k];
+          // atributo mexido à mão: o original guardado deixa de voltar sozinho (fica em "Campos antigos")
+          if (old) for (const o of old.oldf || []) if (o.c != null && o.k.startsWith('a:') && attrs[o.k.slice(2)] !== old.attrs[o.k.slice(2)]) delete o.c;
           const ch = { id: old?.id || id(), owner, name: clip(x.name, 40) || 'Sem nome', fv, oldf: old?.oldf || [], img: imgUrl(x.img), cls: clip(x.cls, 40), race: clip(x.race, 30), level: int(x.level, 0, 999, 1),
             story: clip(x.story, 3000), pnotes: clip(x.pnotes, 3000), prof: old?.prof || strList(x.prof, LIMITS.skills, 30), sbon: old?.sbon || {}, items: old?.items || [], abil: old?.abil || [], insp: old?.insp || 0,
             hp: pool(x.hp, old?.hp), res: x.res && clip(x.res.name, 20) ? { name: clip(x.res.name, 20), ...pool(x.res, old?.res) } : null,
