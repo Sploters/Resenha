@@ -98,6 +98,9 @@ async function start(o) {
   // janela de jogo: no automático o programa usa só o DXGI (o WGC na janela do jogo some com o cursor de quem joga) e
   // desenha o cursor na transmissão (native/lc-stream/src/select.rs e cursor.rs)
   if (o.game === true) cfg.game = true;
+  // servidor atrás de CGNAT: o vídeo vai pelo furo (server/punch.js). O programa pergunta o próprio endereço público a estes
+  // STUN e bate no furo até ele responder (native/lc-stream/src/furo.rs)
+  if (o.furo === true && Array.isArray(o.stun)) { cfg.furo = true; cfg.stun = o.stun.filter(s => typeof s === 'string' && /^[\w.-]{1,100}:\d{1,5}$/.test(s)).slice(0, 4); }
   if (keepMs > 0) cfg.clipKeepMs = keepMs;
   // camadas do simulcast (da leve para a cheia), cada uma com o próprio ssrc
   if (Array.isArray(o.layers)) cfg.layers = o.layers.slice(0, 3).map(l => ({ ssrc: l.ssrc >>> 0, height: Math.max(144, Math.min(2160, l.height | 0)), fps: Math.max(1, Math.min(240, l.fps | 0)), kbps: Math.max(300, Math.min(100000, l.kbps | 0)) }));

@@ -11,6 +11,9 @@
 // cifra, as senhas do ICE e o controle de banda continuam de ponta a ponta com o mediasoup. Quem não conseguir (NAT que
 // troca de porta a cada destino, UDP bloqueado) segue pelo túnel, como antes.
 // Só são aceitos IPs informados por quem está numa chamada, e só endereços públicos.
+// Programa nativo (openNative): o mesmo furo leva o RTP dele à porta da transmissão nativa (40001-40010, que de fora não
+// abre atrás do CGNAT). Liberado pelo IP E porta exatos que o programa descobriu por STUN; ele bate com um pedido STUN e
+// este repassador responde (sabe que a passagem abriu e começa a mandar vídeo). Nenhuma porta nova: é o socket do furo.
 import dgram from 'node:dgram';
 import dns from 'node:dns/promises';
 import crypto from 'node:crypto';
@@ -27,6 +30,13 @@ export function publicV4(ip) {
   if ([a, b, c, d].some(n => n > 255)) return false;
   return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
     || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0 && c === 0) || (a === 198 && (b === 18 || b === 19)));
+}
+// resposta de sucesso a um pedido STUN, com o endereço de quem pediu (XOR-MAPPED-ADDRESS)
+function bindingOk(q, from) {
+  const r = Buffer.alloc(32); r.writeUInt16BE(0x0101, 0); r.writeUInt16BE(12, 2); r.writeUInt32BE(MAGIC, 4); q.copy(r, 8, 8, 20);
+  r.writeUInt16BE(0x0020, 20); r.writeUInt16BE(8, 22); r.writeUInt8(0, 24); r.writeUInt8(1, 25); r.writeUInt16BE(from.port ^ (MAGIC >>> 16), 26);
+  const ip = from.address.split('.').map(Number); r.writeUInt32BE((((ip[0] << 24) | (ip[1] << 16) | (ip[2] << 8) | ip[3]) ^ MAGIC) >>> 0, 28);
+  return r;
 }
 const isStun = (b) => b.length >= 20 && (b[0] & 0xc0) === 0 && b.readUInt32BE(4) === MAGIC;
 const stunMsg = (type, id) => { const b = Buffer.alloc(20); b.writeUInt16BE(type, 0); b.writeUInt32BE(MAGIC, 4); id.copy(b, 8); return b; };
@@ -54,6 +64,7 @@ export async function startPunch(opts = {}) {
   const asked = new Map(); // id da pergunta STUN -> servidor
   const seen = new Map(); // servidor STUN -> { ip, port, at }
   const allowed = new Map(); // ip -> { target: porta do mediasoup, exp }
+  const exact = new Map(); // 'ip:porta' do programa nativo -> { target: porta da transmissão nativa, exp }
   const sessions = new Map(); // 'ip:porta' -> { up, last, replied }
   const rate = new Map(); // quem pediu -> [horas]
   let pub = null, closed = false, warned = false, opened = 0;
@@ -105,7 +116,12 @@ export async function startPunch(opts = {}) {
     }
     const key = from.address + ':' + from.port;
     let s = sessions.get(key);
-    const a = allowed.get(from.address);
+    const nat = exact.get(key), a = nat || allowed.get(from.address);
+    // programa nativo batendo: responde (o mediasoup do transporte nativo não fala STUN) e não repassa o pedido
+    if (nat && nat.exp > Date.now() && isStun(msg) && msg.readUInt16BE(0) === 0x0001) {
+      if (!session(key, from, nat.target)) return;
+      sock.send(bindingOk(msg, from), from.port, from.address, () => { }); return;
+    }
     // sessão nova só começa com um teste de conexão do ICE (STUN) vindo de um IP informado por alguém da chamada
     if (a && a.exp > Date.now() && isStun(msg) && msg.readUInt16BE(0) === 0x0001) s = session(key, from, a.target);
     if (!s) return;
@@ -114,6 +130,7 @@ export async function startPunch(opts = {}) {
   });
 
   const timers = new Set();
+  const shoot = (ip, port) => { for (const ms of SHOTS) { const t = setTimeout(() => { timers.delete(t); if (!closed) sock.send(stunMsg(0x0011, crypto.randomBytes(12)), port, ip, () => { }); }, ms); timers.add(t); } };
   // who: quem pediu (limite por minuto). list: [{ ip, port }] do app. target: porta do mediasoup da sala dele
   function open(who, list, target) {
     if (closed || !pub) return 0;
@@ -124,19 +141,31 @@ export async function startPunch(opts = {}) {
       if (!allowIp(ip) || !Number.isInteger(port) || port < 1 || port > 65535 || hist.length >= PER_MINUTE) continue;
       hist.push(now); n++;
       allowed.set(ip, { target, exp: now + ALLOW_MS });
-      for (const ms of SHOTS) { const t = setTimeout(() => { timers.delete(t); if (!closed) sock.send(stunMsg(0x0011, crypto.randomBytes(12)), port, ip, () => { }); }, ms); timers.add(t); }
+      shoot(ip, port);
     }
     rate.set(who, hist);
     return n;
+  }
+  // programa nativo: who (limite por minuto), o endereço público dele (STUN) e a porta da transmissão nativa dele
+  function openNative(who, ip, port, target) {
+    ip = String(ip || ''); port = Number(port);
+    if (closed || !pub || !allowIp(ip) || !Number.isInteger(port) || port < 1 || port > 65535 || !Number.isInteger(target)) return 0;
+    const now = Date.now(), hist = (rate.get(who) || []).filter(t => now - t < 60e3);
+    if (hist.length >= PER_MINUTE) return 0;
+    hist.push(now); rate.set(who, hist);
+    exact.set(ip + ':' + port, { target, exp: now + ALLOW_MS }); if (exact.size > MAX_SESSIONS) exact.delete(exact.keys().next().value);
+    shoot(ip, port);
+    return 1;
   }
 
   const sweep = setInterval(() => {
     const now = Date.now();
     for (const [key, s] of sessions) {
       if (now - s.last > IDLE_MS) { drop(key); continue; }
-      const a = allowed.get(key.slice(0, key.lastIndexOf(':'))); if (a) a.exp = now + ALLOW_MS; // em uso: continua liberado
+      const a = exact.get(key) || allowed.get(key.slice(0, key.lastIndexOf(':'))); if (a) a.exp = now + ALLOW_MS; // em uso: continua liberado
     }
     for (const [ip, a] of allowed) if (a.exp < now) allowed.delete(ip);
+    for (const [k, a] of exact) if (a.exp < now) exact.delete(k);
     for (const [who, h] of rate) if (!h.some(t => now - t < 60e3)) rate.delete(who);
   }, 15e3);
   // a pergunta repetida também mantém o mapeamento aberto no CGNAT (UDP parado costuma expirar em 30 s ou mais)
@@ -145,8 +174,9 @@ export async function startPunch(opts = {}) {
   await refresh();
 
   return {
-    open,
+    open, openNative,
     address: () => pub,
+    stun: () => servers.slice(),
     stats: () => ({ address: pub, sessions: [...sessions.values()].filter(x => x.replied).length, opened, allowed: allowed.size }),
     close() { if (closed) return; closed = true; clearInterval(sweep); clearInterval(keep); for (const t of timers) clearTimeout(t); for (const k of [...sessions.keys()]) drop(k); sock.close(); },
   };

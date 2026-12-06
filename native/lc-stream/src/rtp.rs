@@ -108,6 +108,10 @@ impl Session {
     pub fn new(host: &str, port: u16) -> std::io::Result<Self> {
         let sock = UdpSocket::bind("0.0.0.0:0")?;
         sock.connect((host, port))?;
+        Self::from_socket(sock)
+    }
+    /// socket já ligado ao destino (ex.: o do furo no CGNAT, furo.rs)
+    pub fn from_socket(sock: UdpSocket) -> std::io::Result<Self> {
         sock.set_nonblocking(true)?;
         let out = Pacer::new(sock.try_clone()?);
         Ok(Self { sock, out, rx: None, key: None, streams: Vec::new(), rtcp_bad: 0, replay: None, clock0: None })

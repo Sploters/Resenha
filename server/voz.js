@@ -53,7 +53,7 @@ const calls = {
   },
   attachNative: async (cid, uid, layers) => {
     const r = await sfuAttachNative(cid, uid, layers);
-    return track('native', cid, uid, r, { producer_id: r.producer.id, port: r.port, ip: r.ip, ssrc: r.ssrc, ssrcs: r.ssrcs, payloadType: r.payloadType, key: r.key, serverKey: r.serverKey });
+    return track('native', cid, uid, r, { producer_id: r.producer.id, port: r.port, ip: r.ip, ssrc: r.ssrc, ssrcs: r.ssrcs, payloadType: r.payloadType, key: r.key, serverKey: r.serverKey, furo: r.furo || null, stun: r.stun || null });
   },
   detach: (h) => { const e = handles.get(h); if (e) { handles.delete(h); e.close(); } return {}; },
   pstats: async (h) => { const p = handles.get(h)?.producer; return p && !p.closed ? p.getStats() : []; },

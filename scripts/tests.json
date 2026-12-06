@@ -265,6 +265,8 @@
     "privacy-test": 6,
     "ptt-test": 9,
     "punch-test": 21,
+    "punch-native-test": 5,
+    "native-furo-test": 70,
     "punch-unit-test": 1,
     "pwa-test": 5,
     "qrlogin-test": 6,

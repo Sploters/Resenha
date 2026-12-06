@@ -77,7 +77,9 @@ export const FSE_TICK = 3000, FSE_CONFIRM_TICKS = 2, FSE_FROZEN_TICKS = 4; // av
 export const GOV_TICK = 2000, GOV_BAD = 3, GOV_VIEWERS_MS = 10e3, GOV_TRIAL_READS = 5; // controle da transmissão (govTick): leitura a cada 2 s, 6 s ruins para descer
 export const NATIVE_RESTARTS = 3, NATIVE_RESTART_WIN = 30e3, NATIVE_RESTART_DELAY = 1000;
 // "nenhum metodo de captura nativa": o programa já tentou WGC e DXGI (e recriou cada um) e nenhum serviu: reiniciar não ajuda
-const NATIVE_FATAL = /janela transmitida foi fechada|nenhum codificador|não encontrado|desktop sem suporte|nenhum metodo de captura nativa/i;
+const NATIVE_FATAL = /janela transmitida foi fechada|nenhum codificador|não encontrado|desktop sem suporte|nenhum metodo de captura nativa|^furo:/i;
+// furo no CGNAT que não abriu para o programa nativo: não tenta de novo por este tempo (vai direto pelo Chromium)
+const NATIVE_NOPUNCH_MS = 10 * 60e3;
 // método de captura (Configurações > Transmissão): 'auto' escolhe entre WGC e DXGI pelo que a captura entrega de verdade;
 // 'wgc'/'dxgi' forçam um; 'chromium' nunca usa o programa nativo; 'classic' = o caminho da versão anterior (só WGC).
 export const CAPTURE_METHODS = { auto: 'Automático', wgc: 'Forçar WGC', dxgi: 'Forçar DXGI', chromium: 'Forçar Chromium', classic: 'Clássico (versão anterior)' };
@@ -2238,7 +2240,11 @@ export class Voice {
     const why = mode === 'chromium' ? 'forced' : this.e2ee ? 'e2ee' : this._natNoCodec ? 'codec' : low && !game ? 'lowfps' : !this.sfu?.ready ? 'nosfu' : Date.now() - (this._natNoUdp || 0) <= (this._natNoUdpMs || NATIVE_NOUDP_MS) ? 'udp' : null;
     if (why) { this._natWhy = why; this._natWhyText = null; return false; }
     // ligação pelo furo no CGNAT: o programa nativo não passa por ela. Nem tenta (e a captura nem vira prévia)
-    if (this._punchAddr && await this.mediaHost() === this._punchAddr) { this._natWhy = 'udp'; this._natWhyText = null; return false; }
+    // App com o programa que passa pelo furo (nativeFuro): tenta, a não ser que tenha falhado há pouco. App antigo: nem tenta
+    if (this._punchAddr && await this.mediaHost() === this._punchAddr) {
+      if (!window.lcDesktop?.nativeFuro) { this._natWhy = 'udp'; this._natWhyText = null; return false; }
+      if (Date.now() - (this._natNoPunch || 0) <= NATIVE_NOPUNCH_MS) { this._natWhy = 'punch'; this._natWhyText = this._natPunchText || null; return false; }
+    }
     this._natUdpTries = 0; // transmissão (ou qualidade) nova: a tentativa em outra porta vale de novo
     const c = await this.nativeCapable(mode);
     if (c.ok && low && !this._fseNative && !(+c.os > 0 && +c.os < 22000)) { this._natWhy = 'lowfps'; this._natWhyText = null; return false; } // Windows 11: o Chromium dá conta
@@ -2293,11 +2299,15 @@ export class Voice {
       if (this.native !== my) { this.sfuReq('native_stop', { producer_id: r.producer_id }).catch(() => { }); return; }
       // pelo furo no CGNAT só passa a mídia do próprio WebRTC: o programa nativo não alcança o servidor. Já vai pelo modo
       // normal, sem esperar o vídeo dele nunca chegar
-      if (reached && reached === this._punchAddr) { Object.assign(my, { pending: false, producerId: r.producer_id }); return this.nativeFallback('esta ligação direta (sem VPN) não abre as portas UDP da transmissão pela placa'); }
+      // app com o programa novo e servidor com o furo aberto: o programa descobre o próprio endereço público (STUN), o
+      // servidor libera (native_punch, em onNativeEvent 'srflx') e o vídeo vai pelo mesmo furo
+      const furo = reached && reached === this._punchAddr && d.nativeFuro && r.furo?.ip ? { host: r.furo.ip, port: r.furo.port, furo: true, stun: r.stun || [] } : null;
+      if (reached && reached === this._punchAddr && !furo) { Object.assign(my, { pending: false, producerId: r.producer_id }); return this.nativeFallback('esta ligação direta (sem VPN) não abre as portas UDP da transmissão pela placa'); }
+      my.furoPid = furo ? r.producer_id : null;
       // game: janela de jogo vai pelo DXGI no programa (o WGC na janela do jogo some com o cursor de quem joga; o programa
       // desenha o cursor para quem assiste). App/programa antigos ignoram o campo
       const si = o.srcInfo, game = !!(si && si.type === 'window' && (si.game || si.fullscreen));
-      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor !== false, ...(game ? { game: true } : {}), ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}) });
+      const res = await d.nativeStart({ ...r, host: reached || r.host || location.hostname, ...top, layers, cursor: o.cursor !== false, ...(game ? { game: true } : {}), ...(this._capMode ? { capture: this._capMode } : {}), ...(this._natWinId ? { sourceId: this._natWinId } : {}), ...(furo || { furo: false }) });
       if (this.native !== my) { if (!this.native) d.nativeStop(); this.sfuReq('native_stop', { producer_id: r.producer_id }).catch(() => { }); return; }
       if (!res?.ok) throw new Error(res?.error || 'falhou');
       Object.assign(my, { pending: false, encoder: res.encoder, gpu: res.gpu || null, w: res.w, h: res.h, producerId: r.producer_id, layers: res.layers || [], layerError: res.layerError || '', prio: res.prio || null, live: this._natLive.has(r.producer_id), capture: res.capture || null, method: my.method || res.capture?.method || (this._capMode ? null : 'wgc'), overlap: my.overlap ?? !!res.capture?.overlap });
@@ -2363,6 +2373,8 @@ export class Voice {
       if (ev.t === 'method') { this.native.method = ev.m; this.native.overlap = !!ev.overlap; this.onUpdate(); }
       return;
     }
+    // programa nativo pelo furo: o endereço público dele vai ao servidor, que abre a passagem
+    if (ev.t === 'srflx') { const pid = this.native?.furoPid; if (pid) this.sfuReq('native_punch', { producer_id: pid, ip: ev.ip, port: ev.port }).catch(e => console.warn('furo do nativo', e.message)); return; }
     const n = this.native;
     if (n && ev.t === 'stats' && !n.sentAt && (ev.kbps > 0 || ev.fps > 0)) n.sentAt = Date.now(); // o programa já está mandando vídeo
     if (!n || n.pending && ev.t === 'stats') { if (n && ev.t === 'stats') n.stats = ev; return; }
@@ -2405,7 +2417,8 @@ export class Voice {
       this.stopNative(); this.stopLocal('screen'); this.onScreenNote?.('gone'); this.onUpdate();
       return;
     }
-    this._natWhy = /UDP/.test(why) ? 'udp' : /desktop sem suporte/.test(why) ? 'noexe' : 'fail'; this._natWhyText = why;
+    if (/^furo:/i.test(why)) { this._natNoPunch = Date.now(); this._natPunchText = why; }
+    this._natWhy = /^furo:/i.test(why) ? 'punch' : /UDP/.test(why) ? 'udp' : /desktop sem suporte/.test(why) ? 'noexe' : 'fail'; this._natWhyText = why;
     this.capLog({ t: 'method', m: 'chromium', from: this.native.method || null, why: 'último recurso: ' + why, auto: true });
     this.stopNative();
     this.chromiumOnWindow().then((okw) => {

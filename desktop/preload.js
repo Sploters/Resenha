@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   // transmissão a 120 FPS: programa nativo (captura sem limite + placa de vídeo); ver desktop/native.js
   nativeCapable: (mode) => ipcRenderer.invoke('native-capable', mode),
   nativeStart: (o) => ipcRenderer.invoke('native-start', o),
+  nativeFuro: true, // o programa nativo passa pelo furo no CGNAT do servidor (opções furo/stun do nativeStart)
   nativeStop: () => ipcRenderer.send('native-stop'),
   // clipe da própria transmissão nativa: { ok, bytes (Uint8Array), frames, ms } dos últimos `secs` segundos
   nativeClip: (secs) => ipcRenderer.invoke('native-clip', secs),

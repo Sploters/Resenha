@@ -40,7 +40,7 @@ export function mountNativeScreen(app, d) {
   }
   // o app reiniciou e a transmissão continuou no processo da voz (server/voz.js): volta a vigiar (já estava no ar)
   const adoptNative = (uid, n) => watchNative(uid, n, true, Date.now());
-  const nativeOut = (n, host) => ({ producer_id: n.producer.id, host: n.host || host, port: n.port, ssrc: n.ssrc, ssrcs: n.ssrcs, pt: n.payloadType, key: n.key, serverKey: n.serverKey });
+  const nativeOut = (n, host) => ({ producer_id: n.producer.id, host: n.host || host, port: n.port, ssrc: n.ssrc, ssrcs: n.ssrcs, pt: n.payloadType, key: n.key, serverKey: n.serverKey, ...(n.furo ? { furo: n.furo, stun: n.stun } : {}) });
   app.post('/api/native-screen', auth, (req, res) => (async () => {
     const cid = currentVoice(req.uid);
     if (!cid) return bad(res, 'Entre numa sala de voz primeiro');

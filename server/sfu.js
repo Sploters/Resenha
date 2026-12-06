@@ -570,10 +570,13 @@ export async function sfuAttachNative(cid, uid, layers = 1) {
         rtcpFeedback: [{ type: 'nack' }, { type: 'nack', parameter: 'pli' }, { type: 'ccm', parameter: 'fir' }] }],
       encodings: ssrcs.map(x => ({ ssrc: x })) } });
   } catch (e) { t.close(); throw e; }
+  t.appData.nativeProducer = p.id; // native_punch acha a porta deste transporte pelo id da transmissão
   peer.transports.set(t.id, t);
   t.observer.on('close', () => peer.transports.delete(t.id));
   registerProducer(r, peer, 'screen', p);
-  return { transport: t, producer: p, port: t.tuple.localPort, ip: t.tuple.localAddress, ssrc, ssrcs, payloadType: NATIVE_PT, key, serverKey: t.srtpParameters.keyBase64,
+  // furo: endereço público do furo no CGNAT e os servidores STUN dele (o app manda o programa por ali quando a mídia dele já vai pelo furo)
+  const furo = punch?.address() || null;
+  return { transport: t, producer: p, port: t.tuple.localPort, ip: t.tuple.localAddress, ssrc, ssrcs, payloadType: NATIVE_PT, key, serverKey: t.srtpParameters.keyBase64, furo, stun: furo ? punch.stun() : null,
     close: () => { try { p.close(); } catch { } try { t.close(); } catch { } } };
 }
 
@@ -594,6 +597,12 @@ export async function sfuRequest(cid, uid, op, d) {
     }
     // o endereço público de quem está na chamada: o servidor manda o primeiro pacote para lá (furo no CGNAT)
     case 'punch': return { n: punch?.open(uid, d.candidates, r.w.port) || 0 };
+    // programa nativo pelo furo: o endereço público que ele descobriu por STUN; o furo libera e repassa à porta da transmissão nativa dele
+    case 'native_punch': {
+      const t = [...peer.transports.values()].find(x => x.appData?.nativeProducer === String(d.producer_id) && !x.closed);
+      if (!t) throw new Error('transmissão nativa não encontrada');
+      return { n: punch?.openNative(uid, d.ip, d.port, t.tuple.localPort) || 0 };
+    }
     // pelo túnel: testa se a mídia direta já alcança o servidor (public/voice.js probeDirect). Um transporte à parte, só com
     // um canal de dados que ninguém recebe; some sozinho em 20 s
     case 'probe': {
