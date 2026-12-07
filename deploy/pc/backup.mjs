@@ -81,23 +81,35 @@ async function pasta(remota, local) {
   const ls = ssh(`cd ${REMOTE}/${remota} 2>/dev/null && find . -maxdepth 1 -type f -printf '%f %s\\n'`);
   if (ls.status !== 0) throw new Error(`não listou ${remota}: ` + (ls.stderr || '').trim().slice(0, 200));
   const lista = ls.stdout.split('\n').map(l => l.trim().split(' ')).filter(([n, s]) => n && SAFE.test(n) && /^\d+$/.test(s));
-  const dir = path.join(DEST, local);
-  const falta = lista.filter(([n, s]) => { try { return fs.statSync(path.join(dir, n)).size !== +s; } catch { return true; } });
-  let bytes = 0;
+  const dir = path.join(DEST, local), chegando = path.join(DEST, '.chegando', local);
+  // nada aqui é sobrescrito: um arquivo que mudou de tamanho no servidor (anexo truncado lá, por exemplo) chega ao lado,
+  // como <nome>.servidor-<tamanho>, e o que já estava aqui fica como está (nota do QA no #73)
+  const lado = (n, s) => path.join(dir, `${n}.servidor-${s}`);
+  const tem = (f, s) => { try { return fs.statSync(f).size === +s; } catch { return false; } };
+  const falta = lista.filter(([n, s]) => !tem(path.join(dir, n), s) && !tem(lado(n, s), s));
+  let bytes = 0, divergentes = 0;
+  fs.mkdirSync(chegando, { recursive: true });
   for (let i = 0; i < falta.length; i += 200) {
     const lote = falta.slice(i, i + 200);
+    // chega numa pasta à parte e só entra no lugar inteiro: uma cópia interrompida não deixa arquivo pela metade
     const tar = spawn(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, `cd ${REMOTE}/${remota} && tar cf - -T -`], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const x = spawn(TAR, ['-xf', '-', '-C', dir], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const x = spawn(TAR, ['-xf', '-', '-C', chegando], { stdio: ['pipe', 'ignore', 'pipe'] });
     tar.stdin.end(lote.map(([n]) => n).join('\n') + '\n');
     let err = ''; tar.stderr.on('data', d => { err += d; }); x.stderr.on('data', d => { err += d; });
     tar.stdout.pipe(x.stdin);
     const [a, b] = await Promise.all([new Promise(r => tar.on('close', r)), new Promise(r => x.on('close', r))]);
     if (a !== 0 || b !== 0) throw new Error(`cópia de ${remota} falhou: ` + err.trim().slice(0, 200));
+    for (const [n, s] of lote) {
+      const src = path.join(chegando, n);
+      if (!tem(src, s)) continue; // conferido no fim
+      if (!fs.existsSync(path.join(dir, n))) fs.renameSync(src, path.join(dir, n));
+      else { fs.renameSync(src, lado(n, s)); divergentes++; }
+    }
     bytes += lote.reduce((s, [, t]) => s + +t, 0);
   }
-  const confere = falta.filter(([n, s]) => { try { return fs.statSync(path.join(dir, n)).size !== +s; } catch { return true; } }).length;
+  const confere = falta.filter(([n, s]) => !tem(path.join(dir, n), s) && !tem(lado(n, s), s)).length;
   if (confere) throw new Error(`${confere} arquivo(s) de ${remota} não chegaram inteiros`);
-  return { noServidor: lista.length, novos: falta.length, bytesNovos: bytes, aqui: fs.readdirSync(dir).length };
+  return { noServidor: lista.length, novos: falta.length, divergentes, bytesNovos: bytes, aqui: fs.readdirSync(dir).length };
 }
 
 // 3) restauração: abre a cópia e confere; com "completo", sobe um servidor local com ela e confere o /healthz

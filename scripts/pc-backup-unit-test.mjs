@@ -72,6 +72,17 @@ try {
   ok(ls('anexos').includes('a1b2.png') && ls('banco').length === 3, 'o que sumiu do servidor continua aqui (nada é apagado)', [ls('anexos'), ls('banco')]);
   ok(e.ultimo.restauracao.contas === 4, 'restauração usa o banco mais novo', e.ultimo.restauracao);
 
+  // anexo truncado no servidor: a cópia boa daqui não é sobrescrita; a versão do servidor chega ao lado (nota do QA no #73)
+  fs.writeFileSync(path.join(SRV, 'uploads', 'c3d4.mp4'), 'y'.repeat(100));
+  r = run();
+  e = estado();
+  ok(r.code === 0 && fs.statSync(path.join(DEST, 'anexos', 'c3d4.mp4')).size === 12345, 'anexo que mudou no servidor não sobrescreve a cópia daqui', ls('anexos'));
+  ok(fs.statSync(path.join(DEST, 'anexos', 'c3d4.mp4.servidor-100')).size === 100 && e.ultimo.anexos.divergentes === 1, 'a versão do servidor fica ao lado (.servidor-<tamanho>)', e.ultimo.anexos);
+  r = run();
+  e = estado();
+  ok(r.code === 0 && e.ultimo.anexos.novos === 0, 'e não é baixada de novo a cada cópia', e.ultimo.anexos);
+  ok(fs.readdirSync(path.join(DEST, '.chegando', 'anexos')).length === 0, 'nada fica pela metade na pasta de chegada', fs.readdirSync(path.join(DEST, '.chegando', 'anexos')));
+
   const bom = e.ultimoOk;
   fs.writeFileSync(path.join(SRV, 'backups', 'resenha-20260104-030000.db'), 'isto não é um banco');
   r = run();
