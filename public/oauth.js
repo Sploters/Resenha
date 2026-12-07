@@ -19,10 +19,10 @@ const poll = (id, secret) => fetch(`/api/oauth/poll/${encodeURIComponent(id)}`, 
   .then(r => r.json().then(j => (r.ok ? j : { state: 'done', kind: 'error', error: j.error || 'Pedido expirado. Tente de novo.' })), () => null);
 
 // começa o fluxo e espera o resultado. win: janela aberta já no clique (navegador; sem ela o pop-up é bloqueado)
-async function run(p, mode, { me = false, win = null } = {}) {
+async function run(p, mode, { me = false, win = null, body = {} } = {}) {
   const tab = !isApp() && mode === 'login';
   let r;
-  try { r = await api('POST', me ? `/oauth/${p}/start-me` : `/oauth/${p}/start`, { client: isApp() ? 'app' : 'web', tab, mode }); }
+  try { r = await api('POST', me ? `/oauth/${p}/start-me` : `/oauth/${p}/start`, { ...body, client: isApp() ? 'app' : 'web', tab, mode }); }
   catch (e) { win?.close(); modal(`Entrar com ${NAMES[p]}`, null, h('p', e.message), [{ label: 'Ok' }]); return null; }
   if (tab) { try { sessionStorage.setItem(KEY, JSON.stringify({ id: r.id, poll: r.poll })); } catch { /* sem armazenamento */ } location.href = r.url; return new Promise(() => { }); }
   if (isApp()) { if (!openOutside(r.url)) window.open(r.url, '_blank'); } // Android: aba do Chrome; PC: navegador do sistema
@@ -130,10 +130,26 @@ export function identitiesCard(onChange) {
     }), noPassword() && h('p.oa-note', 'Sua conta não tem senha: você entra pelo Discord ou pelo Google. Crie uma senha abaixo para ter outro jeito de entrar.'));
     onChange?.(d);
   };
-  const link = async (p) => {
-    const r = await run(p, 'link', { me: true, win: popup() });
-    if (r?.kind === 'linked') { toast(`${NAMES[p]} vinculado. Agora dá para entrar com ele.`); draw(); }
-    else if (r) modal('Não deu certo', null, h('p', r.error || 'Tente de novo.'), [{ label: 'Ok' }]);
+  // vincular pede a senha ou, sem senha, confirmar antes pelo provedor já vinculado (o servidor exige: server/oauth.js).
+  // A janelinha do provedor abre no toque em Continuar (senão o navegador a bloqueia)
+  const link = (p) => {
+    const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+    const note = ownerNote();
+    let confirmed = false;
+    const go = async (body) => {
+      const r = await run(p, 'link', { me: true, win: popup(), body });
+      if (r?.kind === 'linked') { toast(`${NAMES[p]} vinculado. Agora dá para entrar com ele.`); draw(); }
+      else if (r) modal('Não deu certo', null, h('p', r.error || 'Tente de novo.'), [{ label: 'Ok' }]);
+    };
+    modal(`Vincular o ${NAMES[p]}`, `Depois dá para entrar com o ${NAMES[p]} nesta conta.`, noPassword() ? note : h('label.f', 'Senha atual', pw),
+      [{ label: 'Cancelar', cls: 'link' }, { label: 'Continuar', fn: async () => {
+        if (!noPassword()) { go({ password: pw.value }); return; }
+        if (!confirmed) {
+          if (!(await reauth())) return false;
+          confirmed = true; note.textContent = `Confirmado. Toque em Continuar e entre com o ${NAMES[p]} que você quer vincular.`; return false;
+        }
+        go({});
+      } }]);
   };
   const unlink = (p) => {
     const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });

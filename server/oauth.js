@@ -9,7 +9,7 @@
 //
 // Fluxos (cada um vale TTL, uma vez só; ficam na memória: o servidor reiniciou no meio, a pessoa tenta de novo):
 //   POST /api/oauth/:p/start     {client, tab}        -> { id, poll, url }   entrar ou criar conta (sem login)
-//   POST /api/oauth/:p/start-me  {mode, client, tab}  -> { id, poll, url }   logado: vincular (link) ou confirmar (reauth)
+//   POST /api/oauth/:p/start-me  {mode, client, tab, password} -> { id, poll, url }   logado: vincular (link) ou confirmar (reauth)
 //   GET  /api/oauth/:p/callback?code&state                                   volta do provedor
 //   GET  /api/oauth/poll/:id     (X-OAuth-Poll)       -> { state: 'pending' } | resultado
 //   POST /api/oauth/signup       {id, username, display_name, code, avatar} (X-OAuth-Poll) -> { token, recovery_codes }
@@ -26,8 +26,11 @@
 // - App de PC e Android (client 'app'): o login acontece no navegador do sistema (o Google recusa WebView e o Electron), e o
 //   app busca o resultado com o segredo `poll`, que só ele tem (fora da URL). Antes de ir ao provedor, o navegador mostra
 //   "Entrar no Resenha em <aparelho>?" (GET/POST /api/oauth/go/:id, com cookie SameSite=Strict contra envio de outro
-//   site): quem recebe um link desses de outra pessoa vê para onde vai a conta antes de continuar.
-// - Vincular só logado (start-me com a sessão), nunca pelo e-mail. Um Discord/Google só pode estar numa conta; uma conta tem
+//   site): quem recebe um link desses de outra pessoa vê para onde vai a conta antes de continuar. O "Continuar" grava o
+//   cookie lc_oauth (como no navegador) e a volta só vale com ele: quem confirma a ida e manda o link do provedor para
+//   outra pessoa não recebe a sessão dela.
+// - Vincular só logado (start-me com a sessão) e com a senha (body.password) ou, sem senha, depois de confirmar pelo
+//   provedor (server/reauth.js); nunca pelo e-mail. Um Discord/Google só pode estar numa conta; uma conta tem
 //   no máximo um de cada. Desvincular pede a senha (ou, sem senha, confirmar pelo provedor: server/reauth.js) e nunca tira
 //   o último jeito de entrar.
 // - Cadastro pelo provedor passa pelas mesmas regras do cadastro com senha: convite (server/signup.js), limites por IP,
@@ -109,6 +112,9 @@ export function mountOAuth(app, d) {
     const p = req.params.p;
     if (!PROVIDERS[p] || !creds(p)) return bad(res, 'Esse jeito de entrar não está ligado neste servidor.', 404);
     { const w = ipLimited(req, 'oauth', 30, 60e3); if (w) return waitRes(res, w); }
+    // vincular pede a senha (ou, sem senha, ter confirmado pelo provedor há pouco): quem só pegou a sessão não põe o
+    // próprio Discord/Google na conta para depois "confirmar" com ele, criar senha, excluir ou desvincular o do dono
+    if (mode === 'link') { const u = get('SELECT * FROM users WHERE id=?', uid); if (!ownerOk(u, req, pwMatches)) return bad(res, ownerError(u), 403); }
     sweep();
     const client = req.body?.client === 'app' ? 'app' : 'web', base = pub(req);
     // no navegador, o retorno do provedor vai para o endereço oficial; o cookie da ida tem de estar lá (VPN/rede de casa: não)
@@ -154,7 +160,10 @@ export function mountOAuth(app, d) {
     const f = flows.get(req.params.id);
     if (!f || f.client !== 'app' || f.step !== 'new' || Date.now() > f.expires) return page(res, 'Link expirado', '<p>Volte ao app Resenha e toque no botão de novo.</p>', { status: 410 });
     if (!f.goCookie || !same(sha(cookieOf(req, 'lc_oago')), f.goCookie)) return page(res, 'Confirme de novo', '<p>Abra o link que o app mostrou e toque em Continuar.</p>', { status: 403 });
-    f.step = 'sent';
+    // o navegador que confirmou recebe o cookie da volta: quem confirma e manda o link do provedor para outra pessoa não
+    // recebe a conta dela (a volta no navegador da vítima não tem o cookie)
+    const c = rand(); f.cookie = sha(c); f.step = 'sent';
+    res.append('Set-Cookie', `lc_oauth=${c}; Path=/api/oauth; Max-Age=${TTL / 1e3}; HttpOnly; SameSite=Lax${f.redirect.startsWith('https:') ? '; Secure' : ''}`);
     res.set('Cache-Control', 'no-store').redirect(303, authUrl(f));
   });
 
@@ -202,9 +211,10 @@ export function mountOAuth(app, d) {
     const f = flows.get(String(req.query.state || ''));
     const fail = (msg, status = 400) => page(res, 'Não deu certo', `<p>${esc(msg)}</p><p><small>Volte ao Resenha e tente de novo.</small></p>`, { status });
     if (!f || f.p !== req.params.p || Date.now() > f.expires || f.step === 'done') return fail('Este pedido expirou ou já foi usado.', 410);
-    if (f.client === 'web' ? f.step !== 'new' || !f.cookie || !same(sha(cookieOf(req, 'lc_oauth')), f.cookie) : f.step !== 'sent') return fail('Este pedido não começou neste navegador.', 403);
+    // navegador e app: a volta só vale no navegador que começou (web) ou que confirmou a ida (app), pelo cookie lc_oauth
+    if (f.step !== (f.client === 'web' ? 'new' : 'sent') || !f.cookie || !same(sha(cookieOf(req, 'lc_oauth')), f.cookie)) return fail('Este pedido não começou neste navegador.', 403);
     f.step = 'done'; // uma volta só
-    if (f.client === 'web') res.append('Set-Cookie', 'lc_oauth=; Path=/api/oauth; Max-Age=0; HttpOnly; SameSite=Lax');
+    res.append('Set-Cookie', 'lc_oauth=; Path=/api/oauth; Max-Age=0; HttpOnly; SameSite=Lax');
     if (req.query.error || !req.query.code) f.result = { kind: 'error', error: req.query.error === 'access_denied' ? `Você cancelou no ${PROVIDERS[f.p].name}.` : `O ${PROVIDERS[f.p].name} não confirmou a entrada.` };
     else {
       try { f.result = resolve(f, await profileOf(f, String(req.query.code))); }

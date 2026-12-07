@@ -33,8 +33,8 @@ const call = async (m, p, body, tok, extra = {}) => {
 };
 const poll = (f, secret = f.poll) => call('GET', `/oauth/poll/${f.id}`, null, null, { 'x-oauth-poll': secret });
 // navegador: começa (cookie), vai ao provedor (volta com o código) e volta ao Resenha com o cookie
-async function web(p, profile, { tok, mode, tab = false, cookie: useCookie = true } = {}) {
-  const st = await call('POST', `/oauth/${p}/${tok ? 'start-me' : 'start'}`, { client: 'web', tab, mode }, tok);
+async function web(p, profile, { tok, mode, tab = false, cookie: useCookie = true, body = {} } = {}) {
+  const st = await call('POST', `/oauth/${p}/${tok ? 'start-me' : 'start'}`, { ...body, client: 'web', tab, mode }, tok);
   if (st.s !== 200) return { st };
   const cookie = (st.r.headers.getSetCookie?.() || []).find(c => c.startsWith('lc_oauth='));
   MOCK.next = profile;
@@ -111,12 +111,17 @@ ok((await fetch(BASE + me.avatar)).status === 200, 'e a foto abre');
 // ---- vincular (logado), conflitos ----
 const anaTok = admin.j.token;
 ok((await call('POST', '/oauth/google/start-me', { client: 'web', mode: 'link' })).s === 401, 'vincular sem estar logado: 401');
-w = await web('discord', DISC, { tok: anaTok, mode: 'link' });
+const ANA_PW = { password: 'senha-boa-123' };
+for (const client of ['web', 'app']) {
+  ok((await call('POST', '/oauth/google/start-me', { client, mode: 'link' }, anaTok)).s === 403, `vincular (${client}) só com a sessão, sem a senha: recusa`);
+  ok((await call('POST', '/oauth/google/start-me', { client, mode: 'link', password: 'errada' }, anaTok)).s === 403, `vincular (${client}) com a senha errada: recusa`);
+}
+w = await web('discord', DISC, { tok: anaTok, mode: 'link', body: ANA_PW });
 ok(w.res.kind === 'error' && /outra conta/.test(w.res.error), 'Discord de outra conta: não vincula', w.res);
 const GOO_ANA = { sub: '200000000000000000001', name: 'Ana', picture: null };
-w = await web('google', GOO_ANA, { tok: anaTok, mode: 'link' });
-ok(w.res.kind === 'linked', 'Ana vincula o Google dela', w.res);
-w = await web('google', { sub: '200000000000000000002', name: 'Ana 2' }, { tok: anaTok, mode: 'link' });
+w = await web('google', GOO_ANA, { tok: anaTok, mode: 'link', body: ANA_PW });
+ok(w.res.kind === 'linked', 'Ana vincula o Google dela (com a senha)', w.res);
+w = await web('google', { sub: '200000000000000000002', name: 'Ana 2' }, { tok: anaTok, mode: 'link', body: ANA_PW });
 ok(w.res.kind === 'error' && /já tem um Google/.test(w.res.error), 'um Google por conta', w.res);
 ids = (await call('GET', '/me/identities', null, anaTok)).j;
 ok(ids.has_password === true && ids.identities.map(x => x.provider).join() === 'google', 'Ana: com senha e Google vinculado', ids);
@@ -126,6 +131,10 @@ ok(w.res.kind === 'login' && meOf(w.res.token).username === 'ana', 'entrar com o
 // ---- confirmar quem é (conta sem senha) ----
 ok((await call('POST', '/me/username', { username: 'zeca2' }, zeTok)).s === 403, 'sem senha e sem confirmar: trocar o nome recusa');
 ok((await call('POST', '/me/recovery-codes', {}, zeTok)).s === 403, 'nem gerar códigos novos');
+// quem só pegou a sessão de uma conta sem senha não vincula o próprio Google (para depois "confirmar" com ele e criar
+// senha, excluir ou desvincular o Discord do dono)
+for (const client of ['web', 'app']) ok((await call('POST', '/oauth/google/start-me', { client, mode: 'link' }, zeTok)).s === 403, `sem senha e sem confirmar: vincular (${client}) recusa`);
+ok((await call('GET', '/me/identities', null, zeTok)).j.identities.length === 1, 'e nada foi vinculado');
 w = await web('discord', { ...DISC, id: '999' }, { tok: zeTok, mode: 'reauth' });
 ok(w.res.kind === 'error' && /vinculado a esta conta/.test(w.res.error), 'confirmar com outro Discord: recusa', w.res);
 ok((await call('POST', '/me/username', { username: 'zeca2' }, zeTok)).s === 403, 'e continua sem poder');
@@ -164,6 +173,8 @@ await call('POST', '/admin/signup/mode', { mode: 'open' }, anaTok);
 
 // ---- excluir apaga os vínculos ----
 w = await web('discord', NOVO, { tok: r.j.token, mode: 'reauth' });
+w = await web('google', { sub: '300000000000000000001', name: 'Novato' }, { tok: r.j.token, mode: 'link' });
+ok(w.res.kind === 'linked', 'conta sem senha vincula o Google depois de confirmar pelo Discord', w.res);
 ok((await call('POST', '/me/delete', {}, r.j.token)).s === 200, 'conta sem senha exclui depois de confirmar');
 w = await web('discord', NOVO);
 ok(w.res.kind === 'signup', 'e o Discord dela fica livre (cadastro novo)', w.res);
@@ -187,10 +198,15 @@ ok(go.status === 200 && /Entrar com o Google/.test(goHtml) && /Continuar no Goog
 ok((await fetch(st.j.url, { method: 'POST', redirect: 'manual' })).status === 403, 'Continuar sem o cookie da página: recusa');
 const cont = await fetch(st.j.url, { method: 'POST', redirect: 'manual', headers: { cookie: goCookie.split(';')[0] } });
 ok(cont.status === 303 && cont.headers.get('location').startsWith(`${MOCK.base}/google/authorize?`), 'Continuar vai ao Google', cont.headers.get('location'));
+const oaCookie = (cont.headers.getSetCookie?.() || []).find(c => c.startsWith('lc_oauth='));
+ok(/HttpOnly/.test(oaCookie || '') && /SameSite=Lax/.test(oaCookie) && /Path=\/api\/oauth;/.test(oaCookie), 'Continuar grava o cookie da volta (HttpOnly, SameSite=Lax, /api/oauth)', oaCookie);
 ok((await fetch(st.j.url)).status === 410, 'a página não abre de novo');
 MOCK.next = GOO_ANA;
 const back = (await fetch(cont.headers.get('location'), { redirect: 'manual' })).headers.get('location');
-const done = await fetch(back);
+// quem confirmou a ida e mandou o link do provedor para outra pessoa: a volta no navegador dela não tem o cookie
+ok((await fetch(back, { redirect: 'manual' })).status === 403, 'app: volta sem o cookie do navegador que confirmou recusa (link do provedor mandado para outra pessoa)');
+ok((await poll(st.j)).j.state === 'pending', 'e o app de quem mandou não recebe sessão nenhuma');
+const done = await fetch(back, { headers: { cookie: oaCookie.split(';')[0] } });
 ok(done.status === 200 && /volte para o app/.test(await done.text()), 'volta: "Feche esta aba e volte para o app"');
 r = await poll(st.j);
 ok(r.j.kind === 'login' && meOf(r.j.token).username === 'ana' && MOCK.auths.length === n0 + 1, 'o app pega a sessão pelo poll', r.j);
