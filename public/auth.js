@@ -86,8 +86,18 @@ function forgotHelp() {
   [{ label: 'Entendi' }]);
 }
 
+// tela de entrar que já vem no index.html (#auth com data-pre, à vista antes do JavaScript): o cartão, o formulário e o
+// título ficam no lugar, sem sair da página, e ganham o resto em volta. Um título novo (ou o mesmo tirado e posto de
+// volta) contava como o "maior conteúdo" de novo uns 5 s depois no 4G, mesmo com a tela à vista desde o início
+function takePre(root) {
+  if (!root.hasAttribute('data-pre')) return null;
+  root.removeAttribute('data-pre');
+  const card = root.querySelector(':scope > .pa-card'), form = card?.querySelector(':scope > .pa-form'), title = form?.querySelector(':scope > h1');
+  return title ? { card, form, title } : null;
+}
 // mode: 'login' | 'register'; o: { invited, onToken(token) }
 export function renderAuth(root, mode, o) {
+  const pre = takePre(root);
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
   const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
   const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true' });
@@ -121,8 +131,8 @@ export function renderAuth(root, mode, o) {
     catch (x) { err.textContent = x.message; go.disabled = false; }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
-  const form = h('form.auth-form', { onsubmit: submit, novalidate: true },
-    h('h1', login ? 'Entrar no Resenha' : 'Criar uma conta'),
+  const title = login ? 'Entrar no Resenha' : 'Criar uma conta';
+  const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.'),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
@@ -136,14 +146,26 @@ export function renderAuth(root, mode, o) {
     login && !o.qrPending && h('button.btn.block.auth-qrbtn', { type: 'button', onclick: () => showQr() }, icon('qrcode', 18), 'Entrar com o celular (QR Code)'),
     // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
     login ? h('div.auth-new', h('span', 'Primeira vez no Resenha?'), h('button.btn.block.grey.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
-      : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar')));
-  const card = h('div.auth-card', form);
+      : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar'))];
+  const brand = h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha'));
+  let form, card;
+  if (pre) {
+    // a tela do index.html: o título fica onde está; o esqueleto em volta dá lugar aos campos de verdade
+    ({ form, card } = pre); pre.title.textContent = title;
+    form.className = 'auth-form'; form.noValidate = true; form.addEventListener('submit', submit);
+    for (const c of [...form.children]) if (c !== pre.title) c.remove();
+    pre.title.after(...kids.filter(Boolean));
+    card.className = 'auth-card'; card.style.animation = 'none'; // já estava à vista: sem a animação de entrada
+    for (const c of [...root.children]) if (c !== card) c.remove();
+    card.before(brand);
+  } else {
+    form = h('form.auth-form', { onsubmit: submit, novalidate: true }, h('h1', title), ...kids);
+    card = h('div.auth-card', form);
+    root.replaceChildren(brand, card);
+  }
   const showQr = () => card.replaceChildren(h('div.auth-qrview',
     h('button.btn.link.auth-back', { type: 'button', onclick: () => renderAuth(root, 'login', o) }, icon('chevl', 18), 'Voltar'),
     qrPanel(o.onToken)));
-  root.replaceChildren(
-    h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),
-    card);
   // tecla Enter do teclado do celular: "Seguinte" nos campos do meio e "Ir" no último (que envia)
   const fields = () => [u, !login && dn, p, !login && p2, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
   const hints = () => fields().forEach((f, i, a) => f.setAttribute('enterkeyhint', i === a.length - 1 ? 'go' : 'next'));

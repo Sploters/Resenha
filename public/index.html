@@ -48,11 +48,38 @@ html.boot #boot { display: flex; } #boot, #boot * { box-sizing: border-box; } /*
 #boot .bt-mem p { align-items: center; gap: 12px; margin: 0 0 10px 6px; } #boot .bt-mem p > i { width: 32px; height: 32px; } #boot .bt-mem p em { width: 72px; height: 14px; }
 @media (max-width: 1100px) { #boot .bt-mem { display: none; } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #boot :is(.bt-side, .bt-rail, .bt-tab, .bt-user) { display: none; } #boot .bt-main { margin-top: 0; } }
+/* tela de entrar já no HTML, para quem não está logado (quem chega por um convite): título e cartão à vista antes de o
+   JavaScript e os estilos chegarem (no 4G, antes ~4-5 s de tela lisa). Classes próprias (pa-*): os estilos de verdade só
+   valem quando o auth.js aproveita o cartão, o formulário e o título no lugar (o título continua o mesmo elemento: é o
+   "maior conteúdo" da página). Medidas da tela real (extra2.css, mobile.css); fonte do sistema até a Geist chegar */
+#auth.hidden { display: none; }
+html.preauth #auth { display: flex; position: fixed; inset: 0; z-index: 98; box-sizing: border-box; padding: 24px 16px; align-items: center; justify-content: center; overflow: auto; background: #0f1013; color: #e3e5ea; font: 16px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+html.preauth #auth * { box-sizing: border-box; }
+#auth .pa-brand { position: fixed; top: 28px; left: 32px; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 22px; font-weight: 800; }
+#auth .pa-brand img { width: 38px; height: 38px; border-radius: 8px; }
+#auth .pa-card { width: 480px; max-width: 100%; padding: 32px; border-radius: 8px; background: #1b1c21; box-shadow: 0 2px 10px rgba(0, 0, 0, .2); }
+html.preauth #auth h1 { margin: 0 0 8px; font-size: 24px; font-weight: 700; line-height: normal; color: #f4f5f8; text-align: center; }
+#auth .pa-form > p { margin: 0 0 20px; color: #9a9ea8; text-align: center; }
+#auth .pa-form > :is(i, u, b) { display: block; border-radius: 6px; }
+#auth .pa-form > i { width: 34%; height: 16px; background: rgba(219, 222, 225, .1); }
+#auth .pa-form > u { height: 40px; margin: 8px 0 28px; background: #0f1013; }
+#auth .pa-form > b { height: 44px; margin-top: 24px; background: #4b8bff; opacity: .55; }
+/* computador: o cartão de verdade fica centralizado, então o daqui tem a mesma altura (medida a 1350×940) e o título não
+   pula quando ele monta. scripts/abertura-auth-test.mjs confere; ao mudar os campos da tela de entrar, atualize aqui */
+@media (min-width: 561px) { html.preauth #auth .pa-card { min-height: 547px; } html.preauth-inv #auth .pa-card { min-height: 711px; } html.preauth-conv #auth .pa-card { min-height: 776px; } }
+@media (max-width: 560px) {
+  html.preauth #auth { padding: 0; align-items: stretch; background: #0b0d11; }
+  #auth .pa-brand { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
+  #auth .pa-card { width: 100%; min-height: 100%; border-radius: 0; padding: calc(88px + env(safe-area-inset-top)) 20px 32px; background: #0e1015; box-shadow: none; }
+  #auth .pa-form > u, #auth .pa-form > b { height: 48px; }
+}
 </style>
 </head>
 <body>
-<!-- esqueleto do app enquanto o JavaScript carrega (só para quem já está logado); some quando o app fica pronto -->
-<script>try { if (localStorage.getItem('lc_token')) document.documentElement.classList.add('boot') } catch (e) { }</script>
+<!-- esqueleto do app enquanto o JavaScript carrega (só para quem já está logado); some quando o app fica pronto. Sem conta
+     logada: a tela de entrar que já vem no #auth (abaixo); por um convite (/invite/…, /convite/…), já a de criar conta,
+     como decide o app.js -->
+<script>try { var d = document.documentElement; if (localStorage.getItem('lc_token')) d.classList.add('boot'); else { d.classList.add('preauth'); var m = /^\/(invite|convite)\//.exec(location.pathname); if (m) d.classList.add('preauth-reg', m[1] === 'invite' ? 'preauth-inv' : 'preauth-conv'); } } catch (e) { }</script>
 <div id="boot" aria-hidden="true">
   <div class="bt-tab"></div>
   <div class="bt-rail"><i></i><i></i><b></b><b></b><i></i></div>
@@ -68,6 +95,8 @@ html.boot #boot { display: flex; } #boot, #boot * { box-sizing: border-box; } /*
   </div><i class="bt-comp"></i></div>
   <div class="bt-mem"><b></b><u></u><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><u></u><p><i></i><em></em></p></div>
 </div>
+<div id="auth" class="hidden"><div class="pa-brand"><img src="/icons/icon-192.png" alt="" width="38" height="38"><span>Resenha</span></div><div class="pa-card"><form class="pa-form"><h1>Entrar no Resenha</h1><p>Sua turma está te esperando.</p><i></i><u></u><i></i><u></u><b></b></form></div></div>
+<script>try { var d = document.documentElement, a = document.getElementById('auth'); if (d.classList.contains('preauth')) { a.classList.remove('hidden'); a.setAttribute('data-pre', '1'); if (d.classList.contains('preauth-reg')) { a.querySelector('h1').textContent = 'Criar uma conta'; a.querySelector('.pa-form > p').textContent = 'Junte-se ao servidor dos seus amigos.'; } } } catch (e) { }</script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/extra.css">
 <link rel="stylesheet" href="/extra2.css">
@@ -78,7 +107,6 @@ html.boot #boot { display: flex; } #boot, #boot * { box-sizing: border-box; } /*
 <link rel="stylesheet" href="/v2.css">
 <link rel="stylesheet" href="/mobile.css">
 <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
-<div id="auth" class="hidden"></div>
 <div id="app" class="hidden"></div>
 <div id="layer"></div>
 <script type="module" src="/app.js"></script>
