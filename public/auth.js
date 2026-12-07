@@ -94,7 +94,14 @@ export function renderAuth(root, mode, o) {
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
   const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
   const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true' });
-  const dn = h('input', { maxLength: 32, autocomplete: 'nickname' }), p2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  const dn = h('input', { maxLength: 32, autocomplete: 'nickname' });
+  // olho de mostrar a senha, no lugar do "Confirmar senha" (um campo a mais no cadastro; auditoria de UX, item 7)
+  const eye = h('button.auth-eye', { type: 'button', 'aria-label': 'Mostrar senha', 'aria-pressed': 'false', title: 'Mostrar senha', onclick: () => {
+    const show = p.type === 'password'; p.type = show ? 'text' : 'password';
+    eye.title = show ? 'Esconder senha' : 'Mostrar senha'; eye.setAttribute('aria-label', eye.title); eye.setAttribute('aria-pressed', String(show));
+    eye.replaceChildren(icon(show ? 'eyeoff' : 'eye', 20)); p.focus();
+  } }, icon('eye', 20));
+  const pw = h('div.auth-pw', p, eye);
   // código de convite (server/signup.js): o campo aparece quando o servidor só aceita conta com convite, ou quando a
   // pessoa chegou por um link /convite/<código> (já preenchido)
   const code = h('input.auth-code', { maxLength: 32, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', value: o.signupCode || '', placeholder: 'Ex.: K7QF2M9XPA' });
@@ -117,11 +124,12 @@ export function renderAuth(root, mode, o) {
     if (!u.value.trim()) { err.textContent = 'Digite seu nome de usuário'; return u.focus(); }
     if (!p.value) { err.textContent = 'Digite a senha'; return p.focus(); }
     if (!login && p.value.length < 8) { err.textContent = 'Senha muito curta (mínimo 8 caracteres)'; return p.focus(); }
-    if (!login && p.value !== p2.value) { err.textContent = 'As senhas não coincidem'; return p2.focus(); }
     if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; return code.focus(); }
     go.disabled = true;
     try {
       const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) });
+      // convite com servidor: o app abre direto nele, na sala onde a turma está (public/gateway.js, signupRoom)
+      if (!login && r.guild_id) try { sessionStorage.setItem('lc_after_signup', r.guild_id); } catch { /* sem armazenamento: abre no início */ }
       // conta nova: os códigos de recuperação aparecem uma vez, antes de entrar (public/recovery.js). Testes automáticos
       // não ganham a janela no meio (como o tour do celular, mobile.js), a não ser que peçam (scripts/recuperacao-ui-test.mjs)
       if (!login && r.recovery_codes?.length && (!navigator.webdriver || window.__forceRecovery)) await showRecoveryCodes(r.recovery_codes, u.value.trim());
@@ -137,8 +145,7 @@ export function renderAuth(root, mode, o) {
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
     req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
-    req('Senha', p, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
-    !login && req('Confirmar senha', p2),
+    req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
     err, go,
     // QR Code: um botão discreto que troca o cartão pela tela do QR (antes ele ocupava meia tela até para quem nem tem conta)
@@ -154,7 +161,7 @@ export function renderAuth(root, mode, o) {
     h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),
     card);
   // tecla Enter do teclado do celular: "Seguinte" nos campos do meio e "Ir" no último (que envia)
-  const fields = () => [u, !login && dn, p, !login && p2, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
+  const fields = () => [u, !login && dn, p, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
   const hints = () => fields().forEach((f, i, a) => f.setAttribute('enterkeyhint', i === a.length - 1 ? 'go' : 'next'));
   hints();
   form.addEventListener('keydown', (e) => {

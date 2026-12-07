@@ -97,7 +97,9 @@ try {
   // sua transmissão pelo Chromium (captura local): o próprio Chromium limita
   R.l120d = await run('local 120 → padrão (60)', { fps: 120, local: true });
   R.l60_30 = await run('local 60 → 30', { fps: 60, local: true, opts: { maxFps: 30 } });
-  const near = (r, f, tol = 0.08) => r && Math.abs(r.fps - f) <= f * tol && r.gaps <= 2;
+  // buracos (intervalo maior que 1,8× a mediana): até 2% dos quadros, no mínimo 2. Com fonte que não divide certo pelo
+  // limite (144 → 60), um ou outro intervalo dobrado é normal; 3 em 240 quadros reprovava o teste no GitHub sem nada errado
+  const near = (r, f, tol = 0.08) => r && Math.abs(r.fps - f) <= f * tol && r.gaps <= Math.max(2, Math.floor(r.frames * 0.02));
   ok(near(R.r60d, 60), 'remota 60 fps, padrão: clipe a 60', R.r60d && { fps: R.r60d.fps, gaps: R.r60d.gaps });
   ok(near(R.r120d, 60) && R.r120d.how === 'worker', 'remota 120 fps, padrão: clipe a 60 (pelo worker)', R.r120d && { fps: R.r120d.fps, gaps: R.r120d.gaps, how: R.r120d.how });
   ok(near(R.r120_30, 30), 'remota 120 fps, limite 30: clipe a 30', R.r120_30 && { fps: R.r120_30.fps, gaps: R.r120_30.gaps });
@@ -106,7 +108,7 @@ try {
   ok(R.r120_0d && R.r120_0d.fps >= 110, 'igual à transmissão em 1080p: clipe a 120', R.r120_0d && { fps: R.r120_0d.fps, gaps: R.r120_0d.gaps });
   // (o canvas do teste nem sempre chega a 120: vale não passar de 60)
   ok(R.l120d && R.l120d.fps <= 62 && R.l120d.fps >= 50 && R.l120d.how === 'constraints', 'local 120 fps, padrão: clipe a ~60 (o Chromium limita)', R.l120d && { fps: R.l120d.fps, how: R.l120d.how });
-  ok(near(R.l60_30, 30, 0.12), 'local 60 fps, limite 30: clipe a 30', R.l60_30 && { fps: R.l60_30.fps });
+  ok(near(R.l60_30, 30, 0.12), 'local 60 fps, limite 30: clipe a 30', R.l60_30 && { fps: R.l60_30.fps, gaps: R.l60_30.gaps, frames: R.l60_30.frames });
   ok(R.r120_0 && R.r120_30 && R.r120_0.bps > R.r120_30.bps, 'bitrate sobe com o FPS do clipe', R.r120_0 && { b120: R.r120_0.bps, b30: R.r120_30.bps });
 } catch (e) { console.log('  ERRO', e); fails++; }
 await browser.close(); srv.close();

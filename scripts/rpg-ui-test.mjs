@@ -326,8 +326,11 @@ try {
   await click(pa, '.modal .mf .btn', /^Trocar$/); await sleep(600);
   const opCard = await pb.evaluate(() => [...document.querySelectorAll('.rpg-card')].find(x => /Bruk/.test(x.innerText))?.querySelector('.rpg-attrs')?.innerText.replace(/\s+/g, ' '));
   ok(/AGI/.test(opCard) && /PRE/.test(opCard) && !/CAR/.test(opCard), 'Ordem Paranormal: a ficha passa a ter AGI, FOR, INT, PRE, VIG', opCard);
-  await click(pb, '.rpg-card .rpg-attr', /PRE/); await sleep(600);
-  ok(/d20kh1|d20kl1/.test(await pa.evaluate(() => document.querySelector('.rpg-result')?.innerText || '')), 'teste de atributo do sistema: tantos d20 quanto o atributo');
+  // espera a rolagem chegar à mestra (até 6 s) em vez de 600 ms fixos: no GitHub, às vezes ainda mostrava a anterior.
+  // O cartão pode estar sendo redesenhado pela troca de sistema: clica de novo se o resultado não vier
+  const preRoll = async () => { const c = await click(pb, '.rpg-card .rpg-attr', /PRE/); const got = await pa.waitForFunction(() => { const t = document.querySelector('.rpg-result')?.innerText || ''; return /PRE/.test(t) && /d20k[hl]1/.test(t); }, { timeout: 3000 }).then(() => true, () => false); return { c, got }; };
+  let pre = await preRoll(); if (!pre.got) pre = await preRoll();
+  ok(pre.got, 'teste de atributo do sistema: tantos d20 quanto o atributo', { clicou: pre.c, resultado: await pa.evaluate(() => document.querySelector('.rpg-result')?.innerText.replace(/\s+/g, ' ').slice(0, 160)) });
   await click(pa, '.rpg-player-h .btn', /Editar atributos/); await sleep(300);
   await pa.evaluate(() => { const m = [...document.querySelectorAll('.modal')].at(-1), r = m.querySelector('.rpg-aedit-row'), [k, n] = r.querySelectorAll('input'); k.value = 'DES'; n.value = 'Destreza'; });
   await click(pa, '.modal .btn', /Adicionar atributo/);

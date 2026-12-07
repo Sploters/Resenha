@@ -16,7 +16,7 @@ try {
   const p = await (await browser.createBrowserContext()).newPage(); await p.setViewport({ width: 1280, height: 800 });
   await p.evaluateOnNewDocument(() => { window.__forceRecovery = true; });
   await p.goto(BASE); await p.waitForSelector('#auth .auth-newbtn'); await p.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
-  const ins = await p.$$('#auth form input'); await ins[0].type('rafa'); await ins[2].type(PW); await ins[3].type(PW);
+  const ins = await p.$$('#auth form input'); await ins[0].type('rafa'); await ins[2].type(PW);
   await p.click('#auth .auth-go');
   const shown = await p.waitForFunction(() => document.querySelectorAll('.rc-grid li').length === 8, { timeout: 8000 }).then(() => true, () => false);
   ok(shown, 'criar a conta mostra os 8 códigos');

@@ -51,7 +51,7 @@ export function mountAuth(app, d) {
     uxSignup(id); // telemetria: começa a "turma" do dia (funil do usuário novo e retenção), sem guardar quem
     // códigos de recuperação (server/recovery.js): mostrados uma vez, logo depois de criar a conta (public/recovery.js)
     const recovery_codes = createRecoveryCodes(run, id);
-    res.json({ token, recovery_codes });
+    res.json({ token, recovery_codes, ...(inv.guild_id ? { guild_id: inv.guild_id } : {}) }); // guild_id: o app abre direto nesse servidor (public/gateway.js)
   }));
   // aparelho conhecido (server/accounts.js): depois de entrar, o navegador pede um código do aparelho (POST /api/login-device,
   // guardado no próprio navegador) e manda junto no login. No banco fica só o hash. Vale só para a conta de quem pediu e

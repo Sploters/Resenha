@@ -1,10 +1,11 @@
 /* ---------- Temas ---------- */
 :root[data-theme="darker"] { --bg-user: #000; --bg-input: #15161a; --bg-tert: #000; --bg-sec: #0a0a0c; --bg-pri: #050507; --bg-mod-hover: #14151a; --bg-mod-sel: #1d1f26; --bg-float: #000; --divider: #1c1d22; --scroll: #22232a; }
-:root[data-theme="midnight"] { --bg-user: #0f1424; --bg-input: #1c2440; --bg-tert: #0b0f1d; --bg-sec: #121a30; --bg-pri: #172038; --bg-mod-hover: #1d2848; --bg-mod-sel: #26335c; --bg-float: #070a14; --divider: #2a355a; --scroll: #0b0f1d; --text-muted: #8c9bc2; }
+:root[data-theme="midnight"] { --bg-user: #0f1424; --bg-input: #1c2440; --bg-tert: #0b0f1d; --bg-sec: #121a30; --bg-pri: #172038; --bg-mod-hover: #1d2848; --bg-mod-sel: #26335c; --bg-float: #070a14; --divider: #2a355a; --scroll: #0b0f1d; --text-muted: #97a5c9; }
 :root[data-theme="light"] {
   --bg-user: #ebedef; --bg-input: #e3e5e8; --bg-tert: #e3e5e8; --bg-sec: #f2f3f5; --bg-pri: #ffffff; --bg-mod-hover: #ebedef; --bg-mod-sel: #d7d9dc; --bg-float: #ffffff;
   --text: #2e3338; --text-muted: #5c5e66; --text-strong: #060607; --header: #060607; --interactive: #4e5058; --interactive-hover: #060607; --divider: #d7d9dc; --scroll: #c1c3c7;
   --mention-bg: rgba(88,101,242,.15); --mention-text: #3c45a5; --link: #0067e0;
+  --green-text: #1a7f45; --red-text: #d0262c; --control-border: #7a7e86; /* contraste no fundo branco (style.css) */
 }
 :root[data-theme="light"] .msg:hover { background: rgba(6, 6, 7, .03); }
 :root[data-theme="light"] .toolbar { background: #fff; }
@@ -26,7 +27,7 @@ body { background: var(--bg-tert); }
 
 /* ---------- Mensagens ---------- */
 .msg.system { display: flex; align-items: center; gap: 10px; padding: 4px 16px 4px 28px; color: var(--text-muted); min-height: 28px; flex-wrap: wrap; }
-.msg.system .arrow { color: var(--green); font-weight: 700; } .msg.system .ts { font-size: 12px; } .msg.system .wave { min-height: 24px; padding: 0 10px; font-size: 13px; display: none; } .msg.system:hover .wave { display: inline-block; }
+.msg.system .arrow { color: var(--green-text); font-weight: 700; } .msg.system .ts { font-size: 12px; } .msg.system .wave { min-height: 24px; padding: 0 10px; font-size: 13px; display: none; } .msg.system:hover .wave { display: inline-block; }
 .cemoji { height: 1.375em; width: auto; vertical-align: -0.3em; object-fit: contain; } .emoji-big .cemoji { height: 2.6rem; }
 .react .cemoji { height: 16px; }
 #call-banner { position: fixed; top: 16px; right: 16px; z-index: 250; width: 360px; max-width: 94vw; background: var(--bg-float); border: 1px solid var(--divider); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: pop .25s; }

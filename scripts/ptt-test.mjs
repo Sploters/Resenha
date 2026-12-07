@@ -31,7 +31,7 @@ try {
   await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await sleep(200);
   const ins = await page.$$('#auth input');
-  await ins[0].type('ana'); await ins[2].type('Teste.senha-123'); await ins[3].type('Teste.senha-123');
+  await ins[0].type('ana'); await ins[2].type('Teste.senha-123');
   await page.click('#auth .btn'); await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
   const tok = await page.evaluate(() => localStorage.lc_token);
   const g = await fetch(BASE + '/api/guilds', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ name: 'PTT' }) }).then(r => r.json());

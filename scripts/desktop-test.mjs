@@ -37,7 +37,7 @@ try {
   ok(st.closeToTray === true && st.server === 'http://localhost:3222', 'configurações persistidas');
   // registra um usuário e confere a página "Aplicativo" nas configurações
   await app2.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
-  await sleep(200); await app2.$$('#auth input'); await app2.bringToFront(); await app2.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'desk'; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; }); await app2.click('#auth .btn');
+  await sleep(200); await app2.$$('#auth input'); await app2.bringToFront(); await app2.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'desk'; i[2].value = 'Teste.senha-123'; }); await app2.click('#auth .btn');
   // códigos de recuperação (public/recovery.js): no Electron o navigator.webdriver não vem ligado, então o aviso aparece
   // antes de entrar; "Já guardei" fecha
   await app2.waitForSelector('#rail .rail-wrap, .rc-grid', { timeout: 8000 });
