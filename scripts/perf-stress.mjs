@@ -12,14 +12,14 @@ const PORT = 3262, BASE = `http://localhost:${PORT}`, LABEL = process.argv[2] ||
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 fs.rmSync('.testdata20', { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata20', RTC_PORT: '41060', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata20', RTC_PORT: '41060', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let srvErr = ''; srv.stderr.on('data', d => { srvErr += d; });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
 
 // CPU (s) de uma árvore de processos (navegador + filhos), por /proc
-const tree = (root) => { const out = execFileSync('ps', ['-o', 'pid=,ppid=', '-A']).toString().trim().split('\n').map(l => l.trim().split(/\s+/).map(Number)); const k = new Set([root]); for (let i = 0; i < 4; i++) for (const [p, pp] of out) if (k.has(pp)) k.add(p); return k; };
+const tree = (root) => { const out = execFileSync('ps', ['-o', 'pid=,ppid=', '-A'], { windowsHide: true }).toString().trim().split('\n').map(l => l.trim().split(/\s+/).map(Number)); const k = new Set([root]); for (let i = 0; i < 4; i++) for (const [p, pp] of out) if (k.has(pp)) k.add(p); return k; };
 const ticks = (root) => { let t = 0; for (const pid of tree(root)) { try { const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' '); t += +f[11] + +f[12]; } catch { } } return t / 100; };
 const rssMB = (root) => { let r = 0; for (const pid of tree(root)) { try { r += +fs.readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1] * 4096; } catch { } } return Math.round(r / 1048576); };
 

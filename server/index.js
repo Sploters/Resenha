@@ -1591,7 +1591,7 @@ function loadTls() {
     for (const bin of bins) {
       if (bin !== 'openssl' && !fs.existsSync(bin)) continue;
       try {
-        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { stdio: 'ignore' });
+        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { windowsHide: true, stdio: 'ignore' });
         console.log('  Certificado HTTPS autoassinado gerado em', DATA_DIR);
         done = true; break;
       } catch { /* tenta o próximo */ }

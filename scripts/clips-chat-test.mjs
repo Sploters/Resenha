@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 let srv;
-const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; srv.stdout.on('data', d => (out += d)); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } } return () => out; };
+const start = async () => { srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; srv.stdout.on('data', d => (out += d)); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } } return () => out; };
 const call = (tok, m, p, b, raw) => fetch(BASE + '/api' + p, { method: m, headers: { ...(raw ? { 'content-type': 'video/webm' } : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw || (b ? JSON.stringify(b) : undefined) }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 let browser; const R = {};
 try {

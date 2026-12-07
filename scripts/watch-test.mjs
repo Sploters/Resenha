@@ -21,7 +21,7 @@ const until = async (fn, ms = 10000, step = 200) => { const t = Date.now(); let 
 
 // vídeos de teste (contador na imagem, tom no áudio)
 rmRetry(DATA); fs.mkdirSync(path.join(MEDIA, 'v'), { recursive: true });
-const vid = (id, secs, hz) => { const f = path.join(MEDIA, 'v', id + '.webm'); if (fs.existsSync(f)) return; execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=25:duration=${secs}`, '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${secs}`, '-c:v', 'libvpx', '-b:v', '400k', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libvorbis', '-shortest', f]); };
+const vid = (id, secs, hz) => { const f = path.join(MEDIA, 'v', id + '.webm'); if (fs.existsSync(f)) return; execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=25:duration=${secs}`, '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=${secs}`, '-c:v', 'libvpx', '-b:v', '400k', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libvorbis', '-shortest', f], { windowsHide: true }); };
 const IDS = { long: 'LONGvideo01', two: 'SECONDvid02', short: 'SHORTclip03', four: 'FOURTHvid04', rt: 'EMBEDOFFrt5' };
 vid(IDS.long, 120, 440); vid(IDS.two, 90, 660); vid(IDS.short, 4, 880); vid(IDS.four, 60, 550);
 const TITLES = { [IDS.long]: 'Gatos fazendo coisas (2 min)', [IDS.two]: 'Melhores lances da rodada', [IDS.short]: 'Clipe curtinho', [IDS.four]: 'Trailer do filme', [IDS.rt]: 'Vídeo que bloqueia incorporação', BLOCKEDvid9: 'Bloqueado pelo dono' };
@@ -42,7 +42,7 @@ const media = http.createServer((req, res) => {
 });
 await new Promise(r => media.listen(0, '127.0.0.1', r));
 const MB = `http://127.0.0.1:${media.address().port}`;
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41095', RTC_IPS: '127.0.0.1', YOUTUBE_API_KEY: 'teste', WATCH_YT_API: MB + '/yt', CSP_EXTRA: MB, WATCH_HOST_GRACE_MS: '4000', WATCH_EMPTY_GRACE_MS: '30000' }, stdio: ['ignore', 'ignore', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41095', RTC_IPS: '127.0.0.1', YOUTUBE_API_KEY: 'teste', WATCH_YT_API: MB + '/yt', CSP_EXTRA: MB, WATCH_HOST_GRACE_MS: '4000', WATCH_EMPTY_GRACE_MS: '30000' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let srvErr = ''; srv.stderr.on('data', d => (srvErr += d));
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());

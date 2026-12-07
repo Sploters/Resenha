@@ -61,7 +61,7 @@ if (process.argv[2] === 'worker') {
   const pid = +(process.env.SERVER_PID || 0);
   const cpu = () => { try { const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' '); return (+f[11] + +f[12]) / 100; } catch { return null; } };
   const rss = () => { try { return Math.round(+fs.readFileSync(`/proc/${pid}/status`, 'utf8').match(/VmRSS:\s+(\d+)/)[1] / 1024); } catch { return null; } };
-  const ws = Array.from({ length: WORKERS }, (_, w) => fork(new URL(import.meta.url).pathname, ['worker', w, WORKERS]));
+  const ws = Array.from({ length: WORKERS }, (_, w) => fork(new URL(import.meta.url).pathname, ['worker', w, WORKERS], { windowsHide: true }));
   const all = { ready: [], http: {}, entrega: [], erros: 0, wsFail: 0, recebidas: 0, frames: 0, bytes: 0 };
   let phase = 0, phaseT = 0, lastCpu = cpu(), t = 0;
   const setTarget = (n) => { ws.forEach((w, i) => w.send({ target: Math.floor(n / WORKERS) + (i < n % WORKERS ? 1 : 0) })); };

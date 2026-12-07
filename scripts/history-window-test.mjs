@@ -10,9 +10,9 @@ const PORT = 3334, BASE = `http://localhost:${PORT}`, DIR = process.env.DATA_DIR
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
-if (!fs.existsSync(DIR + '/load.json')) execFileSync(process.execPath, ['scripts/load/seed.mjs', '300'], { env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' });
+if (!fs.existsSync(DIR + '/load.json')) execFileSync(process.execPath, ['scripts/load/seed.mjs', '300'], { windowsHide: true, env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' });
 const meta = JSON.parse(fs.readFileSync(DIR + '/load.json', 'utf8')), CID = meta.channels[3];
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 // a lista inteira do canal, do servidor (para conferir ordem e buracos)

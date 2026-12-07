@@ -11,9 +11,9 @@ import fs from 'node:fs';
 const PORT = 3330, BASE = `http://localhost:${PORT}`, DIR = process.env.DATA_DIR || './.testdata-css', LABEL = process.argv[2] || 'atual';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-if (!fs.existsSync(DIR + '/load.json')) { const { execFileSync } = await import('node:child_process'); execFileSync(process.execPath, ['scripts/load/seed.mjs', '300'], { env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' }); }
+if (!fs.existsSync(DIR + '/load.json')) { const { execFileSync } = await import('node:child_process'); execFileSync(process.execPath, ['scripts/load/seed.mjs', '300'], { windowsHide: true, env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' }); }
 const meta = JSON.parse(fs.readFileSync(DIR + '/load.json', 'utf8'));
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json()).catch(() => null);

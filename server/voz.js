@@ -74,7 +74,7 @@ function onMessage(c, m) {
 const WAIT = [1000, 2000, 5000, 10000, 30000];
 function startApp() {
   startedAt = Date.now();
-  const c = child = fork(APP, process.argv.slice(2), { env: { ...process.env, LC_VOZ_IPC: '1', ...(tun ? { LC_TUNNEL_PORT: String(tun.port), LC_TUNNEL_KEY: tun.key } : {}) }, stdio: 'inherit' });
+  const c = child = fork(APP, process.argv.slice(2), { windowsHide: true, env: { ...process.env, LC_VOZ_IPC: '1', ...(tun ? { LC_TUNNEL_PORT: String(tun.port), LC_TUNNEL_KEY: tun.key } : {}) }, stdio: 'inherit' });
   c.on('message', (m) => onMessage(c, m));
   // sem ouvinte, um erro do filho (não abriu, IPC quebrado) derrubava o processo da voz e todas as chamadas.
   // Se nem abriu (sem pid), não vem 'exit': trata como saída

@@ -27,7 +27,7 @@ ok(pick(candidates('fd7a115ca1e0000000000000df380380 0f 80 00 80 tailscale0'), n
 
 // o vigia grava o arquivo (e só quando muda)
 const SRC = DIR + '/if_inet6', FILE = DIR + '/ipv6'; fs.writeFileSync(SRC, HOST);
-const run = () => execFileSync(process.execPath, ['server/ipv6watch.js'], { env: { ...process.env, IF_INET6: SRC, RTC_IP6_FILE: FILE, IP6_ONCE: '1' } }).toString();
+const run = () => execFileSync(process.execPath, ['server/ipv6watch.js'], { windowsHide: true, env: { ...process.env, IF_INET6: SRC, RTC_IP6_FILE: FILE, IP6_ONCE: '1' } }).toString();
 ok(/-> 2804:53c4:0:3ac0:487c:dd18:168f:d67b/.test(run()) && fs.readFileSync(FILE, 'utf8').trim() === '2804:53c4:0:3ac0:487c:dd18:168f:d67b', 'vigia gravou o arquivo');
 ok(run() === '', 'sem mudança: não regrava');
 

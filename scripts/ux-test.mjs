@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 const PORT = 3241, BASE = `http://localhost:${PORT}`, DATA = './.testdata-ux';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, LC_ADMIN: '' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, LC_ADMIN: '' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -281,7 +281,7 @@ try {
   if (process.env.SHOTS) { const y = await A.evaluate(() => { const c = [...document.querySelectorAll('.ux-card')].find(x => x.querySelector('h3')?.textContent === 'Qualidade técnica das chamadas'); c.scrollIntoView(); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: Math.min(r.height, 980) }; }); await A.screenshot({ path: process.env.SHOTS + '/ux-qualidade.png', clip: y }); }
   // chave geral no servidor: UX_TELEMETRY=0
   { const P3 = 3243, B3 = `http://localhost:${P3}`, D3 = './.testdata-ux-off'; fs.rmSync(D3, { recursive: true, force: true });
-    const s3 = spawn('node', ['server/index.js'], { env: { ...process.env, PORT: P3, HTTPS: '0', DATA_DIR: D3, UX_TELEMETRY: '0' }, stdio: 'ignore' });
+    const s3 = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: P3, HTTPS: '0', DATA_DIR: D3, UX_TELEMETRY: '0' }, stdio: 'ignore' });
     for (let i = 0; i < 50; i++) { try { await fetch(B3 + '/api/server-info'); break; } catch { await sleep(200); } }
     const t3 = (await fetch(B3 + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'zeca', password: 'Teste.senha-123' }) }).then(r => r.json())).token;
     const post = await fetch(B3 + '/api/ux', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t3 }, body: JSON.stringify({ events: [{ e: 'games_open', d: '', n: 1 }] }) }).then(r => r.json());

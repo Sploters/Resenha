@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
 const MIN_MS = 2000, GRACE_MS = 1000;
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC_PORT), RTC_IPS: '127.0.0.1',
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC_PORT), RTC_IPS: '127.0.0.1',
   HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101', VOICE_SESSION_MIN_MS: String(MIN_MS), VOICE_SESSION_GRACE_MS: String(GRACE_MS) }, stdio: 'ignore' });
 const kill = () => { try { srv.kill(); } catch { } };
 process.on('exit', kill);

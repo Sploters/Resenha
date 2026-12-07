@@ -12,7 +12,7 @@ const PORT = 3416, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musics
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
-for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)]);
+for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)], { windowsHide: true });
 // "trava": manda só o começo do arquivo e segura a conexão aberta, sem mandar mais nada
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, 'a.webm'); const all = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'audio/webm', 'content-length': all.length }); res.write(all.subarray(0, Math.floor(all.length * 0.15))); });
 await new Promise(r => media.listen(0, '127.0.0.1', r));
@@ -32,12 +32,12 @@ setTimeout(() => {
   else { const k = a[a.length - 1]; console.log(JSON.stringify(e(k, 'Faixa', true))); }
 }, 50);
 `); fs.chmodSync(FAKE, 0o755);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41398', MUSIC_STALL_MS: '3000', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41398', MUSIC_STALL_MS: '3000', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
-const ffLeft = () => { try { return execFileSync('pgrep', ['-f', `127.0.0.1:${media.address().port}`]).toString().trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+const ffLeft = () => { try { return execFileSync('pgrep', ['-f', `127.0.0.1:${media.address().port}`], { windowsHide: true }).toString().trim().split('\n').filter(Boolean).length; } catch { return 0; } };
 try {
   const tok = (await call('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' })).token;
   const g = await call(tok, 'POST', '/guilds', { name: 'Som' });
@@ -57,7 +57,7 @@ try {
   const tries = (log.match(/nada do ffmpeg/g) || []).length;
   ok(tries >= 2, 'retomou do ponto antes de desistir', { vezes: tries });
   ws.send(JSON.stringify({ t: 'MUSIC', d: { op: 'stop', rid: 2 } })); await sleep(800); // a próxima da fila (B, também travada) já tocava
-  ok(ffLeft() === 0, 'parar não deixa ffmpeg sobrando', ffLeft() && execFileSync('ps', ['-eo', 'pid,ppid,stat,args']).toString().split('\n').filter(l => l.includes(String(media.address().port))));
+  ok(ffLeft() === 0, 'parar não deixa ffmpeg sobrando', ffLeft() && execFileSync('ps', ['-eo', 'pid,ppid,stat,args'], { windowsHide: true }).toString().split('\n').filter(l => l.includes(String(media.address().port))));
   ws.close();
 } catch (e) { console.log('  FAIL', e.message); fails++; }
 media.closeAllConnections?.(); media.close();

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata-signup';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, TRUST_PROXY_FROM: '127.0.0.1,::1' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, TRUST_PROXY_FROM: '127.0.0.1,::1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (tok, m, p, b) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
 const reg = (n, code) => call('', 'POST', '/register', { username: n, password: 'Teste.senha-123', ...(code !== undefined ? { code } : {}) });

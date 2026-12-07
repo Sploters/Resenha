@@ -11,7 +11,7 @@ const CPU = +(process.env.CPU || 6), LABEL = process.argv[2] || 'atual';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const meta = JSON.parse(fs.readFileSync(DIR + '/load.json', 'utf8'));
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const R = { label: LABEL, cpuThrottle: CPU, members: meta.n };
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });

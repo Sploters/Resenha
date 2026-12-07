@@ -41,7 +41,7 @@ const cpuTree = (root) => tree(root).reduce((n, p) => n + cpuOf(p), 0);
 let srv = null, srvLog = '';
 async function startServer(workers) {
   srvLog = '';
-  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41200', RTC_EXTRA_PORT: '41211', RTC_IPS: '127.0.0.1', SFU_WORKERS: String(workers), UX_TELEMETRY: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41200', RTC_EXTRA_PORT: '41211', RTC_IPS: '127.0.0.1', SFU_WORKERS: String(workers), UX_TELEMETRY: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', d => { srvLog += d; }); srv.stderr.on('data', d => { srvLog += d; });
   for (let i = 0; i < 200; i++) { try { if ((await fetch(BASE + '/api/server-info')).ok) return; } catch { } await sleep(150); }
   throw new Error('servidor não subiu:\n' + srvLog);
@@ -128,7 +128,7 @@ const PEER_CODE = () => {
 const results = { host: { cpus: os.cpus().length, model: os.cpus()[0]?.model, memGB: Math.round(os.totalmem() / 2 ** 30) }, at: new Date().toISOString(), scenarios: [] };
 fs.mkdirSync(OUT.replace(/[^/]+$/, '') || '.', { recursive: true });
 console.log(`preparando ${NEED} contas e ${ROOMS} salas em ${DATA}…`);
-execFileSync(process.execPath, ['scripts/load/seed.mjs', String(NEED)], { env: { ...process.env, DATA_DIR: DATA }, stdio: 'ignore' });
+execFileSync(process.execPath, ['scripts/load/seed.mjs', String(NEED)], { windowsHide: true, env: { ...process.env, DATA_DIR: DATA }, stdio: 'ignore' });
 const seed = JSON.parse(fs.readFileSync(DATA + '/load.json', 'utf8'));
 await startServer(1);
 const rooms = [];

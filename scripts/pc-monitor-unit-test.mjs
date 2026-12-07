@@ -35,14 +35,14 @@ const env = { ...process.env, MONITOR_MS: '150' };
 const st = () => { try { return JSON.parse(fs.readFileSync(STATUS, 'utf8')); } catch { return {}; } };
 const ate = async (f, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { try { if (f(st())) return true; } catch { } await sleep(100); } return false; };
 const ev = (s, evento, alvo) => (s.eventos || []).find(e => e.evento === evento && e.alvo === alvo);
-const garantir = () => spawnSync(process.execPath, ['deploy/pc/monitor.mjs', '--config', CFG, '--garantir'], { cwd: ROOT, encoding: 'utf8', env, timeout: 20000 }).stdout || '';
+const garantir = () => spawnSync(process.execPath, ['deploy/pc/monitor.mjs', '--config', CFG, '--garantir'], { windowsHide: true, cwd: ROOT, encoding: 'utf8', env, timeout: 20000 }).stdout || '';
 const pids = [];
 try {
   config({ url: base + '/hook', segredo: 's3cr3t' });
   fs.mkdirSync(DEST, { recursive: true });
   const bk = new Date(Date.now() - 3600e3).toISOString();
   fs.writeFileSync(path.join(DEST, 'estado.json'), JSON.stringify({ ultimoOk: bk, ultimo: { quando: bk, ok: true, restauracao: { contas: 25 } } }));
-  const mon = spawn(process.execPath, ['deploy/pc/monitor.mjs', '--config', CFG], { cwd: ROOT, env, stdio: 'ignore' });
+  const mon = spawn(process.execPath, ['deploy/pc/monitor.mjs', '--config', CFG], { windowsHide: true, cwd: ROOT, env, stdio: 'ignore' });
   pids.push(mon.pid);
 
   ok(await ate(s => s.alvos.a.estado === 'no ar' && s.alvos.b.estado === 'no ar'), 'os dois endereços no ar', st());

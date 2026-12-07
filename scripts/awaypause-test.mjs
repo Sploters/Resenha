@@ -11,14 +11,14 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux6
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
-execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=10', '-t', '1', DIR + '/a.gif']);
-execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '3', '-c:v', 'libvpx', '-c:a', 'libopus', DIR + '/v.webm']);
+execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=10', '-t', '1', DIR + '/a.gif'], { windowsHide: true });
+execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=15', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '3', '-c:v', 'libvpx', '-c:a', 'libopus', DIR + '/v.webm'], { windowsHide: true });
 const mock = http.createServer((req, res) => {
   const f = DIR + '/' + new URL(req.url, 'http://x').pathname.split('/').pop();
   if (!/\.(gif|webm)$/.test(f) || !fs.existsSync(f)) { res.statusCode = 404; return res.end(); }
   res.writeHead(200, { 'content-type': f.endsWith('.gif') ? 'image/gif' : 'video/webm', 'access-control-allow-origin': '*' }); res.end(fs.readFileSync(f));
 }).listen(MOCK);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR + '/data', RTC: '0' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR + '/data', RTC: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); mock.close(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return { status: r.status }; } });

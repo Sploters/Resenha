@@ -26,7 +26,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-smoke-')), overFile = path
 fs.writeFileSync(overFile, '0');
 let note = null;
 if (audio) {
-  const p = spawn(audio, ['--serve'], { env: { ...process.env, LC_OVER_TEST: overFile }, stdio: ['pipe', 'pipe', 'ignore'] });
+  const p = spawn(audio, ['--serve'], { windowsHide: true, env: { ...process.env, LC_OVER_TEST: overFile }, stdio: ['pipe', 'pipe', 'ignore'] });
   const replies = new Map(), events = [];
   createInterface({ input: p.stdout }).on('line', (l) => { try { const j = JSON.parse(l); if (j.ev) events.push(j); else replies.get(j.id)?.(j); } catch { } });
   let id = 0;
@@ -43,7 +43,7 @@ if (audio) {
     ok(typeof fse.r?.state === 'string', 'tela cheia (fse): estado do Windows', fse.r);
     if (WIN) {
       // uma janela de verdade: vigia, minimiza e confere o aviso
-      note = spawn('notepad.exe', [], { stdio: 'ignore', detached: false });
+      note = spawn('notepad.exe', [], { windowsHide: false, stdio: 'ignore', detached: false }); // janela de propósito: o teste precisa dela na lista (só no CI do Windows)
       let hw = null; for (let i = 0; i < 40 && !hw; i++) { await sleep(250); hw = ((await ask('windows')).r || []).find(w => w.pid === note.pid)?.hwnd; }
       ok(!!hw, 'achou a janela aberta pelo teste na lista', { pid: note.pid, hwnd: hw });
       if (hw) {
@@ -51,7 +51,7 @@ if (audio) {
         const e1 = await waitEv(e => e.ev === 'over');
         ok(e1 && typeof e1.covered === 'boolean', 'avisa o estado atual da janela', e1);
         events.length = 0;
-        execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'; [U.W]::ShowWindow([System.IntPtr]${hw}, 6) | Out-Null`]);
+        execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'; [U.W]::ShowWindow([System.IntPtr]${hw}, 6) | Out-Null`], { windowsHide: true });
         const e2 = await waitEv(e => e.ev === 'over' && e.covered === true && e.why === 'min');
         ok(!!e2, 'minimizada: avisa "fora da tela" (min)', e2 || events);
         await ask('over', { hwnd: '0' });
@@ -73,7 +73,7 @@ if (WIN) {
   const stream = exe('lc-stream');
   ok(!!stream, 'lc-stream compilado', stream);
   if (stream) {
-    let out = ''; try { out = execFileSync(stream, ['--probe'], { timeout: 20000 }).toString(); } catch (e) { out = String(e.stdout || ''); }
+    let out = ''; try { out = execFileSync(stream, ['--probe'], { windowsHide: true, timeout: 20000 }).toString(); } catch (e) { out = String(e.stdout || ''); }
     const j = (() => { try { return JSON.parse(out.trim().split('\n').pop()); } catch { return null; } })();
     ok(!!j, 'lc-stream --probe responde em JSON (o que a placa e o Windows suportam)', j || out.slice(0, 200));
   }

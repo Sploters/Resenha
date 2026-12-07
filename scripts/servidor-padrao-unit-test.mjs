@@ -440,7 +440,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
       const deploy = (cfgYml) => {
         fs.rmSync(path.join(TMP, 'docker.log'), { force: true }); fs.rmSync(path.join(HOME, '.resenha-deploy'), { recursive: true, force: true }); fs.rmSync(path.join(HOME, 'resenha-tunnel'), { recursive: true, force: true });
         if (cfgYml !== null) { fs.mkdirSync(path.join(HOME, 'resenha-tunnel')); fs.writeFileSync(path.join(HOME, 'resenha-tunnel', 'config.yml'), cfgYml); }
-        const r = spawnSync(BASH, ['-c', 'PATH="$FAKEBIN:$PATH"; export PATH; exec sh "$@"', 'sh', 'deploy/servidor.sh', 'instalar', '192.0.2.1', '1'], { cwd: ROOT, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: sh(HOME), FAKEBIN: sh(BIN), LOGF: sh(path.join(TMP, 'docker.log')), TUNEL: '0' } });
+        const r = spawnSync(BASH, ['-c', 'PATH="$FAKEBIN:$PATH"; export PATH; exec sh "$@"', 'sh', 'deploy/servidor.sh', 'instalar', '192.0.2.1', '1'], { windowsHide: true, cwd: ROOT, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: sh(HOME), FAKEBIN: sh(BIN), LOGF: sh(path.join(TMP, 'docker.log')), TUNEL: '0' } });
         let log = ''; try { log = fs.readFileSync(path.join(TMP, 'docker.log'), 'utf8'); } catch { }
         let voz = ''; try { voz = fs.readFileSync(path.join(HOME, '.resenha-deploy', 'rodando-voz'), 'utf8').trim(); } catch { }
         return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), main: log.split('\n').find((l) => / --name resenha /.test(l)) || '', voz };

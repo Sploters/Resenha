@@ -23,7 +23,7 @@ try {
   console.log('fonte (rAF da animação):', await src(), 'fps');
   for (const args of matrix) {
     const s0 = await A.evaluate(() => ({ n: window.__anim.n, t: performance.now() }));
-    const line = execFileSync(EXE, ['--secs', secs, ...args], { encoding: 'utf8' }).trim();
+    const line = execFileSync(EXE, ['--secs', secs, ...args], { windowsHide: true, encoding: 'utf8' }).trim();
     const s1 = await A.evaluate(() => ({ n: window.__anim.n, t: performance.now() }));
     const ls = line.split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean); const r = Object.assign({}, ...ls.map(l => JSON.parse(l))); r.args = args.join(' '); r.sourceFps = Math.round((s1.n - s0.n) / ((s1.t - s0.t) / 1000) * 10) / 10;
     out.push(r);
