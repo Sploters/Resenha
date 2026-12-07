@@ -44,7 +44,7 @@ Exponha o servidor só pela VPN (Tailscale, Hamachi, Radmin). Suba a VPN **antes
 Cada mudança em `desktop/` ou `native/` na `main` publica uma release no GitHub com `Resenha-Setup-<versão>.exe` e `Resenha-Portable-<versão>.exe`; o servidor também entrega o instalador em `/desktop/download/<instalador>`. No primeiro uso o app pede o endereço do servidor (IP da VPN). Depois ele procura versão nova ao abrir e de hora em hora e oferece "Atualizar agora / Depois", instalando só o que tem a assinatura certa. Repositório privado: o servidor precisa de uma chave somente leitura (`github-token.txt` na pasta de dados ou `GITHUB_TOKEN`). Mais em [docs/ATUALIZACOES-E-RELATORIOS.md](docs/ATUALIZACOES-E-RELATORIOS.md).
 
 ## Dados e cópia de segurança
-Tudo fica na pasta de dados (`DATA_DIR`; no Docker `/data`, no Umbrel `~/resenha-data`): o banco `resenha.db`, os arquivos enviados (`uploads/`), o certificado e as chaves opcionais. Faça cópia dela. O `deploy/umbrel.sh` guarda uma cópia do banco em `~/resenha-backups/` antes de cada troca de container. Lista completa em [docs/INSTALACAO.md](docs/INSTALACAO.md#dados-e-cópia-de-segurança).
+Tudo fica na pasta de dados (`DATA_DIR`; no Docker `/data`, no Umbrel `~/resenha-data`): o banco `resenha.db`, os arquivos enviados (`uploads/`), o certificado e as chaves opcionais. Faça cópia dela. O `deploy/umbrel.sh` guarda uma cópia do banco em `~/resenha-backups/banco/` antes de cada troca de container. Lista completa em [docs/INSTALACAO.md](docs/INSTALACAO.md#dados-e-cópia-de-segurança).
 
 ## Documentação
 - [docs/README.md](docs/README.md): índice de toda a documentação.
