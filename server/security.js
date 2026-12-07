@@ -46,7 +46,17 @@ const isPage = (p) => !/^\/(api|files|gateway)(\/|$)/.test(p) && (p === '/' || p
 
 export function mountSecurity(app, { publicDir }) {
   const mode = (process.env.CSP || 'on').toLowerCase();
-  const csp = mode === 'off' ? null : buildCsp({ publicDir });
+  // recalculada quando o index.html muda: o deploy que só troca a interface (SIGHUP, sem reiniciar o servidor) traz um
+  // index.html novo, e um script inline novo ficava bloqueado pelo hash antigo (a página abria sem a tela de entrar nem o
+  // esqueleto do app até reiniciar). O stat sai só nos pedidos de página, não nos de .js/.css.
+  const indexFile = path.join(publicDir, 'index.html');
+  let cspVal = null, cspKey = null;
+  const csp = () => {
+    if (mode === 'off') return null;
+    let k = ''; try { const s = fs.statSync(indexFile); k = `${s.mtimeMs}:${s.size}:${s.ino}`; } catch { }
+    if (k !== cspKey) { cspVal = buildCsp({ publicDir }); cspKey = k; }
+    return cspVal;
+  };
   const cspHeader = mode === 'report' ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy';
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -54,7 +64,7 @@ export function mountSecurity(app, { publicDir }) {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     if ((req.method === 'GET' || req.method === 'HEAD') && isPage(req.path)) {
       res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-      if (csp) res.setHeader(cspHeader, csp);
+      const c = csp(); if (c) res.setHeader(cspHeader, c);
     }
     next();
   });
