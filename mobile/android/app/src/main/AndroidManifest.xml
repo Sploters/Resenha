@@ -22,6 +22,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- QR de login (public/auth.js): o link https://resenha.io/qr/<código> abre no app, que mostra a confirmação
+                 "Entrar como X no PC?" (public/pwa.js qrLinks). A página /qr/ no Chrome do Android tem "Abrir no app
+                 Resenha" (intent com o pacote). autoVerify: o link abre direto no app quando o servidor publicar o
+                 /.well-known/assetlinks.json com a chave de um APK assinado (o de teste, de debug, não tem chave fixa). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="resenha.io" android:pathPrefix="/qr/" />
+            </intent-filter>
+
         </activity>
 
         <provider

@@ -40,6 +40,26 @@ function initNativeApp() {
     let u; try { u = new URL(a.href, location.href); } catch { return; }
     if ((u.origin !== location.origin || a.target === '_blank' || a.hasAttribute('download')) && openOutside(u.href)) e.preventDefault();
   });
+  qrLinks();
+}
+
+// link de login /qr/<código> deste servidor aberto no app (QR lido pela câmera ou por outro leitor; AndroidManifest.xml):
+// o código vai para a confirmação de sempre (public/gateway.js qrFromLink, evento 'lc-qr'). Chega pelo plugin App do
+// Capacitor: o link que abriu o app (getLaunchUrl) ou o que chegou com ele aberto (appUrlOpen). Cada código conta uma vez
+// por sessão do app: recarregar a página não repete o pedido
+function qrLinks() {
+  const cap = window.Capacitor; if (!cap?.nativePromise) return;
+  const seen = () => { try { return JSON.parse(sessionStorage.getItem('lc_qr_seen') || '[]'); } catch { return []; } };
+  const onUrl = (url) => {
+    let u; try { u = new URL(url); } catch { return; }
+    const m = u.host === location.host && /^\/qr\/([\w-]{20,64})\/?$/.exec(u.pathname); if (!m) return;
+    const s = seen(); if (s.includes(m[1])) return;
+    try { sessionStorage.setItem('lc_qr_seen', JSON.stringify([...s, m[1]].slice(-20))); } catch { /* sem armazenamento */ }
+    if (location.pathname === u.pathname) return; // a página já abriu nesse endereço: o fluxo normal do /qr/ cuida
+    dispatchEvent(new CustomEvent('lc-qr', { detail: m[1] }));
+  };
+  try { cap.nativeCallback?.('App', 'addListener', { eventName: 'appUrlOpen' }, (d) => d?.url && onUrl(d.url)); } catch { /* app sem o plugin App */ }
+  cap.nativePromise('App', 'getLaunchUrl', {}).then((r) => r?.url && onUrl(r.url)).catch(() => { });
 }
 
 let deferred = null, card = null;
