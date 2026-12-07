@@ -1,14 +1,18 @@
 // Roda os testes (scripts/*-test.mjs) um por vez, cada um num processo próprio com tempo limite, e mostra um resumo.
 // Usado pela verificação automática do GitHub (.github/workflows/testes.yml) e à mão:
-//   node scripts/run-tests.mjs                 # todos os da lista (scripts/tests.json)
+//   node scripts/run-tests.mjs                 # todos (scripts/*-test.mjs, menos os "fora" de scripts/tests.json)
 //   node scripts/run-tests.mjs ux privacy      # só os que têm esse pedaço no nome
 //   node scripts/run-tests.mjs --shard 2/4     # a 2ª de 4 partes (para dividir entre máquinas)
 //   node scripts/run-tests.mjs --all           # inclui os marcados como "fora" em tests.json (para descobrir o estado)
+//   node scripts/run-tests.mjs --shard 2/4 --lista  # só mostra quais rodariam, com o tempo de cada um
+// Um teste novo não precisa de linha em arquivo nenhum: o tempo vem de scripts/tests-tempos.json (medido no GitHub e
+// atualizado à parte) ou de `// tempo-ci: N` no próprio teste, ou fica em 60 s (scripts/tempos-testes.mjs)
 // Um por vez porque vários testes usam a mesma porta e o servidor de voz (RTC) na porta padrão.
 // Sai com código 1 se algum falhar. No GitHub, o resumo vai para a página da execução ($GITHUB_STEP_SUMMARY).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { lerTempos, tempoDe } from './tempos-testes.mjs';
 
 const args = process.argv.slice(2), flag = (k) => args.includes(k), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const cfg = JSON.parse(fs.readFileSync(new URL('./tests.json', import.meta.url), 'utf8'));
@@ -21,13 +25,17 @@ if (!flag('--all')) files = files.filter(f => !off[f.replace(/\.mjs$/, '')]);
 if (words.length) files = files.filter(f => words.some(w => f.includes(w)));
 const shard = opt('--shard');
 if (shard) {
-  // divide pelo tempo medido (tests.json → secs), para as partes terminarem juntas
+  // divide pelo tempo de cada teste (scripts/tempos-testes.mjs: medido no GitHub, `// tempo-ci:` no teste ou 60 s), para
+  // as partes terminarem juntas. O `secs` antigo do tests.json ainda vale, se algum PR velho trouxer
+  const tempos = { ...lerTempos(), ...(cfg.secs || {}) }, t = Object.fromEntries(files.map(f => [f, tempoDe(f, tempos)]));
   const [i, n] = shard.split('/').map(Number), parts = Array.from({ length: n }, () => ({ t: 0, f: [] }));
-  for (const f of [...files].sort((a, b) => (cfg.secs?.[b.replace(/\.mjs$/, '')] || 60) - (cfg.secs?.[a.replace(/\.mjs$/, '')] || 60))) {
-    const p = parts.reduce((a, b) => (b.t < a.t ? b : a)); p.f.push(f); p.t += cfg.secs?.[f.replace(/\.mjs$/, '')] || 60;
+  for (const f of [...files].sort((a, b) => t[b] - t[a])) {
+    const p = parts.reduce((a, b) => (b.t < a.t ? b : a)); p.f.push(f); p.t += t[f];
   }
   files = parts[i - 1].f.sort();
 }
+// --lista: só mostra quais testes rodariam (com --shard, os desta parte) e sai, sem rodar nada
+if (flag('--lista')) { const tempos = { ...lerTempos(), ...(cfg.secs || {}) }; for (const f of files) console.log(`${f} ${tempoDe(f, tempos)}`); process.exit(0); }
 
 // navegador: cada teste usa process.env.BROWSER (sem ela, uns procuram o Edge do Windows, outros o Chromium da nuvem).
 // Aqui acha o desta máquina e passa para todos: Chromium do Playwright, Chrome/Chromium do sistema (o GitHub tem o Chrome) ou o Edge

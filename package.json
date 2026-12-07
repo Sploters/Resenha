@@ -19,8 +19,8 @@
   "dependencies": {
     "esbuild": "^0.28.2",
     "express": "^4.21.2",
-    "mediasoup": "^3.32.0",
-    "ws": "^8.18.0"
+    "mediasoup": "^3.34.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@sapphi-red/web-noise-suppressor": "^0.4.1",
