@@ -16,23 +16,34 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 /**
- * Chamada em segundo plano (teste do Android): serviço em primeiro plano do tipo "microphone" enquanto a pessoa está numa
- * sala de voz. Com ele o Android não corta o microfone nem o som da chamada com a tela bloqueada ou em outro app, e não
- * congela o processo. Segura a CPU (wake lock parcial) e o Wi-Fi (sem economia) durante a chamada.
+ * Chamada em segundo plano: serviço em primeiro plano do tipo "microphone" enquanto a pessoa está numa sala de voz. Com
+ * ele o Android não corta o microfone nem o som da chamada com a tela bloqueada ou em outro app, e não congela o processo.
+ * Segura a CPU (wake lock parcial) e o Wi-Fi (sem economia) durante a chamada.
  * Começa só com o app à vista (exigência do Android 14 para o microfone); para quando a chamada acaba ou quando a pessoa
  * fecha o app pela lista de apps recentes (stopWithTask no manifesto).
+ * A notificação tem os botões Mudo (ou Ativar microfone) e Sair: o toque chega aqui e vai para a página
+ * (MainActivity, por {@link #acoes}), que faz o mesmo que os botões da tela.
  */
 public class CallService extends Service {
     private static final String CHANNEL = "chamada";
     private static final int NOTIF_ID = 1;
+    static final String ACT_MUDO = "io.resenha.app.MUDO", ACT_SAIR = "io.resenha.app.SAIR";
+    private static final String EXTRA_MUDO = "mudo";
     static volatile boolean running = false;
+    /** estado mostrado na notificação agora (para só redesenhar quando muda) */
+    static volatile boolean muted = false;
+
+    /** Quem executa os botões da notificação na página (a MainActivity enquanto existe). */
+    interface Acoes { void executar(String acao); }
+    static volatile Acoes acoes;
+
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
 
     /** Liga o serviço. Falha (e devolve false) se o Android não deixar, por exemplo com o app já fora da tela. */
-    static boolean start(Context c) {
+    static boolean start(Context c, boolean mudo) {
         try {
-            ContextCompat.startForegroundService(c, new Intent(c, CallService.class));
+            ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo));
             return true;
         } catch (Exception e) {
             return false;
@@ -43,26 +54,60 @@ public class CallService extends Service {
         c.stopService(new Intent(c, CallService.class));
     }
 
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        NotificationManager nm = getSystemService(NotificationManager.class);
+    /** Mudo mudou (na tela, no fone ou pela notificação): redesenha a notificação com o botão certo. */
+    static void refresh(Context c, boolean mudo) {
+        if (!running || mudo == muted) return;
+        muted = mudo;
+        Context app = c.getApplicationContext();
+        NotificationManager nm = app.getSystemService(NotificationManager.class);
+        try { if (nm != null) nm.notify(NOTIF_ID, build(app, mudo)); } catch (Exception ignored) { }
+    }
+
+    private static void ensureChannel(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Chamada em andamento", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+    }
+
+    private static PendingIntent acao(Context c, String acao, int req) {
+        return PendingIntent.getService(c, req, new Intent(c, CallService.class).setAction(acao), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static Notification build(Context c, boolean mudo) {
+        ensureChannel(c);
+        Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(mudo ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Em chamada no Resenha")
-            .setContentText("A chamada continua com a tela bloqueada ou em outro app")
+            .setContentText(mudo ? "Você está no mudo" : "Microfone ligado · a chamada continua com a tela bloqueada")
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(pi)
+            .addAction(new NotificationCompat.Action(0, mudo ? "Ativar microfone" : "Mudo", acao(c, ACT_MUDO, 1)))
+            .addAction(new NotificationCompat.Action(0, "Sair", acao(c, ACT_SAIR, 2)))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String a = intent != null ? intent.getAction() : null;
+        if (ACT_MUDO.equals(a) || ACT_SAIR.equals(a)) {
+            // botão da notificação: a página decide (mesmo caminho dos botões da tela). Sem página (a tela foi destruída e o
+            // processo ficou), não há chamada para controlar: Sair só encerra o serviço
+            Acoes ac = acoes;
+            if (ac != null) ac.executar(a);
+            if (!running || (ac == null && ACT_SAIR.equals(a))) stopSelf(); // !running: aviso velho, o serviço nem estava ligado
+            return START_NOT_STICKY;
+        }
+        boolean mudo = intent != null && intent.getBooleanExtra(EXTRA_MUDO, false);
+        Notification n = build(this, mudo);
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(NOTIF_ID, n);
@@ -76,6 +121,7 @@ public class CallService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        muted = mudo;
         running = true;
         if (wake == null) {
             PowerManager pm = getSystemService(PowerManager.class);
@@ -99,6 +145,7 @@ public class CallService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        muted = false;
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         wake = null; wifi = null;
