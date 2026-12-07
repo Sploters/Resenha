@@ -10,8 +10,11 @@ const PORT = 3293, BASE = `http://localhost:${PORT}`, DATA = './.testdata-intui'
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && !c ? '  ' + JSON.stringify(x).slice(0, 300) : '')); if (!c) fails++; };
 // "A fim de jogar" virou uma opção do botão único "Bora jogar?" do Ativo agora (menu com as duas formas de chamar)
-async function openIntentFromCta(P) { await P.click('#active-now .play-cta'); await new Promise(r => setTimeout(r, 300)); await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(x => /quem tem o jogo/.test(x.textContent))?.click()); }
-async function ctaHasIntent(P) { if (!(await P.$('#active-now .play-cta'))) return false; await P.click('#active-now .play-cta'); await new Promise(r => setTimeout(r, 300)); const has = await P.evaluate(() => [...document.querySelectorAll('.menu .it')].some(x => /quem tem o jogo/.test(x.textContent))); await P.keyboard.press('Escape'); return has; }
+// o Ativo agora se redesenha quando chega presença ou intenção: o botão achado pode ser trocado antes do clique ("Node is
+// detached from document", GitHub). Tenta de novo com o botão novo
+async function clickCta(P) { for (let i = 0; ; i++) { try { await P.click('#active-now .play-cta'); return; } catch (e) { if (i >= 5 || !/detached|not clickable|No element found/i.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); } } }
+async function openIntentFromCta(P) { await clickCta(P); await new Promise(r => setTimeout(r, 300)); await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(x => /quem tem o jogo/.test(x.textContent))?.click()); }
+async function ctaHasIntent(P) { if (!(await P.$('#active-now .play-cta'))) return false; await clickCta(P); await new Promise(r => setTimeout(r, 300)); const has = await P.evaluate(() => [...document.querySelectorAll('.menu .it')].some(x => /quem tem o jogo/.test(x.textContent))); await P.keyboard.press('Escape'); return has; }
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const ENV = { PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS: '0', INTENT_SWEEP_MS: '300' };

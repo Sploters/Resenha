@@ -5,6 +5,7 @@
 // vídeo na tela segue normal com o worker no meio e depois que ele sai; sem RTCRtpScriptTransform, volta ao MediaRecorder.
 // O caminho H.264 (transmissão pelo programa nativo) está em scripts/native-clip-test.mjs.
 // Uso: node scripts/clip-tap-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -73,7 +74,10 @@ try {
   ok(i1?.mode === 'tap' && i1.limiter === 'quadros recebidos', 'quem assiste grava os quadros como chegam (sem MediaRecorder no vídeo)', i1);
   const codec = await B.evaluate((uid) => [...window.__lc.voice.sfu.consumers.values()].find(x => x.uid === uid && x.source === 'screen')?.c.rtpParameters.codecs[0].mimeType, a.id);
   ok(/vp8|h264/i.test(codec || ''), 'transmissão pelo Chromium chega em VP8 ou H.264', codec);
-  ok(await decoded(B, a.id) >= 20, 'o vídeo na tela continua decodificando com o worker no meio (~30 fps)');
+  // até 3 janelas de 2 s: logo depois de o worker entrar, a máquina do GitHub às vezes ainda está no pico de CPU e a 1ª
+  // janela dá menos de 20 (passava na 2ª tentativa do teste inteiro). O que importa é o vídeo não travar
+  let dec = 0; for (let i = 0; i < 3 && dec < 20; i++) dec = Math.max(dec, await decoded(B, a.id));
+  ok(dec >= 20, 'o vídeo na tela continua decodificando com o worker no meio (~30 fps)', dec);
   await sleep(9000);
   const saved = await B.evaluate(async (key, cid) => {
     const m = await window.__lc.import('clips.js'), L = await window.__lc.import('cliplocal.js');
@@ -140,6 +144,6 @@ try {
   await B.evaluate(() => { window.RTCRtpScriptTransform = window.__RST; });
 } catch (e) { console.log('  EXCEÇÃO', e.stack || e.message); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync('.testdata-tap', { recursive: true, force: true }); fs.rmSync(TMP, { recursive: true, force: true });
+rmRetry('.testdata-tap'); fs.rmSync(TMP, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

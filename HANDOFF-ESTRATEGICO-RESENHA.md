@@ -614,7 +614,8 @@ Detalhes de pontuação na seção 3.2. Base no código indicada; nada implement
    rodadas), com estas regras:
    - cada agente numa worktree própria criada a partir do HEAD atual (confira o commit base);
    - arquivos diferentes por agente; se dois precisam do mesmo arquivo, um só mexe e o outro espera;
-   - `scripts/tests.json` costuma conflitar no merge: juntar os dois lados;
+   - teste novo não precisa de linha no `scripts/tests.json` (o `secs` saiu dele, era o que conflitava): o tempo vem de
+     `scripts/tests-tempos.json`, atualizado à parte, ou de `// tempo-ci: N` no próprio teste;
    - testes em paralelo só com portas e `DATA_DIR` remapeados; nada de duas baterias pesadas ao mesmo tempo;
    - o coordenador revisa cada diff antes de integrar, roda os testes direcionados e depois a bateria completa;
    - cada agente reporta arquivos mudados, testes e resultados.
