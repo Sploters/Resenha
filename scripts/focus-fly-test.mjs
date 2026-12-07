@@ -15,7 +15,10 @@ try {
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, ra.token);
   await p.goto(BASE); await p.waitForFunction(() => window.__lc?.S?.synced, { timeout: 60000 });
-  await p.click('.pb-av'); await sleep(300);
+  // a barra do usuário se redesenha logo depois do READY: o avatar achado pode ser trocado antes do clique ("Node is
+  // detached from document" no GitHub). Tenta de novo com o novo
+  for (let i = 0; ; i++) { try { await p.click('.pb-av'); break; } catch (e) { if (i >= 5 || !/detached|not clickable|No element found/i.test(e.message)) throw e; await sleep(200); } }
+  await sleep(300);
   if (!await p.$('.mepop .meitem')) { await p.click('#userbar .me').catch(() => { }); }
   await p.waitForSelector('.mepop .meitem', { timeout: 5000 });
   const focusRow = () => p.evaluateHandle(() => [...document.querySelectorAll('.mepop .meitem')].find(e => e.textContent.includes('Modo foco')));

@@ -56,12 +56,19 @@ try {
     }
     ctx.close(); return out;
   }, aid);
-  let same = 0, onOld = 0, onNew = 0, flipsOld = 0, flipsNew = 0; const onsets = [];
+  let same = 0, onOld = 0, onNew = 0, flipsOld = 0, flipsNew = 0, jaAceso = 0; const onsets = [];
   for (let k = 0; k < tl.length; k++) {
     const [o, n] = tl[k]; if (o === n) same++; onOld += o; onNew += n;
     if (k && tl[k - 1][0] !== o) flipsOld++; if (k && tl[k - 1][1] !== n) flipsNew++;
-    if (k && o && !tl[k - 1][0]) { let d = null; for (let j = Math.max(0, k - 8); j <= Math.min(tl.length - 1, k + 8); j++) if (tl[j][1] && !(j && tl[j - 1][1])) { if (d == null || Math.abs(j - k) < Math.abs(d)) d = j - k; } onsets.push(d == null ? null : d * 50); }
+    if (k && o && !tl[k - 1][0]) {
+      let d = null; for (let j = Math.max(0, k - 8); j <= Math.min(tl.length - 1, k + 8); j++) if (tl[j][1] && !(j && tl[j - 1][1])) { if (d == null || Math.abs(j - k) < Math.abs(d)) d = j - k; }
+      // o antigo apagou e reacendeu no meio de um trecho (segura só 300 ms) enquanto o novo seguiu aceso: não é começo de
+      // fala, e o novo já estava certo. Antes virava null e reprovava (GitHub, 1 em ~10 trechos)
+      if (d == null && n) { jaAceso++; continue; }
+      onsets.push(d == null ? null : d * 50);
+    }
   }
+  if (jaAceso) console.log(`   (${jaAceso} reacendimento(s) do medidor antigo com o novo já aceso: fora da conta)`);
   const agree = Math.round(same / tl.length * 100), r = { concordancia: agree + '%', ligado: { antigo: Math.round(onOld / tl.length * 100) + '%', novo: Math.round(onNew / tl.length * 100) + '%' }, trocas: { antigo: flipsOld, novo: flipsNew }, acender_ms: onsets };
   console.log('  ', JSON.stringify(r));
   // O medidor antigo é só referência: ele mesmo varia entre rodadas iguais (51-60% "falando"), porque olha 10 ms a cada

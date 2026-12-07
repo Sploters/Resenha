@@ -1594,3 +1594,11 @@ html.rtips .st-btn::after { display: none; }
 #topbar .wa-btn:hover { background: #18663a; }
 #topbar .wa-btn .icon { fill: currentColor; }
 @media (max-width: 700px) { #topbar .wa-btn .wa-l { display: none; } }
+
+/* ---------- senha com olho de mostrar (public/auth.js; no lugar do "Confirmar senha") ---------- */
+#auth .auth-pw { position: relative; margin-top: 8px; }
+#auth .auth-pw input { margin-top: 0; padding-right: 48px; }
+#auth .auth-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: var(--interactive); }
+#auth .auth-eye:hover { color: var(--interactive-hover); background: var(--bg-mod-hover); }
+#auth .auth-eye:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+#auth .auth-eye .icon { fill: currentColor; }

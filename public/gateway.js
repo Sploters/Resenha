@@ -88,6 +88,15 @@ export async function bootFromSnapshot() {
 }
 // link /invite/<código> aberto sem estar logado (boot); room: ?sala=<id> do "Chamar no WhatsApp", aberta depois de entrar
 let pendingRoom = null;
+// conta criada com um convite que já põe num servidor (public/auth.js guarda o id): o app abre direto nele, na sala de voz
+// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor
+function signupRoom() {
+  let gid = null; try { gid = sessionStorage.getItem('lc_after_signup'); sessionStorage.removeItem('lc_after_signup'); } catch { return; }
+  const g = gid && guild(gid); if (!g) return;
+  const n = new Map(); for (const v of S.voice.values()) if (v?.channel_id && !v.bot) n.set(v.channel_id, (n.get(v.channel_id) || 0) + 1);
+  const room = (g.channels || []).filter(c => c.type === 2 && n.get(c.id)).sort((a, b) => n.get(b.id) - n.get(a.id))[0];
+  setTimeout(() => { go(gid, room?.id); if (room) toast(`A turma está em ${room.name}. Clique em Entrar para falar.`); }, 150);
+}
 export const setPendingInvite = (code, room) => { pendingInvite = code; pendingRoom = /^\d{1,24}$/.test(room || '') ? room : null; };
 export const $ = (s) => document.querySelector(s);
 export const gwSend = (t, d) => ws?.readyState === 1 && ws.send(JSON.stringify({ t, d }));
@@ -375,6 +384,7 @@ export function onEvent(t, d) {
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
       if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
       if (wasReady) for (const cid of [...S.messages.keys()]) if (cid !== S.view.cid) { S.messages.delete(cid); S.loaded.delete(cid); }
