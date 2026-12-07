@@ -260,6 +260,30 @@ export function streamGameName(uid, v = S.voice.get(uid)) {
   if (t) return t;
   const a = activityOf(uid); return a ? gameTitle(a) : null;
 }
+// resolução e FPS ao vivo ao lado do nome, para quem assiste ("1920×1080 · 58 fps"; pedido do usuário, 06/12). O FPS é o de
+// quadros mostrados na tela: presentedFrames do requestVideoFrameCallback, lido uma vez por segundo (nada a cada quadro).
+// Fica no <video> (reaproveitado entre redesenhos), para o número não sumir a cada render; 2 s sem quadro: 0 fps.
+// Quem transmite (prévia) e navegador sem requestVideoFrameCallback: só a resolução, como antes
+function liveInfo(vid, info, viewer) {
+  vid._info = info; // o rótulo de agora: o render troca o elemento, o <video> fica (QA, #68: redesenhando a cada 0,3 s, o "0 fps" não chegava)
+  const show = () => { const el = vid._info; if (el) el.textContent = vid.videoWidth ? `${vid.videoWidth}×${vid.videoHeight}` + (viewer && vid._fps != null ? ` · ${vid._fps} fps` : '') : ''; };
+  vid.onresize = vid.onloadedmetadata = show; show();
+  if (!viewer || !vid.requestVideoFrameCallback) return;
+  const sample = (first) => {
+    if (!first && !info.isConnected) return; // a 1ª leitura vem do render, antes de o quadro entrar na página
+    const stall = setTimeout(() => { if (vid._info?.isConnected) { vid._fps = 0; show(); } }, 2000);
+    vid.requestVideoFrameCallback((now, m) => {
+      clearTimeout(stall); const last = vid._fpsAt;
+      // menos de 0,5 s desde a última leitura (outro redesenho começou outra leitura): mantém a base, senão o número não
+      // mudava com o palco redesenhando sem parar
+      if (last && now - last.t <= 500) { setTimeout(sample, 1000); return; }
+      if (last && now - last.t < 2500) { vid._fps = Math.max(0, Math.round((m.presentedFrames - last.n) * 1000 / (now - last.t))); show(); }
+      vid._fpsAt = { n: m.presentedFrames, t: now };
+      setTimeout(sample, 1000);
+    });
+  };
+  sample(true);
+}
 const screenLabel = (who, uid, v, info) => { const g = streamGameName(uid, v); return h('div.label', icon('screen', 14), h('span.sl-who', who), g ? h('span.sl-game', { title: g }, g) : h('span.sl-game.sl-plain', 'tela'), info); };
 const seenLive = new Set(); // transmissões já vistas nesta sala: só as novas começam fechadas
 // transmissão que acabou de parar: se a mesma pessoa volta a transmitir logo (trocou de janela em "Alterar janela", ou a
@@ -340,8 +364,7 @@ export function renderVoiceUI(speakOnly) {
       if (mine) voice.syncPreview(); // transmissão nativa: prévia leve, ou 30 fps se ela também alimenta o clipe próprio
       if (!clipsAuto(mine) && clipping(key)) stopBuffer(key); // desligou (clipes ou clipes automáticos): para de gravar
       if (clipsAuto(mine) && inRoom) startBuffer(key, scr, [mine ? scr : p?.screenAudioEl?.raw, ...voice.clipAudio()], voice.getCtx(), { native: mine && voice.nativeClips(), tap: mine ? voice.ownTap() : voice.screenTap(uid) });
-      const upd = () => (info.textContent = vid.videoWidth ? `${vid.videoWidth}×${vid.videoHeight}` : '');
-      if (vid.tagName === 'VIDEO') { vid.onresize = vid.onloadedmetadata = upd; upd(); }
+      if (vid.tagName === 'VIDEO') liveInfo(vid, info, !mine);
             const sctl = streamControls({ key, uid, mine, scr, inRoom, who: nm(uid) });
             tiles.push(h('div.tile.screen' + (vid.classList.contains('nofr') ? '.waitvid' : '') + (S.focus === key ? '.focus' : '') + (S.annot === key ? '.annotating' : '') + (remoteControlling(uid) ? '.controlling' : '') + (S.room?.cid === voice.channelId && S.room.spot === key ? '.spotlit' : ''), { 'data-key': key, 'data-sid': uid, 'data-uid': uid, onclick: () => { if (touchPhone() && vid.tagName === 'VIDEO') return fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null, () => voice.peers.get(uid)?.streams.screen); S.focus = S.focus === key ? null : key; renderVoiceUI(); },
               // duplo clique: tela cheia (no 1º teste, cliques repetidos no vídeo procuravam isso)

@@ -113,6 +113,7 @@
     "appaudio-worklet-test": 1,
     "appimage-unit-test": 1,
     "appver-test": 11,
+    "stream-label-test": 45,
     "cursor-default-test": 25,
     "audit-retention-test": 1,
     "autoclip-ui-test": 21,
