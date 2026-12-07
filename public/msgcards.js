@@ -5,7 +5,7 @@ import { favStarFor } from './mediafavs.js';
 import { lazy } from './lazy.js';
 import { prepVideo } from './media.js';
 import { eventModal } from './events.js';
-import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, imgUrl, imgSrcset } from './util.js';
+import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, clipVideoLink, clipFileName, downloadUrl, imgUrl, imgSrcset } from './util.js';
 import { timestampModal } from './timestamp.js';
 import { S, api, tryApi, user, channelById, nameOf, can, PERM, dmPeer, toast, modal, confirmBox, menu, popout, lightbox, emojiUrl, CH, chCan, isChatCh } from './state.js';
 import { chName } from './chnames.js';
@@ -205,14 +205,16 @@ export function appendAttachments(el, m, canDel) {
 function clipMsgCard(m, full, msg = m.id ? m : null) {
   const c = m.clip, ch = channelById(m.channel_id), gid = full ? (full.guild_id && S.guilds.has(full.guild_id) ? full.guild_id : null) : ch?.guild_id;
   const who = c.streamer_id ? nameOf(c.streamer_id, gid) || user(c.streamer_id).display_name : null;
-  const thumb = h('div.cmthumb', { title: 'Assistir aqui', onclick: () => { thumb.replaceWith(fsVideo({ src: c.url, autoplay: true, preload: 'auto', poster: thumbUrl(c.url) || undefined }, '.cmvideo')); } },
+  // baixar: o mesmo link e nome de arquivo da galeria de clipes, sem sair da conversa
+  const dl = c.url ? { href: clipVideoLink(c) + '?download=1', name: clipFileName(c) } : null;
+  const thumb = h('div.cmthumb', { title: 'Assistir aqui', onclick: () => { thumb.replaceWith(fsVideo({ src: c.url, autoplay: true, preload: 'auto', poster: thumbUrl(c.url) || undefined }, '.cmvideo', dl ? { dl } : {})); } },
     thumbUrl(c.url) && h('img', { src: thumbUrl(c.url), loading: 'lazy', alt: '', onerror: (e) => e.target.remove() }), h('span.cmplay', icon('play', 26)), c.secs ? h('span.cmdur', c.secs + 's') : null);
   // quem assistiu de verdade (visualização qualificada, sem contar o autor): vem do clipe completo, buscado uma vez
   const seen = h('span.cmseen');
   const paintSeen = (cc) => { const n = cc?.stats?.views || 0; seen.replaceChildren(...(n ? [icon('eye', 14), `${n} ${n === 1 ? 'assistiu' : 'assistiram'}`] : [])); };
   if (full) paintSeen(full); else if (c.id) fetchClip(c.id).then(paintSeen);
   return h('div.clipmsg', thumb, h('div.cminfo', h('b', c.title), h('small', [who && `transmissão de ${who}`, !c.has_audio && 'sem áudio'].filter(Boolean).join(' · ') || 'clipe'),
-    h('div.cmfoot', seen, gid && h('button.btn.link.sm', { onclick: () => { clipsMod.call('galleryFocus', c.id).then(() => go(gid, 'clips')); } }, icon('clip', 14), 'Ver na galeria'))));
+    h('div.cmfoot', seen, dl && h('button.btn.link.sm.cmdl', { type: 'button', onclick: () => downloadUrl(dl.href, dl.name) }, icon('dl', 14), 'Baixar'), gid && h('button.btn.link.sm', { onclick: () => { clipsMod.call('galleryFocus', c.id).then(() => go(gid, 'clips')); } }, icon('clip', 14), 'Ver na galeria'))));
 }
 // cartão de um clipe compartilhado por link: busca o clipe pelo id (nome e vídeo sempre atuais, mesmo depois de renomear)
 const clipCache = new Map(); // id -> Promise<clipe | null>
@@ -276,7 +278,8 @@ export function attachEl(f) {
   if (f.voice) return voiceEl(f);
   if (isImg(f)) return h('div.attach', h('img', { src: url, alt: f.name, 'data-size': f.size || '', loading: 'lazy', onclick: () => lightbox(url) }));
   // o vídeo só baixa no play (antes cada vídeo do chat começava a baixar ao abrir o canal); a miniatura vem do servidor
-  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url, chatImgSize(1)), box = fsVideo({ src: url, preload: 'none', ...(poster ? { poster } : {}) }); prepVideo(box, poster);
+  // "Baixar" na barra do vídeo, como na Galeria (o protegido já aberto, em blob:, tem o "Baixar" de antes de abrir)
+  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url, chatImgSize(1)), box = fsVideo({ src: url, preload: 'none', ...(poster ? { poster } : {}) }, '', url.startsWith('blob:') ? {} : { dl: { href: dl, name: f.name } }); prepVideo(box, poster);
     box.addEventListener('vc-result', (e) => track('video_play', e.detail + ':' + (f.vc || 'nd'))); // medição: tocou ou não, por codec (server/ux.js)
     // tamanho da capa vindo do servidor (pw/ph): o espaço fica reservado antes dela chegar (style.css .attach video.sized)
     const v = f.pw > 0 && f.ph > 0 && box.querySelector('video');
