@@ -168,14 +168,17 @@ function coverOf(g) {
   return { '--cv1': p[0], '--cv2': p[1], '--cv3': p[2] };
 }
 // botão principal do topo do servidor (Resenha 2.0): com gente em call, "Bora? Entrar na call" com o tempo da call (a sala
-// mais cheia que dá para ver); você já nela: "Você está na call" (abre a sala); ninguém em call: "Convidar amigos"
+// mais cheia que dá para ver); você já nela: "Você está na call" (abre a sala); ninguém em call: "Convidar amigos".
+// Com call, o "Convidar" continua à vista ao lado (auditoria de UX, item 9: o convite não pode sumir justo quando há gente)
 function srvCta(g) {
   let best = null, bv = [];
   for (const c of g.channels) if (c.type === 2 && chVisible(c)) { const vs = roomVoice(c.id); if (vs.length > bv.length) { best = c; bv = vs; } }
   if (best) {
     const mine = voice?.active && voice.channelId === best.id, canJoin = chCan(best, CH.CONNECT);
-    return h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
+    const call = h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
       icon('headset', 16), h('span.srv-cta-l', mine ? 'Você está na call' : canJoin ? [h('span.cta-bora', 'Bora? '), 'Entrar na call'] : 'Ver a call'), callTimer(bv));
+    if (!canInvite(g)) return call;
+    return h('div.srv-ctas', call, h('button.srv-cta.inv.srv-cta-mini', { type: 'button', title: 'Convidar amigos para o servidor', 'aria-label': 'Convidar amigos', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar')));
   }
   return canInvite(g) && h('button.srv-cta.inv', { type: 'button', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar amigos'));
 }
