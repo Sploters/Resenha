@@ -28,12 +28,13 @@ public class MainActivity extends BridgeActivity {
     // microfone e som seguem com a tela bloqueada ou em outro app). Ao voltar, um aviso curto mostra o que aconteceu fora
     // da tela (para o teste: quanto tempo e em quantas checagens a página seguia na chamada).
     // em chamada ou entrando de novo sozinho (rede ruim, troca de Wi-Fi para 4G: _joinTo, public/voice.js):
-    // '1' com o microfone ligado, '2' no mudo (ou surdo), '0' fora de chamada; 'w' logo depois quando há uma transmissão à
-    // vista (BG4: sair do app abre a janelinha); em chamada, depois de '|', o nome da sala e do servidor para a notificação
+    // '1' com o microfone ligado, '2' no mudo (ou surdo), '0' fora de chamada; depois, 'c' com a câmera ligada (BG2: o serviço
+    // segura a câmera fora da tela) e 'w' quando há uma transmissão à vista (BG4: sair do app abre a janelinha); em chamada, depois de '|', o nome da sala e do servidor para a notificação
     // (BG5: aparece também na tela bloqueada)
     private static final String PROBE = "(function(){try{var L=window.__lc,v=L&&L.voice;if(!v||!(v.active||v._joinTo))return '0';"
         + "var st=v.muted||v.deafened?'2':'1',id=v.channelId,n='';try{var S=L.S;if(S.dms.has(id))n='Chamada privada';"
         + "else for(var g of S.guilds.values()){var c=g.channels.find(function(x){return x.id===id});if(c){n=c.name+(g.name?' · '+g.name:'');break}}}catch(e){}"
+        + "if(v.cam&&v.cam.getVideoTracks().some(function(t){return t.readyState==='live'}))st+='c';"
         + "if(window.__lcPipCandidate&&window.__lcPipCandidate())st+='w';return n?st+'|'+n:st}catch(e){return '0'}})()";
     // botões da notificação (CallService): o mesmo que os botões Mudo e Sair da tela (public/userbar.js, public/mobilecall.js)
     private static final String JS_MUDO = "(function(){try{window.__lc.voiceToggle('mute')}catch(e){}})()";
@@ -119,8 +120,8 @@ public class MainActivity extends BridgeActivity {
             int bar = v.indexOf('|');
             if (bar >= 0) { estado = v.substring(0, bar); sala = v.substring(bar + 1); }
             if (sala.length() > 60) sala = sala.substring(0, 60) + "…";
-            boolean watching = estado.endsWith("w");
-            if (watching) estado = estado.substring(0, estado.length() - 1);
+            boolean watching = estado.indexOf('w') > 0, cam = estado.indexOf('c') > 0;
+            if (estado.length() > 1) estado = estado.substring(0, 1);
             boolean mudo = "2".equals(estado), on = mudo || "1".equals(estado);
             setPip(watching && on, mudo);
             if (hiddenAt > 0) { hiddenChecks++; if (on) hiddenInCall++; if (CallService.running) hiddenService++; }
@@ -129,9 +130,12 @@ public class MainActivity extends BridgeActivity {
             boolean mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
             if (on && mic && canStart && !CallService.running) {
                 askNotifications();
-                CallService.start(this, mudo, sala); // fora da tela o Android recusa: tenta de novo na próxima vez que o app aparecer
+                CallService.start(this, mudo, sala, cam && camOk()); // fora da tela o Android recusa: tenta de novo na próxima vez que o app aparecer
             } else if (on && CallService.running) {
                 CallService.refresh(this, mudo, sala); // mudo ou sala mudou (tela, fone ou notificação): redesenha a notificação
+                // câmera: ligar o tipo só com o app à vista (o Android recusa fora); desligar vale a qualquer hora
+                if (cam && camOk() && canStart && !CallService.camera) CallService.setCamera(this, true);
+                else if (!cam && CallService.camera) CallService.setCamera(this, false);
             } else if (offCount >= 2 && CallService.running) {
                 // vale também com a tela recriada (fonte maior, tema): o serviço é do processo, não desta tela
                 CallService.stop(this);
@@ -179,6 +183,8 @@ public class MainActivity extends BridgeActivity {
         WebView wv = bridge != null ? bridge.getWebView() : null;
         if (wv != null) wv.evaluateJavascript("(function(){try{window.__lcPip&&window.__lcPip(" + inPip + ")}catch(e){}})()", null);
     }
+
+    private boolean camOk() { return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED; }
 
     /** resposta do evaluateJavascript (texto em JSON, com aspas e escapes) para o texto em si; null ou erro viram "" */
     private static String texto(String json) {

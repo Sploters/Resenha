@@ -14,6 +14,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
@@ -30,17 +31,23 @@ import androidx.core.content.ContextCompat;
  * (um toque, com fio ou Bluetooth quando o fone manda play/pausa) liga e desliga o mudo, por uma sessão de mídia ativa só
  * durante a chamada; e, se a pessoa arrastar a notificação para longe (o Android 14 deixa), ela volta enquanto a chamada
  * durar.
+ * BG2: com a câmera ligada na chamada, o serviço também é do tipo "camera" (Android 11+ corta a câmera de app fora da
+ * tela sem isso). O tipo só entra com o app à vista (exigência do Android) e sai quando a câmera desliga.
  */
 public class CallService extends Service {
     private static final String CHANNEL = "chamada";
     private static final int NOTIF_ID = 1;
     static final String ACT_MUDO = "io.resenha.app.MUDO", ACT_SAIR = "io.resenha.app.SAIR";
-    private static final String ACT_REPOR = "io.resenha.app.REPOR";
-    private static final String EXTRA_MUDO = "mudo", EXTRA_SALA = "sala";
+    private static final String ACT_REPOR = "io.resenha.app.REPOR", ACT_TIPOS = "io.resenha.app.TIPOS";
+    private static final String EXTRA_MUDO = "mudo", EXTRA_SALA = "sala", EXTRA_CAM = "camera";
     static volatile boolean running = false;
     /** estado mostrado na notificação agora (para só redesenhar quando muda) */
     static volatile boolean muted = false;
     static volatile String sala = "";
+    /** o serviço está com o tipo câmera agora */
+    static volatile boolean camera = false;
+    /** quando o Android recusou o tipo câmera pela última vez: tenta de novo só depois de 30 s */
+    private static volatile long camRecusada = 0;
 
     /** Quem executa os botões da notificação na página (a MainActivity enquanto existe). */
     interface Acoes { void executar(String acao); }
@@ -51,13 +58,28 @@ public class CallService extends Service {
     private MediaSession media;
 
     /** Liga o serviço. Falha (e devolve false) se o Android não deixar, por exemplo com o app já fora da tela. */
-    static boolean start(Context c, boolean mudo, String nomeSala) {
+    static boolean start(Context c, boolean mudo, String nomeSala, boolean cam) {
         try {
-            ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo).putExtra(EXTRA_SALA, nomeSala));
+            ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo).putExtra(EXTRA_SALA, nomeSala).putExtra(EXTRA_CAM, cam));
             return true;
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Câmera ligou (só com o app à vista) ou desligou: troca os tipos do serviço já ligado. */
+    static void setCamera(Context c, boolean cam) {
+        if (!running || cam == camera) return;
+        if (cam && camRecusada > 0 && SystemClock.elapsedRealtime() - camRecusada < 30000) return;
+        try { c.startService(new Intent(c, CallService.class).setAction(ACT_TIPOS).putExtra(EXTRA_CAM, cam)); } catch (Exception ignored) { }
+    }
+
+    /** microfone, mais câmera quando pedida (Android 11+); 0 abaixo do 10 (sem tipos) */
+    private static int tipos(boolean cam) {
+        if (Build.VERSION.SDK_INT < 29) return 0;
+        int t = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        if (cam && Build.VERSION.SDK_INT >= 30) t |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+        return t;
     }
 
     static void stop(Context c) {
@@ -106,7 +128,7 @@ public class CallService extends Service {
         return new NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(mudo ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_btn_speak_now)
             .setContentTitle(temSala ? "Em chamada · " + nomeSala : "Em chamada no Resenha")
-            .setContentText(mudo ? "Você está no mudo · o botão do fone liga o microfone" : "Microfone ligado · o botão do fone põe no mudo")
+            .setContentText((mudo ? "Você está no mudo · o botão do fone liga o microfone" : "Microfone ligado · o botão do fone põe no mudo") + (camera ? " · câmera ligada" : ""))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -123,6 +145,23 @@ public class CallService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String a = intent != null ? intent.getAction() : null;
+        if (ACT_TIPOS.equals(a)) {
+            if (!running) { stopSelf(); return START_NOT_STICKY; }
+            boolean cam = intent.getBooleanExtra(EXTRA_CAM, false);
+            boolean antes = camera;
+            camera = cam;
+            try {
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(cam));
+            } catch (Exception e) {
+                // o Android recusou a câmera (permissão tirada, app já fora da tela): segue só com o microfone; a próxima
+                // checagem com o app à vista tenta de novo
+                camera = false;
+                camRecusada = SystemClock.elapsedRealtime();
+                try { if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(false)); } catch (Exception ignored) { }
+            }
+            if (antes == camera) repost(this);
+            return START_NOT_STICKY;
+        }
         if (ACT_REPOR.equals(a)) {
             if (running) repost(this); else stopSelf();
             return START_NOT_STICKY;
@@ -138,11 +177,16 @@ public class CallService extends Service {
         boolean mudo = intent != null && intent.getBooleanExtra(EXTRA_MUDO, false);
         String nome = intent != null ? intent.getStringExtra(EXTRA_SALA) : null;
         if (nome == null) nome = "";
+        boolean cam = intent != null && intent.getBooleanExtra(EXTRA_CAM, false);
+        camera = cam;
         Notification n = build(this, mudo, nome);
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-            else startForeground(NOTIF_ID, n);
+            if (Build.VERSION.SDK_INT >= 29) {
+                try { startForeground(NOTIF_ID, n, tipos(cam)); }
+                catch (Exception e) { if (!cam) throw e; camera = false; camRecusada = SystemClock.elapsedRealtime(); startForeground(NOTIF_ID, build(this, mudo, nome), tipos(false)); } // câmera recusada: só o microfone
+            } else startForeground(NOTIF_ID, n);
         } catch (Exception e) {
+            camera = false;
             // o Android recusou o tipo microfone (permissão tirada no meio, app já fora da tela): o serviço precisa entrar
             // em primeiro plano de algum jeito antes de parar, senão o sistema fecha o app. Entra como "tocando áudio" e
             // para em seguida; a próxima checagem com o app à vista tenta de novo
@@ -213,6 +257,7 @@ public class CallService extends Service {
         running = false;
         muted = false;
         sala = "";
+        camera = false;
         if (media != null) { try { media.setActive(false); media.release(); } catch (Exception ignored) { } media = null; }
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
