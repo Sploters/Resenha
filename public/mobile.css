@@ -336,8 +336,8 @@ html, body { overscroll-behavior: none; }
   #mcall .mc-t span { font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcall .mc-btn { flex: none; min-width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); color: inherit; font: inherit; }
   #mcall .mc-btn.off { background: rgba(0,0,0,.45); }
-  #mcall .mc-leave { background: var(--red-btn); color: var(--on-red); }
-  #mcall .mc-rj { padding: 0 16px; background: var(--green-btn); color: var(--on-green); font-weight: 600; }
+  #mcall .mc-leave { background: var(--red, #f23f43); color: #fff; }
+  #mcall .mc-rj { padding: 0 16px; background: var(--green, #23a559); color: #fff; font-weight: 600; }
   #mcall.rejoin .mc-ic { background: var(--bg-mod-strong, rgba(128,128,128,.22)); }
   #mcall .icon, #mcall svg { fill: currentColor; }
   /* a barra faz o papel do painel de voz da lista ("Voz conectada" / "Reconectar") */
@@ -492,7 +492,7 @@ html, body { overscroll-behavior: none; }
   .menu.as-sheet { padding: 0 8px; }
   .menu.as-sheet .it { min-height: 52px; padding: 6px 14px; border-radius: 14px; font-size: 16px; color: var(--text); }
   .menu.as-sheet .it:hover { background: none; color: var(--text); }
-  .menu.as-sheet .it.danger, .menu.as-sheet .it.danger:hover { color: var(--red-text); background: none; }
+  .menu.as-sheet .it.danger, .menu.as-sheet .it.danger:hover { color: var(--red); background: none; }
   .menu.as-sheet .it:active { background: var(--m-s2); }
   .menu.as-sheet .it small, .menu.as-sheet .it .sub { font-size: 13px; color: var(--text-muted); }
   .menu.as-sheet .it .mic { width: 22px; height: 22px; }
@@ -535,7 +535,7 @@ html, body { overscroll-behavior: none; }
   #rail .rail-wrap::before, #rail .rail-wrap[data-tip]::after { display: none; }
   #rail .rail-item { width: 52px; height: 52px; border-radius: 17px; }
   #rail .rail-item, #rail .rail-item:hover { background: var(--m-s2); color: var(--text-strong); }
-  #rail .rail-item.add { color: var(--green-text); }
+  #rail .rail-item.add { color: var(--green); }
   #rail .rail-wrap.active .rail-item { background: color-mix(in srgb, var(--brand) 40%, var(--m-s2)); }
   #rail .rail-wrap.active .rail-item { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--m-brand-hi); }
   #rail .rail-wrap.unread:not(.active) .rail-item::after { content: ''; position: absolute; top: -3px; right: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-strong); border: 3px solid var(--bg-sec); }
