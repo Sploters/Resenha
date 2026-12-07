@@ -1,6 +1,6 @@
 // Chamada recebida, jogo aberto no PC (atividade "Jogando"), migrações de preferências e atalhos globais do app desktop.
 import { h, avatar } from './util.js';
-import { S, user, notify, desktop, savePrefs, alertAllowed } from './state.js';
+import { S, user, notify, desktop, savePrefs, alertAllowed, confirmBox } from './state.js';
 import { playSound } from './sounds.js';
 import { handleKey as sbKey, syncSoundKeys, playSoundById, toggleSoundboardKey } from './soundboard.js';
 import { gameChanged, liteAutoOn } from './lite.js';
@@ -45,6 +45,12 @@ export function startGameDetect() {
   setTimeout(tick, 3000); gameTimer = setInterval(tick, 20000);
   desktop.onGameChanged?.(() => gameTick?.());
 }
+export const WPE_TIP_KEY = 'lc_wpe_aviso';
+async function wallpaperTip() {
+  try { if (localStorage.getItem(WPE_TIP_KEY)) return; localStorage.setItem(WPE_TIP_KEY, '1'); } catch { return; }
+  const ok = await confirmBox('A tela do Resenha está piscando?', 'O Wallpaper Engine está aberto. No Windows 11, com ele ligado, a janela de apps como o Resenha e o Discord às vezes pisca. Se acontecer, desligar a aceleração de hardware costuma resolver (o app reinicia). Dá para religar em Configurações → Aplicativo (desktop).', 'Desligar e reiniciar');
+  if (ok) { await desktop.setSettings({ hardwareAcceleration: false }); desktop.relaunch(); }
+}
 
 // ---------- atalhos / desktop ----------
 // clipe: o atalho padrão passou de Ctrl+Alt+C para F8 (tecla única, dá para apertar no meio do jogo). Quem estava no
@@ -70,6 +76,10 @@ function migrateAgc() {
 }
 export function setupDesktop() {
   if (setupDesktop.done) return; setupDesktop.done = true;
+  // Wallpaper Engine aberto (desktop/main.js): no Windows 11, com ele ligado, a janela de apps Chromium/Electron às vezes
+  // pisca (causa fora do app). Oferece uma vez, neste aparelho, o contorno: desligar a aceleração de hardware
+  desktop?.onWallpaperEngine?.(wallpaperTip);
+  desktop?.getSettings?.().then(s => { if (s?.wallpaperEngine && s.hardwareAcceleration !== false) wallpaperTip(); }).catch(() => { });
   const typing = (t) => /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName) || t?.isContentEditable;
   addEventListener('keydown', (e) => {
     if (!(typing(e.target) && !e.ctrlKey && !e.altKey) && sbKey(e, voice)) return;
