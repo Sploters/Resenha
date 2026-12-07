@@ -230,11 +230,11 @@ public class CallService extends Service {
                     int code = k.getKeyCode();
                     boolean mudo = code == KeyEvent.KEYCODE_HEADSETHOOK || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
                         || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE;
-                    if (!mudo) return super.onMediaButtonEvent(i);
-                    if (k.getAction() == KeyEvent.ACTION_UP && running) { // um toque (o segurar repete o DOWN: ignora)
-                        Acoes ac = acoes;
-                        if (ac != null) ac.executar(ACT_MUDO);
-                    }
+                    // sem a tela do app (o Android destruiu só ela e o serviço ficou: nota do QA no #82) não há página para
+                    // trocar o mudo: o botão volta para o sistema (música etc.), em vez de ficar sem efeito
+                    Acoes ac = acoes;
+                    if (!mudo || ac == null) return super.onMediaButtonEvent(i);
+                    if (k.getAction() == KeyEvent.ACTION_UP && running) ac.executar(ACT_MUDO); // um toque (o segurar repete o DOWN: ignora)
                     return true;
                 }
             });
