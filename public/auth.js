@@ -93,7 +93,10 @@ function forgotHelp(username, onToken) {
 export function renderAuth(root, mode, o) {
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
   const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
-  const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true' });
+  // aria-label: o rótulo em volta também tem o olho, e o leitor de tela lia "Senha Mostrar senha". autocapitalize e
+  // autocorrect: com a senha à mostra (o olho), o teclado do celular não põe maiúscula nem corrige
+  const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true', 'aria-label': 'Senha', autocapitalize: 'none' });
+  p.spellcheck = false; p.setAttribute('autocorrect', 'off'); // atributo: a propriedade autocorrect do Chrome é sim/não, e 'off' virava ligada
   const dn = h('input', { maxLength: 32, autocomplete: 'nickname' });
   // olho de mostrar a senha, no lugar do "Confirmar senha" (um campo a mais no cadastro; auditoria de UX, item 7)
   const eye = h('button.auth-eye', { type: 'button', 'aria-label': 'Mostrar senha', 'aria-pressed': 'false', title: 'Mostrar senha', onclick: () => {

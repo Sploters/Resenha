@@ -89,9 +89,12 @@ export async function bootFromSnapshot() {
 // link /invite/<código> aberto sem estar logado (boot); room: ?sala=<id> do "Chamar no WhatsApp", aberta depois de entrar
 let pendingRoom = null;
 // conta criada com um convite que já põe num servidor (public/auth.js guarda o id): o app abre direto nele, na sala de voz
-// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor
-function signupRoom() {
+// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor.
+// open=false: só esquece o pedido (chegou por um link /invite/, que já abre o servidor dele); se ficasse guardado, puxava
+// a pessoa para o servidor do cadastro na próxima reconexão
+function signupRoom(open = true) {
   let gid = null; try { gid = sessionStorage.getItem('lc_after_signup'); sessionStorage.removeItem('lc_after_signup'); } catch { return; }
+  if (!open) return;
   const g = gid && guild(gid); if (!g) return;
   const n = new Map(); for (const v of S.voice.values()) if (v?.channel_id && !v.bot) n.set(v.channel_id, (n.get(v.channel_id) || 0) + 1);
   const room = (g.channels || []).filter(c => c.type === 2 && n.get(c.id)).sort((a, b) => n.get(b.id) - n.get(a.id))[0];
@@ -378,7 +381,7 @@ export function onEvent(t, d) {
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
-      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
       else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
