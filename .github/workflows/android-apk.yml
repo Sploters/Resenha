@@ -59,6 +59,8 @@ jobs:
   # fica nos Artifacts (resenha-android-assinado). Na main: publica na release "android" (nunca vira a "latest", que é a
   # do app de PC e do atualizador dele), com o link fixo releases/download/android/Resenha-Android.apk.
   # A impressão SHA-256 do certificado sai no resumo do run: é ela que vai no servidor (server/assetlinks.js).
+  # Ensaio: em PR sem os segredos, o job monta e assina com uma chave descartável criada no próprio runner, só para provar
+  # que a assinatura funciona; esse APK não vai para os Artifacts nem para release nenhuma.
   assinado:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -66,32 +68,34 @@ jobs:
       contents: write
     env:
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+      BUILD: ${{ (secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '') || github.event_name == 'pull_request' }}
     defaults:
       run:
         working-directory: mobile
     steps:
       - name: Sem os segredos da chave, não assina nem publica
         if: env.HAS_KEY != 'true'
-        run: echo "Sem os 4 segredos da chave (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) no GitHub. Nada assinado nem publicado; o APK de teste (debug) segue no outro job." | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Sem os 4 segredos da chave (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) no GitHub. Nada assinado com a chave do Resenha nem publicado; o APK de teste (debug) segue no outro job. Em PR, ensaio com uma chave descartável, sem guardar o APK." | tee -a "$GITHUB_STEP_SUMMARY"
         working-directory: .
       - uses: actions/checkout@v7
-        if: env.HAS_KEY == 'true'
+        if: env.BUILD == 'true'
       - uses: actions/setup-node@v7
-        if: env.HAS_KEY == 'true'
+        if: env.BUILD == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - uses: actions/setup-java@v5
-        if: env.HAS_KEY == 'true'
+        if: env.BUILD == 'true'
         with:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - if: env.HAS_KEY == 'true'
+      - if: env.BUILD == 'true'
         run: npm ci && npx cap sync android
       - name: Montar e assinar o APK (release)
-        if: env.HAS_KEY == 'true'
+        if: env.BUILD == 'true'
         working-directory: mobile/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -102,11 +106,18 @@ jobs:
           ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
           export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/resenha.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          if [ "$HAS_KEY" = true ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          else
+            # ensaio (PR sem os segredos): chave descartável, que morre com o runner
+            export ANDROID_KEYSTORE_PASSWORD="ensaio-$RANDOM$RANDOM" ANDROID_KEY_ALIAS=ensaio
+            export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+            keytool -genkeypair -keystore "$ANDROID_KEYSTORE_FILE" -storetype PKCS12 -alias ensaio -keyalg RSA -keysize 2048 -validity 1 -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -dname "CN=Ensaio" >/dev/null
+          fi
           chmod +x gradlew && ./gradlew assembleRelease --no-daemon
           rm -f "$ANDROID_KEYSTORE_FILE"
       - name: Conferir a assinatura e mostrar a impressão SHA-256
-        if: env.HAS_KEY == 'true'
+        if: env.BUILD == 'true'
         working-directory: mobile/android/app/build/outputs/apk/release
         run: |
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
@@ -115,7 +126,11 @@ jobs:
           [ ${#SHA} -eq 95 ] || { echo "APK sem assinatura válida"; cat certs.txt; exit 1; }
           rm -f certs.txt
           mv app-release.apk Resenha-Android.apk
-          { echo "APK assinado: versão 1.0.${{ github.run_number }} (código ${{ github.run_number }})"; echo; echo "Impressão SHA-256 do certificado (vai no servidor, server/assetlinks.js):"; echo; echo "    $SHA"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$HAS_KEY" = true ]; then
+            { echo "APK assinado: versão 1.0.${{ github.run_number }} (código ${{ github.run_number }})"; echo; echo "Impressão SHA-256 do certificado (vai no servidor, server/assetlinks.js):"; echo; echo "    $SHA"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Ensaio ok: o release monta e sai assinado (chave descartável; APK não guardado)." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v7
         if: env.HAS_KEY == 'true'
         with:
