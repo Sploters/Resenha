@@ -123,7 +123,7 @@ export function mountAccount(app, d) {
   //   servidor (REF_COLS: quem criou o emoji, quem baniu) o id vira vazio. Tabela nova entra sozinha pelo nome da coluna.
   const USER_COLS = ['user_id', 'author_id', 'other_id', 'target_id', 'owner_id'];
   const REF_COLS = ['creator_id', 'created_by', 'by_id', 'added_by', 'streamer_id', 'invited_by', 'inviter_id'];
-  const FILE_COLS = ['url', 'avatar', 'banner', 'icon'];
+  const FILE_COLS = ['url', 'avatar', 'banner', 'icon', 'attachments'];
   const KEEP_LOGS = ['admin_log', 'audit_log'];
   const filesIn = (v) => String(v ?? '').match(/\/files\/[\w.-]+/g) || [];
   function deleteAccount(uid) {
@@ -139,6 +139,7 @@ export function mountAccount(app, d) {
       for (const r of all('SELECT m.attachments FROM messages m JOIN channels c ON c.id = m.channel_id WHERE c.guild_id=?', g.id)) add(r.attachments);
       for (const t of ['emojis', 'sounds', 'clips']) for (const r of opt(`SELECT url FROM ${t} WHERE guild_id=?`, g.id)) add(r.url);
       for (const r of opt('SELECT banner FROM events WHERE guild_id=?', g.id)) add(r.banner);
+      for (const r of opt('SELECT attachments FROM forum_posts WHERE guild_id=?', g.id)) add(r.attachments); // os comentários já vêm nas mensagens acima
       const ids = guildMemberIds(g.id); run('DELETE FROM guilds WHERE id=?', g.id); dispatch(ids, 'GUILD_DELETE', { id: g.id }); dropViewers(g.id);
     }
     for (const [cid, m] of voice) if (m.has(u.id)) leaveVoice(u.id, cid);
@@ -149,6 +150,14 @@ export function mountAccount(app, d) {
       for (const r of all('SELECT attachments FROM messages WHERE channel_id=?', dm.channel_id)) add(r.attachments);
       for (const r of opt('SELECT url FROM clips WHERE channel_id=?', dm.channel_id)) add(r.url);
       run('DELETE FROM channels WHERE id=?', dm.channel_id);
+    }
+    // posts de fórum dela: como no DELETE /api/posts (server/forum.js), some o canal do post com os comentários (de
+    // todos) e os votos; os anexos do post e dos comentários saem do disco
+    for (const p of opt('SELECT id, forum_id, guild_id, attachments FROM forum_posts WHERE author_id=?', u.id)) {
+      add(p.attachments);
+      for (const r of all('SELECT attachments FROM messages WHERE channel_id=?', p.id)) add(r.attachments);
+      run('DELETE FROM channels WHERE id=?', p.id);
+      dispatch(guildMemberIds(p.guild_id), 'FORUM_POST_DELETE', { id: p.id, forum_id: p.forum_id, guild_id: p.guild_id });
     }
     const byCh = new Map();
     for (const m of all('SELECT id, channel_id, attachments FROM messages WHERE author_id=?', u.id)) { add(m.attachments); if (!byCh.has(m.channel_id)) byCh.set(m.channel_id, []); byCh.get(m.channel_id).push(m.id); }

@@ -252,7 +252,7 @@ function deleteDialog(close) {
   const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
   const un = h('input', { name: 'confirm-username', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 32 });
   modal('Excluir conta', 'Não dá para desfazer.', h('div.del-acc',
-    h('p', 'Isto apaga de vez: seu perfil e sua foto, todas as suas mensagens (em servidores e DMs, sem deixar aviso), seus arquivos e anexos, suas reações, os vínculos com Discord e Google e as sessões em todos os aparelhos. Servidores que você criou passam para o membro mais antigo; se só você estiver neles, são apagados.'),
+    h('p', 'Isto apaga de vez: seu perfil e sua foto, todas as suas mensagens (em servidores e DMs, sem deixar aviso), seus arquivos e anexos, suas reações, os vínculos com Discord e Google, as conversas que você importou do Discord (com as falas dos outros) e as sessões em todos os aparelhos. Servidores que você criou passam para o membro mais antigo; se só você estiver neles, são apagados.'),
     h('p', BACKUP_NOTE),
     h('label.f', `Digite seu nome de usuário (${S.me.username}) para confirmar`, un),
     noPassword() ? ownerNote() : h('label.f', 'Senha', p)),

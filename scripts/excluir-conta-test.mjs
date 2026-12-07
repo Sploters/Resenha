@@ -44,6 +44,14 @@ const dm = (await call(ze.tok, 'POST', '/dms', { user_id: bia.id })).j;
 await call(ze.tok, 'POST', `/channels/${dm.id}/messages`, { content: 'oi Bia' }); await call(bia.tok, 'POST', `/channels/${dm.id}/messages`, { content: 'oi Zé' });
 ok(mZe.id && mBia.id && dm.id && onDisk(fZe) && onDisk(fAvatar) && onDisk(fBia), 'preparo: mensagens, DM e arquivos no disco', { mZe: mZe.id, mBia: mBia.id, dm: dm.id });
 ok(q('SELECT COUNT(*) n FROM reactions WHERE user_id=?', ze.id)[0].n === 1 && q('SELECT avatar FROM users WHERE id=?', ze.id)[0].avatar === fAvatar, 'preparo: reação e foto do Zé gravadas');
+// fórum: post do Zé com anexo e comentário da Bia com anexo; post da Bia com anexo (fica)
+const forum = (await call(ze.tok, 'POST', `/guilds/${g1.id}/channels`, { name: 'Fórum', type: 15 })).j;
+const fPost = await upload(ze.tok, 'post.png'), fCom = await upload(bia.tok, 'com.png'), fPostBia = await upload(bia.tok, 'postbia.png');
+const att = (url) => [{ url, name: 'x.png', size: 12, type: 'image/png' }];
+const pZe = (await call(ze.tok, 'POST', `/forums/${forum.id}/posts`, { title: 'Post do Zé', content: 'texto', attachments: att(fPost) })).j;
+const cBia = (await call(bia.tok, 'POST', `/channels/${pZe.id}/messages`, { content: 'comentário da Bia', attachments: att(fCom) })).j;
+const pBia = (await call(bia.tok, 'POST', `/forums/${forum.id}/posts`, { title: 'Post da Bia', content: 'texto', attachments: att(fPostBia) })).j;
+ok(forum.id && pZe.id && cBia.id && pBia.id && onDisk(fPost) && onDisk(fCom) && onDisk(fPostBia), 'preparo: fórum, posts, comentário e anexos', { forum: forum.id, pZe: pZe.id, cBia: cBia.id, pBia: pBia.id });
 
 // confirmação
 ok((await call(ze.tok, 'POST', '/me/delete', { password: PW })).s === 400, 'sem digitar o nome de usuário: recusa');
@@ -64,6 +72,10 @@ ok(q('SELECT COUNT(*) n FROM reactions WHERE user_id=?', ze.id)[0].n === 0, 'a r
 ok(q('SELECT COUNT(*) n FROM channels WHERE id=?', dm.id)[0].n === 0, 'a DM só entre os dois some');
 ok(!onDisk(fZe) && !onDisk(fAvatar), 'o anexo e a foto de perfil saem do disco');
 ok(onDisk(fBia), 'o arquivo da Bia fica');
+ok(q('SELECT COUNT(*) n FROM channels WHERE id=?', pZe.id)[0].n === 0 && q('SELECT COUNT(*) n FROM forum_posts WHERE id=?', pZe.id)[0].n === 0 && q('SELECT COUNT(*) n FROM messages WHERE id=?', cBia.id)[0].n === 0, 'post do Zé no fórum some com o canal e os comentários (sem canal órfão)');
+ok(!onDisk(fPost) && !onDisk(fCom), 'os anexos do post e do comentário saem do disco');
+ok(q('SELECT COUNT(*) n FROM forum_posts WHERE id=?', pBia.id)[0].n === 1 && onDisk(fPostBia), 'o post da Bia e o anexo dele ficam');
+ok(!q("SELECT c.id FROM channels c LEFT JOIN forum_posts p ON p.id = c.id WHERE c.type = 11 AND p.id IS NULL").length, 'nenhum canal de post sem post');
 {
   const d = db(), left = [];
   try {

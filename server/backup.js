@@ -84,7 +84,8 @@ export function makeBackup(db, dir, { keep = 7 } = {}) {
   return running;
 }
 
-// Cópias que o deploy guarda fora da pasta de dados (~/resenha-backups, montada no container em DEPLOY_BACKUP_DIR):
+// Cópias com dados que o deploy guarda fora da pasta de dados (~/resenha-backups/banco, montada no container em
+// DEPLOY_BACKUP_DIR; código e config do container, que tem segredos, ficam fora do alcance do app):
 // data-*.tgz (deploy/servidor.sh, com o container parado) e banco-antes-* (deploy/backup-antes.sh). Prazo de
 // BACKUP_MAX_DAYS (7) dias, como as automáticas: é o que o PRIVACIDADE.md promete para uma conta excluída. A mais nova de
 // cada tipo fica sempre, mesmo velha (sempre há uma para voltar). Código, imagem e config do container não têm dados.
