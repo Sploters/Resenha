@@ -8,10 +8,13 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.view.KeyEvent;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
@@ -23,15 +26,21 @@ import androidx.core.content.ContextCompat;
  * fecha o app pela lista de apps recentes (stopWithTask no manifesto).
  * A notificação tem os botões Mudo (ou Ativar microfone) e Sair: o toque chega aqui e vai para a página
  * (MainActivity, por {@link #acoes}), que faz o mesmo que os botões da tela.
+ * BG5: a notificação aparece inteira na tela bloqueada (com o nome da sala e os botões, sem desbloquear); o botão do fone
+ * (um toque, com fio ou Bluetooth quando o fone manda play/pausa) liga e desliga o mudo, por uma sessão de mídia ativa só
+ * durante a chamada; e, se a pessoa arrastar a notificação para longe (o Android 14 deixa), ela volta enquanto a chamada
+ * durar.
  */
 public class CallService extends Service {
     private static final String CHANNEL = "chamada";
     private static final int NOTIF_ID = 1;
     static final String ACT_MUDO = "io.resenha.app.MUDO", ACT_SAIR = "io.resenha.app.SAIR";
-    private static final String EXTRA_MUDO = "mudo";
+    private static final String ACT_REPOR = "io.resenha.app.REPOR";
+    private static final String EXTRA_MUDO = "mudo", EXTRA_SALA = "sala";
     static volatile boolean running = false;
     /** estado mostrado na notificação agora (para só redesenhar quando muda) */
     static volatile boolean muted = false;
+    static volatile String sala = "";
 
     /** Quem executa os botões da notificação na página (a MainActivity enquanto existe). */
     interface Acoes { void executar(String acao); }
@@ -39,11 +48,12 @@ public class CallService extends Service {
 
     private PowerManager.WakeLock wake;
     private WifiManager.WifiLock wifi;
+    private MediaSession media;
 
     /** Liga o serviço. Falha (e devolve false) se o Android não deixar, por exemplo com o app já fora da tela. */
-    static boolean start(Context c, boolean mudo) {
+    static boolean start(Context c, boolean mudo, String nomeSala) {
         try {
-            ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo));
+            ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo).putExtra(EXTRA_SALA, nomeSala));
             return true;
         } catch (Exception e) {
             return false;
@@ -54,13 +64,19 @@ public class CallService extends Service {
         c.stopService(new Intent(c, CallService.class));
     }
 
-    /** Mudo mudou (na tela, no fone ou pela notificação): redesenha a notificação com o botão certo. */
-    static void refresh(Context c, boolean mudo) {
-        if (!running || mudo == muted) return;
+    /** Mudo ou sala mudou (na tela, no fone ou pela notificação): redesenha a notificação com o botão e o nome certos. */
+    static void refresh(Context c, boolean mudo, String nomeSala) {
+        String s = nomeSala == null ? "" : nomeSala;
+        if (!running || (mudo == muted && s.equals(sala))) return;
         muted = mudo;
+        sala = s;
+        repost(c);
+    }
+
+    private static void repost(Context c) {
         Context app = c.getApplicationContext();
         NotificationManager nm = app.getSystemService(NotificationManager.class);
-        try { if (nm != null) nm.notify(NOTIF_ID, build(app, mudo)); } catch (Exception ignored) { }
+        try { if (nm != null) nm.notify(NOTIF_ID, build(app, muted, sala)); } catch (Exception ignored) { }
     }
 
     private static void ensureChannel(Context c) {
@@ -68,6 +84,7 @@ public class CallService extends Service {
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Chamada em andamento", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC); // nome da sala e botões também com a tela bloqueada
             nm.createNotificationChannel(ch);
         }
     }
@@ -76,19 +93,27 @@ public class CallService extends Service {
         return PendingIntent.getService(c, req, new Intent(c, CallService.class).setAction(acao), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    static Notification build(Context c, boolean mudo) {
+    /** Botão que funciona sem desbloquear (Mudo e Sair na tela bloqueada, como numa ligação). */
+    private static NotificationCompat.Action botao(Context c, String titulo, String acao, int req) {
+        return new NotificationCompat.Action.Builder(0, titulo, acao(c, acao, req)).setAuthenticationRequired(false).build();
+    }
+
+    static Notification build(Context c, boolean mudo, String nomeSala) {
         ensureChannel(c);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        boolean temSala = nomeSala != null && !nomeSala.isEmpty();
         return new NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(mudo ? android.R.drawable.ic_lock_silent_mode : android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Em chamada no Resenha")
-            .setContentText(mudo ? "Você está no mudo" : "Microfone ligado · a chamada continua com a tela bloqueada")
+            .setContentTitle(temSala ? "Em chamada · " + nomeSala : "Em chamada no Resenha")
+            .setContentText(mudo ? "Você está no mudo · o botão do fone liga o microfone" : "Microfone ligado · o botão do fone põe no mudo")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentIntent(pi)
-            .addAction(new NotificationCompat.Action(0, mudo ? "Ativar microfone" : "Mudo", acao(c, ACT_MUDO, 1)))
-            .addAction(new NotificationCompat.Action(0, "Sair", acao(c, ACT_SAIR, 2)))
+            .setDeleteIntent(acao(c, ACT_REPOR, 3)) // arrastou para longe no meio da chamada: volta (onStartCommand)
+            .addAction(botao(c, mudo ? "Ativar microfone" : "Mudo", ACT_MUDO, 1))
+            .addAction(botao(c, "Sair", ACT_SAIR, 2))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -98,6 +123,10 @@ public class CallService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String a = intent != null ? intent.getAction() : null;
+        if (ACT_REPOR.equals(a)) {
+            if (running) repost(this); else stopSelf();
+            return START_NOT_STICKY;
+        }
         if (ACT_MUDO.equals(a) || ACT_SAIR.equals(a)) {
             // botão da notificação: a página decide (mesmo caminho dos botões da tela). Sem página (a tela foi destruída e o
             // processo ficou), não há chamada para controlar: Sair só encerra o serviço
@@ -107,7 +136,9 @@ public class CallService extends Service {
             return START_NOT_STICKY;
         }
         boolean mudo = intent != null && intent.getBooleanExtra(EXTRA_MUDO, false);
-        Notification n = build(this, mudo);
+        String nome = intent != null ? intent.getStringExtra(EXTRA_SALA) : null;
+        if (nome == null) nome = "";
+        Notification n = build(this, mudo, nome);
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(NOTIF_ID, n);
@@ -122,6 +153,7 @@ public class CallService extends Service {
             return START_NOT_STICKY;
         }
         muted = mudo;
+        sala = nome;
         running = true;
         if (wake == null) {
             PowerManager pm = getSystemService(PowerManager.class);
@@ -134,7 +166,41 @@ public class CallService extends Service {
                 wifi = wm.createWifiLock(mode, "resenha:chamada"); wifi.setReferenceCounted(false); wifi.acquire();
             }
         }
+        if (media == null) startMedia();
         return START_NOT_STICKY; // morto pelo sistema: não volta sozinho sem a página (a página decide se está em chamada)
+    }
+
+    /**
+     * Botão do fone: com uma sessão de mídia ativa e "tocando", o Android entrega aqui o toque do fone com fio (gancho) e o
+     * play/pausa do Bluetooth. Um toque troca o mudo (o mesmo que o botão Mudo da notificação). Avançar e voltar ficam com
+     * o sistema. Se falhar (aparelho sem suporte), a chamada segue igual, só sem o botão do fone.
+     */
+    private void startMedia() {
+        try {
+            MediaSession ms = new MediaSession(this, "resenha-chamada");
+            ms.setCallback(new MediaSession.Callback() {
+                @Override
+                public boolean onMediaButtonEvent(Intent i) {
+                    KeyEvent k = Build.VERSION.SDK_INT >= 33 ? i.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent.class) : i.getParcelableExtra(Intent.EXTRA_KEY_EVENT);
+                    if (k == null) return super.onMediaButtonEvent(i);
+                    int code = k.getKeyCode();
+                    boolean mudo = code == KeyEvent.KEYCODE_HEADSETHOOK || code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                        || code == KeyEvent.KEYCODE_MEDIA_PLAY || code == KeyEvent.KEYCODE_MEDIA_PAUSE;
+                    if (!mudo) return super.onMediaButtonEvent(i);
+                    if (k.getAction() == KeyEvent.ACTION_UP && running) { // um toque (o segurar repete o DOWN: ignora)
+                        Acoes ac = acoes;
+                        if (ac != null) ac.executar(ACT_MUDO);
+                    }
+                    return true;
+                }
+            });
+            ms.setPlaybackState(new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE)
+                .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+                .build());
+            ms.setActive(true);
+            media = ms;
+        } catch (Exception ignored) { }
     }
 
     @Override
@@ -146,6 +212,8 @@ public class CallService extends Service {
     public void onDestroy() {
         running = false;
         muted = false;
+        sala = "";
+        if (media != null) { try { media.setActive(false); media.release(); } catch (Exception ignored) { } media = null; }
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
         wake = null; wifi = null;
