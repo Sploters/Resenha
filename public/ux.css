@@ -1604,7 +1604,7 @@ html.rtips .st-btn::after { display: none; }
 .rc-info { display: block; min-height: 1.3em; color: var(--green-text, var(--green)); font-size: 13px; }
 .rc-code { font-family: var(--font-code, monospace); letter-spacing: .06em; text-transform: uppercase; }
 .rc-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .rc-status { margin: 0; flex: 1 1 240px; } .rc-status.warn { color: var(--yellow); }
-.auth-forgot .rc-use { display: inline-flex; margin-top: 6px; min-height: 32px; }
+.auth-forgot .rc-use { display: inline-flex; align-items: center; justify-content: center; margin-top: 6px; min-height: 32px; line-height: 1.2; } /* texto no meio do botão (no celular o botão fica mais alto) */
 @media (max-width: 420px) { .rc-grid { grid-template-columns: 1fr; } }
 
 /* ---------- convidar sempre à vista (auditoria de UX, item 9; public/side.js srvCta e public/stage.js aloneCard) ---------- */
