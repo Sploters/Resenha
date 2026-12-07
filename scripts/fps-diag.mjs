@@ -117,11 +117,11 @@ R.snap = async () => {
 return true; })()`;
 
 // ---------- infraestrutura ----------
-const kill = (p) => { try { execSync(`taskkill /pid ${p.pid} /T /F`, { stdio: 'ignore' }); } catch { } };
+const kill = (p) => { try { execSync(`taskkill /pid ${p.pid} /T /F`, { windowsHide: true, stdio: 'ignore' }); } catch { } };
 const procs = [], browsers = [];
-const srv = spawn('node', ['scripts/fps-diag-server.mjs'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-diag' }, stdio: ['ignore', fs.openSync('.testshots/diag-server.log', 'w'), fs.openSync('.testshots/diag-server.log', 'a')] }); procs.push(srv);
+const srv = spawn('node', ['scripts/fps-diag-server.mjs'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-diag' }, stdio: ['ignore', fs.openSync('.testshots/diag-server.log', 'w'), fs.openSync('.testshots/diag-server.log', 'a')] }); procs.push(srv);
 await sleep(2500);
-const electron = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/.testdata-diag-e', ...EXTRA], { stdio: 'ignore', env: { ...process.env, LC_TEST_SERVER: BASE } }); procs.push(electron);
+const electron = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/.testdata-diag-e', ...EXTRA], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_SERVER: BASE } }); procs.push(electron);
 const register = async (page, name) => {
   await page.waitForSelector('#auth .auth-card'); await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
   await page.evaluate((n) => { const i = document.querySelectorAll('#auth input'); i[0].value = n; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; }, name);
@@ -167,7 +167,7 @@ try {
   await sleep(2500);
   const A = (await animBrowser.pages()).find(p => p.url().includes('fps-diag-anim')); await A.bringToFront(); animToFront(); await sleep(800);
   const animSnap = () => A.evaluate(() => ({ n: window.__anim.n, t: performance.now() }));
-  if (process.env.DEBUG_FRONT) for (let i = 0; i < 6; i++) { const v = await A.evaluate(() => document.visibilityState); console.log('  [front]', v, execFileSync('powershell', ['-NoProfile', '-File', '.testshots/fg.ps1'], { encoding: 'utf8' }).trim()); await sleep(700); }
+  if (process.env.DEBUG_FRONT) for (let i = 0; i < 6; i++) { const v = await A.evaluate(() => document.visibilityState); console.log('  [front]', v, execFileSync('powershell', ['-NoProfile', '-File', '.testshots/fg.ps1'], { windowsHide: true, encoding: 'utf8' }).trim()); await sleep(700); }
   const a0 = await animSnap(); await sleep(2000); const a1 = await animSnap();
   const srcFps = r1((a1.n - a0.n) / ((a1.t - a0.t) / 1000)); console.log(`Fonte (rAF da animação, 2 s): ${srcFps} fps; monitor reportado 143 Hz`);
   const env = { srcFps, electron: process.versions && require('../desktop/node_modules/electron/package.json').version, date: new Date().toISOString(), warm: WARM, meas: MEAS };

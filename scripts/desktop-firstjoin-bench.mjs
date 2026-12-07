@@ -13,7 +13,7 @@ const PORT = 3403, BASE = `http://localhost:${PORT}`, DATA = './.testdata-1chama
 const LABEL = process.argv[2] || 'atual', RUNS = +(process.argv[3] || 3), WAITS = (process.argv[4] || '0,20').split(',').map(Number);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41403', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41403', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const ra = await api('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' });
@@ -22,7 +22,7 @@ const rows = [];
 try {
   for (const wait of WAITS) for (let run = 1; run <= RUNS; run++) {
     rmRetry(APPD);
-    const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
+    const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
     let b = null;
     try {
       for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9335', defaultViewport: null }); } catch { } }

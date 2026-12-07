@@ -11,20 +11,20 @@ const electronPath = require('../desktop/node_modules/electron');
 const PORT = 3402, BASE = `http://localhost:${PORT}`, DATA = './.testdata-dpeso', APPD = process.cwd() + '/.testdata-dpeso-app', LABEL = process.argv[2] || 'atual';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); rmRetry(APPD);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41402', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41402', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const ra = await api('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' });
 const g = await api(ra.token, 'POST', '/guilds', { name: 'Peso' });
 // processos do app: o principal e todos os descendentes
 function tree(root) {
-  const rows = JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,WorkingSetSize,KernelModeTime,UserModeTime | ConvertTo-Json -Compress'], { maxBuffer: 64 << 20 }).toString());
+  const rows = JSON.parse(execFileSync('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,WorkingSetSize,KernelModeTime,UserModeTime | ConvertTo-Json -Compress'], { windowsHide: true, maxBuffer: 64 << 20 }).toString());
   const kids = new Map(); for (const r of rows) { if (!kids.has(r.ParentProcessId)) kids.set(r.ParentProcessId, []); kids.get(r.ParentProcessId).push(r); }
   const out = [], walk = (pid) => { for (const k of kids.get(pid) || []) { out.push(k); walk(k.ProcessId); } };
   const me = rows.find(r => r.ProcessId === root); if (me) out.push(me); walk(root);
   return out.map(r => ({ pid: r.ProcessId, tipo: /--type=(\S+)/.exec(r.CommandLine || '')?.[1] || 'principal', util: /--utility-sub-type=(\S+)/.exec(r.CommandLine || '')?.[1]?.split('.')[0] || '', mb: Math.round(r.WorkingSetSize / 2 ** 20), cpu: (+r.KernelModeTime + +r.UserModeTime) / 1e7 }));
 }
-const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
+const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
 let res = null;
 try {
   let b = null; for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } }
@@ -49,6 +49,6 @@ try {
   console.log(JSON.stringify(res, null, 1));
   b.disconnect();
 } catch (e) { console.log('erro: ' + e.message); }
-finally { try { console.log(fs.readFileSync(APPD + '/Resenha/main.log', 'utf8').slice(-600)); } catch { } try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { } srv.kill(); await sleep(1500); rmRetry(DATA); try { rmRetry(APPD); } catch { } }
+finally { try { console.log(fs.readFileSync(APPD + '/Resenha/main.log', 'utf8').slice(-600)); } catch { } try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { } srv.kill(); await sleep(1500); rmRetry(DATA); try { rmRetry(APPD); } catch { } }
 if (res) { fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync(`.testshots/peso-desktop-${LABEL}.json`, JSON.stringify(res, null, 1)); }
 process.exit(0);

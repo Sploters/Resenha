@@ -8,7 +8,7 @@ const PORT = 3261, BASE = `http://localhost:${PORT}`, LABEL = process.argv[2] ||
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 fs.rmSync('.testdata19', { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata19', RTC_PORT: '41050', RTC_IPS: '127.0.0.1', STATIC_OFF: process.env.STATIC_OFF || '' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata19', RTC_PORT: '41050', RTC_IPS: '127.0.0.1', STATIC_OFF: process.env.STATIC_OFF || '' }, stdio: 'ignore' });
 // o servidor morre junto com a medição, mesmo se ela cair no meio (antes ficava na porta e a medição seguinte falava com
 // ele, com os dados velhos: "Waiting for selector #rail .rail-wrap")
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
@@ -16,12 +16,12 @@ for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); br
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
 // CPU e memória do servidor (node + worker do mediasoup)
-const procStat = () => { try { const out = execFileSync('ps', ['-o', 'pid=,ppid=,rss=,time=', '-A']).toString(); let rss = 0, cpu = 0; const kids = new Set([srv.pid]);
+const procStat = () => { try { const out = execFileSync('ps', ['-o', 'pid=,ppid=,rss=,time=', '-A'], { windowsHide: true }).toString(); let rss = 0, cpu = 0; const kids = new Set([srv.pid]);
   for (let k = 0; k < 2; k++) for (const l of out.trim().split('\n')) { const [pid, ppid] = l.trim().split(/\s+/).map(Number); if (kids.has(ppid)) kids.add(pid); }
   for (const l of out.trim().split('\n')) { const [pid, , r, t] = l.trim().split(/\s+/); if (kids.has(+pid)) { rss += +r; const [h, m, s] = t.split(':').map(Number); cpu += (h || 0) * 3600 + (m || 0) * 60 + (s || 0); } }
   return { rssMB: Math.round(rss / 1024), cpuS: cpu }; } catch { return {}; } };
 // precisão de "time" do ps é 1 s: usa /proc para o tempo de CPU em ticks
-const cpuTicks = () => { let t = 0; const out = execFileSync('ps', ['-o', 'pid=,ppid=', '-A']).toString(); const kids = new Set([srv.pid]);
+const cpuTicks = () => { let t = 0; const out = execFileSync('ps', ['-o', 'pid=,ppid=', '-A'], { windowsHide: true }).toString(); const kids = new Set([srv.pid]);
   for (let k = 0; k < 2; k++) for (const l of out.trim().split('\n')) { const [pid, ppid] = l.trim().split(/\s+/).map(Number); if (kids.has(ppid)) kids.add(pid); }
   for (const pid of kids) { try { const f = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' '); t += +f[11] + +f[12]; } catch { } } return t / 100; };
 

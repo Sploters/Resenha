@@ -25,7 +25,7 @@ const outputs = [];
 // roda o script como o workflow (working-directory: desktop); a chave vem só daqui (a do ambiente é descartada)
 function run(script, args, key = PRIV) {
   const env = { ...process.env }; delete env.DESKTOP_UPDATE_KEY;
-  const r = spawnSync(process.execPath, [script, ...args], { cwd: DESK, env: { ...env, DESKTOP_UPDATE_KEY: key }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [script, ...args], { windowsHide: true, cwd: DESK, env: { ...env, DESKTOP_UPDATE_KEY: key }, encoding: 'utf8' });
   outputs.push(r.stdout, r.stderr);
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 }

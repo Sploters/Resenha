@@ -13,7 +13,7 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux6
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/voz.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41397', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/voz.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41397', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = ''; srv.stdout.on('data', d => { out += d; }); srv.stderr.on('data', d => { out += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
@@ -123,8 +123,8 @@ try {
 
   // o processo do mediasoup morre: o servidor refaz a sala; a Alice refaz a mídia e o Bruno entra de novo pelo túnel
   const { execFileSync } = await import('node:child_process');
-  const pids = execFileSync('pgrep', ['-f', 'mediasoup-worker']).toString().trim().split('\n').filter(Boolean);
-  const mine = pids.filter(pid => { try { return execFileSync('ps', ['-o', 'ppid=', '-p', pid]).toString().trim() === String(srv.pid); } catch { return false; } });
+  const pids = execFileSync('pgrep', ['-f', 'mediasoup-worker'], { windowsHide: true }).toString().trim().split('\n').filter(Boolean);
+  const mine = pids.filter(pid => { try { return execFileSync('ps', ['-o', 'ppid=', '-p', pid], { windowsHide: true }).toString().trim() === String(srv.pid); } catch { return false; } });
   ok(mine.length === 1, 'achou o worker do mediasoup', mine);
   process.kill(+mine[0], 'SIGKILL');
   ok(await B.waitForFunction(() => !window.__lc.voice.tunnel?.ready, { timeout: 10000 }).then(() => true, () => false), 'worker morreu: o túnel saiu da sala');

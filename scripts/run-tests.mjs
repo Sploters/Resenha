@@ -23,6 +23,12 @@ let files = fs.readdirSync('scripts').filter(f => /-test\.mjs$/.test(f)).sort();
 const off = cfg.off || {};
 if (!flag('--all')) files = files.filter(f => !off[f.replace(/\.mjs$/, '')]);
 if (words.length) files = files.filter(f => words.some(w => f.includes(w)));
+// Windows: os testes que abrem janela de verdade (tests.json "xvfb": Electron, navegador com tela) ficam de fora, para
+// não pipocar janela na tela de quem usa o PC. TESTES_COM_JANELA=1 roda mesmo assim
+if (process.platform === 'win32' && process.env.TESTES_COM_JANELA !== '1') {
+  const comJanela = files.filter(f => (cfg.xvfb || []).includes(f.replace(/\.mjs$/, '')));
+  if (comJanela.length) { console.log(`(Windows: ${comJanela.length} teste(s) com janela de fora: ${comJanela.join(', ')}. TESTES_COM_JANELA=1 roda.)`); files = files.filter(f => !comJanela.includes(f)); }
+}
 const shard = opt('--shard');
 if (shard) {
   // divide pelo tempo de cada teste (scripts/tempos-testes.mjs: medido no GitHub, `// tempo-ci:` no teste ou 60 s), para
@@ -54,20 +60,23 @@ const HAS_XVFB = process.platform === 'linux' && ['/usr/bin/xvfb-run', '/usr/loc
 const tail = (s, n = 25) => s.split('\n').filter(Boolean).slice(-n).join('\n');
 // resumo de uma falha: as linhas FAIL/erro da saída inteira (a verificação que falhou pode estar bem antes do fim) + o fim
 const failView = (s, n = 25) => { const L = s.split('\n').filter(Boolean), last = L.slice(-n), bad = L.slice(0, -n).filter(l => /^\s*(FAIL|ERRO|EXCE|PAGEERROR)\b|\[tempo limite|--- 2ª tentativa/.test(l)); return (bad.length ? bad.join('\n') + '\n…\n' : '') + last.join('\n'); };
+const WIN = process.platform === 'win32';
 function runOne(f) {
   return new Promise((resolve) => {
     const t0 = Date.now(); let out = '';
     // grupo de processos próprio: no tempo limite, derruba também o servidor e o navegador que o teste abriu.
     // EXIT_WITH_PARENT: o servidor que o teste abre se encerra sozinho se o teste morrer (server/parentwatch.js; no Windows
     // o kill do grupo não funciona)
+    // Windows: sem "detached" (lá ele tira o console do teste, e cada node/git que o teste abre virava uma janela preta
+    // piscando na tela) e com windowsHide; o servidor do teste sai junto pelo EXIT_WITH_PARENT
     // testes que abrem janela de verdade (Electron, navegador sem "headless"): no Linux sem tela, numa tela virtual (xvfb-run)
     const needX = (cfg.xvfb || []).includes(f.replace(/\.mjs$/, '')) && process.platform === 'linux' && !process.env.DISPLAY && HAS_XVFB;
     const [cmd, argv] = needX ? ['xvfb-run', ['-a', process.execPath, path.join('scripts', f)]] : [process.execPath, [path.join('scripts', f)]];
     // HEALTH_DISK_PCT=0: sem o alerta "Disco quase cheio" da máquina de teste (com menos de 10% livre, ele virava aviso
     // na tela do administrador no meio do teste e cobria menus e botões: gifs, community2, focus-fly). O limite de 2 GB fica.
-    const p = spawn(cmd, argv, { env: { ...process.env, WS_URL_TOKEN: '1', NODE_NO_WARNINGS: '1', EXIT_WITH_PARENT: '1', HEALTH_DISK_PCT: process.env.HEALTH_DISK_PCT ?? '0' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(cmd, argv, { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', NODE_NO_WARNINGS: '1', EXIT_WITH_PARENT: '1', HEALTH_DISK_PCT: process.env.HEALTH_DISK_PCT ?? '0' }, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
     p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
-    const kill = () => { try { process.kill(-p.pid, 'SIGKILL'); } catch { } };
+    const kill = () => { try { if (WIN) p.kill('SIGKILL'); else process.kill(-p.pid, 'SIGKILL'); } catch { } };
     const timer = setTimeout(() => { out += `\n[tempo limite de ${TIMEOUT / 1000} s]`; kill(); }, TIMEOUT);
     p.on('close', (code) => {
       clearTimeout(timer); kill(); // sobra de processo (servidor filho) não segura o próximo teste
@@ -86,7 +95,7 @@ for (const f of files) {
   const prep = cfg.prepare?.[f.replace(/\.mjs$/, '')];
   if (prep && !fs.existsSync(prep.needs)) {
     const t0 = Date.now(), [cmd, ...a] = prep.run;
-    try { execFileSync(cmd === 'node' ? process.execPath : cmd, a, { cwd: prep.cwd || '.', env: { ...process.env, ...(prep.env || {}) }, stdio: 'pipe', timeout: TIMEOUT }); process.stdout.write(`(preparo ${Math.round((Date.now() - t0) / 1000)} s) `); }
+    try { execFileSync(cmd === 'node' ? process.execPath : cmd, a, { windowsHide: true, cwd: prep.cwd || '.', env: { ...process.env, ...(prep.env || {}) }, stdio: 'pipe', timeout: TIMEOUT }); process.stdout.write(`(preparo ${Math.round((Date.now() - t0) / 1000)} s) `); }
     catch (e) { const r = { f, ok: false, code: 'preparo', secs: Math.round((Date.now() - t0) / 1000), fails: 0, out: `preparo falhou: ${prep.run.join(' ')}\n${String(e.stderr || e.message)}` }; results.push(r); console.log('FALHOU no preparo'); console.log(tail(r.out).replace(/^/gm, '    ')); continue; }
   }
   let r = await runOne(f);

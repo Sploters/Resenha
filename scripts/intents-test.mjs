@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ENV = { PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS: '0', INTENT_SWEEP_MS: '250', CALL_INVITE_TTL_MS: '2500', INTENT_TEMP_IDLE_MS: '1500', INTENT_TEMP_AFTER_MS: '800' };
 rmRetry(DATA);
 let srv;
-const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } throw new Error('servidor não subiu'); };
+const start = async () => { srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } throw new Error('servidor não subiu'); };
 const stop = () => new Promise(r => { if (!srv || srv.exitCode != null) return r(); srv.once('exit', r); srv.kill(); });
 const call = async (tok, m, p, b) => { const r = await fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }); const j = await r.json().catch(() => ({})); if (Array.isArray(j)) return Object.assign(j, { status: r.status, http: r.status }); const o = { ...j, http: r.status }; if (!('status' in j)) o.status = r.status; return o; }; // .http = código HTTP (a intenção tem um campo status próprio)
 const NAMES = ['eu', 'ana', 'beto', 'carla', 'duda', 'eva', 'fabi', 'gui', 'hugo', 'ivo', 'juca', 'lia', 'max'];

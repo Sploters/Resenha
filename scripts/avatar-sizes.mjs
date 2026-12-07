@@ -8,7 +8,7 @@ for (const sz of SIZES) {
   fs.mkdirSync(path.join(DIR, 's' + sz), { recursive: true });
   for (const f of files) {
     const out = path.join(DIR, 's' + sz, f.replace(/\.[^.]+$/, '.webp'));
-    execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(DIR, f), '-frames:v', '1', '-vf', `scale='min(${sz},iw)':-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', out]);
+    execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', path.join(DIR, f), '-frames:v', '1', '-vf', `scale='min(${sz},iw)':-2:flags=lanczos`, '-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', out], { windowsHide: true });
   }
 }
 const kb = (d) => Math.round(fs.readdirSync(d).filter(f => !fs.statSync(path.join(d, f)).isDirectory()).reduce((n, f) => n + fs.statSync(path.join(d, f)).size, 0) / 1024);

@@ -25,7 +25,7 @@ const key = crypto.createPrivateKey(pem);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 const dir = '.testdata-upd'; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir + '/appdata', { recursive: true });
-const cert = (n) => { execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k${n}.pem`, '-out', `${dir}/c${n}.pem`, '-days', '2', '-subj', '/CN=Resenha', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' }); return { key: fs.readFileSync(`${dir}/k${n}.pem`), cert: fs.readFileSync(`${dir}/c${n}.pem`) }; };
+const cert = (n) => { execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', `${dir}/k${n}.pem`, '-out', `${dir}/c${n}.pem`, '-days', '2', '-subj', '/CN=Resenha', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { windowsHide: true, stdio: 'ignore' }); return { key: fs.readFileSync(`${dir}/k${n}.pem`), cert: fs.readFileSync(`${dir}/c${n}.pem`) }; };
 const tls1 = cert(1), tls2 = cert(2);
 
 const V = '9.9.9', NAME = `Resenha-Setup-${V}.exe`, body = crypto.randomBytes(200000);
@@ -50,7 +50,7 @@ const appData = dir + '/appdata', cfgDir = appData + '/Resenha';
 fs.mkdirSync(cfgDir, { recursive: true });
 fs.writeFileSync(cfgDir + '/config.json', JSON.stringify({ server: 'https://localhost:3298' }));
 const env = { ...process.env, XDG_CONFIG_HOME: process.cwd() + '/' + appData, APPDATA: process.cwd() + '/' + appData };
-const start = () => spawn(electronPath, ['desktop', '--no-sandbox', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/' + dir + '/ud'], { stdio: 'ignore', env });
+const start = () => spawn(electronPath, ['desktop', '--no-sandbox', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/' + dir + '/ud'], { windowsHide: true, stdio: 'ignore', env });
 const connect = async () => { for (let i = 0; i < 40; i++) { await sleep(500); try { return await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } } return null; };
 const findPage = async (b, f) => { for (let i = 0; i < 30; i++) { const p = (await b.pages()).find(x => f(x.url())); if (p) return p; await sleep(300); } return null; };
 const mainLog = () => { try { return fs.readFileSync(cfgDir + '/main.log', 'utf8'); } catch { return ''; } };
@@ -113,6 +113,6 @@ try {
   ok(!!p3 && await p3.waitForSelector('#ok', { timeout: 8000 }).then(Boolean, () => false), 'confirmando o servidor de novo, o certificado novo passa a valer');
 } catch (e) { console.log('  EXCEÇÃO', e.stack); fails++; }
 try { await browser?.disconnect(); } catch { }
-app.kill(); srv.close(); plain.close(); try { execFileSync('pkill', ['-f', 'remote-debugging-port=9334']); } catch { } await sleep(500);
+app.kill(); srv.close(); plain.close(); try { execFileSync('pkill', ['-f', 'remote-debugging-port=9334'], { windowsHide: true }); } catch { } await sleep(500);
 console.log(fails ? `\n${fails} FALHA(S)` : '\nATUALIZADOR OK');
 process.exit(fails ? 1 : 0);

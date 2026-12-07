@@ -18,7 +18,7 @@ const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now(
 const ACTIVE = 4000, PORT = 3351, DIR = path.resolve('.testdata-uiupdate'), PUB = path.join(DIR, 'public');
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 fs.cpSync('public', PUB, { recursive: true });
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, PUBLIC_DIR: PUB, RTC_PORT: '41380', RTC_IPS: '127.0.0.1', CALL_ACTIVE_MS: String(ACTIVE) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, PUBLIC_DIR: PUB, RTC_PORT: '41380', RTC_IPS: '127.0.0.1', CALL_ACTIVE_MS: String(ACTIVE) }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; srv.stdout.on('data', (c) => { log += c; }); srv.stderr.on('data', (c) => { log += c; });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 const BASE = `http://localhost:${PORT}`;

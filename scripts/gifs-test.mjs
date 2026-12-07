@@ -10,7 +10,7 @@ const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Applic
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 fs.rmSync('.testdata16', { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync('.testdata-gif', { recursive: true });
-for (const [n, src] of [['a', 'testsrc=size=200x120:rate=10'], ['b', 'testsrc2=size=200x150:rate=10']]) if (!fs.existsSync(`.testdata-gif/${n}.gif`)) execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, '-t', '1', `.testdata-gif/${n}.gif`]);
+for (const [n, src] of [['a', 'testsrc=size=200x120:rate=10'], ['b', 'testsrc2=size=200x150:rate=10']]) if (!fs.existsSync(`.testdata-gif/${n}.gif`)) execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, '-t', '1', `.testdata-gif/${n}.gif`], { windowsHide: true });
 // serviço simulado: /api/v1/<chave>/gifs/{trending,search}
 const seen = [];
 const item = (i, q) => { const f = i % 2 ? 'b' : 'a', w = 200, hh = f === 'a' ? 120 : 150, v = (s) => ({ gif: { url: `${MEDIA}/${f}.gif?i=${i}&s=${s}`, width: w, height: hh, size: 1 }, webp: { url: `${MEDIA}/${f}.gif?i=${i}&s=${s}&w`, width: w, height: hh } });
@@ -25,7 +25,7 @@ const mock = http.createServer((req, res) => {
   res.setHeader('content-type', 'application/json');
   res.end(JSON.stringify({ result: true, data: { data: Array.from({ length: 24 }, (_, k) => item((page - 1) * 24 + k, q)), current_page: page, per_page: 24, has_next: page < 3 } }));
 }).listen(MOCK);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata16', RTC: '0', KLIPY_API_KEY: 'chave-teste', KLIPY_API_BASE: `http://127.0.0.1:${MOCK}` }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata16', RTC: '0', KLIPY_API_KEY: 'chave-teste', KLIPY_API_BASE: `http://127.0.0.1:${MOCK}` }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };

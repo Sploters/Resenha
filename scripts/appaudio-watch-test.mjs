@@ -22,7 +22,7 @@ if (a === '--capture') {
     for (const x of l) { if (x === 'stop') process.exit(0); const o = JSON.parse(x); fs.appendFileSync(${JSON.stringify(capLog)}, o.pid + '\\n'); process.stderr.write(JSON.stringify({ t: 'started' }) + '\\n'); setInterval(() => process.stdout.write(Buffer.alloc(64)), 50); } });
 }
 `, { mode: 0o755 });
-const game = () => spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' });
+const game = () => spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { windowsHide: true, stdio: 'ignore' });
 const setWins = (list) => fs.writeFileSync(winsFile, JSON.stringify(list));
 
 // electron de mentira e "Windows"
@@ -65,7 +65,7 @@ try {
   // programa de áudio cai com o jogo vivo: reabre no mesmo processo
   const before = caps().length;
   const { execFileSync } = await import('node:child_process');
-  try { execFileSync('pkill', ['-f', 'lc-audio.exe --capture']); } catch { } await sleep(300);
+  try { execFileSync('pkill', ['-f', 'lc-audio.exe --capture'], { windowsHide: true }); } catch { } await sleep(300);
   await A._tick(); await sleep(300);
   ok(caps().length === before + 1 && caps().at(-1) === g3.pid, 'programa de áudio caiu: reaberto no mesmo jogo', caps());
 

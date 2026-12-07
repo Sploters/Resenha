@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let ok = true; const check = (cond, msg) => { console.log((cond ? 'ok  ' : 'FALHOU ') + msg); if (!cond) ok = false; };
 
 const procs = [];
-const spawnFn = (cmd, args, o) => { const p = spawn(cmd, args, { ...o, env: { ...process.env, LC_FRONT_TEST: file } }); procs.push(p); return p; };
+const spawnFn = (cmd, args, o) => { const p = spawn(cmd, args, { windowsHide: true, ...o, env: { ...process.env, LC_FRONT_TEST: file } }); procs.push(p); return p; };
 const events = [];
 const w = createFrontWatch({ exe, hwnd: '1234', ms: 200, retryMs: 300, spawnFn, onChange: (c, i) => events.push({ c, i, t: Date.now() }) });
 w.start();
@@ -41,7 +41,7 @@ check(procs.every(p => p.exitCode !== null || p.signalCode), 'stop encerra o pro
 check(!w.covered, 'parado: descoberta');
 
 // programa velho (sem --front: sai na hora com código 2) — desiste depois de 3 vezes
-const old = []; const w2 = createFrontWatch({ exe: process.execPath, hwnd: '1', retryMs: 50, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(2)'], o); old.push(p); return p; } });
+const old = []; const w2 = createFrontWatch({ exe: process.execPath, hwnd: '1', retryMs: 50, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(2)'], { windowsHide: true, ...o }); old.push(p); return p; } });
 w2.start(); await sleep(1200);
 check(old.length === 3 && !w2.covered, `programa sem --front: desiste depois de ${old.length} tentativas`);
 w2.stop();

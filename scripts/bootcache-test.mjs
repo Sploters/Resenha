@@ -17,7 +17,7 @@ const until = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now(
 const PORT = +(process.env.PORT || 3441), RTC = process.env.RTC_PORT || '41441', DIR = path.resolve('.testdata-bootcache'), BASE = `http://localhost:${PORT}`;
 fs.rmSync(DIR, { recursive: true, force: true });
 let log = '';
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 if (!await until(async () => fetch(BASE + '/api/server-info').then(() => true, () => false), 30000)) { console.log('servidor não subiu'); process.exit(1); }

@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await fn(); if (v) return v; } catch { } await sleep(300); } return null; };
 fs.rmSync('./.testdata-ytreal', { recursive: true, force: true });
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-ytreal', RTC_PORT: '41099', RTC_IPS: '127.0.0.1', NODE_USE_ENV_PROXY: '1' }, stdio: 'ignore' }); // NODE_USE_ENV_PROXY: rede com proxy (o oEmbed sai do servidor)
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-ytreal', RTC_PORT: '41099', RTC_IPS: '127.0.0.1', NODE_USE_ENV_PROXY: '1' }, stdio: 'ignore' }); // NODE_USE_ENV_PROXY: rede com proxy (o oEmbed sai do servidor)
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (n) => (await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' })).token;

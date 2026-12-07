@@ -39,7 +39,7 @@ const TAR = process.platform === 'win32' && fs.existsSync(path.join(process.env.
   ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 
 const [SSH_BIN, ...SSH_PRE] = [].concat(cfg.programaSsh || 'ssh'); // troca só nos testes (scripts/pc-backup-unit-test.mjs)
-const ssh = (cmd, opts = {}) => spawnSync(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, cmd], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120e3, ...opts });
+const ssh = (cmd, opts = {}) => spawnSync(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, cmd], { windowsHide: true, encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120e3, ...opts });
 const t0 = Date.now(), now = () => new Date().toISOString();
 const estFile = path.join(DEST, 'estado.json');
 const est = (() => { try { return JSON.parse(fs.readFileSync(estFile, 'utf8')); } catch { return {}; } })();
@@ -49,7 +49,7 @@ function prepararDestino() {
   const novo = !fs.existsSync(DEST);
   for (const d of ['banco', 'anexos', 'relatorios']) fs.mkdirSync(path.join(DEST, d), { recursive: true });
   // Windows: só o usuário atual (e o sistema) acessa a pasta do backup, que tem dados das contas
-  if (novo && process.platform === 'win32') spawnSync('icacls', [DEST, '/inheritance:r', '/grant:r', `${os.userInfo().username}:(OI)(CI)F`, '/grant:r', 'SYSTEM:(OI)(CI)F'], { stdio: 'ignore' });
+  if (novo && process.platform === 'win32') spawnSync('icacls', [DEST, '/inheritance:r', '/grant:r', `${os.userInfo().username}:(OI)(CI)F`, '/grant:r', 'SYSTEM:(OI)(CI)F'], { windowsHide: true, stdio: 'ignore' });
   if (novo && process.platform !== 'win32') fs.chmodSync(DEST, 0o700);
 }
 
@@ -64,7 +64,7 @@ async function banco() {
   const faltam = nomes.filter(n => { try { return !fs.statSync(alvoDe(n)).size; } catch { return true; } });
   for (const n of faltam) {
     const alvo = alvoDe(n), tmp = alvo + '.parcial';
-    const p = spawn(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, `gzip -c ${REMOTE}/backups/${n}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, `gzip -c ${REMOTE}/backups/${n}`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let err = ''; p.stderr.on('data', d => { err += d; });
     const fim = new Promise((res) => p.on('close', res));
     await pipeline(p.stdout, fs.createWriteStream(tmp));
@@ -92,8 +92,8 @@ async function pasta(remota, local) {
   for (let i = 0; i < falta.length; i += 200) {
     const lote = falta.slice(i, i + 200);
     // chega numa pasta à parte e só entra no lugar inteiro: uma cópia interrompida não deixa arquivo pela metade
-    const tar = spawn(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, `cd ${REMOTE}/${remota} && tar cf - -T -`], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const x = spawn(TAR, ['-xf', '-', '-C', chegando], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const tar = spawn(SSH_BIN, [...SSH_PRE, ...SSH_OPTS, SSH, `cd ${REMOTE}/${remota} && tar cf - -T -`], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const x = spawn(TAR, ['-xf', '-', '-C', chegando], { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
     tar.stdin.end(lote.map(([n]) => n).join('\n') + '\n');
     let err = ''; tar.stderr.on('data', d => { err += d; }); x.stderr.on('data', d => { err += d; });
     tar.stdout.pipe(x.stdin);
@@ -133,7 +133,7 @@ async function restauracao(arquivoGz, completo) {
     // temporária, sem HTTPS, sem cópias automáticas e sem buscar notícias; desligado logo depois do /healthz
     const port = 39000 + Math.floor(Math.random() * 900);
     const env = { ...process.env, HOST: '127.0.0.1', PORT: String(port), HTTPS: '0', DATA_DIR: tmp, RTC_PORT: String(port + 1000), RTC_IPS: '127.0.0.1', RTC_PUNCH: '0', DISCOVER_OFF: '1', BACKUP_HOURS: '0', TUNNEL_PORT: '0', VPN_PROXY_PORT: '0' };
-    const srv = spawn(process.execPath, ['server/index.js'], { cwd: REPO, stdio: 'ignore', env });
+    const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, cwd: REPO, stdio: 'ignore', env });
     let health = null;
     for (let i = 0; i < 60 && health == null; i++) {
       await new Promise(res => setTimeout(res, 500));

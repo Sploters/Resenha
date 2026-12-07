@@ -16,11 +16,11 @@ const q = (a, p) => { if (!a.length) return null; const s = [...a].sort((x, y) =
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 
 console.log(`  preparando ${N} pessoas…`);
-execFileSync(process.execPath, ['scripts/load/seed.mjs', String(N)], { env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' });
+execFileSync(process.execPath, ['scripts/load/seed.mjs', String(N)], { windowsHide: true, env: { ...process.env, DATA_DIR: DIR }, stdio: 'ignore' });
 const seed = JSON.parse(fs.readFileSync(DIR + '/load.json', 'utf8'));
 let srv = null;
 const up = async () => {
-  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41170', RTC_IPS: '127.0.0.1', WS_DEFLATE: '1' }, stdio: 'ignore' });
+  srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41170', RTC_IPS: '127.0.0.1', WS_DEFLATE: '1' }, stdio: 'ignore' });
   for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); return performance.now(); } catch { await sleep(20); } }
   throw new Error('servidor não subiu');
 };

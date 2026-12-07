@@ -8,7 +8,7 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const NAMES = ['lc-input', 'lc-stream', 'lc-audio'];
-const has = (cmd) => { try { execSync(cmd, { stdio: 'ignore' }); return true; } catch { return false; } };
+const has = (cmd) => { try { execSync(cmd, { windowsHide: true, stdio: 'ignore' }); return true; } catch { return false; } };
 const cargo = has('cargo --version');
 const win = process.platform === 'win32';
 const cross = !win && cargo && has('rustup target list --installed | grep -q x86_64-pc-windows-gnu');
@@ -18,11 +18,11 @@ fs.mkdirSync('native', { recursive: true });
 for (const name of NAMES) {
   const out = `native/${name}.exe`;
   if (win && cargo) {
-    execSync('cargo build --release --locked', { cwd: `../native/${name}`, stdio: 'inherit' });
+    execSync('cargo build --release --locked', { windowsHide: true, cwd: `../native/${name}`, stdio: 'inherit' });
     fs.copyFileSync(`../native/${name}/target/release/${name}.exe`, out);
     console.log(`${name}.exe compilado`);
   } else if (cross) {
-    execSync('cargo build --release --locked --target x86_64-pc-windows-gnu', { cwd: `../native/${name}`, stdio: 'inherit' });
+    execSync('cargo build --release --locked --target x86_64-pc-windows-gnu', { windowsHide: true, cwd: `../native/${name}`, stdio: 'inherit' });
     fs.copyFileSync(`../native/${name}/target/x86_64-pc-windows-gnu/release/${name}.exe`, out);
     console.log(`${name}.exe compilado (cruzado, windows-gnu)`);
   } else if (!required && fs.existsSync(out)) {

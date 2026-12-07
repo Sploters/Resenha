@@ -20,7 +20,7 @@ const lines = () => { try { return fs.readFileSync(LOG, 'utf8').trim().split('\n
 const procs = [];
 const { createHelper } = require('../desktop/helper.js');
 const { createSpeakOverlay } = require('../desktop/speakoverlay.js');
-const h = createHelper({ exe, spawnFn: (c, a, o) => { const p = spawn(c, a, { ...o, env }); procs.push(p); return p; }, retryMs: 100 });
+const h = createHelper({ exe, spawnFn: (c, a, o) => { const p = spawn(c, a, { windowsHide: true, ...o, env }); procs.push(p); return p; }, retryMs: 100 });
 let focused = false;
 const ov = createSpeakOverlay({ helper: () => h, focused: () => focused });
 // PNG 2×2 de verdade (zlib + CRC do Node)

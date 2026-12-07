@@ -17,7 +17,7 @@ const PORT = 3247, BASE = `http://localhost:${PORT}`;
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && !c ? '  ' + JSON.stringify(x).slice(0, 600) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-execFileSync('cargo', ['build', '--release', '--quiet'], { cwd: 'native/lc-stream', stdio: 'inherit' });
+execFileSync('cargo', ['build', '--release', '--quiet'], { windowsHide: true, cwd: 'native/lc-stream', stdio: 'inherit' });
 const BIN = 'native/lc-stream/target/release/lc-stream';
 // STUN de mentira: responde com o endereço de quem perguntou (para o furo do servidor e para o programa)
 const MAGIC = 0x2112a442, stun = dgram.createSocket('udp4');
@@ -29,7 +29,7 @@ stun.on('message', (q, from) => {
   r.writeUInt32BE((from.address.split('.').reduce((a, x) => (a << 8) + +x, 0) ^ MAGIC) >>> 0, 28); stun.send(r, from.port, from.address);
 });
 fs.rmSync('.testdata-natfuro', { recursive: true, force: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-natfuro', RTC_PORT: '41040', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41041-41045',
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-natfuro', RTC_PORT: '41040', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41041-41045',
   RTC_PUNCH: '1', RTC_PUNCH_PRIVATE: '1', RTC_PUNCH_STUN: '127.0.0.1:' + stun.address().port }, stdio: process.env.DEBUG_NATIVE ? ['ignore', 'inherit', 'inherit'] : 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -42,7 +42,7 @@ async function page(tok, desk, furo) {
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
   if (desk) {
     await p.exposeFunction('__natStart', (o) => new Promise((resolve) => {
-      const h = { cfg: o, proc: spawn(BIN, ['--stdin'], { stdio: ['pipe', 'pipe', 'ignore'] }), events: [] }; helpers.push(h); h.proc.stdin.on('error', () => { });
+      const h = { cfg: o, proc: spawn(BIN, ['--stdin'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), events: [] }; helpers.push(h); h.proc.stdin.on('error', () => { });
       let buf = '', done = false;
       h.proc.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let ev; try { ev = JSON.parse(l); } catch { continue; } h.events.push(ev);
         if (!done && (ev.t === 'started' || ev.t === 'error')) { done = true; resolve(ev.t === 'started' ? { ok: true, ...ev } : { ok: false, error: ev.error }); }

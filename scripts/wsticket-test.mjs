@@ -63,7 +63,7 @@ console.log('servidor recém-atualizado (transição)');
   // sobe aqui (não pelo ownServer) para guardar tudo o que o servidor escreve na saída
   const D2 = './.testdata-wsticket2', B2 = 'http://localhost:3280'; let out = '';
   fs.rmSync(D2, { recursive: true, force: true });
-  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '', WS_TOKEN_TRANSICAO_DIAS: '', PORT: '3280', HTTPS: '0', DATA_DIR: D2, RTC_PORT: '41080', RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '', WS_TOKEN_TRANSICAO_DIAS: '', PORT: '3280', HTTPS: '0', DATA_DIR: D2, RTC_PORT: '41080', RTC_IPS: '127.0.0.1', HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
   srv.stdout.on('data', (c) => { out += c; }); srv.stderr.on('data', (c) => { out += c; });
   process.on('exit', () => { try { srv.kill(); } catch { } });
   for (let i = 0; i < 150 && !(await fetch(B2 + '/api/server-info').then(() => true, () => false)); i++) await sleep(200);

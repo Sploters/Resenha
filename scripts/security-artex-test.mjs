@@ -14,7 +14,7 @@ const PORT = 3418, TPORT = 3419, DATA = './.testdata-artex', BASE = `http://loca
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1', TRUST_PROXY: '', TRUST_PROXY_FROM: '', TUNNEL_PORT: String(TPORT) }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1', TRUST_PROXY: '', TRUST_PROXY_FROM: '', TUNNEL_PORT: String(TPORT) }, stdio: 'ignore' });
 try {
   for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }
   // pedido com o caminho exatamente como escrito (fetch e curl tiram o ".." antes de mandar)

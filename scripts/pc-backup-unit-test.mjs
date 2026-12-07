@@ -26,7 +26,7 @@ const banco = (file, users) => {
   d.close();
 };
 const run = (...a) => {
-  const r = spawnSync(process.execPath, ['deploy/pc/backup.mjs', '--config', CFG, '--sem-servidor', ...a], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, ['deploy/pc/backup.mjs', '--config', CFG, '--sem-servidor', ...a], { windowsHide: true, cwd: ROOT, encoding: 'utf8', timeout: 60000 });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
 };
 const estado = () => JSON.parse(fs.readFileSync(path.join(DEST, 'estado.json'), 'utf8'));
