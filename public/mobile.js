@@ -17,7 +17,8 @@
 // 8) Janelas (modal) viram folhas presas embaixo, com alça: arrastar para baixo fecha (as que pedem confirmação, não).
 import { h, icon } from './util.js';
 import { phoneMq } from './phone.js';
-import { S, menu, savePrefs, closeFloating } from './state.js';
+import { S, menu, savePrefs, closeFloating, user, dmPeer } from './state.js';
+import { unreadDMs, avStack } from './rail.js';
 import { setMobileNav } from './nav.js';
 import { showInbox, inboxBadge } from './inbox.js';
 import { renderMain } from './mainview.js';
@@ -337,8 +338,17 @@ function syncNav() {
   for (const b of mnav.children) b.classList.toggle('on', b.dataset.tab === on);
   const ib = mnav.querySelector('[data-tab=inbox] .mn-ic'), badge = inboxBadge();
   ib.querySelector('.ibadge')?.remove(); if (badge) ib.append(badge);
+  paintDMs();
   maybeTour();
 }
+// aba Amigos (onde ficam as conversas): avatares de quem mandou mensagem direta não lida, como na barra do computador
+// (rail.js unreadDMs: some ao ler; silenciada e Não perturbe ficam de fora). Redesenha junto com a barra (evento lc-rail)
+function paintDMs() {
+  const hb = mnav && !mnav.hidden && mnav.querySelector('[data-tab=home] .mn-ic'); if (!hb) return;
+  hb.querySelector('.mn-avs')?.remove();
+  const l = unreadDMs().slice(0, 3); if (l.length) hb.append(h('span.mn-avs', avStack(l.map(d => user(dmPeer(d).id)), 16)));
+}
+document.addEventListener('lc-rail', paintDMs);
 // ---------- 5) primeira vez no celular: tour curto pela barra de baixo (uma vez por conta, S.prefs.mobTour) ----------
 // cada passo acende uma aba (o resto escurece) e diz numa frase o que tem ali; "Pular" sempre à mão
 const TOUR = [

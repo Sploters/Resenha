@@ -75,6 +75,9 @@ export const NATIVE_SENT_MS = 6000, NATIVE_LIVE_MAX_MS = 25000, NATIVE_UDP_TRIES
 const SSRC_LOUD = .015, SSRC_HOLD_MS = 400, SSRC_FRESH_MS = 250;
 export const FSE_TICK = 3000, FSE_CONFIRM_TICKS = 2, FSE_FROZEN_TICKS = 4; // aviso de tela cheia exclusiva: a cada 3 s; 2 leituras com as duas evidências; 12 s sem quadro = "congelada"
 export const GOV_TICK = 2000, GOV_BAD = 3, GOV_VIEWERS_MS = 10e3, GOV_TRIAL_READS = 5; // controle da transmissão (govTick): leitura a cada 2 s, 6 s ruins para descer
+// codificador real da transmissão pelo Chromium (encWatchStart): leitura a cada 2 s; 15 leituras (30 s) com a placa enviando
+// menos de 60% do capturado para testar o VP8; 10 leituras (20 s) de teste; só com 8 núcleos ou mais (o VP8 é no processador)
+export const ENC = { tick: 2000, slow: 15, trial: 10, cpus: 8 };
 export const NATIVE_RESTARTS = 3, NATIVE_RESTART_WIN = 30e3, NATIVE_RESTART_DELAY = 1000;
 // "nenhum metodo de captura nativa": o programa já tentou WGC e DXGI (e recriou cada um) e nenhum serviu: reiniciar não ajuda
 const NATIVE_FATAL = /janela transmitida foi fechada|nenhum codificador|não encontrado|desktop sem suporte|nenhum metodo de captura nativa|^furo:/i;
@@ -1019,7 +1022,7 @@ export class Voice {
       if (/^video\/(vp8|h264)$/i.test(mt)) { this._ownTap.setCodec(mt); this.onUpdate(); } // redesenha: o palco troca o buffer do clipe para os quadros enviados
       else { this._ownTap.close(); this._ownTap = null; }
     }
-    if (source === 'screen') { this.sfuTuneScreen(); if (opts.codec) setTimeout(() => this.checkHwEncoder(), 3500); }
+    if (source === 'screen') { this.sfuTuneScreen(); this.encWatchStart(); }
     if (hide) { p.lcHidden = true; this.sfuReq('pause_producer', { source: 'screen', paused: true }).catch(() => { }); this.applyOver(); }
   }
   async sfuPublishScreen() {
@@ -1051,13 +1054,60 @@ export class Voice {
     this._hw = false; console.warn('alguém na sala não recebe H.264, voltando ao VP8');
     this.sfuStop('screen'); await this.sfuProduce('screen', vt);
   }
-  // o navegador disse que há hardware, mas se o codificador real for o OpenH264 (CPU), volta para o VP8 com camadas temporais
-  async checkHwEncoder() {
-    const st = await this.screenStats(), enc = st?.find(l => l.enc)?.enc || '';
-    this.screenEncoder = enc;
-    if (!/OpenH264/i.test(enc) || !this.screen) return;
-    this._hw = false; console.warn('H.264 por software, voltando ao VP8');
-    const vt = this.screen.getVideoTracks()[0]; this.sfuStop('screen'); if (vt) await this.sfuProduce('screen', vt);
+  // Codificador real do H.264 durante toda a transmissão (antes: uma olhada só, aos 3,5 s). Relatórios de 06/12 (AMD RX 5500 XT,
+  // Windows 10, pelo Chromium): a placa capturava 57 FPS e enviava 13–36 a ~20 ms por quadro, sem limite de CPU; descer até
+  // 720p40 não adiantou (12–14 FPS); horas depois o Chromium tinha trocado a placa pelo OpenH264 sozinho.
+  //  1. virou OpenH264 (processador) a qualquer momento: vai ao VP8 (camadas temporais, vários núcleos), como no começo;
+  //  2. placa lenta: menos de 60% do capturado por 30 s seguidos, sem limite de CPU nem de banda, num PC com 8+ núcleos: testa o VP8 por
+  //     20 s e fica com ele só se enviar 20% a mais; senão volta à placa e não testa de novo nesta sessão.
+  // Cada troca refaz o envio (quem assiste vê um corte curto) e fica anotada no controle da transmissão (relatório).
+  encWatchStart() {
+    clearInterval(this._ew); const slow = [];
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    this._ew = setInterval(async () => {
+      const p = this.sfu?.producers.screen;
+      if (!this.screen || this.native || !p || p.closed) return clearInterval(this._ew);
+      if (this._codecSw) return;
+      let top = null;
+      try { (await p.rtpSender.getStats()).forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video' && (r.frameHeight || 0) >= (top?.frameHeight || 0) && r.framesPerSecond != null) top = r; }); } catch { return; }
+      if (!top || this.sfu?.producers.screen !== p) return;
+      const h264 = /h264/i.test(p.rtpParameters?.codecs?.[0]?.mimeType || ''), enc = top.encoderImplementation || '', fps = top.framesPerSecond || 0;
+      if (enc) this.screenEncoder = enc;
+      const g = this.gov, cap = this.captureFps || +this.screenOpts?.fps || 30, want = Math.min(g ? g.ladder[g.level].f : +this.screenOpts?.fps || 30, cap), t = this._hwTrial;
+      if (t && !t.done && !h264) { // teste do VP8 em andamento
+        t.reads.push(fps); if (t.reads.length < ENC.trial) return;
+        t.done = true; t.after = Math.round(avg(t.reads));
+        if (t.after >= t.before * 1.2) return this.encNote(`VP8 no processador enviou ${t.after} FPS (a placa, ${t.before}): fica no VP8.`);
+        return this.codecSwitch(true, `VP8 não ajudou (${t.before} → ${t.after} FPS): de volta à placa de vídeo.`);
+      }
+      if (!h264) return;
+      if (/OpenH264/i.test(enc)) return this.codecSwitch(false, 'O Chromium trocou a placa de vídeo pelo H.264 no processador (OpenH264): mudando para VP8.');
+      if (top.powerEfficientEncoder !== true || t || (navigator.hardwareConcurrency || 0) < ENC.cpus) { slow.length = 0; return; }
+      // só placa lenta por ela mesma (sem limite): com limite de CPU, ir para o processador pioraria; de banda, não é o codificador
+      if (cap >= 10 && fps < want * 0.6 && (top.qualityLimitationReason || 'none') === 'none') slow.push(fps); else slow.length = 0; // tela parada (captura < 10) não conta
+      if (slow.length < ENC.slow) return;
+      const before = Math.round(avg(slow)); slow.length = 0;
+      this._hwTrial = { before, reads: [], done: false };
+      return this.codecSwitch(false, `Placa de vídeo lenta (${before} de ${Math.round(want)} FPS): testando VP8 no processador.`);
+    }, ENC.tick);
+  }
+  // troca o codec da transmissão (hw: H.264 da placa; senão VP8) refazendo o envio; vale para as próximas desta sessão
+  async codecSwitch(hw, note) {
+    if (this._codecSw || !this.screen || this.native) return; this._codecSw = true;
+    try {
+      this._hw = hw; console.warn('transmissão:', note);
+      const vt = this.screen.getVideoTracks()[0]; this.sfuStop('screen'); if (vt) await this.sfuProduce('screen', vt).catch(e => console.warn('produce', e));
+      // parou de transmitir enquanto o envio era refeito (QA, #65: até ~30 ms depois da troca): fecha o envio novo, senão
+      // quem assiste continuava vendo o quadro até a próxima transmissão
+      if (!this.screen || this.native) { this.sfuStop('screen'); return; }
+      this.encNote(note);
+    } finally { this._codecSw = false; }
+  }
+  encNote(note) {
+    this.capLog({ t: 'capnote', msg: 'codificador: ' + note });
+    this._encNote = { at: Date.now(), note };
+    const g = this.gov; if (g && !g.steps.includes(this._encNote)) { g.note = note; g.steps.push(this._encNote); if (g.steps.length > 20) g.steps.shift(); }
+    this.onUpdate();
   }
   async hwH264() {
     if (this._hw !== undefined) return this._hw;
@@ -1338,7 +1388,9 @@ export class Voice {
   govStart() {
     clearInterval(this._gt); this.gov = null;
     if (!this.screen || this.native || !this.sfu?.producers.screen || this.prefs?.autoQuality) return;
-    const g = this.gov = { ladder: this.govLadder(), level: 0, layersOff: false, bad: 0, good: 0, upWait: 15, upAt: 0, cool: 0, steps: [], note: '' };
+    // troca de codec que acabou de refazer o envio (encWatchStart): a nota segue no controle novo
+    const carry = this._encNote && Date.now() - this._encNote.at < 15e3 ? [this._encNote] : [];
+    const g = this.gov = { ladder: this.govLadder(), level: 0, layersOff: false, bad: 0, good: 0, upWait: 15, upAt: 0, cool: 0, steps: carry, note: carry[0]?.note || '' };
     this._gt = setInterval(() => this.govTick(g).catch(() => { }), GOV_TICK);
     // modo leve: começa sem as camadas pequenas do simulcast (são mais 2 codificações da tela; ~30% a mais de trabalho,
     // tudo no processador quando não há H.264 na placa de vídeo). Sem isso elas só saíam com o codificador já no limite,
@@ -2510,7 +2562,7 @@ export class Voice {
     if (this.tunnel) { this.tunnel.setVideo(kind, null); if (kind === 'screen') this.tunnel.setAudio('screenaudio', null); }
     if (this.sfu) { this.sfuStop(kind); if (kind === 'screen') this.sfuStop('screenaudio'); }
     else for (const p of this.peers.values()) for (const t of s.getTracks()) { const snd = p.senders[kind + t.kind]; if (snd) { try { p.pc.removeTrack(snd); } catch { } delete p.senders[kind + t.kind]; } }
-    if (kind === 'screen') { this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._fse); this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
+    if (kind === 'screen') { this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._ew); clearInterval(this._fse); if (this._hwTrial && !this._hwTrial.done) { this._hwTrial = null; this._hw = true; } /* teste do VP8 interrompido: a próxima começa na placa e pode testar de novo */ this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
     s.getTracks().forEach(t => t.stop()); this[kind] = null;
     playSound(kind === 'cam' ? 'camOff' : 'selfStreamStop');
     this.sendState(); this.onUpdate();

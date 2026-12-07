@@ -83,7 +83,7 @@ try {
   ok(await decoded(B, a.id) >= 20, 'quem assiste continua recebendo ~30 fps com o worker no enviador');
   await sleep(8000);
   const saved = await save(A, key, vch.id);
-  if (!saved.cap?.ok) console.log('  motivo:', JSON.stringify(await info(A, key)));
+  if (!saved.cap?.ok) console.log('  motivo:', JSON.stringify(await info(A, key)), 'codificador:', JSON.stringify(await A.evaluate(() => [window.__lc.voice._encNote || null, window.__lc.voice.sfu?.producers.screen?.rtpParameters?.codecs?.[0]?.mimeType])));
   ok(saved.cap?.ok && saved.size > 20000, 'clipe capturado e guardado no aparelho', { cap: saved.cap, size: saved.size });
   ok(saved.last?.src?.keys >= 1, 'o buffer tem quadro-chave (pedido ao próprio codificador)', saved.last?.src);
   const cf = path.join(TMP, 'clipe.webm'); if (saved.b64) fs.writeFileSync(cf, Buffer.from(saved.b64, 'base64'));

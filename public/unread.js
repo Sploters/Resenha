@@ -66,6 +66,6 @@ export function ack(cid, force) {
   if (held === cid) held = null;
   closeNotifs(cid);
   if (!S.unread[cid] && !S.mentions[cid]) return;
-  delete S.unread[cid]; delete S.mentions[cid]; api('POST', `/channels/${cid}/ack`).catch(() => { });
+  delete S.unread[cid]; delete S.mentions[cid]; if (S.mentionFrom) delete S.mentionFrom[cid]; api('POST', `/channels/${cid}/ack`).catch(() => { });
   renderRail(); renderSide(); updateTitle();
 }
