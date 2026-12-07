@@ -254,7 +254,7 @@ export async function connect() {
 }
 
 // a rede voltou (troca de Wi-Fi, cabo, VPN): tenta reconectar na hora, sem esperar a vez da próxima tentativa
-addEventListener('online', () => { if (S.token && ws && ws.readyState > 1) { clearTimeout(connect.t); connect(); } else probeNow('sem resposta depois de a rede trocar'); });
+addEventListener('online', () => { if (parked) return; /* BG6: fechada de propósito com o app escondido; abre ao voltar */ if (S.token && ws && ws.readyState > 1) { clearTimeout(connect.t); connect(); } else probeNow('sem resposta depois de a rede trocar'); });
 
 // lista inteira de um servidor grande chegou: redesenha o que mostra membros (nomes, cores, lista)
 document.addEventListener('join-btn-changed', () => { if (channelById(S.view.cid)?.type === 2 || channelById(S.view.cid)?.type === 1) renderMain(); });
@@ -707,6 +707,35 @@ addEventListener('pagehide', (e) => {
   bfcacheClosed = true;
 });
 addEventListener('pageshow', (e) => { if (!e.persisted || !bfcacheClosed) return; bfcacheClosed = false; if (S.token) connect(); });
+// Celular (app Android e navegador do celular), fora de chamada (BG6): com o app escondido, a conexão fica aberta até 5 min
+// (voltar nesse tempo é na hora, nada a refazer) e depois fecha sem aviso, como no bfcache acima: menos bateria e dados, e
+// os outros te veem fora em vez de "online" num celular no bolso. Ao voltar, abre outra na hora (o READY novo traz o que
+// mudou), sem recarregar a tela. O Android congela o app escondido e o timer pode não rodar: escondido por 5 min ou mais
+// também reconecta direto, sem esperar o ping da conexão velha falhar. Em chamada nada muda (o serviço da chamada segura
+// tudo, mobile/ CallService); no computador também não (a aba escondida segue recebendo e avisando).
+export const PARK_MS = 5 * 60e3;
+const parkMs = () => window.__lcParkMs || PARK_MS; // testes: scripts/segundo-plano-janela-test.mjs
+let parkT = 0, parkHiddenAt = 0, parked = false;
+const parkable = () => devKind() === 'mobile' && !voice?.channelId;
+function park() {
+  parkT = 0;
+  if (!document.hidden || !parkable() || !ws || ws.readyState > 1) return;
+  clearTimeout(connect.t); clearTimeout(connect.open);
+  const cur = ws; cur.onclose = cur.onmessage = null; try { cur.close(1000, 'segundo plano'); } catch { }
+  parked = true;
+}
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(parkT); parkT = 0;
+  if (document.hidden) { parkHiddenAt = Date.now(); parkT = setTimeout(park, parkMs()); return; }
+  const long = parkHiddenAt && Date.now() - parkHiddenAt >= parkMs(); parkHiddenAt = 0;
+  if (!S.token) return;
+  if (parked) { parked = false; connect(); return; }
+  if (long && parkable() && ws && ws.readyState <= 1) { // congelado: a conexão velha quase certamente já caiu no servidor
+    clearTimeout(connect.t); clearTimeout(connect.open);
+    const cur = ws; cur.onclose = cur.onmessage = null; try { cur.close(1000, 'segundo plano'); } catch { }
+    connect();
+  }
+});
 // ---- reputação: limite de envio aplicado pela comunidade ----
 const softmuteUntil = (gid) => { const t = gid && member(gid, S.me.id)?.softmute_until; return t && t > Date.now() ? t : 0; };
 export function renderSoftmute() {
