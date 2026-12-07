@@ -66,7 +66,13 @@ public class CallService extends Service {
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(NOTIF_ID, n);
-        } catch (Exception e) { // sem permissão do microfone ou fora da tela: não fica rodando pela metade
+        } catch (Exception e) {
+            // o Android recusou o tipo microfone (permissão tirada no meio, app já fora da tela): o serviço precisa entrar
+            // em primeiro plano de algum jeito antes de parar, senão o sistema fecha o app. Entra como "tocando áudio" e
+            // para em seguida; a próxima checagem com o app à vista tenta de novo
+            try {
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+            } catch (Exception ignored) { }
             stopSelf();
             return START_NOT_STICKY;
         }

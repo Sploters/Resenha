@@ -19,9 +19,11 @@ public class MainActivity extends BridgeActivity {
     // public/app.js): o app pergunta a cada 2 s (5 s fora da tela) e, em chamada, liga o CallService (notificação fixa,
     // microfone e som seguem com a tela bloqueada ou em outro app). Ao voltar, um aviso curto mostra o que aconteceu fora
     // da tela (para o teste: quanto tempo e em quantas checagens a página seguia na chamada).
-    private static final String PROBE = "(function(){try{var v=window.__lc&&window.__lc.voice;return v&&v.active?'1':'0'}catch(e){return '0'}})()";
+    // em chamada ou entrando de novo sozinho (rede ruim, troca de Wi-Fi para 4G: _joinTo, public/voice.js)
+    private static final String PROBE = "(function(){try{var v=window.__lc&&window.__lc.voice;return v&&(v.active||v._joinTo)?'1':'0'}catch(e){return '0'}})()";
     private final Handler loop = new Handler(Looper.getMainLooper());
-    private boolean visible = false, inCall = false, askedNotif = false;
+    private boolean visible = false, askedNotif = false;
+    private int offCount = 0; // "fora da chamada" seguidos: o serviço só para depois de 2 (não pisca numa reentrada)
     private long hiddenAt = 0;
     private int hiddenChecks = 0, hiddenInCall = 0, hiddenService = 0;
     private final Runnable tick = new Runnable() {
@@ -61,8 +63,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onPause() {
         super.onPause();
-        visible = false;
-        probe(); // última olhada com o app ainda na frente (o Android só deixa ligar o serviço do microfone assim)
+        probe(); // última olhada com o app ainda na frente (o Android só deixa ligar o serviço do microfone assim): entrou
+        visible = false; // na sala e bloqueou a tela em menos de 2 s ainda liga
     }
 
     @Override
@@ -82,18 +84,20 @@ public class MainActivity extends BridgeActivity {
     private void probe() {
         WebView wv = bridge != null ? bridge.getWebView() : null;
         if (wv == null) return;
+        final boolean canStart = visible; // à vista quando perguntou (a resposta chega depois do onPause)
         wv.evaluateJavascript(PROBE, (v) -> {
             boolean on = "\"1\"".equals(v);
             if (hiddenAt > 0) { hiddenChecks++; if (on) hiddenInCall++; if (CallService.running) hiddenService++; }
+            offCount = on ? 0 : offCount + 1;
             // o serviço do microfone só liga com a permissão do microfone dada (senão o Android derruba o app)
             boolean mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            if (on && mic && visible && !CallService.running) {
+            if (on && mic && canStart && !CallService.running) {
                 askNotifications();
                 CallService.start(this); // fora da tela o Android recusa: tenta de novo na próxima vez que o app aparecer
-            } else if (!on && inCall && CallService.running) {
+            } else if (offCount >= 2 && CallService.running) {
+                // vale também com a tela recriada (fonte maior, tema): o serviço é do processo, não desta tela
                 CallService.stop(this);
             }
-            inCall = on;
         });
     }
 
