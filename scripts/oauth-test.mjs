@@ -175,7 +175,7 @@ await call('POST', '/admin/signup/mode', { mode: 'open' }, anaTok);
 w = await web('discord', NOVO, { tok: r.j.token, mode: 'reauth' });
 w = await web('google', { sub: '300000000000000000001', name: 'Novato' }, { tok: r.j.token, mode: 'link' });
 ok(w.res.kind === 'linked', 'conta sem senha vincula o Google depois de confirmar pelo Discord', w.res);
-ok((await call('POST', '/me/delete', {}, r.j.token)).s === 200, 'conta sem senha exclui depois de confirmar');
+ok((await call('POST', '/me/delete', { username: 'novato' }, r.j.token)).s === 200, 'conta sem senha exclui depois de confirmar (e digitar o nome)');
 w = await web('discord', NOVO);
 ok(w.res.kind === 'signup', 'e o Discord dela fica livre (cadastro novo)', w.res);
 

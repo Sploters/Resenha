@@ -229,8 +229,10 @@ function accountPage(close) {
       vrow('Nome de exibição', me.display_name, h('button.btn.grey', { onclick: async () => { const n = await promptBox('Nome de exibição', 'Como você aparece para os outros', me.display_name, 'Salvar'); if (n) { await tryApi('PATCH', '/me', { display_name: n }); toast('Nome atualizado'); } } }, 'Editar'))),
     idSec, idCard, section('Senha'), card(pwSlot),
     section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
-    section('Remoção da conta'), card(note('Excluir apaga seu perfil, suas mensagens, seus servidores (como dono) e remove você de todos os outros. Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
+    section('Remoção da conta'), card(note('Excluir apaga de vez seu perfil, suas mensagens e seus arquivos. Servidores que você criou passam para o membro mais antigo (ou são apagados, se só você estiver neles). Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
 }
+// prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas); o mesmo no PRIVACIDADE.md
+const BACKUP_NOTE = 'As cópias de segurança do servidor ainda guardam esses dados por até 7 dias; depois somem sozinhas.';
 function passwordForm() {
   const o = h('input', { type: 'password', name: 'current-password', autocomplete: 'current-password' }), n = h('input', { type: 'password', name: 'new-password', autocomplete: 'new-password' }), n2 = h('input', { type: 'password', name: 'new-password-confirm', autocomplete: 'new-password' });
   // dentro de um form com o usuário (escondido): o gerenciador de senhas preenche aqui, e não na busca das configurações
@@ -244,10 +246,20 @@ function usernameDialog() {
   modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), noPassword() ? ownerNote() : h('label.f', 'Senha atual', p)),
     [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/username', { username: u.value, ...b })) toast('Nome de usuário alterado'); else return false; } }]);
 }
+// confirmação forte: o aviso do que some, digitar o nome de usuário e a senha (sem senha: confirmar pelo Discord/Google)
 function deleteDialog(close) {
   const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Excluir conta', noPassword() ? 'Esta ação é permanente.' : 'Digite sua senha para confirmar. Esta ação é permanente.', noPassword() ? ownerNote() : h('label.f', 'Senha', p),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta', cls: 'red', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/delete', b)) { localStorage.removeItem('lc_token'); location.reload(); } else return false; } }]);
+  const un = h('input', { name: 'confirm-username', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 32 });
+  modal('Excluir conta', 'Não dá para desfazer.', h('div.del-acc',
+    h('p', 'Isto apaga de vez: seu perfil e sua foto, todas as suas mensagens (em servidores e DMs, sem deixar aviso), seus arquivos e anexos, suas reações, os vínculos com Discord e Google e as sessões em todos os aparelhos. Servidores que você criou passam para o membro mais antigo; se só você estiver neles, são apagados.'),
+    h('p', BACKUP_NOTE),
+    h('label.f', `Digite seu nome de usuário (${S.me.username}) para confirmar`, un),
+    noPassword() ? ownerNote() : h('label.f', 'Senha', p)),
+  [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta para sempre', cls: 'red', fn: async () => {
+    if (un.value.trim().toLowerCase() !== String(S.me.username).toLowerCase()) { toast('Digite o seu nome de usuário para confirmar.', true); return false; }
+    const b = await ownerBody(p); if (!b) return false;
+    if (await tryApi('POST', '/me/delete', { ...b, username: un.value.trim() })) { localStorage.removeItem('lc_token'); location.reload(); } else return false;
+  } }]);
 }
 
 // ============================ Perfil ============================

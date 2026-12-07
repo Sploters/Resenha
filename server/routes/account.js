@@ -8,7 +8,7 @@ import { cleanPrivacy } from '../privacy.js';
 import { uxFirst } from '../ux.js';
 
 export function mountAccount(app, d) {
-  const { auth, wrap, bad, clean, all, get, run, dispatch, getUser, userPub, cssColor, isFileUrl, cleanPos, cleanNameStyle, DEFAULT_AVATARS, broadcastPresence, sessions, privacy, userCache, conns, voice, leaveVoice, guildMemberIds, dropViewers, sharedAudience, removeMember } = d;
+  const { auth, wrap, bad, clean, all, get, run, dispatch, getUser, userPub, cssColor, isFileUrl, cleanPos, cleanNameStyle, DEFAULT_AVATARS, broadcastPresence, sessions, privacy, userCache, conns, voice, leaveVoice, guildMemberIds, dropViewers, sharedAudience, removeMember, channelAudience, unlinkIfUnused } = d;
   app.patch('/api/me', auth, wrap((req, res) => {
     const b = req.body, u = getUser(req.uid);
     const hex = (v) => (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null);
@@ -112,27 +112,67 @@ export function mountAccount(app, d) {
     sessions.revoke(req.uid, req.tokenHash);
     res.json({});
   }));
-  // apaga a conta e tudo dela (servidores que é dono, mensagens, conversas, amizades); usada também pelo administrador
-  // da instalação (server/admin.js), que não precisa da senha
+  // Apaga a conta e tudo dela, de vez (a própria pessoa, ou o administrador da instalação em server/admin.js, sem senha):
+  // - mensagens dela em servidores e DMs, sem deixar "[apagada]" (quem está na conversa recebe MESSAGE_DELETE_BULK);
+  // - anexos e arquivos (perfil, configurações, clipes, mensagens): saem do disco quando nada mais usa (unlinkIfUnused);
+  // - servidores que ela criou: com outros membros, a administração (dono) passa ao membro mais antigo; só ela, o
+  //   servidor é apagado com tudo;
+  // - DM só com mais uma pessoa some inteira (não há conversa com uma conta que não existe); em grupo, só ela sai;
+  // - o resto: toda tabela com uma coluna que aponta para ela (USER_COLS: reações, vínculos Discord/Google, sessões,
+  //   amizades, votos, favoritos, tokens de aviso etc.) perde essas linhas; nas colunas que só citam quem fez algo de um
+  //   servidor (REF_COLS: quem criou o emoji, quem baniu) o id vira vazio. Tabela nova entra sozinha pelo nome da coluna.
+  const USER_COLS = ['user_id', 'author_id', 'other_id', 'target_id', 'owner_id'];
+  const REF_COLS = ['creator_id', 'created_by', 'by_id', 'added_by', 'streamer_id', 'invited_by', 'inviter_id'];
+  const FILE_COLS = ['url', 'avatar', 'banner', 'icon'];
+  const filesIn = (v) => String(v ?? '').match(/\/files\/[\w.-]+/g) || [];
   function deleteAccount(uid) {
     const u = getUser(uid); if (!u) return false;
-    for (const g of all('SELECT id FROM guilds WHERE owner_id=?', u.id)) {
+    const urls = new Set(), add = (v) => { for (const f of filesIn(v)) urls.add(f); };
+    const opt = (sql, ...p) => { try { return all(sql, ...p); } catch { return []; } }; // tabela de módulo que pode não existir
+    add(u.avatar); add(u.banner); add(u.settings);
+    for (const g of all('SELECT * FROM guilds WHERE owner_id=?', u.id)) {
+      const heir = get(`SELECT m.user_id FROM members m JOIN users x ON x.id = m.user_id WHERE m.guild_id=? AND m.user_id<>? AND x.username NOT LIKE 'bot\\_music\\_%' ESCAPE '\\'
+        ORDER BY m.joined_at ASC, m.user_id LIMIT 1`, g.id, u.id);
+      if (heir) { run('UPDATE guilds SET owner_id=? WHERE id=?', heir.user_id, g.id); dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: g.id, owner_id: heir.user_id }); continue; }
+      add(g.icon); add(g.banner);
+      for (const r of all('SELECT m.attachments FROM messages m JOIN channels c ON c.id = m.channel_id WHERE c.guild_id=?', g.id)) add(r.attachments);
+      for (const t of ['emojis', 'sounds', 'clips']) for (const r of opt(`SELECT url FROM ${t} WHERE guild_id=?`, g.id)) add(r.url);
+      for (const r of opt('SELECT banner FROM events WHERE guild_id=?', g.id)) add(r.banner);
       const ids = guildMemberIds(g.id); run('DELETE FROM guilds WHERE id=?', g.id); dispatch(ids, 'GUILD_DELETE', { id: g.id }); dropViewers(g.id);
     }
     for (const [cid, m] of voice) if (m.has(u.id)) leaveVoice(u.id, cid);
     const audience = sharedAudience(u.id);
     for (const gid of all('SELECT guild_id FROM members WHERE user_id=?', u.id).map(r => r.guild_id)) removeMember(gid, u.id, false);
+    for (const dm of all('SELECT channel_id FROM dm_participants WHERE user_id=?', u.id)) {
+      if ((get('SELECT COUNT(*) n FROM dm_participants WHERE channel_id=? AND user_id<>?', dm.channel_id, u.id)?.n || 0) > 1) { run('DELETE FROM dm_participants WHERE channel_id=? AND user_id=?', dm.channel_id, u.id); continue; }
+      for (const r of all('SELECT attachments FROM messages WHERE channel_id=?', dm.channel_id)) add(r.attachments);
+      for (const r of opt('SELECT url FROM clips WHERE channel_id=?', dm.channel_id)) add(r.url);
+      run('DELETE FROM channels WHERE id=?', dm.channel_id);
+    }
+    const byCh = new Map();
+    for (const m of all('SELECT id, channel_id, attachments FROM messages WHERE author_id=?', u.id)) { add(m.attachments); if (!byCh.has(m.channel_id)) byCh.set(m.channel_id, []); byCh.get(m.channel_id).push(m.id); }
     run('DELETE FROM messages WHERE author_id=?', u.id);
-    for (const dm of all('SELECT channel_id FROM dm_participants WHERE user_id=?', u.id)) run('DELETE FROM channels WHERE id=?', dm.channel_id);
-    run('DELETE FROM relationships WHERE user_id=? OR other_id=?', u.id, u.id);
+    const tables = all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '%fts%'").map(r => r.name).filter(t => !['users', 'guilds', 'messages'].includes(t));
+    for (const t of tables) {
+      const cols = all(`PRAGMA table_info("${t}")`).map(c => c.name), files = cols.filter(c => FILE_COLS.includes(c));
+      for (const c of cols.filter(x => USER_COLS.includes(x))) {
+        if (files.length) for (const r of all(`SELECT ${files.map(f => `"${f}"`).join(',')} FROM "${t}" WHERE "${c}"=?`, u.id)) for (const f of files) add(r[f]);
+        run(`DELETE FROM "${t}" WHERE "${c}"=?`, u.id);
+      }
+      for (const c of cols.filter(x => REF_COLS.includes(x))) try { run(`UPDATE "${t}" SET "${c}"=NULL WHERE "${c}"=?`, u.id); } catch { /* coluna obrigatória: fica */ }
+    }
     for (const ws of conns.get(u.id) || []) ws.close(4001, 'conta excluída');
     run('DELETE FROM users WHERE id=?', u.id);
     userCache?.delete?.(u.id);
+    for (const [cid, ids] of byCh) { const ch = get('SELECT * FROM channels WHERE id=?', cid); if (ch) dispatch(channelAudience(ch), 'MESSAGE_DELETE_BULK', { channel_id: cid, guild_id: ch.guild_id, ids }); }
     dispatch(audience.filter(x => x !== u.id), 'USER_DELETE', { id: u.id });
+    for (const f of urls) unlinkIfUnused(f);
     return true;
   }
   app.post('/api/me/delete', auth, wrap((req, res) => {
     const u = getUser(req.uid);
+    // confirmação forte: digitar o próprio nome de usuário (além da senha, ou da confirmação recente pelo Discord/Google)
+    if (String(req.body?.username ?? '').trim().toLowerCase() !== String(u.username).toLowerCase()) return bad(res, 'Digite o seu nome de usuário para confirmar.', 400);
     if (!ownerOk(u, req, pwMatches)) return bad(res, ownerError(u), 403);
     deleteAccount(u.id);
     res.json({});

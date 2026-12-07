@@ -42,7 +42,7 @@ Cada item só acontece quando o recurso é usado, e a maioria pode ser desligada
 
 ## Seus controles
 - **Apagar minhas mensagens** em massa (Privacidade e segurança → Suas mensagens), com cópia em JSON antes.
-- **Excluir a conta** (Conta).
+- **Excluir a conta** (Conta), com o aviso do que some, o seu nome de usuário digitado e a senha (sem senha: confirmar pelo Discord ou Google). Apaga de vez e não dá para desfazer: perfil e foto, todas as suas mensagens (em servidores e DMs, sem deixar "[apagada]"), arquivos e anexos, reações, vínculos com Discord e Google, sessões em todos os aparelhos e o resto do que é seu no servidor (votos, favoritos, rascunhos, participações nas sessões de voz, amizades). Uma DM só entre você e outra pessoa some inteira; numa DM em grupo, só você sai. Servidores que você criou: com outros membros, a administração passa ao membro mais antigo; só com você, o servidor é apagado. **Cópias de segurança:** o servidor faz uma cópia do banco por dia e guarda as 7 mais novas, então os dados apagados ainda ficam nelas por até 7 dias e depois somem sozinhos.
 - **Rascunhos em todos os aparelhos** (Privacidade e segurança → Suas mensagens): desligado, o rascunho fica só no aparelho e os guardados no servidor são apagados.
 - **Criptografia de ponta a ponta** nas DMs.
 - **Modo invisível**, presença e atividade escondidas, quem pode ligar para você.
