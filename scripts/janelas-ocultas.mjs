@@ -75,7 +75,8 @@ export function findCalls(src) {
     const opt = a[optAt], line = src.slice(0, n.start).split('\n').length;
     if (opt?.type === 'ObjectExpression') {
       if (hasHide(opt)) return calls.push({ fn, line, ok: true });
-      if (mentionsHide(opt)) return calls.push({ fn, line, ok: false, fix: [] }); // windowsHide: false de propósito? à mão
+      // windowsHide: false só vale marcado na linha com "janela de propósito" (ex.: teste do CI do Windows que precisa da janela)
+      if (mentionsHide(opt)) return calls.push({ fn, line, ok: (src.split(/\r?\n/)[line - 1] || '').includes('janela de propósito'), fix: [] });
       const empty = !opt.properties.length;
       return calls.push({ fn, line, ok: false, fix: [{ at: opt.start + 1, del: empty ? opt.end - opt.start - 2 : 0, text: empty ? ' windowsHide: true ' : ' windowsHide: true,' }] });
     }

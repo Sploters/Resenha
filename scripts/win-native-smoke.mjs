@@ -43,7 +43,7 @@ if (audio) {
     ok(typeof fse.r?.state === 'string', 'tela cheia (fse): estado do Windows', fse.r);
     if (WIN) {
       // uma janela de verdade: vigia, minimiza e confere o aviso
-      note = spawn('notepad.exe', [], { windowsHide: true, stdio: 'ignore', detached: false });
+      note = spawn('notepad.exe', [], { windowsHide: false, stdio: 'ignore', detached: false }); // janela de propósito: o teste precisa dela na lista (só no CI do Windows)
       let hw = null; for (let i = 0; i < 40 && !hw; i++) { await sleep(250); hw = ((await ask('windows')).r || []).find(w => w.pid === note.pid)?.hwnd; }
       ok(!!hw, 'achou a janela aberta pelo teste na lista', { pid: note.pid, hwnd: hw });
       if (hw) {

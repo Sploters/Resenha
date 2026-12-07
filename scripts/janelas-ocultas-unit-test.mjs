@@ -41,6 +41,7 @@ for (const [src, n] of Object.entries(cases)) {
 ok(fixSource("import { exec } from 'child_process'; exec('ls', (e) => {});") === "import { exec } from 'child_process'; exec('ls', { windowsHide: true }, (e) => {});", 'exec com callback: as opções entram antes do callback');
 ok(fixSource("import { spawn } from 'child_process'; spawn('a', args, o);") === "import { spawn } from 'child_process'; spawn('a', args, { windowsHide: true, ...o });", 'opções numa variável: entram por cima, sem perder as outras');
 ok(findCalls("import { spawn } from 'child_process'; spawn('a', [], { windowsHide: false });")[0].ok === false, 'windowsHide: false conta como sem');
+ok(findCalls("import { spawn } from 'child_process'; spawn('a', [], { windowsHide: false }); // janela de propósito: teste")[0].ok === true, 'windowsHide: false marcado "janela de propósito" na linha: aceito');
 
 // run-tests
 const rt = fs.readFileSync(path.join(ROOT, 'scripts/run-tests.mjs'), 'utf8');
