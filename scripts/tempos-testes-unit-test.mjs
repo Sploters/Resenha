@@ -32,7 +32,9 @@ ok(!('secs' in cfg), 'scripts/tests.json sem `secs`: o tempo vai em tests-tempos
 
 // as 16 partes do GitHub: cada teste em exatamente uma, e nenhuma parte com o dobro da média
 const todos = fs.readdirSync('scripts').filter(f => /-test\.mjs$/.test(f) && !(cfg.off || {})[f.replace(/\.mjs$/, '')]).sort();
-const partes = Array.from({ length: 16 }, (_, i) => execFileSync(process.execPath, ['scripts/run-tests.mjs', '--shard', `${i + 1}/16`, '--lista'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean).map(l => { const [f, s] = l.split(' '); return { f, s: +s }; }));
+// windowsHide: no Windows, pelo run-tests.mjs (filho solto, sem console), cada um abria uma janela de console que, ao
+// fechar, derrubava o filho (0xC000013A) e o teste falhava na 1ª vez
+const partes = Array.from({ length: 16 }, (_, i) => execFileSync(process.execPath, ['scripts/run-tests.mjs', '--shard', `${i + 1}/16`, '--lista'], { encoding: 'utf8', windowsHide: true }).trim().split('\n').filter(Boolean).map(l => { const [f, s] = l.split(' '); return { f, s: +s }; }));
 const vistos = partes.flat().map(x => x.f).sort();
 ok(vistos.length === todos.length && vistos.every((f, i) => f === todos[i]), 'as 16 partes juntas têm cada teste uma vez só', { partes: vistos.length, testes: todos.length });
 const somas = partes.map(p => p.reduce((a, x) => a + x.s, 0)), media = somas.reduce((a, b) => a + b, 0) / 16;
