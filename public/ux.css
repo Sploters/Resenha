@@ -1595,6 +1595,21 @@ html.rtips .st-btn::after { display: none; }
 #topbar .wa-btn .icon { fill: currentColor; }
 @media (max-width: 700px) { #topbar .wa-btn .wa-l { display: none; } }
 
+/* ---------- convidar sempre à vista (auditoria de UX, item 9; public/side.js srvCta e public/stage.js aloneCard) ---------- */
+#side-head .srv-ctas { display: none; }
+:root:not(.classic) #side-head .srv-ctas { display: flex; gap: var(--sp-2); margin: var(--sp-1) var(--sp-4) var(--sp-3); }
+:root:not(.classic) #side-head .srv-ctas > .srv-cta { margin: 0; }
+:root:not(.classic) #side-head .srv-ctas > .srv-cta:first-child { flex: 1; min-width: 0; }
+:root:not(.classic) #side-head .srv-ctas > .srv-cta-mini { flex: none; padding: 0 12px; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  :root:not(.classic) #side-head .srv-ctas { display: contents; } /* celular: o cartão grande da call fica como era; o convite vai no ícone da capa */
+}
+#stage .vc-alone { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px;
+  max-width: calc(100% - 24px); padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--bg-float) 92%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); color: var(--text-strong); font-size: 14px; }
+#stage .vc-alone-t { display: flex; align-items: center; gap: 8px; }
+#stage .vc-alone-b { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+#stage .vc-alone .btn.sm { min-height: 34px; padding: 4px 12px; font-size: 13px; }
+#stage .vc-alone .icon { fill: currentColor; flex: none; }
 /* ---------- senha com olho de mostrar (public/auth.js; no lugar do "Confirmar senha") ---------- */
 #auth .auth-pw { position: relative; margin-top: 8px; }
 #auth .auth-pw input { margin-top: 0; padding-right: 48px; }
