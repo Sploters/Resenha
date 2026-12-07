@@ -122,7 +122,8 @@ jobs:
         run: |
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs app-release.apk > certs.txt
-          SHA=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          # "Signer #1 certificate SHA-256 digest: …" (apksigner antigo) ou "V2 Signer: certificate SHA-256 digest: …"
+          SHA=$(grep -m1 -E 'certificate SHA-256 digest: [0-9a-f]{64}$' certs.txt | sed 's/.*digest: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
           [ ${#SHA} -eq 95 ] || { echo "APK sem assinatura válida"; cat certs.txt; exit 1; }
           rm -f certs.txt
           mv app-release.apk Resenha-Android.apk
