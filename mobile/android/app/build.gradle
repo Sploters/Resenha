@@ -13,8 +13,10 @@ android {
     defaultConfig {
         applicationId "io.resenha.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // o APK assinado (.github/workflows/android-apk.yml) passa um número maior a cada build: o Android só instala
+        // por cima de um APK com número menor. Sem a variável (build local, APK de teste): 1
+        versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1') as int)
+        versionName System.getenv('ANDROID_VERSION_NAME') ?: "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +24,28 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // APK assinado com a chave fixa do Resenha: só quando o CI tem os 4 segredos (ANDROID_KEYSTORE_BASE64 vira o arquivo
+    // de ANDROID_KEYSTORE_FILE). A chave e as senhas nunca ficam no repositório. Sem elas, o release não é assinado e o
+    // CI não publica nada (só o APK de teste, de debug)
+    def keystoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
+    def signed = keystoreFile && file(keystoreFile).exists()
+    signingConfigs {
+        if (signed) {
+            release {
+                storeFile file(keystoreFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            // sem encolher o código: o release fica igual ao APK de teste que já foi testado (o Capacitor chega aos
+            // plugins por reflexão; encolher pediria testar tudo de novo no aparelho)
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signed) signingConfig signingConfigs.release
         }
     }
 }
