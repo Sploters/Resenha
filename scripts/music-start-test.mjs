@@ -32,7 +32,9 @@ setTimeout(() => {
   else { const k = a[a.length - 1]; console.log(JSON.stringify(e(k, 'Faixa', true))); }
 }, 2000);
 `); fs.chmodSync(FAKE, 0o755);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41390', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41390', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// saída do servidor guardada: numa falha, mostra se o SFU de voz abriu (antes o motivo sumia)
+let srvOut = ''; srv.stdout.on('data', d => { srvOut += d; }); srv.stderr.on('data', d => { srvOut += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -58,4 +60,5 @@ try {
   ws.close();
 } catch (e) { console.log('  FAIL', e.message); fails++; }
 media.close();
+if (fails) console.log('  saída do servidor (SFU e erros):\n' + srvOut.split('\n').filter(l => /SFU|mediasoup|erro|error/i.test(l)).slice(-15).join('\n'));
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
