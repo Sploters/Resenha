@@ -91,6 +91,16 @@ backup_parado() {
   # temporário + renomear: cópia pela metade (disco cheio) não fica com cara de cópia boa
   if tar czf "$T.tmp" -C "$HOME/resenha-data" $DB && gzip -t "$T.tmp"; then mv "$T.tmp" "$T"; else rm -f "$T.tmp"; echo "AVISO: cópia do banco falhou (disco cheio?)"; fi
   ls -1t "$HOME"/resenha-backups/data-*.tgz 2>/dev/null | tail -n +$(( ${BACKUPS_MANTER:-20} + 1 )) | xargs -r rm -f
+  podar_backups
+}
+# cópias com dados em ~/resenha-backups (data-*.tgz e banco-antes-*): as de mais de BACKUPS_DIAS (7) dias saem, menos a
+# mais nova de cada tipo (sempre há uma para voltar). Roda a cada deploy; com o servidor no ar, o mesmo prazo de hora em
+# hora (server/backup.js, DEPLOY_BACKUP_DIR). É o prazo do PRIVACIDADE.md para uma conta excluída.
+podar_backups() {
+  for PADRAO in 'data-*.tgz' 'banco-antes-*'; do
+    NOVA=$(ls -1t "$HOME"/resenha-backups/$PADRAO 2>/dev/null | head -n 1)
+    find "$HOME/resenha-backups" -maxdepth 1 -name "$PADRAO" -mmin +$(( ${BACKUPS_DIAS:-7} * 1440 )) 2>/dev/null | while read -r F; do [ "$F" = "$NOVA" ] || rm -f "$F"; done
+  done
 }
 trocar_container() { # $1 = hash da voz, $2 = hash do app
   # cookies do YouTube (opcional): ~/resenha-data/cookies.txt. Chave da Steam (opcional): ~/resenha-steam.env com a
@@ -133,7 +143,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -v "$HOME/resenha-backups:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   if [ "$VPN_IP" != 0 ]; then
     docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \
@@ -256,6 +266,7 @@ instalar)
   RV=$(cat "$EST/rodando-voz" 2>/dev/null || true); RA=$(cat "$EST/rodando-app" 2>/dev/null || true)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
+  mkdir -p "$HOME/resenha-backups"; podar_backups # prazo das cópias com dados (fica sempre a mais nova de cada tipo)
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
   tunel_fixo
 

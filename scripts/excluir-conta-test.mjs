@@ -67,10 +67,10 @@ ok(onDisk(fBia), 'o arquivo da Bia fica');
 {
   const d = db(), left = [];
   try {
-    for (const { name } of d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '%fts%'").all())
+    for (const { name } of d.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '%fts%' AND name NOT IN ('admin_log', 'audit_log')").all())
       for (const c of d.prepare(`PRAGMA table_info("${name}")`).all()) if (/(^|_)(id|by)$/.test(c.name) && d.prepare(`SELECT COUNT(*) n FROM "${name}" WHERE "${c.name}"=?`).get(ze.id).n) left.push(`${name}.${c.name}`);
   } finally { d.close(); }
-  ok(!left.length, 'nenhuma tabela aponta mais para ele', left);
+  ok(!left.length, 'nenhuma tabela aponta mais para ele (fora os registros de moderação)', left);
 }
 ok((await call('', 'POST', '/login', { username: 'ze_teste', password: PW })).s === 401, 'não entra mais com a senha');
 ok((await call(ze.tok, 'GET', '/sessions')).s === 401, 'a sessão antiga não vale mais');

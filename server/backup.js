@@ -84,11 +84,31 @@ export function makeBackup(db, dir, { keep = 7 } = {}) {
   return running;
 }
 
+// Cópias que o deploy guarda fora da pasta de dados (~/resenha-backups, montada no container em DEPLOY_BACKUP_DIR):
+// data-*.tgz (deploy/servidor.sh, com o container parado) e banco-antes-* (deploy/backup-antes.sh). Prazo de
+// BACKUP_MAX_DAYS (7) dias, como as automáticas: é o que o PRIVACIDADE.md promete para uma conta excluída. A mais nova de
+// cada tipo fica sempre, mesmo velha (sempre há uma para voltar). Código, imagem e config do container não têm dados.
+export const DEPLOY_COPY = { data: /^data-.*\.tgz$/, banco: /^banco-antes-/ };
+export function pruneDeployCopies(dir, days = 7, now = Date.now()) {
+  let names = []; try { names = fs.readdirSync(dir); } catch { return []; }
+  const removed = [];
+  for (const re of Object.values(DEPLOY_COPY)) {
+    const list = names.filter(f => re.test(f)).map(f => { const p = path.join(dir, f); try { return { f, p, at: fs.statSync(p).mtimeMs }; } catch { return null; } }).filter(Boolean).sort((a, b) => b.at - a.at);
+    for (const x of list.slice(1)) if (now - x.at > days * 86400e3) { try { fs.rmSync(x.p, { force: true }); removed.push(x.f); } catch { /* sem permissão: fica */ } }
+  }
+  return removed;
+}
+
 // servidor: cópias automáticas e checkpoint periódico (chamado por server/index.js depois de montar o health)
 export function startBackups(db, dataDir, { dbProblem } = {}) {
   if (dbProblem) console.error(`Banco com problema de integridade na abertura: ${dbProblem.errors.slice(0, 3).join('; ')}. Cópia do estado: ${dbProblem.aside || '-'}. Restaure com node server/backup.js restaurar`);
   const hours = Math.max(0, +(process.env.BACKUP_HOURS ?? 24) || 0), keep = Math.max(1, +process.env.BACKUP_KEEP || 7), dir = backupDirOf(dataDir);
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch { } }, 3600e3).unref();
+  if (process.env.DEPLOY_BACKUP_DIR) { // de hora em hora, sem depender de um deploy novo
+    const days = Math.max(1, +process.env.BACKUP_MAX_DAYS || 7);
+    const prune = () => { const r = pruneDeployCopies(process.env.DEPLOY_BACKUP_DIR, days); if (r.length) console.log(`  Cópias de deploy com mais de ${days} dias apagadas: ${r.length}`); };
+    setTimeout(prune, 60e3).unref(); setInterval(prune, 3600e3).unref();
+  }
   if (!hours) return { dir, run: () => makeBackup(db, dir, { keep }) };
   const due = () => Date.now() - (listBackups(dir)[0]?.at || 0) >= hours * 3600e3 - 60e3;
   const tick = async () => {

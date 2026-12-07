@@ -231,8 +231,9 @@ function accountPage(close) {
     section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
     section('Remoção da conta'), card(note('Excluir apaga de vez seu perfil, suas mensagens e seus arquivos. Servidores que você criou passam para o membro mais antigo (ou são apagados, se só você estiver neles). Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
 }
-// prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas); o mesmo no PRIVACIDADE.md
-const BACKUP_NOTE = 'As cópias de segurança do servidor ainda guardam esses dados por até 7 dias; depois somem sozinhas.';
+// prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas; as de cada atualização do
+// servidor saem com 7 dias, menos a mais recente: deploy/servidor.sh podar_backups); o mesmo no PRIVACIDADE.md
+const BACKUP_NOTE = 'As cópias de segurança do servidor ainda guardam esses dados por até 7 dias; depois somem sozinhas (só a cópia mais recente de uma atualização do servidor fica até sair outra).';
 function passwordForm() {
   const o = h('input', { type: 'password', name: 'current-password', autocomplete: 'current-password' }), n = h('input', { type: 'password', name: 'new-password', autocomplete: 'new-password' }), n2 = h('input', { type: 'password', name: 'new-password-confirm', autocomplete: 'new-password' });
   // dentro de um form com o usuário (escondido): o gerenciador de senhas preenche aqui, e não na busca das configurações

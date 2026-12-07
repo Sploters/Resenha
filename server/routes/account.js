@@ -124,6 +124,7 @@ export function mountAccount(app, d) {
   const USER_COLS = ['user_id', 'author_id', 'other_id', 'target_id', 'owner_id'];
   const REF_COLS = ['creator_id', 'created_by', 'by_id', 'added_by', 'streamer_id', 'invited_by', 'inviter_id'];
   const FILE_COLS = ['url', 'avatar', 'banner', 'icon'];
+  const KEEP_LOGS = ['admin_log', 'audit_log'];
   const filesIn = (v) => String(v ?? '').match(/\/files\/[\w.-]+/g) || [];
   function deleteAccount(uid) {
     const u = getUser(uid); if (!u) return false;
@@ -152,7 +153,9 @@ export function mountAccount(app, d) {
     const byCh = new Map();
     for (const m of all('SELECT id, channel_id, attachments FROM messages WHERE author_id=?', u.id)) { add(m.attachments); if (!byCh.has(m.channel_id)) byCh.set(m.channel_id, []); byCh.get(m.channel_id).push(m.id); }
     run('DELETE FROM messages WHERE author_id=?', u.id);
-    const tables = all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '%fts%'").map(r => r.name).filter(t => !['users', 'guilds', 'messages'].includes(t));
+    // ficam só os registros de moderação (KEEP_LOGS): o histórico do administrador da instalação e o registro de auditoria
+    // dos servidores guardam o que foi feito com a conta (banir, redefinir senha, excluir), como prestação de contas
+    const tables = all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '%fts%'").map(r => r.name).filter(t => !['users', 'guilds', 'messages', ...KEEP_LOGS].includes(t));
     for (const t of tables) {
       const cols = all(`PRAGMA table_info("${t}")`).map(c => c.name), files = cols.filter(c => FILE_COLS.includes(c));
       for (const c of cols.filter(x => USER_COLS.includes(x))) {
