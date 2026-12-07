@@ -3,6 +3,7 @@
 // activity chega por getter (d.activity): é criado mais abaixo no index.js, então só é lido na hora da requisição
 import crypto from 'node:crypto';
 import { hashPw, pwMatches, passwordProblem } from '../accounts.js';
+import { hasPassword, ownerOk, ownerError } from '../reauth.js';
 import { cleanPrivacy } from '../privacy.js';
 import { uxFirst } from '../ux.js';
 
@@ -43,7 +44,8 @@ export function mountAccount(app, d) {
   try { d.db?.exec('DROP INDEX IF EXISTS users_status_until; DROP INDEX IF EXISTS users_cs_until; UPDATE users SET status_until=NULL, custom_status_until=NULL WHERE status_until IS NOT NULL OR custom_status_until IS NOT NULL;'); } catch { /* colunas antigas: sem efeito */ }
   app.post('/api/me/password', auth, wrap((req, res) => {
     const u = getUser(req.uid);
-    if (!pwMatches(u, String(req.body.old ?? ''))) return bad(res, 'Senha atual incorreta', 403);
+    // conta criada com Discord/Google, sem senha: cria a primeira depois de confirmar pelo provedor (server/reauth.js)
+    if (hasPassword(u) ? !pwMatches(u, String(req.body.old ?? '')) : !ownerOk(u, req, pwMatches)) return bad(res, hasPassword(u) ? 'Senha atual incorreta' : ownerError(u), 403);
     const pw = String(req.body.new ?? ''), why = passwordProblem(pw, u.username); if (why) return bad(res, why);
     const salt = crypto.randomBytes(16).toString('hex');
     run('UPDATE users SET pass_hash=?,salt=? WHERE id=?', hashPw(pw, salt), salt, req.uid);
@@ -59,7 +61,7 @@ export function mountAccount(app, d) {
   const sid = (hash) => hash.slice(0, 12); // a coluna token guarda o hash (o mesmo id curto de antes)
   app.post('/api/me/username', auth, wrap((req, res) => {
     const u = getUser(req.uid), name = clean(req.body.username, 32);
-    if (!pwMatches(u, String(req.body.password ?? ''))) return bad(res, 'Senha incorreta', 403);
+    if (!ownerOk(u, req, pwMatches)) return bad(res, ownerError(u), 403);
     if (!/^[\p{L}\p{N}_.-]{2,32}$/u.test(name)) return bad(res, 'Nome de usuário inválido (2-32 caracteres: letras, números, _ . -)');
     const other = get('SELECT id FROM users WHERE username=?', name);
     if (other && other.id !== u.id) return bad(res, 'Esse nome de usuário já existe', 409);
@@ -131,7 +133,7 @@ export function mountAccount(app, d) {
   }
   app.post('/api/me/delete', auth, wrap((req, res) => {
     const u = getUser(req.uid);
-    if (!pwMatches(u, String(req.body.password ?? ''))) return bad(res, 'Senha incorreta', 403);
+    if (!ownerOk(u, req, pwMatches)) return bad(res, ownerError(u), 403);
     deleteAccount(u.id);
     res.json({});
   }));

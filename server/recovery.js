@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import { hashToken, hashPw, pwMatches, passwordProblem, loginBlocked, loginFailed, loginOk } from './accounts.js';
 import { clientIp } from './clientip.js';
+import { ownerOk, ownerError } from './reauth.js';
 
 export const RC_COUNT = 8;
 const ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // 31 símbolos: 12 deles dão ~59 bits por código
@@ -41,7 +42,7 @@ export function mountRecovery(app, d) {
   app.get('/api/me/recovery-codes', auth, wrap((req, res) => res.json(status(req.uid))));
   app.post('/api/me/recovery-codes', auth, wrap((req, res) => {
     const u = get('SELECT * FROM users WHERE id=?', req.uid);
-    if (!u || !pwMatches(u, String(req.body?.password ?? ''))) return bad(res, 'Senha incorreta', 403);
+    if (!u || !ownerOk(u, req, pwMatches)) return bad(res, u ? ownerError(u) : 'Senha incorreta', 403); // sem senha (Discord/Google): confirmar pelo provedor
     res.json({ codes: createRecoveryCodes(run, req.uid), ...status(req.uid) });
   }));
   app.post('/api/recover', wrap((req, res) => {

@@ -1635,3 +1635,24 @@ html.rtips .st-btn::after { display: none; }
 #auth .auth-eye:hover { color: var(--interactive-hover); background: var(--bg-mod-hover); }
 #auth .auth-eye:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 #auth .auth-eye .icon { fill: currentColor; }
+
+/* Entrar com Discord / Google (public/oauth.js) */
+#auth .oa-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+#auth .oa-or { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
+#auth .oa-or::before, #auth .oa-or::after { content: ''; flex: 1; border-top: 1px solid var(--divider); }
+.oa-btn { min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 500; }
+.oa-btn.oa-discord { background: #5865f2; color: #fff; } .oa-btn.oa-discord:hover { background: #4752c4; }
+.oa-btn.oa-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #dadce0; } .oa-btn.oa-google:hover { background: #f2f2f2; }
+.oa-logo { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 13px/1 system-ui, sans-serif; flex: none; }
+.oa-btn .oa-logo { background: rgba(255, 255, 255, .2); } .oa-btn.oa-google .oa-logo { background: #4285f4; color: #fff; }
+.oa-row .oa-logo.oa-discord { background: #5865f2; color: #fff; } .oa-row .oa-logo.oa-google { background: #4285f4; color: #fff; }
+.oa-ids { display: flex; flex-direction: column; gap: 10px; }
+.oa-row { display: flex; align-items: center; gap: 12px; } .oa-row .oa-logo { width: 32px; height: 32px; font-size: 16px; }
+.oa-t { flex: 1; display: flex; flex-direction: column; min-width: 0; } .oa-t small { color: var(--text-muted); }
+.oa-note { margin: 8px 0; color: var(--text-muted); font-size: 14px; }
+.oa-err { color: var(--red, #f23f43); min-height: 1.2em; margin: 4px 0 0; font-size: 14px; }
+.oa-photo { display: flex; align-items: center; gap: 8px; margin: 4px 0; cursor: pointer; }
+.oa-wait { display: flex; align-items: center; gap: 12px; margin: 0; }
+.oa-wait .auth-spin { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 3px solid var(--bg-mod-hover); border-top-color: var(--brand, #5865f2); animation: busySpin .8s linear infinite; }
+h3.sec[hidden], .card2[hidden] { display: none !important; }
+.oa-status { margin: 0; color: var(--text-muted); }

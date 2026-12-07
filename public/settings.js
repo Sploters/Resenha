@@ -1,6 +1,7 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
 import { recoveryCard } from './recovery.js';
+import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
 import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
@@ -215,11 +216,18 @@ export function openSettings(kind, ctx) {
 // ============================ Conta ============================
 function accountPage(close) {
   const me = S.me;
+  // Entrar com Discord / Google (public/oauth.js); conta criada por eles e sem senha: "Criar senha" no lugar de "Alterar"
+  const pwSlot = h('div', passwordForm());
+  const idSec = section('Entrar com Discord ou Google'), idCard = card(note('Entre com um clique, sem digitar a senha. Do Discord e do Google guardamos só o ID da conta, nunca o e-mail.'), identitiesCard((d) => {
+    idSec.hidden = idCard.hidden = !d.providers.length && !d.identities.length;
+    if (!d.has_password && !pwSlot.querySelector('.oa-newpw')) pwSlot.replaceChildren(createPasswordForm(() => pwSlot.replaceChildren(passwordForm())));
+  }));
+  idSec.hidden = idCard.hidden = true;
   return h('div', h('h2', 'Minha conta'),
     card(h('div.accrow', avatar(me, 80), h('div', h('div.big', me.display_name), h('div.mut', '@' + me.username))),
       vrow('Nome de usuário', '@' + me.username, h('button.btn.grey', { onclick: usernameDialog }, 'Alterar')),
       vrow('Nome de exibição', me.display_name, h('button.btn.grey', { onclick: async () => { const n = await promptBox('Nome de exibição', 'Como você aparece para os outros', me.display_name, 'Salvar'); if (n) { await tryApi('PATCH', '/me', { display_name: n }); toast('Nome atualizado'); } } }, 'Editar'))),
-    section('Senha'), card(passwordForm()),
+    idSec, idCard, section('Senha'), card(pwSlot),
     section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
     section('Remoção da conta'), card(note('Excluir apaga seu perfil, suas mensagens, seus servidores (como dono) e remove você de todos os outros. Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
 }
@@ -233,13 +241,13 @@ function passwordForm() {
 }
 function usernameDialog() {
   const u = h('input', { name: 'username', autocomplete: 'off', value: S.me.username, maxLength: 32 }), p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), h('label.f', 'Senha atual', p)),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { if (await tryApi('POST', '/me/username', { username: u.value, password: p.value })) toast('Nome de usuário alterado'); else return false; } }]);
+  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), noPassword() ? ownerNote() : h('label.f', 'Senha atual', p)),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/username', { username: u.value, ...b })) toast('Nome de usuário alterado'); else return false; } }]);
 }
 function deleteDialog(close) {
   const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Excluir conta', 'Digite sua senha para confirmar. Esta ação é permanente.', h('label.f', 'Senha', p),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta', cls: 'red', fn: async () => { if (await tryApi('POST', '/me/delete', { password: p.value })) { localStorage.removeItem('lc_token'); location.reload(); } else return false; } }]);
+  modal('Excluir conta', noPassword() ? 'Esta ação é permanente.' : 'Digite sua senha para confirmar. Esta ação é permanente.', noPassword() ? ownerNote() : h('label.f', 'Senha', p),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta', cls: 'red', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/delete', b)) { localStorage.removeItem('lc_token'); location.reload(); } else return false; } }]);
 }
 
 // ============================ Perfil ============================

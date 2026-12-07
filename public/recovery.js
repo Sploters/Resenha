@@ -6,6 +6,7 @@
 import { h, icon, whenGone } from './util.js';
 import { api, modal } from './state.js';
 import { nativeApp } from './pwa.js';
+import { noPassword, ownerBody, ownerNote } from './oauth.js';
 
 const fmtDate = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -71,9 +72,10 @@ export function recoveryCard(username) {
   };
   const generate = () => {
     const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-    modal('Gerar códigos novos', 'Os códigos antigos deixam de valer.', h('label.f', 'Senha atual', p),
+    modal('Gerar códigos novos', 'Os códigos antigos deixam de valer.', noPassword() ? ownerNote() : h('label.f', 'Senha atual', p),
       [{ label: 'Cancelar', cls: 'link' }, { label: 'Gerar', fn: async () => {
-        let r; try { r = await api('POST', '/me/recovery-codes', { password: p.value }); } catch (x) { p.setCustomValidity(x.message); p.reportValidity(); setTimeout(() => p.setCustomValidity(''), 1500); return false; }
+        const b = await ownerBody(p); if (!b) return false; // conta sem senha: confirma pelo Discord/Google (public/oauth.js)
+        let r; try { r = await api('POST', '/me/recovery-codes', b); } catch (x) { if (noPassword()) { modal('Não deu certo', null, h('p', x.message), [{ label: 'Ok' }]); return false; } p.setCustomValidity(x.message); p.reportValidity(); setTimeout(() => p.setCustomValidity(''), 1500); return false; }
         setTimeout(() => showRecoveryCodes(r.codes, username).then(load), 0);
       } }]);
   };

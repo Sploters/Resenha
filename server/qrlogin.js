@@ -16,16 +16,19 @@ import crypto from 'node:crypto';
 const TTL = 2 * 60 * 1000;
 const sameSecret = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && x.length > 0 && crypto.timingSafeEqual(x, y); };
 
+// "Chrome no Windows", "App desktop no Windows"…: o aparelho que pediu, pelo user agent (também no server/oauth.js)
+export const deviceName = (ua) => {
+  ua = String(ua || '');
+  const app = /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${app} no ${os}` : app;
+};
+
 export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession }) {
   const codes = new Map(); // code -> { created, expires, agent, state: pending|scanned|approved|canceled|done, uid, token }
   const sweep = () => { const t = Date.now(); for (const [k, c] of codes) if (t > c.expires + 60e3) codes.delete(k); };
   const live = (c) => c && Date.now() <= c.expires && c.state !== 'done';
-  const device = (ua) => {
-    ua = String(ua || '');
-    const app = /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
-    const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
-    return os ? `${app} no ${os}` : app;
-  };
+  const device = deviceName;
 
   app.use('/api/qr-login', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
