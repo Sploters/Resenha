@@ -25,7 +25,11 @@ try {
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage(); await p.setViewport({ width: 1280, height: 800 });
   await p.goto(BASE); await p.waitForSelector('#auth .oa-btn', { timeout: 10000 }).catch(() => { });
   const btns = await p.$$eval('#auth .oa-btn', l => l.map(b => b.textContent.trim()));
-  ok(btns.join('|') === 'DEntrar com Discord|GEntrar com Google', 'tela de entrar: botões do Discord e do Google', btns);
+  ok(btns.join('|') === 'Entrar com Discord|Entrar com Google', 'tela de entrar: botões do Discord e do Google', btns);
+  // logos oficiais (public/icons/): carregam e o "G" do Google fica em 20x20, sem esticar
+  await p.waitForFunction(() => [...document.querySelectorAll('#auth .oa-btn img.oa-logo')].every(i => i.complete && i.naturalWidth > 0), { timeout: 5000 }).catch(() => { });
+  const logos = await p.$$eval('#auth .oa-btn img.oa-logo', l => l.map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height })));
+  ok(logos.length === 2 && logos[0].src === '/icons/discord-mark-white.svg' && logos[1].src === '/icons/google-g.svg' && logos.every(x => x.ok) && logos[1].w === 20 && logos[1].h === 20, 'botões com os logos oficiais (SVG), G do Google em 20x20', logos);
   await p.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await p.waitForFunction(() => document.querySelectorAll('#auth .oa-btn').length === 2, { timeout: 5000 }).then(() => ok(true, 'e na de criar conta'), () => ok(false, 'e na de criar conta'));
   await p.evaluate(() => document.querySelector('#auth .auth-switch a').click());

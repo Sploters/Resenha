@@ -11,6 +11,9 @@ import { showRecoveryCodes } from './recovery.js';
 const KEY = 'lc_oauth_flow'; // fluxo na mesma aba: { id, poll } até a volta
 const NAMES = { discord: 'Discord', google: 'Google' };
 const isApp = () => !!window.lcDesktop || nativeApp();
+// logos oficiais, sem alteração (fonte no comentário de cada arquivo e em public/ux.css)
+const LOGO = { discord: '/icons/discord-mark-white.svg', google: '/icons/google-g.svg' };
+const logoImg = (p, cls = '') => h('img' + cls, { src: LOGO[p], alt: '', draggable: false });
 let infoP = null;
 const info = () => (infoP ||= fetch('/api/server-info').then(r => r.json()).catch(() => ({})));
 export const providers = async () => (await info()).oauth || [];
@@ -51,7 +54,7 @@ const popup = () => (isApp() ? null : window.open('about:blank', 'lc-oauth', 'po
 export async function oauthButtons(o, code = () => '') {
   const list = await providers();
   if (!list.length) return null;
-  return h('div.oa-btns', h('div.oa-or', h('span', 'ou')), ...list.map(({ id, name }) => h(`button.btn.block.oa-btn.oa-${id}`, { type: 'button', onclick: () => login(id, { ...o, signupCode: code() || o.signupCode }) }, h('span.oa-logo', name[0]), `Entrar com ${name}`)));
+  return h('div.oa-btns', h('div.oa-or', h('span', 'ou')), ...list.map(({ id, name }) => h(`button.btn.block.oa-btn.oa-${id}`, { type: 'button', onclick: () => login(id, { ...o, signupCode: code() || o.signupCode }) }, logoImg(id, '.oa-logo'), `Entrar com ${name}`)));
 }
 async function login(p, o) {
   const r = await run(p, 'login');
@@ -124,7 +127,7 @@ export function identitiesCard(onChange) {
     if (!ids.length) { box.replaceChildren(h('p.oa-status', 'Este servidor não ligou o login com Discord nem com Google.')); return; }
     box.replaceChildren(...ids.map((p) => {
       const l = linked.get(p);
-      return h('div.oa-row', h('span.oa-logo.oa-' + p, NAMES[p][0]), h('div.oa-t', h('b', NAMES[p]), h('small', l ? `Vinculado em ${new Date(l.created_at).toLocaleDateString('pt-BR')}` : 'Não vinculado')),
+      return h('div.oa-row', h('span.oa-logo.oa-' + p, logoImg(p)), h('div.oa-t', h('b', NAMES[p]), h('small', l ? `Vinculado em ${new Date(l.created_at).toLocaleDateString('pt-BR')}` : 'Não vinculado')),
         l ? h('button.btn.grey', { type: 'button', onclick: () => unlink(p) }, 'Desvincular')
           : d.providers.some(x => x.id === p) && h('button.btn', { type: 'button', onclick: () => link(p) }, 'Vincular'));
     }), noPassword() && h('p.oa-note', 'Sua conta não tem senha: você entra pelo Discord ou pelo Google. Crie uma senha abaixo para ter outro jeito de entrar.'));

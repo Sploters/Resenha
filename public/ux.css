@@ -1642,12 +1642,17 @@ html.rtips .st-btn::after { display: none; }
 #auth .oa-or::before, #auth .oa-or::after { content: ''; flex: 1; border-top: 1px solid var(--divider); }
 .oa-btn { min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 500; }
 .oa-btn.oa-discord { background: #5865f2; color: #fff; } .oa-btn.oa-discord:hover { background: #4752c4; }
-.oa-btn.oa-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #dadce0; } .oa-btn.oa-google:hover { background: #f2f2f2; }
-.oa-logo { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 13px/1 system-ui, sans-serif; flex: none; }
-.oa-btn .oa-logo { background: rgba(255, 255, 255, .2); } .oa-btn.oa-google .oa-logo { background: #4285f4; color: #fff; }
-.oa-row .oa-logo.oa-discord { background: #5865f2; color: #fff; } .oa-row .oa-logo.oa-google { background: #4285f4; color: #fff; }
+/* Google: tema claro das regras da marca (developers.google.com/identity/branding-guidelines): fundo #FFFFFF, borda
+   #747775 de 1px por dentro, texto #1F1F1F 14/20 médio e o "G" oficial de 20px sobre o branco, sem mudar cor nem
+   proporção. Discord: o símbolo oficial branco sobre o Blurple (discord.com/branding). Arquivos em public/icons/. */
+.oa-btn.oa-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; font: 500 14px/20px 'Google Sans', Roboto, system-ui, sans-serif; } .oa-btn.oa-google:hover { background: #f2f2f2; }
+.oa-logo { flex: none; display: block; }
+.oa-btn.oa-google .oa-logo { width: 20px; height: 20px; } .oa-btn.oa-discord .oa-logo { width: 22px; height: auto; }
+.oa-row .oa-logo { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.oa-row .oa-logo.oa-discord { background: #5865f2; } .oa-row .oa-logo.oa-google { background: #fff; }
+.oa-row .oa-logo.oa-discord img { width: 20px; height: auto; } .oa-row .oa-logo.oa-google img { width: 20px; height: 20px; }
 .oa-ids { display: flex; flex-direction: column; gap: 10px; }
-.oa-row { display: flex; align-items: center; gap: 12px; } .oa-row .oa-logo { width: 32px; height: 32px; font-size: 16px; }
+.oa-row { display: flex; align-items: center; gap: 12px; }
 .oa-t { flex: 1; display: flex; flex-direction: column; min-width: 0; } .oa-t small { color: var(--text-muted); }
 .oa-note { margin: 8px 0; color: var(--text-muted); font-size: 14px; }
 .oa-err { color: var(--red, #f23f43); min-height: 1.2em; margin: 4px 0 0; font-size: 14px; }
