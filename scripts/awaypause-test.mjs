@@ -72,6 +72,20 @@ try {
   await p.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);
   ok((await st()).mute, 'vídeo pausado pela pessoa continua pausado ao voltar');
   await p.evaluate(() => document.querySelector('#vmute').play());
+  // app desktop aberto ou recarregado sem foco (atualização automática, início com o Windows): nenhum blur chega, mas para igual
+  const p2 = await browser.newPage(); await p2.setViewport({ width: 1280, height: 800 });
+  p2.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  await p2.evaluateOnNewDocument((t) => { localStorage.lc_token = t; window.__focus = false;
+    Document.prototype.hasFocus = function () { return window.__focus; };
+    window.lcDesktop = new Proxy({}, { get: (o, k) => k === 'isDesktop' ? true : k === 'then' ? undefined : () => Promise.resolve({}) }); }, a.token);
+  await p2.goto(BASE); await p2.waitForSelector('#rail .rail-wrap', { timeout: 60000 });
+  await p2.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch.id);
+  const gif2 = () => p2.evaluate(() => document.querySelector('#msgs .gifmsg img')?.getAttribute('src') || '');
+  await p2.waitForFunction(() => document.querySelector('#msgs .gifmsg img')?.getAttribute('src')?.startsWith('data:image/png'), { timeout: 8000 }).catch(() => { });
+  ok((await gif2()).startsWith('data:image/png'), 'app desktop aberto sem foco: o GIF já fica parado, sem precisar de um blur', (await gif2()).slice(0, 22));
+  await p2.evaluate(() => { window.__focus = true; dispatchEvent(new Event('focus')); }); await sleep(600);
+  ok((await gif2()).startsWith('http'), 'app desktop aberto sem foco: focando, o GIF volta a animar');
+  await p2.close();
   // opção desligada
   await p.evaluate(() => { window.__lc.S.prefs.awayPause = false; });
   await p.evaluate(() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); }); await sleep(400);

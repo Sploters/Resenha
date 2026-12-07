@@ -9,7 +9,7 @@
 // elas já seguem a visibilidade em app.js (applyVisibility/applyCamFlow).
 // Fora de foco só conta depois de AWAY_MS (alt-tab rápido, menu do sistema ou clique num player do YouTube dentro do chat
 // não piscam nada). Minimizada/escondida vale na hora. Configurações → Aparência → "Pausar GIFs e vídeos fora de foco".
-import { S } from './state.js';
+import { S, desktop } from './state.js';
 import { still, gifFrozen } from './mediasafe.js';
 import { setAway } from './freeze.js';
 
@@ -78,3 +78,9 @@ addEventListener('pointerdown', () => { if (away && document.hasFocus()) comeBac
 // a preferência mudou (aqui ou em outro aparelho): desligada no meio de um "longe" devolve tudo
 export function refreshAwayPause() { if (!enabled()) comeBack(); else check(); }
 export const isAway = () => away; // testes
+
+// app desktop aberto ou recarregado sem foco (atualização automática, início com o Windows, recarregar com a pessoa em
+// outra janela): nenhum blur nem visibilitychange chega, e avatares, ícones de servidor e GIFs animavam sem parar até a
+// pessoa focar e sair de novo (medido num PC com a janela atrás de outra: ~15% de um núcleo no processo de vídeo e ~5% na
+// página). Confere já na abertura. No navegador, a aba de fundo já é desacelerada por ele: lá nada muda.
+if (desktop) setTimeout(check); // no próximo tique: S.prefs já existe
