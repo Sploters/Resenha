@@ -87,5 +87,5 @@ export function mountAuth(app, d) {
     res.json({ device: code });
   }));
   app.post('/api/logout', auth, wrap((req, res) => { run('DELETE FROM sessions WHERE token=?', req.tokenHash); res.json({}); }));
-  return { ipLimited, waitRes };
+  return { ipLimited, waitRes, pickAvatar };
 }

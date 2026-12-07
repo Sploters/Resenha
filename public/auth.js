@@ -7,6 +7,7 @@ import { api, modal, loginDevice } from './state.js';
 import { isPhone } from './phone.js';
 import { nativeApp } from './pwa.js';
 import { showRecoveryCodes, recoverDialog } from './recovery.js';
+import { oauthButtons, resumeOAuth } from './oauth.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 // celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
@@ -152,6 +153,10 @@ export function renderAuth(root, mode, o) {
     catch (x) { err.textContent = x.message; go.disabled = false; }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
+  // Entrar com Discord / Google (public/oauth.js): só os que o servidor ligou; no cadastro leva o código de convite digitado
+  const oa = h('div.oa-slot');
+  if (!o.qrPending) oauthButtons(o, () => code.value.trim()).then((b) => b && oa.isConnected && oa.replaceChildren(b), () => { });
+  if (mode === 'login' && !renderAuth.resumed) { renderAuth.resumed = true; resumeOAuth(o).catch(() => { }); } // voltou do provedor (/?oauth=…)
   const title = login ? 'Entrar no Resenha' : 'Criar uma conta';
   const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
@@ -162,7 +167,7 @@ export function renderAuth(root, mode, o) {
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
     req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
-    err, go,
+    err, go, oa,
     // QR Code: um botão discreto que troca o cartão pela tela do QR (antes ele ocupava meia tela até para quem nem tem conta)
     login && !o.qrPending && h('button.btn.block.auth-qrbtn', { type: 'button', onclick: () => showQr() }, icon('qrcode', 18), 'Entrar com o celular (QR Code)'),
     // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
