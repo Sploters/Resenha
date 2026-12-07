@@ -168,6 +168,15 @@ function releaseBoot() {
 // =============== Autenticação ===============
 // tela de entrar / criar conta (public/auth.js); o celular que abriu /qr/<código> aprova o login de outro aparelho
 const qrCode = qrCodeInUrl();
+// QR de login que chega com a página já aberta: lido pelo leitor do celular (public/qrscan.js) ou link /qr/<código> aberto
+// no app Android (public/pwa.js). Logado: a confirmação abre aqui, sem recarregar (não derruba a chamada); sem conta
+// ainda, abre /qr/<código> (entra e aprova, como o link aberto no navegador)
+export function qrFromLink(code) {
+  if (!/^[\w-]{20,64}$/.test(String(code || '')) || code === qrCode) return;
+  if (!S.token || !S.me) return location.replace('/qr/' + code);
+  approveQr(code, S.me).then(ok => { if (ok) toast('Pronto! O outro aparelho entrou na sua conta.'); });
+}
+addEventListener('lc-qr', (e) => qrFromLink(e.detail));
 export function showAuth(mode = 'login') {
   document.getElementById('boot')?.remove(); document.documentElement.classList.remove('boot');
   $('#app').classList.add('hidden');

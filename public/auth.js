@@ -5,6 +5,7 @@
 import { h, icon, avatar, loadPublicOrigin } from './util.js';
 import { api, modal, loginDevice } from './state.js';
 import { isPhone } from './phone.js';
+import { nativeApp } from './pwa.js';
 import { showRecoveryCodes, recoverDialog } from './recovery.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
@@ -39,7 +40,7 @@ function qrPanel(onToken) {
   const col = h('div.auth-qr', box, title, sub);
   let code = null, pollKey = null, timer = null, dead = false;
   const stop = () => { clearTimeout(timer); timer = null; };
-  const idle = () => { title.textContent = 'Entrar com QR Code'; sub.replaceChildren('Leia com a ', h('b', 'câmera do celular'), ' em que você já entrou no Resenha para entrar na hora.'); };
+  const idle = () => { title.textContent = 'Entrar com QR Code'; sub.replaceChildren('No celular em que você já entrou no Resenha, abra o app na aba ', h('b', 'Você › Entrar no PC com QR Code'), ' (ou use a câmera do celular) e leia este código.'); };
   const expired = () => {
     stop(); box.className = 'auth-qrbox off';
     box.replaceChildren(h('button.auth-qrnew', { onclick: () => start() }, icon('refresh', 22), h('span', 'Gerar outro QR Code')));
@@ -156,6 +157,7 @@ export function renderAuth(root, mode, o) {
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.'),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
+    o.qrPending && openInApp(),
     req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
     req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
@@ -217,14 +219,28 @@ export function renderAuth(root, mode, o) {
 }
 
 // ---------- aprovar no celular: /qr/<código> ----------
+// QR lido por outro leitor no Android: o link abre no navegador. "Abrir no app Resenha" leva o mesmo /qr/<código> para o
+// app (intent com o pacote; o app declara os links /qr/ em mobile/android/.../AndroidManifest.xml). Sem o app (ou com um
+// APK antigo), o Chrome volta para este endereço com ?sem-app=1 e a pessoa entra por aqui mesmo.
+const APP_PKG = 'io.resenha.app';
+function openInApp() {
+  const code = qrCodeInUrl();
+  if (!code || nativeApp() || !/Android/i.test(navigator.userAgent)) return null;
+  if (new URLSearchParams(location.search).has('sem-app')) return h('p.sub.auth-noapp', 'O app Resenha não está instalado neste celular (ou está desatualizado). Entre por aqui mesmo.');
+  const back = `${location.origin}/qr/${code}?sem-app=1`;
+  const href = `intent://${location.host}/qr/${code}#Intent;scheme=https;package=${APP_PKG};S.browser_fallback_url=${encodeURIComponent(back)};end`;
+  return h('a.btn.block.auth-openapp', { href }, icon('phone', 18), 'Abrir no app Resenha');
+}
 export const qrCodeInUrl = () => { const m = /^\/qr\/([\w-]{20,64})\/?$/.exec(location.pathname); return m ? m[1] : null; };
 export async function approveQr(code, me) {
-  history.replaceState(null, '', '/' + location.hash); // o endereço volta ao normal (recarregar não repete o pedido)
+  if (qrCodeInUrl()) history.replaceState(null, '', '/' + location.hash); // o endereço volta ao normal (recarregar não repete o pedido)
   let info;
   try { info = await api('POST', `/qr-login/${encodeURIComponent(code)}/scan`); }
   catch (e) { return modal('Entrar com QR Code', null, h('p', e.message), [{ label: 'Ok' }]); }
   return new Promise((res) => {
-    modal('Entrar em outro aparelho?', null, h('div.qr-approve',
+    // "no PC" quando quem pediu é um computador (Windows, macOS, Linux; server/qrlogin.js device)
+    const where = / no (Windows|macOS|Linux)$/.test(info.agent || '') ? 'no PC' : 'no outro aparelho';
+    modal(`Entrar como ${me.display_name} ${where}?`, null, h('div.qr-approve',
       h('div.qra-who', avatar(me, 48, { status: false }), h('div', h('b', me.display_name), h('small', me.username))),
       h('div.qra-dev', icon('screen', 20), h('div', h('b', info.agent), h('small', 'pediu para entrar na sua conta agora'))),
       h('p.qra-warn', icon('lock', 16), 'Só confirme se foi você que abriu a tela de login nesse aparelho. Quem entrar terá acesso total à sua conta.')),

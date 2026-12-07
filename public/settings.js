@@ -191,7 +191,10 @@ export function openSettings(kind, ctx) {
     // o campo de busca é o mesmo elemento, mas mudá-lo de lugar no DOM tira o foco: sem isto só a 1ª letra entrava
     const typing = document.activeElement === search, caret = search.selectionStart;
     queueMicrotask(() => { if (typing && search.isConnected && document.activeElement !== search) { search.focus(); search.setSelectionRange(caret, caret); } });
-    nav.replaceChildren(h('div.ninner', meCard, search, ...groups.flatMap(([title, items]) => {
+    // celular/toque: o leitor de QR para entrar no PC fica logo abaixo do perfil (public/qrscan.js; a câmera só liga no toque)
+    const qrBtn = !isServer && S.me && (phone || touch) && (!q || /qr|pc|computador|entrar|login|c[aâ]mera|celular/i.test(q)) && h('button.nqr', { type: 'button', onclick: () => import('./qrscan.js').then(m => m.scanLoginQr()) },
+      icon('qrcode', 22), h('span', h('b', 'Entrar no PC com QR Code'), h('small', 'Leia o QR da tela de login do computador')));
+    nav.replaceChildren(h('div.ninner', meCard, qrBtn, search, ...groups.flatMap(([title, items]) => {
       const list = items.filter(([k, l, kw]) => !q || (l + ' ' + kw).toLowerCase().includes(q));
       return list.length ? [h('h6', title), ...list.map(([k, l]) => h('div.ni' + (k === current ? '.active' : ''), { 'data-k': k, onclick: () => show(k) }, icon(NAV_ICONS[sKey(k) === 'sounds_srv' ? 'soundboard' : k] || 'dot', 18), h('span.nl', l), k === 'lite' && liteOn() && h('span.nlite', { title: 'O modo leve está ligado neste computador' }, 'Ativo')))] : [];
     }), !isServer && h('div', { style: { height: '1px', background: 'var(--divider)', margin: '10px 8px' } }),
