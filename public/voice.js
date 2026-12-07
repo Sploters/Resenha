@@ -1938,6 +1938,7 @@ export class Voice {
   // Quem nunca mexeu ouve o bot a MUSIC_VOL_PADRAO (a 100% ele chegava alto demais); o ajuste fica sempre salvo, até o
   // 100%, para não voltar ao padrão.
   volOf(uid) { return this.volumes[uid] ?? (this.isMusicBot?.(uid) ? this.prefs.musicVolume ?? MUSIC_VOL_PADRAO : undefined) ?? 100; }
+  defaultVol(uid) { return this.isMusicBot?.(uid) ? MUSIC_VOL_PADRAO : 100; } // tirar o mudo sem volume anterior volta a este
   setVolume(uid, v) {
     if (this.isMusicBot?.(uid)) {
       delete this.volumes[uid];

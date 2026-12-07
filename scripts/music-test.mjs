@@ -117,7 +117,7 @@ try {
   ok(v2a.of === 40 && v2a.el === 40, 'na outra sala, o "Música 2" já toca a 40% (não volta para 100%)', v2a);
   await A.evaluate((gid, cid) => { window.__lc.go(gid, cid); return window.__lc.voice.join(cid); }, g.id, v1); await sleep(3000);
   ok((await vol(A, s.bot_id)).el === 40, 'de volta à sala do bot 1: continua 40%');
-  await A.evaluate((id) => window.__lc.voice.setVolume(id, 100), s.bot_id); await sleep(300);
+  await A.evaluate((id) => { window.__lc.voice.setVolume(id, 100); window.__lc.savePrefs(); }, s.bot_id); await sleep(300);
   const v100 = await vol(A, s.bot_id);
   ok(v100.of === 100 && v100.el === 100 && v100.saved === 100, 'ajustado para 100%: fica salvo e não volta aos 10%', v100);
   // ---- 24/7 e sair ----
