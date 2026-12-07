@@ -19,7 +19,12 @@ let edge, eb;
 const register = async (page, name) => {
   await page.waitForSelector('#auth .auth-card'); await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
   await page.evaluate((n) => { const i = document.querySelectorAll('#auth input'); i[0].value = n; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; }, name);
-  await page.click('#auth .btn'); await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
+  await page.click('#auth .btn');
+  // códigos de recuperação (public/recovery.js): no Electron o navigator.webdriver não vem ligado, então o aviso aparece
+  // antes de entrar; "Já guardei" fecha
+  await page.waitForSelector('#rail .rail-wrap, .rc-grid', { timeout: 8000 });
+  await page.evaluate(() => [...document.querySelectorAll('.modal button')].find(b => b.textContent.trim() === 'Já guardei')?.click());
+  await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
 };
 try {
   for (let i = 0; i < 40 && !eb; i++) { await sleep(500); try { eb = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null }); } catch { } }
