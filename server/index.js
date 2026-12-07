@@ -37,6 +37,7 @@ import { mountMediaFavs } from './mediafavs.js';
 import { mountImporter } from './importer.js';
 import { mountGifs } from './gifs.js';
 import { mountQrLogin } from './qrlogin.js';
+import { mountAssetLinks } from './assetlinks.js';
 import { mountHandoff } from './handoff.js';
 import { createWsTickets, legacyTokenUntil } from './wsticket.js';
 import { mountPerf } from './perf.js';
@@ -620,6 +621,7 @@ const { ipLimited, waitRes } = mountAuth(app, { ...core, signup, COLORS, DEFAULT
 mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountAssetLinks(app, { dataDir: DATA_DIR }); // App Link verificado do app Android: /.well-known/assetlinks.json (server/assetlinks.js)
 mountRecovery(app, { ...core, banned, ipLimited, waitRes }); // códigos de recuperação da conta (server/recovery.js)
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)

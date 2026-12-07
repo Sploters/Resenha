@@ -21,4 +21,21 @@ A notificação tem os botões **Mudo** (vira **Ativar microfone** no mudo) e **
 tela: o toque vai do `CallService` para a página (`window.__lc.voiceToggle('mute')` e `window.__lc.voice.leave()`), e a
 notificação acompanha o mudo feito na tela.
 
-Ainda não tem: aviso com o app fechado (precisa de um projeto no Firebase), versão para iPhone e build assinado.
+Ainda não tem: aviso com o app fechado (precisa de um projeto no Firebase) e versão para iPhone.
+
+## APK assinado (chave fixa) e App Link verificado
+
+O job `assinado` de `.github/workflows/android-apk.yml` monta o APK de release assinado com a chave do Resenha, só
+quando os 4 segredos existem no GitHub (Settings › Secrets and variables › Actions): `ANDROID_KEYSTORE_BASE64` (o
+arquivo .jks em base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`. Sem eles, o job
+avisa no resumo e termina sem erro, sem assinar nem publicar nada.
+- Na main, o APK vai para a release `android` (link fixo
+  `https://github.com/Sploters/Resenha/releases/download/android/Resenha-Android.apk`). Ela nunca vira a "latest",
+  que é a do app de PC e do atualizador dele. Cada build tem número maior (`versionCode` = número do run) e instala
+  por cima do anterior.
+- O resumo do run mostra a impressão SHA-256 do certificado. Ela vai no servidor (variável `ANDROID_CERT_SHA256` ou
+  o arquivo `android-cert-sha256.txt` na pasta de dados), e o servidor publica `/.well-known/assetlinks.json`
+  (`server/assetlinks.js`). Com isso o Android verifica o app e abre os links `/qr/` direto nele.
+- A chave (.jks) e as senhas nunca entram no repositório. Sem a chave, não sai mais nenhuma versão que instale por
+  cima: guarde uma cópia fora do PC.
+- Quem tem o APK de teste (debug) desinstala uma vez e instala o assinado (as chaves são diferentes).

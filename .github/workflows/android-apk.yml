@@ -51,3 +51,85 @@ jobs:
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+  # APK assinado com a chave fixa do Resenha (App Link verificado: o link /qr/ abre direto no app; e cada versão nova
+  # instala por cima da anterior). Só assina se os 4 segredos existirem no GitHub (Settings › Secrets and variables ›
+  # Actions): ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS e ANDROID_KEY_PASSWORD. Sem eles, o job
+  # só avisa no resumo e termina sem erro: nada é assinado nem publicado. Em PR, com os segredos: monta e confere, e o APK
+  # fica nos Artifacts (resenha-android-assinado). Na main: publica na release "android" (nunca vira a "latest", que é a
+  # do app de PC e do atualizador dele), com o link fixo releases/download/android/Resenha-Android.apk.
+  # A impressão SHA-256 do certificado sai no resumo do run: é ela que vai no servidor (server/assetlinks.js).
+  assinado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Sem os segredos da chave, não assina nem publica
+        if: env.HAS_KEY != 'true'
+        run: echo "Sem os 4 segredos da chave (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) no GitHub. Nada assinado nem publicado; o APK de teste (debug) segue no outro job." | tee -a "$GITHUB_STEP_SUMMARY"
+        working-directory: .
+      - uses: actions/checkout@v7
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@v7
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - if: env.HAS_KEY == 'true'
+        run: npm ci && npx cap sync android
+      - name: Montar e assinar o APK (release)
+        if: env.HAS_KEY == 'true'
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/resenha.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+          chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          rm -f "$ANDROID_KEYSTORE_FILE"
+      - name: Conferir a assinatura e mostrar a impressão SHA-256
+        if: env.HAS_KEY == 'true'
+        working-directory: mobile/android/app/build/outputs/apk/release
+        run: |
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs app-release.apk > certs.txt
+          SHA=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          [ ${#SHA} -eq 95 ] || { echo "APK sem assinatura válida"; cat certs.txt; exit 1; }
+          rm -f certs.txt
+          mv app-release.apk Resenha-Android.apk
+          { echo "APK assinado: versão 1.0.${{ github.run_number }} (código ${{ github.run_number }})"; echo; echo "Impressão SHA-256 do certificado (vai no servidor, server/assetlinks.js):"; echo; echo "    $SHA"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: env.HAS_KEY == 'true'
+        with:
+          name: resenha-android-assinado
+          path: mobile/android/app/build/outputs/apk/release/Resenha-Android.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publicar na release "android" (só na main)
+        if: env.HAS_KEY == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: mobile/android/app/build/outputs/apk/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="1.0.${{ github.run_number }}"
+          gh release view android --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "Resenha para Android" --notes "App Android assinado."
+          gh release upload android Resenha-Android.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit android --repo "$GITHUB_REPOSITORY" --latest=false --notes "App Android assinado, versão $V (commit ${GITHUB_SHA:0:7}). Baixe o Resenha-Android.apk no celular e instale. Quem tinha o APK de teste (debug) precisa desinstalar uma vez antes."
