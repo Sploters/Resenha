@@ -1,0 +1,12 @@
+{
+  "ssh": "usuario@ip-do-servidor-na-vpn",
+  "dadosNoServidor": "~/resenha-data",
+  "destino": "D:/Backups/Resenha",
+  "repositorio": "C:/caminho/do/Resenha",
+  "alvos": [
+    { "nome": "resenha.io", "url": "https://resenha.io/healthz" },
+    { "nome": "vpn", "url": "https://ip-do-servidor-na-vpn:3443/healthz", "certificadoProprio": true }
+  ],
+  "status": "C:/caminho/compartilhado/monitor-resenha/status.json",
+  "webhook": { "url": "", "segredo": "" }
+}
