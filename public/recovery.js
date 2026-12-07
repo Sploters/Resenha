@@ -5,6 +5,7 @@
 //  - recoveryCard: Configurações › Minha conta, quantos sobram e o botão de gerar novos (pede a senha).
 import { h, icon, whenGone } from './util.js';
 import { api, modal } from './state.js';
+import { nativeApp } from './pwa.js';
 
 const fmtDate = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -21,7 +22,7 @@ export function showRecoveryCodes(codes, username) {
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(txt()); info.textContent = 'Copiado. Cole num gerenciador de senhas ou numa nota segura.'; }
-    catch { info.textContent = 'Não deu para copiar aqui: use Baixar ou anote à mão.'; }
+    catch { info.textContent = nativeApp() ? 'Não deu para copiar aqui: tire uma foto da tela ou anote à mão.' : 'Não deu para copiar aqui: use Baixar ou anote à mão.'; }
     return false;
   };
   return new Promise((res) => {
@@ -30,7 +31,8 @@ export function showRecoveryCodes(codes, username) {
         h('ol.rc-grid', codes.map(c => h('li', h('code', c)))),
         h('p.rc-tip', icon('lock', 16), 'Guarde num gerenciador de senhas, numa foto ou no papel. Quem tiver um código e o seu usuário consegue trocar a sua senha.'),
         info),
-      [{ label: 'Baixar', cls: 'grey', fn: download }, { label: 'Copiar', cls: 'grey', fn: copy }, { label: 'Já guardei', cls: 'green' }],
+      // no app Android (mobile/) o WebView não salva arquivo de blob: (não há DownloadListener), então lá fica só o Copiar
+      [!nativeApp() && { label: 'Baixar', cls: 'grey', fn: download }, { label: 'Copiar', cls: 'grey', fn: copy }, { label: 'Já guardei', cls: 'green' }].filter(Boolean),
       { sticky: true, width: 'min(480px, 94vw)' });
     whenGone(m.el, () => res());
   });

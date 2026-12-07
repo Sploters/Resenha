@@ -1,7 +1,8 @@
 // Códigos de recuperação na tela (public/recovery.js):
 //  - criar a conta mostra os 8 códigos uma vez, com Baixar, Copiar e "Já guardei", e só então entra;
 //  - "Esqueceu sua senha?" → "Usar um código": usuário já preenchido, código + senha nova → entra;
-//  - Configurações › Minha conta mostra quantos sobram e gera novos com a senha (os novos aparecem uma vez).
+//  - Configurações › Minha conta mostra quantos sobram e gera novos com a senha (os novos aparecem uma vez);
+//  - no app Android não há "Baixar" (o WebView não salva o arquivo) e, no celular, o "Usar um código" tem o texto no meio.
 // Uso: node scripts/recuperacao-ui-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -52,6 +53,25 @@ try {
   await p.waitForFunction(() => /8 de 8/.test(document.querySelector('.rc-status')?.textContent || ''), { timeout: 8000 }).then(() => ok(true, 'e a conta volta a ter 8 de 8'), () => ok(false, 'e a conta volta a ter 8 de 8'));
   const r = await fetch(BASE + '/api/recover', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'rafa', code: codes[3], password: PW3 }) });
   ok(r.status === 401, 'um código antigo não vale mais', r.status);
+
+  // app Android (mobile/, o user agent termina em ResenhaApp/): o WebView não salva arquivo, então não há "Baixar";
+  // e no celular o texto do "Usar um código" fica no meio do botão
+  const m = await (await browser.createBrowserContext()).newPage();
+  await m.setUserAgent((await browser.userAgent()) + ' ResenhaApp/1.0'); await m.setViewport({ width: 360, height: 640, isMobile: true, hasTouch: true });
+  await m.evaluateOnNewDocument(() => { window.__forceRecovery = true; });
+  await m.goto(BASE); await m.waitForSelector('#auth .auth-newbtn'); await m.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
+  await m.waitForSelector('#auth form input[type=password]'); await m.type('#auth form input[autocomplete=username]', 'bia'); await m.type('#auth form input[type=password]', PW);
+  await m.evaluate(() => document.querySelector('#auth .auth-go').click());
+  await m.waitForFunction(() => document.querySelectorAll('.rc-grid li').length === 8, { timeout: 8000 }).catch(() => {});
+  const mb = await m.$$eval('.modal .mf button', l => l.map(b => b.textContent.trim()));
+  ok(mb.join('|') === 'Copiar|Já guardei', 'app Android: sem "Baixar", só Copiar e "Já guardei"', mb);
+  await clickText(m, '.modal .mf button', 'Já guardei'); await m.waitForSelector('#rail .rail-wrap', { timeout: 10000 }).catch(() => {});
+  await m.evaluate(() => localStorage.removeItem('lc_token')); await m.reload();
+  await m.waitForSelector('.auth-forgot-l'); await m.evaluate(() => document.querySelector('.auth-forgot-l').click());
+  await m.waitForSelector('.auth-forgot .rc-use');
+  const al = await m.$eval('.auth-forgot .rc-use', b => { const r = b.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect();
+    return { off: Math.round(Math.abs((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2)), h: Math.round(r.height) }; });
+  ok(al.off <= 2, 'celular: o texto do "Usar um código" fica no meio do botão', al);
 } finally {
   await browser.close();
 }
