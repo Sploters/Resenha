@@ -52,7 +52,7 @@ const decoded = (page, uid) => page.evaluate(async (uid) => { const p = window._
 try {
   // ---------- 0. contas, servidor e permissões do /api/sfu/load ----------
   const ra = await api('', 'POST', '/register', { username: 'qa_a' + sfx, password: 'Teste.senha-12345' }), rb = await api('', 'POST', '/register', { username: 'qa_b' + sfx, password: 'Teste.senha-12345' });
-  const ta = ra.data.token, tb = rb.data.token; ok(ta && tb, 'contas de teste criadas'); tokens.push(ta, tb);
+  const ta = ra.data.token, tb = rb.data.token; ok(ta && tb, 'contas de teste criadas'); tokens.push([ta, 'qa_a' + sfx], [tb, 'qa_b' + sfx]);
   const g = (await api(ta, 'POST', '/guilds', { name: 'QA Fase 2 ' + sfx })).data; const inv = (await api(ta, 'POST', `/guilds/${g.id}/invites`)).data;
   await api(tb, 'POST', `/invites/${inv.code}`);
   const owner = await load(ta, 'ocioso (antes da sala)');
@@ -177,6 +177,6 @@ finally {
   results.fails = fails; fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
   console.log(`\n${fails ? fails + ' FALHA(S)' : 'tudo ok'} — resultados em ${OUT}`);
   if (results.notes['pageerror-alice'] || results.notes['pageerror-bob']) console.log('page errors:', JSON.stringify([results.notes['pageerror-alice'], results.notes['pageerror-bob']]));
-  for (const t of tokens) await api(t, 'POST', '/me/delete', { password: 'Teste.senha-12345' }).catch(() => { });
+  for (const [t, username] of tokens) await api(t, 'POST', '/me/delete', { password: 'Teste.senha-12345', username }).catch(() => { });
   await browser.close(); process.exit(fails ? 1 : 0);
 }
