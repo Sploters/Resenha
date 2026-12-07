@@ -1594,3 +1594,15 @@ html.rtips .st-btn::after { display: none; }
 #topbar .wa-btn:hover { background: #18663a; }
 #topbar .wa-btn .icon { fill: currentColor; }
 @media (max-width: 700px) { #topbar .wa-btn .wa-l { display: none; } }
+
+/* ---------- códigos de recuperação (public/recovery.js) ---------- */
+.rc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 4px 0 12px; padding: 0; list-style: none; counter-reset: rc; }
+.rc-grid li { counter-increment: rc; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; background: var(--bg-tert); box-shadow: inset 0 0 0 1px var(--control-border, transparent); }
+.rc-grid li::before { content: counter(rc); min-width: 1.2em; color: var(--text-muted); font-size: 12px; }
+.rc-grid code { font-family: var(--font-code, monospace); font-size: 15px; letter-spacing: .06em; color: var(--text-strong); user-select: all; background: none; }
+.rc-tip { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 6px; color: var(--text-muted); font-size: 13px; line-height: 1.4; } .rc-tip .icon { flex: none; margin-top: 2px; }
+.rc-info { display: block; min-height: 1.3em; color: var(--green-text, var(--green)); font-size: 13px; }
+.rc-code { font-family: var(--font-code, monospace); letter-spacing: .06em; text-transform: uppercase; }
+.rc-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .rc-status { margin: 0; flex: 1 1 240px; } .rc-status.warn { color: var(--yellow); }
+.auth-forgot .rc-use { display: inline-flex; margin-top: 6px; min-height: 32px; }
+@media (max-width: 420px) { .rc-grid { grid-template-columns: 1fr; } }

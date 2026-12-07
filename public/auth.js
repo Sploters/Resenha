@@ -5,6 +5,7 @@
 import { h, icon, avatar, loadPublicOrigin } from './util.js';
 import { api, modal, loginDevice } from './state.js';
 import { isPhone } from './phone.js';
+import { showRecoveryCodes, recoverDialog } from './recovery.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 // celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
@@ -77,10 +78,12 @@ function qrPanel(onToken) {
 }
 
 // "Esqueceu sua senha?": sem e-mail de recuperação (o servidor é de vocês), então diz o que dá para fazer de verdade
-function forgotHelp() {
-  modal('Esqueceu sua senha?', null, h('div.auth-forgot',
-    h('p', 'O Resenha roda no servidor de vocês, então não há e-mail de recuperação. Dá para voltar de dois jeitos:'),
+function forgotHelp(username, onToken) {
+  const m = modal('Esqueceu sua senha?', null, h('div.auth-forgot',
+    h('p', 'O Resenha roda no servidor de vocês, então não há e-mail de recuperação. Dá para voltar de três jeitos:'),
     h('ol',
+      h('li', h('b', 'Use um código de recuperação'), ' (os que você guardou ao criar a conta) e escolha uma senha nova. ',
+        h('button.btn.green.rc-use', { type: 'button', onclick: () => { m.close(); recoverDialog(username, onToken); } }, 'Usar um código')),
       h('li', h('b', 'Entre com o QR Code'), ' (botão "Entrar com o celular"), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
       h('li', h('b', 'Peça ao administrador do servidor'), ' para redefinir sua senha. Ele roda no servidor: ', h('code', 'node scripts/reset-password.mjs <usuário> <senha nova>'), '.'))),
   [{ label: 'Entendi' }]);
@@ -117,7 +120,13 @@ export function renderAuth(root, mode, o) {
     if (!login && p.value !== p2.value) { err.textContent = 'As senhas não coincidem'; return p2.focus(); }
     if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; return code.focus(); }
     go.disabled = true;
-    try { const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) }); o.onToken(r.token); }
+    try {
+      const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) });
+      // conta nova: os códigos de recuperação aparecem uma vez, antes de entrar (public/recovery.js). Testes automáticos
+      // não ganham a janela no meio (como o tour do celular, mobile.js), a não ser que peçam (scripts/recuperacao-ui-test.mjs)
+      if (!login && r.recovery_codes?.length && (!navigator.webdriver || window.__forceRecovery)) await showRecoveryCodes(r.recovery_codes, u.value.trim());
+      o.onToken(r.token);
+    }
     catch (x) { err.textContent = x.message; go.disabled = false; }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
@@ -128,7 +137,7 @@ export function renderAuth(root, mode, o) {
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
     req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
-    req('Senha', p, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
+    req('Senha', p, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
     !login && req('Confirmar senha', p2),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
     err, go,
