@@ -635,6 +635,20 @@ ipcMain.handle('fse-state', () => appAudio.fseState(pickedSource).catch(() => ({
 ipcMain.handle('source-over', (_e, id) => appAudio.watchOver(typeof id === 'string' ? id : null, (s) => { if (win && !win.isDestroyed()) win.webContents.send('source-over', s); }).catch(() => false));
 // jogo aberto agora (mesma detecção da transmissão): vira a atividade "Jogando X" para os amigos
 ipcMain.handle('detect-game', () => appAudio.detectGame().catch(() => null));
+// Wallpaper Engine aberto: no Windows 11, com ele ligado, o DWM às vezes compõe errado a janela de apps Chromium/Electron
+// (Resenha, Discord…): retângulos da interface piscam entre dois tons. Causa fora do app; o contorno que funciona é
+// desligar a aceleração de hardware. Aqui só detecta (20 s depois de abrir e a cada 10 min, até achar) e avisa a página,
+// que oferece o contorno uma vez (public/desktopsetup.js). Com a aceleração já desligada, nem procura.
+let wallpaperEngine = false;
+function watchWallpaperEngine() {
+  if (process.platform !== 'win32' || cfg.hardwareAcceleration === false) return;
+  const check = () => require('node:child_process').execFile('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true, timeout: 4000, maxBuffer: 4 << 20 }, (err, out) => {
+    if (err || wallpaperEngine || !/^"wallpaper(32|64)\.exe"/im.test(String(out))) return;
+    wallpaperEngine = true; clearInterval(timer); log('Wallpaper Engine aberto');
+    if (win && !win.isDestroyed()) win.webContents.send('wallpaper-engine', true);
+  });
+  const timer = setInterval(check, 10 * 60e3); setTimeout(check, 20e3);
+}
 // avisos do programa nativo quando a lista de janelas muda (eventos do Windows): o "Jogando X" aparece em 1 a 2 s em vez
 // de esperar a próxima consulta de 20 s, e a janela transmitida minimizada/fechada avisa na hora (antes, até 3 s)
 let lastGameId, lastSrcState = '';
@@ -688,7 +702,7 @@ ipcMain.on('open-optional-features', () => { if (process.platform === 'win32') s
 native.onNativeEvent((ev) => { if (win && !win.isDestroyed()) win.webContents.send('native-event', ev); });
 // modo leve: deixa o Chromium desacelerar a página escondida (o renderer só liga fora de chamada)
 ipcMain.on('set-throttle', (_e, on) => { if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!!on); });
-ipcMain.handle('get-settings', () => ({ ...cfg, version: appVersion(), gpuCompatActive: gpuCompat, gpuName: gpuName, updateFailed }));
+ipcMain.handle('get-settings', () => ({ ...cfg, version: appVersion(), gpuCompatActive: gpuCompat, gpuName: gpuName, updateFailed, wallpaperEngine }));
 ipcMain.handle('set-settings', (_e, patch) => {
   if (!patch || typeof patch !== 'object') patch = {};
   for (const k of ['autoStart', 'startMinimized', 'closeToTray', 'globalHotkeys']) if (k in patch) cfg[k] = !!patch[k];
@@ -1117,6 +1131,7 @@ app.whenReady().then(() => {
   if (LINUX) { if (cfg.autoStart) setAutoStart(true); } // regrava: o AppImage pode ter mudado de pasta
   else try { app.setLoginItemSettings({ openAtLogin: false, name: OLD_ID }); if (cfg.autoStart) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { }
   log('abertura', ms(), 'ms: Electron pronto');
+  watchWallpaperEngine();
   // a janela principal abre na hora (fundo escuro + barra) e a página começa a carregar já; sem a janelinha
   // "Iniciando…" no meio (era uma janela a mais para criar antes da principal). O resto vem depois.
   setupSession();

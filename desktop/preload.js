@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   detectGame: () => ipcRenderer.invoke('detect-game'), // { id, title } | null (desde a 1.0.24)
   // avisos do programa nativo, na hora em que a lista de janelas muda (sem esperar a próxima consulta)
   onGameChanged: (() => { let cb = null; ipcRenderer.on('game-changed', (_e, g) => cb?.(g)); return (f) => { cb = f; }; })(), // { id, title } | null
+  onWallpaperEngine: (() => { let cb = null; ipcRenderer.on('wallpaper-engine', () => cb?.()); return (f) => { cb = f; }; })(), // Wallpaper Engine aberto (getSettings().wallpaperEngine se já achou antes)
   onSourceState: (() => { let cb = null; ipcRenderer.on('source-state', (_e, s) => cb?.(s)); return (f) => { cb = f; }; })(), // como sourceState()
   onAppAudio: (() => { let cb = null; ipcRenderer.on('app-audio-data', (_e, b, slot) => cb?.(b, slot | 0)); return (f) => { cb = f; }; })(), // slot: um programa no áudio "só desta tela"
   appAudioScreen: true, // sabe o modo 'screen' (áudio só dos programas da tela transmitida)
