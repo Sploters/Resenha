@@ -83,17 +83,21 @@ try {
   ok(/Turma/.test(st.msg), 'mostra que o convite é válido e o servidor', st.msg);
   ok(st.path === '/', 'o endereço volta ao normal (recarregar não fica preso no link)');
   const inputs = await p.$$('#auth form input');
-  // ordem: usuário, nome de exibição, senha, confirmar, código
-  await inputs[0].type('pelo_link'); await inputs[2].type('Teste.senha-123'); await inputs[3].type('Teste.senha-123');
+  // ordem: usuário, nome de exibição, senha, código
+  await inputs[0].type('pelo_link'); await inputs[2].type('Teste.senha-123');
+  // sem "Confirmar senha": o olho mostra e esconde a senha (auditoria de UX, item 7)
+  const eyeT = async () => { await p.evaluate(() => document.querySelector('#auth .auth-eye').click()); return p.evaluate(() => [document.querySelector('#auth .auth-pw input').type, document.querySelector('#auth .auth-eye').getAttribute('aria-pressed')].join()); };
+  ok(await eyeT() === 'text,true' && await eyeT() === 'password,false', 'cadastro sem "Confirmar senha": o olho mostra e esconde a senha');
   await p.click('#auth .auth-go');
   const inApp = await p.waitForSelector('#rail .rail-wrap', { timeout: 10000 }).then(() => true, () => false);
   ok(inApp, 'cria a conta pelo link e entra no app');
   if (inApp) { await sleep(800); ok(await p.evaluate((gid) => window.__lc.S.guilds.has(gid), g.id), 'já aparece no servidor do convite'); }
+  if (inApp) ok(await p.evaluate((gid) => window.__lc.S.view.gid === gid, g.id), 'e o app abre direto nesse servidor', await p.evaluate(() => window.__lc.S.view));
   // tela sem código no modo convite: campo visível e obrigatório
   const p2 = await (await browser.createBrowserContext()).newPage(); await p2.goto(BASE);
   await p2.waitForSelector('#auth .auth-newbtn'); await p2.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await p2.waitForFunction(() => document.querySelector('#auth .auth-code') && !document.querySelector('#auth .auth-code').closest('label').classList.contains('hidden'), { timeout: 5000 }).then(() => ok(true, 'modo convite: "Criar uma conta" mostra o campo do código'), () => ok(false, 'modo convite: "Criar uma conta" mostra o campo do código'));
-  const ins2 = await p2.$$('#auth form input'); await ins2[0].type('semconvite'); await ins2[2].type('Teste.senha-123'); await ins2[3].type('Teste.senha-123'); await p2.click('#auth .auth-go'); await sleep(300);
+  const ins2 = await p2.$$('#auth form input'); await ins2[0].type('semconvite'); await ins2[2].type('Teste.senha-123'); await p2.click('#auth .auth-go'); await sleep(300);
   ok(/código de convite/i.test(await p2.$eval('#auth .err', e => e.textContent)), 'sem código, a tela pede o código antes de enviar');
   // painel do administrador
   const pa = await (await browser.createBrowserContext()).newPage(); await pa.setViewport({ width: 1280, height: 800 });

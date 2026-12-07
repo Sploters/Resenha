@@ -59,7 +59,9 @@ try {
   ({ ctx, p } = await phone());
   await p.goto(BASE + '/'); await p.waitForSelector('#auth .auth-newbtn'); await p.tap('#auth .auth-newbtn'); await sleep(500);
   const ra = await attrs(p);
-  ok(ra.length === 4 && ra.slice(0, 3).every(a => a.ek === 'next') && ra[3].ek === 'go', '3) criar conta: "Seguinte" até a confirmação, que tem "Ir"', ra);
+  ok(ra.length === 3 && ra.slice(0, 2).every(a => a.ek === 'next') && ra[2].ek === 'go', '3) criar conta: 3 campos (sem "Confirmar senha"), "Seguinte" até a senha, que tem "Ir"', ra);
+  const eyeHit = await box(p, '#auth .auth-eye');
+  ok(eyeHit?.h >= 40, '3) olho de mostrar a senha com 40 px de toque', eyeHit);
   await p.tap('#auth form input[autocomplete=username]'); await p.keyboard.type('caio'); await p.keyboard.press('Enter'); await sleep(200);
   ok(await p.evaluate(() => document.activeElement?.autocomplete === 'nickname'), '3) Enter no usuário vai para o nome de exibição');
   const sw = await box(p, '#auth .auth-switch .auth-link');
@@ -67,7 +69,7 @@ try {
   await p.screenshot({ path: `${SH}/mauth-3-criar.png` });
   await p.goto(BASE + '/convite/ABCD2345XY'); await p.waitForSelector('#auth .auth-code'); await sleep(800);
   const ca = await attrs(p);
-  ok(ca.length === 5 && ca[3].ek === 'next' && ca[4].ek === 'go' && ca[4].sp === false, '3) com convite: o código é o último campo ("Ir") e não é corrigido', ca);
+  ok(ca.length === 4 && ca[2].ek === 'next' && ca[3].ek === 'go' && ca[3].sp === false, '3) com convite: o código é o último campo ("Ir") e não é corrigido', ca);
   await ctx.close();
 
   // ---------- 4) convidar e 5) cartão de instalar ----------

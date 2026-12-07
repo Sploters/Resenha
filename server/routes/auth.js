@@ -48,7 +48,7 @@ export function mountAuth(app, d) {
     if (inv.guild_id) try { joinGuild(inv.guild_id, id); } catch { /* servidor apagado no meio: a conta fica criada */ } // o convite já põe a pessoa no servidor da turma
     const token = sessions.create(id, clean(req.headers['user-agent'], 200));
     uxSignup(id); // telemetria: começa a "turma" do dia (funil do usuário novo e retenção), sem guardar quem
-    res.json({ token });
+    res.json({ token, ...(inv.guild_id ? { guild_id: inv.guild_id } : {}) }); // o app abre direto nesse servidor (public/gateway.js)
   }));
   // aparelho conhecido (server/accounts.js): depois de entrar, o navegador pede um código do aparelho (POST /api/login-device,
   // guardado no próprio navegador) e manda junto no login. No banco fica só o hash. Vale só para a conta de quem pediu e
