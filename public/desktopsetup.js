@@ -61,12 +61,17 @@ export function migrateClipKey() {
   S.prefs.keyClipV = 2; savePrefs();
   desktop?.setSettings?.({ hotkeyClip: comboToAccel(hotkey('keyClip')) });
 }
-// ganho automático do navegador: agora desligado por padrão. Ele aumentava o microfone nas pausas (o ruído e a voz de
-// quem está ao fundo subiam junto) e confundia a proteção por voz. Desliga uma vez para todos; depois vale a escolha.
+// ganho automático: v2 desligou o do navegador (aumentava o microfone nas pausas, com o ruído junto, e baixava o volume
+// do microfone no Windows). v3 liga o do próprio app (public/agc-core.js: só digital, só anda enquanto você fala, com
+// limitador de pico), como o Discord faz por padrão: o microfone de quem entrava costumava chegar baixo. Liga uma vez para
+// quem está com o volume do microfone no padrão (100%); quem ajustou o volume à mão fica como estava. Depois vale a escolha.
 function migrateAgc() {
-  if (S.prefs.agcV === 2) return;
-  S.prefs.agc = false; S.prefs.agcV = 2; savePrefs();
-  if (voice?.active) voice.rebuildMic?.();
+  if (S.prefs.agcV === 3) return;
+  const was = S.prefs.agc === true;
+  if ((S.prefs.inputVolume ?? 100) === 100) S.prefs.agc = true;
+  else if (S.prefs.agcV !== 2) S.prefs.agc = false; // não passou pela v2: o "ligado" antigo era o do navegador
+  S.prefs.agcV = 3; savePrefs();
+  if (voice?.active && was !== (S.prefs.agc === true)) voice.rebuildMic?.();
 }
 export function setupDesktop() {
   if (setupDesktop.done) return; setupDesktop.done = true;
