@@ -2,6 +2,7 @@
 // testes (window.__lc) e a abertura. O app em si está dividido em módulos próprios (gateway.js, nav.js, side.js, chat.js…).
 // módulos de fora primeiro, na mesma ordem de antes da divisão: o que cada um faz ao carregar (ouvintes, timers) segue a mesma ordem
 import './nativetest.js';
+import './nativepip.js'; // app Android: transmissão na janelinha do sistema (BG4)
 import './streamwatch.js'; // transmissão travando: relatório automático para o administrador
 import './mymessages.js';
 import './changelog.js';

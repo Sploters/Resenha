@@ -89,7 +89,7 @@ public class CallService extends Service {
         }
     }
 
-    private static PendingIntent acao(Context c, String acao, int req) {
+    static PendingIntent acao(Context c, String acao, int req) { // também os botões da janelinha (MainActivity, BG4)
         return PendingIntent.getService(c, req, new Intent(c, CallService.class).setAction(acao), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 

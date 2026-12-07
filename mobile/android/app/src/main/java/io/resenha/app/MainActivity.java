@@ -1,6 +1,14 @@
 package io.resenha.app;
 
 import android.Manifest;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.res.Configuration;
+import android.graphics.drawable.Icon;
+import android.util.Rational;
+import java.util.ArrayList;
+import java.util.List;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,17 +28,19 @@ public class MainActivity extends BridgeActivity {
     // microfone e som seguem com a tela bloqueada ou em outro app). Ao voltar, um aviso curto mostra o que aconteceu fora
     // da tela (para o teste: quanto tempo e em quantas checagens a página seguia na chamada).
     // em chamada ou entrando de novo sozinho (rede ruim, troca de Wi-Fi para 4G: _joinTo, public/voice.js):
-    // '1' com o microfone ligado, '2' no mudo (ou surdo), '0' fora de chamada; em chamada, depois de '|', o nome da sala e do
-    // servidor para a notificação (BG5: aparece também na tela bloqueada)
+    // '1' com o microfone ligado, '2' no mudo (ou surdo), '0' fora de chamada; 'w' logo depois quando há uma transmissão à
+    // vista (BG4: sair do app abre a janelinha); em chamada, depois de '|', o nome da sala e do servidor para a notificação
+    // (BG5: aparece também na tela bloqueada)
     private static final String PROBE = "(function(){try{var L=window.__lc,v=L&&L.voice;if(!v||!(v.active||v._joinTo))return '0';"
         + "var st=v.muted||v.deafened?'2':'1',id=v.channelId,n='';try{var S=L.S;if(S.dms.has(id))n='Chamada privada';"
         + "else for(var g of S.guilds.values()){var c=g.channels.find(function(x){return x.id===id});if(c){n=c.name+(g.name?' · '+g.name:'');break}}}catch(e){}"
-        + "return n?st+'|'+n:st}catch(e){return '0'}})()";
+        + "if(window.__lcPipCandidate&&window.__lcPipCandidate())st+='w';return n?st+'|'+n:st}catch(e){return '0'}})()";
     // botões da notificação (CallService): o mesmo que os botões Mudo e Sair da tela (public/userbar.js, public/mobilecall.js)
     private static final String JS_MUDO = "(function(){try{window.__lc.voiceToggle('mute')}catch(e){}})()";
     private static final String JS_SAIR = "(function(){try{window.__lc.voice.leave()}catch(e){}})()";
     private final Handler loop = new Handler(Looper.getMainLooper());
     private boolean visible = false, askedNotif = false;
+    private boolean pipWanted = false, pipMuted = false, pipCall = false; // BG4: transmissão à vista, e os botões da janelinha
     private int offCount = 0; // "fora da chamada" seguidos: o serviço só para depois de 2 (não pisca numa reentrada)
     private long hiddenAt = 0;
     private int hiddenChecks = 0, hiddenInCall = 0, hiddenService = 0;
@@ -109,7 +119,10 @@ public class MainActivity extends BridgeActivity {
             int bar = v.indexOf('|');
             if (bar >= 0) { estado = v.substring(0, bar); sala = v.substring(bar + 1); }
             if (sala.length() > 60) sala = sala.substring(0, 60) + "…";
+            boolean watching = estado.endsWith("w");
+            if (watching) estado = estado.substring(0, estado.length() - 1);
             boolean mudo = "2".equals(estado), on = mudo || "1".equals(estado);
+            setPip(watching && on, mudo);
             if (hiddenAt > 0) { hiddenChecks++; if (on) hiddenInCall++; if (CallService.running) hiddenService++; }
             offCount = on ? 0 : offCount + 1;
             // o serviço do microfone só liga com a permissão do microfone dada (senão o Android derruba o app)
@@ -124,6 +137,47 @@ public class MainActivity extends BridgeActivity {
                 CallService.stop(this);
             }
         });
+    }
+
+    // ---- BG4: janela flutuante (PiP) com a transmissão ----
+    // Só com uma transmissão à vista: no Android 12+ o sistema entra sozinho ao sair do app (autoEnter); do 8 ao 11, aqui no
+    // onUserLeaveHint. Na janelinha, a página mostra só o vídeo (public/nativepip.js) e há os botões Mudo e Sair da chamada.
+    private void setPip(boolean want, boolean mudo) {
+        boolean call = CallService.running;
+        if (Build.VERSION.SDK_INT < 26 || (want == pipWanted && mudo == pipMuted && call == pipCall)) return;
+        pipWanted = want; pipMuted = mudo; pipCall = call;
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
+        try { setPictureInPictureParams(pipParams()); } catch (Exception ignored) { }
+    }
+
+    private PictureInPictureParams pipParams() {
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9));
+        if (Build.VERSION.SDK_INT >= 31) { b.setAutoEnterEnabled(pipWanted); b.setSeamlessResizeEnabled(false); }
+        List<RemoteAction> acts = new ArrayList<>();
+        if (pipCall) { // os mesmos botões da notificação (CallService): só com o serviço da chamada ligado
+            acts.add(new RemoteAction(Icon.createWithResource(this, pipMuted ? android.R.drawable.ic_btn_speak_now : android.R.drawable.ic_lock_silent_mode),
+                pipMuted ? "Ativar microfone" : "Mudo", pipMuted ? "Ativar microfone" : "Mudo", CallService.acao(this, CallService.ACT_MUDO, 11)));
+            acts.add(new RemoteAction(Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "Sair", "Sair da chamada",
+                CallService.acao(this, CallService.ACT_SAIR, 12)));
+        }
+        b.setActions(acts);
+        return b.build();
+    }
+
+    @Override
+    public void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT >= 26 && Build.VERSION.SDK_INT < 31 && pipWanted
+            && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            try { enterPictureInPictureMode(pipParams()); } catch (Exception ignored) { }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        WebView wv = bridge != null ? bridge.getWebView() : null;
+        if (wv != null) wv.evaluateJavascript("(function(){try{window.__lcPip&&window.__lcPip(" + inPip + ")}catch(e){}})()", null);
     }
 
     /** resposta do evaluateJavascript (texto em JSON, com aspas e escapes) para o texto em si; null ou erro viram "" */

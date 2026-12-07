@@ -230,7 +230,7 @@ function observeTiles() {
 }
 function applyVisibility() {
   if (!voice?.active) return;
-  const inStage = S.view.cid === voice.channelId, keep = !inStage || S.prefs.autoPause === false || document.pictureInPictureElement || document.fullscreenElement; // janela flutuante/PiP/tela cheia continuam exibindo
+  const inStage = S.view.cid === voice.channelId, keep = !inStage || S.prefs.autoPause === false || document.pictureInPictureElement || document.fullscreenElement || document.documentElement.classList.contains('native-pip'); // janela flutuante/PiP (também a do app Android, nativepip.js)/tela cheia continuam exibindo
   for (const uid of S.watching) {
     if (voice.closedStreams.has(uid)) continue;
     const show = keep || (!document.hidden && tileVis.get(uid) === true);
@@ -241,6 +241,7 @@ function applyVisibility() {
 }
 document.addEventListener('visibilitychange', () => { applyVisibility(); applyCamFlow(); });
 document.addEventListener('fullscreenchange', applyVisibility);
+document.addEventListener('lc-native-pip', applyVisibility);
 let lastTw = null; // tamanho calculado na última vez: a grade redesenhada já nasce com ele (sem piscar)
 // palco estreito (painel de chat aberto, janela pequena): os botões da transmissão sobem para uma linha própria acima da barra, sem sobrepor os botões da chamada
 function markNarrow() { const st = document.getElementById('stage'); if (st) st.classList.toggle('narrow', st.clientWidth < 1000); }
