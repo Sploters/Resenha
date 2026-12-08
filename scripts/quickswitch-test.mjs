@@ -1,4 +1,5 @@
-// Busca rápida (Ctrl+K) com setas, filtros (# ! @ *), sem acento e não lidas primeiro; início do canal com e sem mensagens;
+// Ctrl+K leva à busca no topo da coluna das conversas (achar canal pelo nome, sem acento e pelas letras na ordem; setas e
+// Enter abrem); início do canal com e sem mensagens;
 // campo de mensagem: contador perto do limite e texto colado maior que 4000 caracteres vira anexo mensagem.txt
 import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
@@ -34,26 +35,24 @@ try {
   ok(await page.$eval('#msgs .welcome p', e => e.textContent) === 'Este é o começo do canal #avisos.', 'depois da 1ª mensagem: "Este é o começo do canal #avisos."');
   await api(tB, 'POST', `/channels/${memes.id}/messages`, { content: 'kkkk' }); await sleep(600);
 
-  const ctrlK = async () => { await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control'); await sleep(300); };
-  const rows = () => page.$$eval('.qs-it', els => els.map(e => ({ name: e.querySelector('.qs-name').textContent, sel: e.classList.contains('sel'), unread: !!e.querySelector('.qs-dot, .pill') })));
+  const ctrlK = async () => { await page.keyboard.down('Control'); await page.keyboard.press('k'); await page.keyboard.up('Control'); await sleep(500); };
+  const typeQ = async (t) => { await page.$eval('#dm-q', i => { i.value = ''; }); await page.keyboard.type(t); await sleep(250); };
+  const rows = () => page.$$eval('#side-list .gs-hit', els => els.map(e => e.querySelector('.gs-n').textContent));
   await ctrlK();
-  let r = await rows();
-  ok(r[0]?.unread && r[0].sel && r.slice(0, 2).some(x => x.name === 'memes' && x.unread), 'sem texto: canais com não lida primeiro, o 1º já escolhido ' + JSON.stringify(r.slice(0, 2)));
-  ok(!r.some(x => x.name === 'avisos'), 'canal aberto agora fica de fora da lista sem texto');
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp');
-  r = await rows(); ok(r.findIndex(x => x.sel) === 1, 'setas mudam a escolha');
-  await page.keyboard.type('!'); await sleep(150); r = await rows();
-  ok(r.length && r.every(x => ['Geral', 'Jogatina'].includes(x.name)), '"!" mostra só salas de voz: ' + r.map(x => x.name).join(', '));
-  await page.$eval('.qs-in', i => { i.value = ''; }); await page.keyboard.type('*familia'); await sleep(150); r = await rows();
-  ok(r.length === 1 && r[0].name === 'Família', '"*familia" acha o servidor Família (sem acento)');
-  await page.$eval('.qs-in', i => { i.value = ''; }); await page.keyboard.type('cdg'); await sleep(150); r = await rows();
-  ok(r[0]?.name === 'clipes-da-galera', '"cdg" acha clipes-da-galera pelas letras na ordem');
-  await page.keyboard.press('Enter'); await sleep(800);
-  ok(await page.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.id === window.__lc.S.view.cid)?.name, g.id) === 'clipes-da-galera' && !(await page.$('.qs-bd:not(.leaving)')), 'Enter abre o escolhido e fecha a busca');
-  await ctrlK(); await page.keyboard.type('nada-disso'); await sleep(150);
-  ok(/Nada encontrado/.test(await page.$eval('.qs-list', e => e.textContent)), 'sem resultado: avisa');
+  ok(await page.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q' && !document.querySelector('.qs-bd')), 'Ctrl+K no canal: vai para a tela Resenha e foca a busca (sem janela por cima)');
+  await typeQ('familia'); let r = await rows();
+  ok(r.length === 1 && r[0] === 'Família', '"familia" acha o servidor Família (sem acento): ' + r.join(', '));
+  await typeQ('jogat'); r = await rows();
+  ok(r[0] === 'Jogatina', 'sala de voz pelo nome: ' + r.join(', '));
+  await typeQ('cdg'); r = await rows();
+  ok(r[0] === 'clipes-da-galera', '"cdg" acha clipes-da-galera pelas letras na ordem');
+  await page.keyboard.press('Enter'); await sleep(900);
+  ok(await page.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.id === window.__lc.S.view.cid)?.name, g.id) === 'clipes-da-galera', 'Enter abre o primeiro nome achado');
+  await ctrlK(); await typeQ('nada-disso'); await sleep(1200);
+  ok(/Nada encontrado/.test(await page.$eval('#side-list', e => e.textContent)), 'sem resultado: avisa');
   await page.keyboard.press('Escape'); await sleep(300);
-  ok(!(await page.$('.qs-bd:not(.leaving)')), 'Esc fecha');
+  ok(await page.evaluate(() => !document.querySelector('#side-list.gs-on') && !!document.querySelector('#side-list.srv-list')), 'Esc limpa (no canal aberto pela busca, a coluna volta para os canais)');
+  await page.evaluate((g, c) => window.__lc.go(g, c), g.id, avisos.id); await sleep(800);
 
   await page.evaluate(() => { const ta = document.querySelector('#composer textarea'); ta.focus(); ta.value = 'a'.repeat(3700); ta.dispatchEvent(new Event('input')); });
   ok(await page.$eval('.msg-count', e => !e.classList.contains('hidden') && e.textContent === '300'), 'contador mostra quanto falta perto do limite (300)');

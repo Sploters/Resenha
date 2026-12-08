@@ -27,7 +27,7 @@ try {
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; localStorage.lc_seen_changelog = '9999'; }, eu.tok);
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap'); await sleep(1200);
-  ok(await p.evaluate(() => document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 2 && !document.querySelector('#rail .rail-games')), 'barra: um botão principal e a busca, sem botão de Jogos');
+  ok(await p.evaluate(() => document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 1 && !document.querySelector('#rail .rail-games')), 'barra: só o botão principal (Resenha), sem botão de Jogos nem lupa');
   // anúncio publicado com o app aberto: chega pelo evento
   const ad = await call(ana.tok, 'POST', '/lfg/posts', { game: 'valorant', mode: 'Competitivo', slots: 2, rank_min: '', rank_max: '', roles: [] });
   ok(!!ad.id, 'ana publica um anúncio', ad);

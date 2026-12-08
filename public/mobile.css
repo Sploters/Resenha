@@ -404,6 +404,8 @@ html, body { overscroll-behavior: none; }
   #lfgview #topbar .btn.sm, #lfgview .btn { min-height: 44px; min-width: 44px; }
   /* busca de conversas, "ir para a primeira mensagem" e "Dar boas-vindas" */
   #dm-q { min-height: 44px; font-size: 16px; }
+  /* busca da coluna: resultados e "Ver as N" com 44 px de toque; filtros com 32 px (a letra continua pequena) */
+  .gs-row, .gs-more { min-height: 44px; } .gs-scope, .gs-chip { height: 32px; padding: 0 12px; }
   #totop-btn { width: 44px; height: 44px; }
   .msg .btn.wave { min-height: 44px; }
   /* deitado (mais largo): entrar com QR, "jogos em comum" no topo da conversa e as abas de Jogos só com ícone */
@@ -455,7 +457,7 @@ html, body { overscroll-behavior: none; }
   .livepip .lp-top, .livepip .lp-bottom { opacity: 1; }
   .wt-seek::-webkit-slider-thumb { margin-top: -3px; opacity: 1; }
   /* teclado: "ESC" do fechar das Configurações, dicas de tecla e linhas de atalho */
-  #settings .close small, .fxfoot, .pl-help, .qs-tip { display: none; }
+  #settings .close small, .fxfoot, .pl-help { display: none; }
   #settings .perm:has(.keycap), .sbp-keyrow, .keyctl { display: none; }
 }
 

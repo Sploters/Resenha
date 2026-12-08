@@ -38,14 +38,14 @@ try {
     rows: [...document.querySelectorAll('#home .pane .frow b')].map(b => b.textContent),
     sideHead: document.querySelector('#side-head')?.textContent.trim(), metabs: document.querySelectorAll('.metab').length,
     friendsRow: !!document.querySelector('#side-list .friendsrow'), dmHead: !!document.querySelector('#side-head #dm-q') && !!document.querySelector('#side-head .dm-sort') && !document.querySelector('#side-head .sh-btn'),
-    lfgInSide: !!document.querySelector('#side-list .lfgrow-side'), games: !document.querySelector('#rail .rail-games') && document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 2,
+    lfgInSide: !!document.querySelector('#side-list .lfgrow-side'), games: !document.querySelector('#rail .rail-games') && document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 1,
   }));
   let s = await st();
   ok(/^Amigos,Jogar,Descobrir,Adicionar amigo\d*$/.test(s.tabs.join()), 'abas do topo: Amigos, Jogar, Descobrir e Adicionar amigo', s.tabs);
   ok(s.groups.length === 3 && /^Pedidos/.test(s.groups[0]) && /^Online/.test(s.groups[1]) && /^Offline/.test(s.groups[2]), 'grupos Pedidos / Online / Offline', s.groups);
   ok(s.rows.join() === 'caio,duda,ana,bia', 'ordem: pedidos, online, offline', s.rows);
   ok(s.metabs === 0 && s.dmHead && !s.friendsRow, 'sem abas Mensagens|Amigos e sem a linha "Amigos": só as conversas ao lado; no topo, busca e ordenar', s);
-  ok(!s.lfgInSide && s.games, 'Jogos fora da lista e da barra: um botão principal + busca', s);
+  ok(!s.lfgInSide && s.games, 'Jogos fora da lista e da barra: só o botão principal (a busca fica no topo da coluna)', s);
   await P.screenshot({ path: `${SHOTS}/fm-01-amigos.png` });
   // recolher Offline
   await P.evaluate(() => [...document.querySelectorAll('#home .fgroup')].find(g => /Offline/.test(g.textContent)).click()); await sleep(300);

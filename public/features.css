@@ -338,9 +338,6 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
   #main > #chtabs { border-bottom-color: transparent; } /* sem linha embaixo das abas */
   :root.grad #app { background: var(--g1); }
   #main > #chtabs { margin-left: calc(-1 * var(--side-w)); position: relative; z-index: 21; }
-  /* com o painel de busca aberto, as abas se estendem também por cima dele, e ele desce a altura delas */
-  #app.gs-open #main > #chtabs { margin-left: calc(-1 * (var(--side-w) + var(--gs-w, 340px))); }
-  #app.ct-on #gsearch { margin-top: var(--ct-h); }
 }
 
 /* invisível aparece para todos como offline (bolinha cinza) */
@@ -1635,14 +1632,6 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .rep-page .rep-msg small { color: var(--text-muted); white-space: nowrap; }
 .rep-sys { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bg-tert, #1e1f22); color: #f0b232; flex: none; }
 
-/* ===== Buscas recentes (sincronizadas entre aparelhos) ===== */
-.gs-recent { padding: 4px 8px 8px; }
-.gs-recent .cat { display: flex; justify-content: space-between; align-items: center; }
-.gs-clear { border: 0; background: none; color: var(--text-link, #00a8fc); cursor: pointer; font-size: 12px; }
-.gs-rq { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.gs-rq:hover { background: var(--bg-mod-hover, #393c41); }
-.gs-rq svg { color: var(--text-muted); flex: none; }
-
 /* ===== Pico de consumo (Configurações → Modo leve) ===== */
 .usage .us-hd small { font-size: 11px; text-transform: uppercase; letter-spacing: .02em; }
 .usage .us-bar { position: relative; overflow: visible; }
@@ -1656,15 +1645,6 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .usage .us-pkt b { font-size: 20px; font-weight: 800; color: var(--yellow, #f0b232); font-variant-numeric: tabular-nums; } .usage .us-pkt small { color: var(--text-muted); font-size: 12px; }
 .usage .us-spark { width: 100%; height: 36px; color: var(--brand, #5865f2); } .usage .us-spark .us-pkdot { fill: var(--yellow, #f0b232); }
 
-/* ===== Buscar em tudo: painel próprio ao lado da lista (não cobre mais a lista de canais) ===== */
-#gsearch { position: relative; width: 340px; flex: none; min-width: 0; display: flex; flex-direction: column; background: var(--bg-sec); border-left: 1px solid var(--divider, rgba(127,127,127,.2)); animation: gs-fly .14s ease-out; }
-#gsearch.hidden { display: none; }
-#gsearch .gs-head { height: 48px; flex: none; display: flex; align-items: center; box-shadow: 0 1px 0 rgba(0,0,0,.2), 0 1.5px 0 rgba(0,0,0,.05); font-weight: 600; }
-#gsearch .gs-list { flex: 1; overflow-y: auto; padding: 8px 8px 16px; }
-#gsearch .gs-grip { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 2; }
-#gsearch .gs-grip:hover, #gsearch .gs-grip:active { background: color-mix(in srgb, var(--brand, #5865f2) 50%, transparent); }
-@media (max-width: 900px) { #gsearch { width: 280px !important; } }
-@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #gsearch { position: absolute; z-index: 31; top: 0; bottom: 0; left: 72px; width: calc(100% - 72px) !important; border-left: 0; } #gsearch .gs-grip { display: none; } }
 
 /* ===== Canais favoritos ===== */
 #side-head.fav-head { cursor: default; gap: 8px; justify-content: flex-start; } #side-head.fav-head:hover { background: none; }

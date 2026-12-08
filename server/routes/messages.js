@@ -60,6 +60,12 @@ export function mountMessages(app, d) {
     } else if (scope.all) {
       where.push('(m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?) OR c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?))'); args.push(uid, uid);
     } else { where.push('m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?)'); args.push(uid); }
+    // sala de voz sem "Conectar" fica escondida da pessoa (public/state.js chVisible): o chat dela também fica fora da busca
+    if (gid || scope.all) {
+      const hidden = all(`SELECT * FROM channels WHERE type=2 AND guild_id ${gid ? '= ?' : 'IN (SELECT guild_id FROM members WHERE user_id=?)'}`, gid || uid)
+        .filter(ch => !chp.chCan(ch, uid, CH.CONNECT)).map(ch => ch.id);
+      if (hidden.length) { where.push('m.channel_id NOT IN (SELECT value FROM json_each(?))'); args.push(JSON.stringify(hidden)); }
+    }
     const fts = p.terms.map(t => t.replace(/[^\p{L}\p{N}_.-]+/gu, ' ').trim()).filter(Boolean).flatMap(t => t.split(/\s+/)).map(t => `"${t}"*`).join(' ');
     if (fts) { where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)'); args.push(fts); }
     else if (p.terms.length) return null; // só pontuação
@@ -73,14 +79,15 @@ export function mountMessages(app, d) {
     return { where: where.join(' AND '), args, fts };
   }
   const searchScope = (req) => (req.query.guild ? { guild: String(req.query.guild) } : req.query.channel ? { channel: String(req.query.channel) } : req.query.all ? { all: true } : {});
-  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca)
+  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca); 50 por vez, offset para as
+  // próximas ("Ver as N mensagens" da busca na coluna das conversas, public/gsearch.js)
   app.get('/api/search', auth, wrap((req, res) => {
     const q = clean(req.query.q, 200); if (!q) return res.json([]);
     const w = searchWhere(req.uid, q, searchScope(req)); if (!w) return res.json([]);
-    const sort = String(req.query.sort || 'new');
+    const sort = String(req.query.sort || 'new'), off = Math.max(0, Math.min(5000, parseInt(req.query.offset, 10) || 0));
     const rows = sort === 'relevant' && w.fts
-      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50`, ...w.args, w.fts)
-      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50`, ...w.args);
+      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50 OFFSET ?`, ...w.args, w.fts, off)
+      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50 OFFSET ?`, ...w.args, off);
     res.json(rows.map(messageObj));
   }));
   // busca em tudo, agrupada: um item por servidor (quantas mensagens, em quantos canais) e um por conversa
