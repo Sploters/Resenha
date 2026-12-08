@@ -3,7 +3,7 @@ import { pearlMenuItem } from './nights.js';
 import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
 import { favMenuItems } from './mediafavs.js';
 import { lazy } from './lazy.js';
-import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
+import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin, scrollInBox } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
@@ -139,7 +139,7 @@ export function quickReply(ch, dir) {
   if (n >= list.length) { S.replyTo = null; renderReplyBar(); return; }
   const m = list[Math.max(0, n)]; setReply(m);
   const el = document.querySelector(`#msgs [data-mid="${m.id}"]`);
-  if (el) { el.classList.add('qr-target'); el.scrollIntoView({ block: 'nearest' }); }
+  if (el) { el.classList.add('qr-target'); scrollInBox($('#msgs'), el, 'nearest'); } // só a lista rola (util.js scrollInBox)
 }
 // duplo clique numa mensagem: a sua abre a edição, a dos outros vira resposta (links, mídia, botões e reações ficam de fora)
 export function msgDblClick(e, m) {
@@ -163,7 +163,8 @@ export async function jumpTo(mid) {
     S.messages.set(cid, list); S.loaded.set(cid, false); if (gap) detached.add(cid); renderMessages(false); el = document.querySelector(`[data-mid="${mid}"]`);
     if (gap) detachedBar(cid, 'Você está vendo mensagens antigas');
   }
-  if (el) { $('#msgs').stick = false; el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000); }
+  // só a lista rola (util.js scrollInBox): o scrollIntoView rolava também os pais e subia o app inteiro
+  if (el) { $('#msgs').stick = false; scrollInBox($('#msgs'), el, 'center'); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000); }
 }
 export async function jumpToTop() {
   const cid = S.view.cid; if (!cid) return;
