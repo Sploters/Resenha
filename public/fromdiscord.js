@@ -9,7 +9,7 @@ const MOVE = [
 ];
 const WHERE = [
   ['Caixa de entrada (menções)', 'Ícone no pé da barra da esquerda: Não lidas, Menções, Lembretes, Pedidos e Promoções.'],
-  ['Ctrl+K (troca rápida)', 'Ctrl+K (ou Ctrl+Shift+F) leva à busca no topo da coluna das conversas: pessoas, canais, servidores e mensagens (aceita de:, tem: e em:).'],
+  ['Ctrl+K (troca rápida)', 'Ctrl+K (Cmd+K no Mac) abre a busca rápida de qualquer tela: servidores, canais, pessoas e conversas, com setas e Enter (comece com # texto, ! voz, @ pessoas ou * servidores). Ctrl+Shift+F leva à busca no topo da coluna das conversas, que também acha mensagens (aceita de:, tem: e em:).'],
   ['Lembrete e salvar mensagem (Nitro)', 'Clique direito na mensagem → Me lembre disso / Salvar mensagem. De graça.'],
   ['Silenciar canal ou servidor', 'Clique direito no canal ou no ícone do servidor → Silenciar (15 min a 24 h, ou até reativar).'],
   ['Ignorar / Bloquear', 'Clique direito na pessoa. Ignorar recolhe as mensagens sem a pessoa saber.'],

@@ -39,11 +39,11 @@ try {
   await P.goto(BASE); await P.waitForSelector('#rail .rail-wrap');
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g1.id, c1.id); await sleep(500);
 
-  // ---- busca no topo da coluna das conversas (Ctrl+K) ----
-  await P.keyboard.down('Control'); await P.keyboard.press('k'); await P.keyboard.up('Control'); await sleep(600);
+  // ---- busca no topo da coluna das conversas (Ctrl+Shift+F) ----
+  await P.keyboard.down('Control'); await P.keyboard.down('Shift'); await P.keyboard.press('F'); await P.keyboard.up('Shift'); await P.keyboard.up('Control'); await sleep(600);
   await P.keyboard.type('Thalia'); await sleep(1300);
   const s1 = await P.evaluate(() => ({ home: window.__lc.S.view.gid === '@me', msgs: [...document.querySelectorAll('#side-list .gs-msg .gs-mh small')].map(x => x.textContent.split(' · ').slice(0, 2).join(' · ')) }));
-  ok(s1.home && s1.msgs.length === 2 && s1.msgs.some(w => /Campanha/.test(w)) && s1.msgs.some(w => /Artes/.test(w)), 'Ctrl+K: busca na coluna acha as mensagens dos dois servidores', s1);
+  ok(s1.home && s1.msgs.length === 2 && s1.msgs.some(w => /Campanha/.test(w)) && s1.msgs.some(w => /Artes/.test(w)), 'Ctrl+Shift+F: busca na coluna acha as mensagens dos dois servidores', s1);
   // abre um resultado: vai para a mensagem e a busca continua na coluna (comparar)
   await P.evaluate(() => [...document.querySelectorAll('#side-list .gs-msg')].find(b => b.textContent.includes('Campanha')).click()); await sleep(1200);
   const s3 = await P.evaluate((cid) => ({ gs: !!document.querySelector('#side-list.gs-on'), q: document.querySelector('#dm-q')?.value, view: window.__lc.S.view.cid === cid }), c1.id);

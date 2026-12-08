@@ -14,7 +14,7 @@ import { isPhone } from './phone.js';
 // filtros (onde: Tudo, DMs ou um servidor; ordem: Novas, Antigas, Relevantes) e, no lugar da lista, os resultados: Conversas
 // (pelo nome, na hora), Nos servidores (servidores e canais pelo nome) e Mensagens (do servidor; "Ver as N mensagens"
 // carrega ali mesmo). Abrir um resultado mostra a conversa no meio e a busca continua na coluna; X ou Esc limpam.
-// Substituiu o painel "Buscar em tudo" e a janela da busca rápida: Ctrl+K e Ctrl+Shift+F focam este campo (userbar.js).
+// Substituiu o painel "Buscar em tudo": Ctrl+Shift+F foca este campo (userbar.js); o Ctrl+K abre a busca rápida (quickswitch.js).
 export const GS = { q: '', scope: 'all', sort: 'new', groups: null, msgs: null, raw: 0, more: false, loading: false, open: false, convAll: false, placeAll: false, seq: 0, hold: null };
 export const gsActive = () => !!GS.q.trim();
 // resultado de um servidor aberto: a coluna continua com a busca enquanto a pessoa estiver nele; qualquer outra navegação
@@ -28,7 +28,7 @@ function openAt(gid, cid, mid) {
 }
 // o canal que abrir o servidor mostraria (nav.js applyRoute): o último visto, senão o primeiro de texto
 const guildTarget = (g) => { const vis = g.channels.filter(c => c.type !== 4 && chVisible(c)); return (vis.find(c => c.id === S.lastChannel[g.id]) || vis.find(c => c.type === 0) || vis[0])?.id; };
-// Ctrl+K / Ctrl+Shift+F: vai para a tela Resenha (se precisar) e foca o campo; com a lista oculta, mostra a coluna; no
+// Ctrl+Shift+F: vai para a tela Resenha (se precisar) e foca o campo; com a lista oculta, mostra a coluna; no
 // celular, abre a coluna (o mesmo que o botão de menu do topo)
 export function focusSearch() {
   document.getElementById('settings')?._close?.(); // com as Configurações abertas, o campo ficaria escondido atrás delas

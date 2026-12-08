@@ -1,7 +1,7 @@
-// Busca no topo da coluna das conversas (tela Resenha), no lugar do painel "Buscar em tudo" e da janela do Ctrl+K:
+// Busca no topo da coluna das conversas (tela Resenha), no lugar do painel "Buscar em tudo":
 // sem lupa na barra e botão "Resenha"; campo vazio = coluna normal sem filtros; digitando: filtros de 11 px, Conversas (nome,
 // na hora), Nos servidores, Mensagens · N com "Ver as N mensagens" carregando ali mesmo (e mais 50 pelo offset); abrir um
-// resultado de servidor mantém a busca; Esc e X limpam; Ctrl+K e Ctrl+Shift+F focam o campo; setas e Enter; celular.
+// resultado de servidor mantém a busca; Esc e X limpam; Ctrl+Shift+F foca o campo; setas e Enter; celular.
 // Uso: node scripts/busca-coluna-test.mjs   (capturas em .testshots/busca-coluna; BROWSER=caminho do Chrome/Edge)
 // tempo-ci: 45
 import puppeteer from 'puppeteer-core';
@@ -134,16 +134,16 @@ try {
   await P.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(800);
   ok(await P.evaluate(() => !!document.querySelector('#side-list.srv-list')), 'no servidor, a coluna mostra os canais');
 
-  // ---- Ctrl+K e Ctrl+Shift+F ----
+  // ---- Ctrl+Shift+F (o Ctrl+K abre a busca rápida: quickswitch-test) ----
   const combo = async (...keys) => { for (const k of keys) await P.keyboard.down(k); for (const k of keys.reverse()) await P.keyboard.up(k); await sleep(700); };
-  await combo('Control', 'k');
-  ok(await P.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q' && !document.querySelector('.qs-bd')), 'Ctrl+K num servidor: vai para a tela Resenha e foca o campo (sem janela)');
+  await combo('Control', 'Shift', 'F');
+  ok(await P.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q' && !document.querySelector('.qs-bd:not(.leaving)')), 'Ctrl+Shift+F num servidor: vai para a tela Resenha e foca o campo (sem janela)');
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, outro.id); await sleep(800);
   await combo('Control', 'Shift', 'F');
-  ok(await P.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q'), 'Ctrl+Shift+F também');
+  ok(await P.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q'), 'Ctrl+Shift+F de um canal também');
   await P.evaluate(() => window.__lc.openSettings('account')); await sleep(900);
-  await combo('Control', 'k');
-  ok(await P.evaluate(() => !document.getElementById('settings') && document.activeElement?.id === 'dm-q' && !!document.activeElement.offsetParent), 'Ctrl+K com as Configurações abertas: fecha as Configurações e foca o campo');
+  await combo('Control', 'Shift', 'F');
+  ok(await P.evaluate(() => !document.getElementById('settings') && document.activeElement?.id === 'dm-q' && !!document.activeElement.offsetParent), 'Ctrl+Shift+F com as Configurações abertas: fecha as Configurações e foca o campo');
   // teclado: setas e Enter
   await P.keyboard.type('pizza'); await sleep(1300);
   await P.keyboard.press('ArrowDown'); await sleep(100);
