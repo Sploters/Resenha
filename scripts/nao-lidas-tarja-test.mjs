@@ -15,10 +15,11 @@ const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...pr
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id, name: n }; };
-// mensagens do Beto direto no banco (pela API o limite de envio segura em 5), depois da última do canal
+// mensagens do Beto direto no banco (pela API o limite de envio segura em 5), depois da última de TODOS os canais: o id é
+// único no banco inteiro (a 1ª versão partia da última do canal e repetia o id de outra conversa numa máquina rápida)
 async function insert(cid, author, n, text) {
   const { DatabaseSync } = await import('node:sqlite'), db = new DatabaseSync(DIR + '/resenha.db');
-  const last = db.prepare('SELECT MAX(id) m FROM messages WHERE channel_id=?').get(cid).m || String(Date.now() * 1000), t0 = Date.now();
+  const last = db.prepare('SELECT id FROM messages ORDER BY length(id) DESC, id DESC LIMIT 1').get()?.id || String(Date.now() * 1000), t0 = Date.now();
   const ins = db.prepare("INSERT INTO messages(id, channel_id, author_id, content, created_at, attachments) VALUES(?,?,?,?,?, '[]')");
   for (let i = 1; i <= n; i++) ins.run(String(BigInt(last) + BigInt(i * 1000)), cid, author, text(i), t0 + i);
   db.close();
