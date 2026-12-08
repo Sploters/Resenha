@@ -102,6 +102,9 @@ export function quickSwitch() {
     if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); if (n) pick((sel + 1) % n); }
     else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) { e.preventDefault(); if (n) pick((sel - 1 + n) % n); }
     else if (e.key === 'Enter') { e.preventDefault(); open(shown[sel]); }
+    // Esc fecha só a busca: tratado aqui, no campo, e parado antes de chegar às outras janelas abertas (com um "Renomear"
+    // aberto embaixo, o Esc fechava as duas)
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); m.close(); }
   };
   inp.focus();
 }
