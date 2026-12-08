@@ -54,8 +54,9 @@ function slowSwitch(ms, netMs, drawMs, cid) {
   track('slow_switch', where + (ctx.length ? ':' + ctx.join('+') : ''));
 }
 // "Retomar de onde parou": ao abrir um canal com não lidas, guarda a primeira delas (vem do READY ou do gateway), marca uma
-// linha "Novas" antes dela e, se ela não estiver à vista (o chat abre no fim), mostra a barra que pula até lá. Mesmo depois de
-// dias sem abrir: o servidor calcula pela posição lida (read_states).
+// linha "Novas" antes dela e mostra a tarja que pula até lá, como no Discord: sempre, mesmo com a 1ª não lida à vista (antes
+// ela sumia nesse caso, e numa DM nova com 20 mensagens curtas ninguém via nada). Mesmo depois de dias sem abrir: o servidor
+// calcula pela posição lida (read_states).
 const newFrom = new Map(); // cid -> id da primeira não lida
 const sinceLabel = (t) => {
   if (!t) return ''; const d = new Date(+t), now = new Date(), y = new Date(now); y.setDate(y.getDate() - 1);
@@ -66,21 +67,29 @@ const sinceLabel = (t) => {
 };
 function resumeBar(cid, un) {
   $('#resume-bar')?.remove();
-  const box = $('#msgs'), el = box?.querySelector(`[data-mid="${un.first_id}"]`);
-  const inView = (x) => { const r = x.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.top >= b.top - 4 && r.top <= b.bottom; };
-  if (el && inView(el)) return; // a primeira não lida já está à vista
+  const box = $('#msgs'); if (!box) return;
   const n = un.count >= 100 ? '99+' : un.count;
   const bar = h('div#resume-bar',
     h('span', icon('totop', 16), `${n} ${un.count === 1 ? 'mensagem nova' : 'mensagens novas'}${un.first_at ? ' desde ' + sinceLabel(un.first_at) : ''}`),
     h('button.btn', { onclick: async () => { bar.remove(); await jumpTo(un.first_id); const sep = box.querySelector(':scope > .newsep'); if (sep) { box.stick = false; box.scrollTop += sep.getBoundingClientRect().top - box.getBoundingClientRect().top - 12; } } }, 'Retomar de onde parou'), // a linha "Novas" no topo: dá para ler dali para baixo
     h('button.ibtn', { title: 'Fechar', 'aria-label': 'Fechar', onclick: () => bar.remove() }, icon('x', 16)));
   box.before(bar); // faixa no topo do chat, no fluxo: não cobre o nome de ninguém (radar V9)
-  // rolou até a linha "Novas": a barra não precisa mais
-  const watch = () => { const sep = box.querySelector(':scope > .newsep'); if (!bar.isConnected || S.view.cid !== cid) return box.removeEventListener('scroll', watch); if (sep && inView(sep)) { bar.remove(); box.removeEventListener('scroll', watch); } };
+  // some quando a PESSOA rola até o fim (já passou pelas novas) ou no X. O chat abre no fim: aí só conta depois de ela subir
+  // e voltar, para a tarja não sumir antes de ser vista. Rolagem do próprio app (imagem carregando, mensagem chegando) não conta.
+  const gap = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  let away = gap() > 40;
+  const watch = () => {
+    if (!bar.isConnected || S.view.cid !== cid) return box.removeEventListener('scroll', watch);
+    if (Date.now() - (box.userAt || 0) > 1500) return; // box.userAt: última roda, toque ou tecla no chat (mainview.js stickToBottom)
+    const g = gap(); if (g > 40) away = true; else if (away && g < 8) { bar.remove(); box.removeEventListener('scroll', watch); }
+  };
   box.addEventListener('scroll', watch, { passive: true });
 }
 // "Marcar como não lida" com o canal aberto: a linha "Novas" vai para a mensagem escolhida
 export function showNewFrom(cid, id) { newFrom.set(cid, id); if (S.view.cid === cid) renderMessages(true); }
+// voltou de outra janela com a conversa aberta e chegaram mensagens enquanto isso: linha "Novas" e tarja, como ao abrir o
+// canal (gateway.js, no focus da janela, antes do ack que apaga a não lida)
+export function showUnreadOnReturn(cid, un) { const u = { ...un }; showNewFrom(cid, u.first_id); resumeBar(cid, u); }
 // Alt + clique numa mensagem (como no Discord): marca como não lida a partir dela. Links e botões seguem normais
 document.addEventListener('click', (e) => {
   if (!e.altKey || e.target.closest('a, button, input, textarea, video, audio')) return;
@@ -124,6 +133,8 @@ export async function loadChannel(cid) {
   requestAnimationFrame(() => { const ms = stopTimer('channel_switch', cid); if (ms > 1000) slowSwitch(ms, netMs, drawMs, cid); }); // telemetria: do clique até as mensagens na tela
   const msgs = $('#msgs');
   msgs.onscroll = async () => {
+    farBar(cid, msgs);
+    if (!S.messages.get(cid)) return; // "Ir para o presente" recarregando o canal: a lista ainda não voltou
     if (detached.has(cid) && !msgs.dataset.loading && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80) {
       msgs.dataset.loading = 1; const cur = S.messages.get(cid), newer = await tryApi('GET', `/channels/${cid}/messages?limit=50&after=${cur[cur.length - 1]?.id}`); delete msgs.dataset.loading;
       if (S.messages.get(cid) !== cur || S.view.cid !== cid || !msgs.isConnected) return; // trocou de canal ou a lista foi refeita no meio
@@ -143,6 +154,15 @@ export async function loadChannel(cid) {
     msgs.scrollTop = msgs.scrollHeight - prevH;
     if (list.length > HIST_MAX) dropNewest(cid);
   };
+}
+// "Ir para o presente" também ao ler para cima com tudo carregado, como no Discord: mais de 2 telas acima do fim mostra a
+// barra; voltando a menos de 1 tela do fim, ela sai. Com as novas descartadas (detached), a barra fica até a rolagem trazê-las
+// de volta (onscroll acima) ou o botão recarregar o fim. Post de fórum recém-aberto fica no topo de propósito: sem barra.
+function farBar(cid, box) {
+  if (detached.has(cid) || postTop === cid) return;
+  const gap = box.scrollHeight - box.scrollTop - box.clientHeight;
+  if (gap > 2 * box.clientHeight) detachedBar(cid, 'Você está vendo mensagens antigas');
+  else if (gap < box.clientHeight) $('#detached-bar')?.remove();
 }
 function welcomeBlock(ch) {
   if (ch.type === 11) return postHead(ch); // post de fórum: o post inteiro no topo dos comentários
@@ -214,7 +234,7 @@ export function renderMessages(keepPos) {
   let prev = null; const nf = newFrom.get(ch.id);
   for (const m of list) {
     if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(h('div.daysep', h('span', dayLabel(m.created_at))));
-    if (m.id === nf && prev) frag.append(h('div.newsep', h('span', 'Novas')));
+    if (m.id === nf) frag.append(h('div.newsep', h('span', 'Novas'))); // também quando a 1ª não lida é a 1ª carregada (DM nova)
     frag.append(msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null)); prev = m;
   }
   const stick = !(keepPos && !near);
@@ -236,11 +256,13 @@ function prependMessages(cid, older) {
   const nf = newFrom.get(cid);
   for (const m of older) {
     if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(h('div.daysep', h('span', dayLabel(m.created_at))));
-    if (m.id === nf && prev) frag.append(h('div.newsep', h('span', 'Novas')));
+    if (m.id === nf) frag.append(h('div.newsep', h('span', 'Novas')));
     frag.append(msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null)); prev = m;
   }
-  // fronteira: a antiga primeira mensagem pode agrupar com a anterior, e o separador de dia dela pode sobrar
-  const sep = firstEl.previousElementSibling?.classList.contains('daysep') ? firstEl.previousElementSibling : null;
+  // fronteira: a antiga primeira mensagem pode agrupar com a anterior, e o separador de dia dela pode sobrar (a linha
+  // "Novas", se ela era a 1ª não lida, fica entre o separador e a mensagem)
+  let above = firstEl.previousElementSibling; if (above?.classList.contains('newsep')) above = above.previousElementSibling;
+  const sep = above?.classList.contains('daysep') ? above : null;
   const same = sameDay(prev.created_at, first.created_at);
   if (sep && same) sep.remove();
   firstEl.replaceWith(msgEl(first, same ? prev : null));
@@ -296,6 +318,9 @@ function keepAnchor(box, fn) {
   const id = el?.dataset.mid, off = el ? el.getBoundingClientRect().top - top : 0;
   fn();
   const again = id && box.querySelector(`:scope > [data-mid="${id}"]`); if (again) box.scrollTop += again.getBoundingClientRect().top - top - off;
+  // o redesenho marcava "grudado no fim" se estava perto dele: um avatar carregando depois (mainview.js stickToBottom) levava
+  // a pessoa para o fim e tirava da tela o que ela lia (ex.: a linha "Novas" depois de "Retomar de onde parou")
+  if (again) box.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
 }
 function trimChat(cid) {
   const list = S.messages.get(cid), box = $('#msgs'); if (!list || list.length <= CHAT_MAX || !box || S.view.cid !== cid || detached.has(cid)) return;

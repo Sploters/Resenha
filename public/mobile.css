@@ -38,6 +38,13 @@ html, body { overscroll-behavior: none; }
   #topbar { gap: 2px; }
   #topbar .ibtn { min-width: 44px; min-height: 44px; }
   #topbar > button, #topbar > div > button { flex: none; } /* botão não encolhe: se não couber, vai para o Mais (mobile.js) */
+  /* tarja de não lidas e "Ir para o presente": botões no tamanho de dedo (a tarja cresce junto) */
+  #resume-bar .btn, #resume-bar .ibtn, #detached-bar .btn { min-height: 44px; min-width: 44px; }
+  /* barra "Ir para o presente" cabe na tela estreita (360/390 px): o texto encolhe com reticências, o botão fica inteiro */
+  #detached-bar { max-width: calc(100% - 16px); }
+  #detached-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #detached-bar .btn { flex: none; }
+  #resume-bar .btn { border-radius: 22px; }
 
   /* mensagens: menos recuo, o texto aproveita a largura */
   .msg { padding-left: 64px; }

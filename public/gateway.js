@@ -51,7 +51,7 @@ import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.j
 import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
-import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl } from './chat.js';
+import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl, showUnreadOnReturn } from './chat.js';
 import { onImported, updateClipEmbeds } from './msgcards.js';
 import { seenLoss, noticeFriendLosses, refreshInboxRequests } from './inbox.js';
 import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js';
@@ -741,4 +741,10 @@ function onRepCase(d) {
   const g = guild(d.guild_id); if (!g) return;
   toast(`${nameOf(d.user_id, d.guild_id)} foi limitado(a) em ${g.name}: ${d.flaggers} pessoas marcaram as mensagens. Menu do servidor → Reputação para analisar.`);
 }
-window.addEventListener('focus', () => S.view.cid && !vcChatHidden(channelById(S.view.cid)) && ack(S.view.cid));
+// voltou para a janela com a conversa aberta: o que chegou enquanto isso ganha a linha "Novas" e a tarja antes do ack (antes
+// marcava como lido direto, e a pessoa não via onde começavam as novas)
+window.addEventListener('focus', () => {
+  const cid = S.view.cid; if (!cid || vcChatHidden(channelById(cid))) return;
+  const un = S.unread[cid]; if (un?.first_id && !unreadHeld(cid) && $('#msgs')) showUnreadOnReturn(cid, un);
+  ack(cid);
+});
