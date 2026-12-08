@@ -302,13 +302,33 @@ html.anim #dmpanel .pcard, html.anim #dmpanel .pcard > * { animation: none; }
 /* segue o tema: no AMOLED/escuros fica num tom acima do fundo do cartão (antes era o cinza fixo #4e5058, claro demais) */
 #dmpanel .dmp-full { width: 100%; min-height: 38px; border-radius: 10px; font-weight: 600; background: var(--bg-mod-hover); color: var(--header); border: 1px solid var(--divider); }
 #dmpanel .dmp-full:hover { background: var(--bg-mod-sel); }
-.dmp-mutual { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 10px; }
-.dmp-mut { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+/* amigos e servidores em comum numa linha só, letra menor; não quebra (cada parte fica inteira) */
+.dmp-mutual { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-top: 10px; min-width: 0; white-space: nowrap; font-size: 12px; }
+.dmp-mut { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.dmp-mut:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.dmp-dot { flex: none; color: var(--text-muted); }
 .dmp-mut:hover { color: var(--header); text-decoration: underline; }
 .dmp-stack { display: inline-flex; }
 .dmp-stack .avatar { width: 18px !important; height: 18px !important; min-width: 18px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-float); }
 .dmp-stack .avatar + .avatar { margin-left: -6px; }
 @media (max-width: 1100px) { #dmpanel { display: none; } }
+/* "Também conhecido como" (aka.js): o nome no topo da DM abre um balão com seta para ele */
+#topbar .dm-name.aka-on { cursor: default; border-radius: 4px; text-decoration: underline dotted color-mix(in srgb, var(--text-muted) 70%, transparent); text-underline-offset: 4px; }
+#topbar .dm-name.aka-on:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.aka-pop { position: fixed; z-index: 1200; width: 240px; max-width: calc(100vw - 16px); box-sizing: border-box; padding: 10px 12px 8px; border-radius: 10px; background: var(--bg-float); border: 1px solid var(--divider); box-shadow: 0 8px 24px rgba(0,0,0,.35); color: var(--text); font-size: 13px; animation: aka-in .12s ease-out; }
+.aka-arrow { position: absolute; top: -6px; left: calc(var(--ax, 50%) - 6px); width: 10px; height: 10px; background: var(--bg-float); border-left: 1px solid var(--divider); border-top: 1px solid var(--divider); transform: rotate(45deg); }
+.aka-head { display: flex; flex-direction: column; gap: 2px; }
+.aka-user { color: var(--header); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aka-l { font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-muted); }
+.aka-sep { height: 1px; margin: 8px 0 6px; background: var(--divider); }
+.aka-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.aka-it { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.aka-nick { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--header); font-weight: 500; }
+.aka-gs { flex: none; display: inline-flex; gap: 4px; }
+.aka-g { width: 20px; height: 20px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--bg-tert); color: var(--text); font-size: 8px; font-weight: 700; }
+.aka-g img { width: 100%; height: 100%; object-fit: cover; }
+@keyframes aka-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .aka-pop { animation: none; } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #userbar.pb-body .me { display: none; } #userbar.pb-body { justify-content: space-around; } }
 
 /* ---------- configurações → notificações ---------- */

@@ -79,7 +79,15 @@ export function mountUsers(app, d) {
     const u = getUser(req.params.id); if (!u) return bad(res, 'Não encontrado', 404);
     const mutual = all('SELECT g.id,g.name,g.icon FROM members a JOIN members b ON a.guild_id=b.guild_id JOIN guilds g ON g.id=a.guild_id WHERE a.user_id=? AND b.user_id=?', req.uid, u.id);
     const friends = u.id === req.uid ? [] : all('SELECT a.other_id id FROM relationships a JOIN relationships b ON b.other_id=a.other_id WHERE a.user_id=? AND b.user_id=? AND a.type=1 AND b.type=1', req.uid, u.id).map(r => getUser(r.id)).filter(Boolean).map(pubUser);
-    res.json({ ...pubUser(u), mutual_guilds: mutual, mutual_friends: friends });
+    // "Também conhecido como" (topo da DM): apelidos da pessoa SÓ nos servidores em comum com quem pergunta (o JOIN com os
+    // servidores de quem pergunta não deixa sair nenhum outro); o mesmo apelido em vários servidores vira um item com a lista
+    // deles. Apelido igual ao nome de exibição não é "outro nome" e fica de fora
+    const aka = [], shown = String(u.display_name || u.username || '').trim().toLowerCase();
+    for (const r of all("SELECT b.guild_id g, b.nickname n FROM members a JOIN members b ON a.guild_id=b.guild_id WHERE a.user_id=? AND b.user_id=? AND b.nickname IS NOT NULL AND trim(b.nickname)<>'' ORDER BY b.joined_at, b.guild_id", req.uid, u.id)) {
+      const n = r.n.trim(); if (n.toLowerCase() === shown) continue;
+      const it = aka.find(x => x.nick === n); if (it) it.guilds.push(r.g); else aka.push({ nick: n, guilds: [r.g] });
+    }
+    res.json({ ...pubUser(u), mutual_guilds: mutual, mutual_friends: friends, aka });
   }));
   return { friendLossesFor };
 }
