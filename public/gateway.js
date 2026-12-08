@@ -498,6 +498,7 @@ export function onEvent(t, d) {
       if (d.bot?.kind === 'music' && !prevVs?.bot) voice?.applyVolume(d.user_id); // áudio do bot chegou antes do estado: aplica o volume da música
       if (S.view.kind === 'home') { setTimeout(renderActiveNow); setTimeout(refreshFeedView); }
       if ((before || null) !== (d.channel_id || null) && $('#members')) renderMembers(); // ícone "em chamada" na lista de membros
+      if ((before || null) !== (d.channel_id || null)) document.dispatchEvent(new CustomEvent('rs-voice-moved', { detail: { from: before || null, to: d.channel_id || null } })); // "Em call agora" das Boas-vindas (onboarding.js)
       if (d.user_id === S.me.id && d.channel_id !== before) resetPresenceSounds(); // saí ou troquei de sala: sons pendentes da sala antiga não tocam mais
       if (d.user_id === S.me.id && !d.channel_id) musicOnState({ active: false });
       // resposta atrasada à própria saída (a página já entrou de novo na mesma sala): não tira da entrada nova
