@@ -31,6 +31,7 @@ const guildTarget = (g) => { const vis = g.channels.filter(c => c.type !== 4 && 
 // Ctrl+K / Ctrl+Shift+F: vai para a tela Resenha (se precisar) e foca o campo; com a lista oculta, mostra a coluna; no
 // celular, abre a coluna (o mesmo que o botão de menu do topo)
 export function focusSearch() {
+  document.getElementById('settings')?._close?.(); // com as Configurações abertas, o campo ficaria escondido atrás delas
   if (sideHidden()) document.querySelector('#hide-side.sel')?.click();
   const here = S.view.gid === '@me' || gsHolding();
   if (!here) go('@me');

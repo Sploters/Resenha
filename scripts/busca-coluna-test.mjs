@@ -43,6 +43,15 @@ try {
   // ---- servidor: offset nas páginas de 50 ----
   const p1 = await call(A.tok, 'GET', '/search?q=calabresa&all=1&sort=new'), p2 = await call(A.tok, 'GET', '/search?q=calabresa&all=1&sort=new&offset=50');
   ok(p1.length === 50 && p2.length === 10 && !p2.some(m => p1.some(x => x.id === m.id)), 'servidor: /api/search devolve 50 e o offset traz as 10 seguintes, sem repetir', [p1.length, p2.length]);
+  // sala de voz sem "Conectar" fica escondida de quem não pode entrar: o chat dela também não sai na busca (nem na contagem)
+  const vip = await call(A.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'Sala VIP', type: 2 });
+  await call(A.tok, 'PUT', `/channels/${vip.id}/perms`, { overwrites: [{ target: 'everyone', allow: 0, deny: 8 }] });
+  await insert(vip.id, A.id, 2, i => `segredovip ${i}`);
+  const sv = async (X) => [(await call(X.tok, 'GET', '/search?q=segredovip&all=1')).length, (await call(X.tok, 'GET', `/search?q=segredovip&guild=${g.id}`)).length,
+    (await call(X.tok, 'GET', '/search/groups?q=segredovip&scope=all')).length, (await call(X.tok, 'GET', `/search/groups?q=segredovip&scope=${g.id}`)).length];
+  const svB = await sv(B), svA = await sv(A);
+  ok(svB.every(n => n === 0), 'servidor: quem não pode entrar na sala de voz não acha o chat dela (/search e /search/groups, tudo e só o servidor)', svB);
+  ok(svA[0] === 2 && svA[1] === 2 && svA[2] === 1 && svA[3] === 1, 'servidor: a dona (sem restrição) continua achando', svA);
 
   const ctx = await browser.createBrowserContext(), P = await ctx.newPage();
   await P.setViewport({ width: 1280, height: 800 });
@@ -132,6 +141,9 @@ try {
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, outro.id); await sleep(800);
   await combo('Control', 'Shift', 'F');
   ok(await P.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q'), 'Ctrl+Shift+F também');
+  await P.evaluate(() => window.__lc.openSettings('account')); await sleep(900);
+  await combo('Control', 'k');
+  ok(await P.evaluate(() => !document.getElementById('settings') && document.activeElement?.id === 'dm-q' && !!document.activeElement.offsetParent), 'Ctrl+K com as Configurações abertas: fecha as Configurações e foca o campo');
   // teclado: setas e Enter
   await P.keyboard.type('pizza'); await sleep(1300);
   await P.keyboard.press('ArrowDown'); await sleep(100);

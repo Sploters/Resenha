@@ -60,6 +60,12 @@ export function mountMessages(app, d) {
     } else if (scope.all) {
       where.push('(m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?) OR c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?))'); args.push(uid, uid);
     } else { where.push('m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?)'); args.push(uid); }
+    // sala de voz sem "Conectar" fica escondida da pessoa (public/state.js chVisible): o chat dela também fica fora da busca
+    if (gid || scope.all) {
+      const hidden = all(`SELECT * FROM channels WHERE type=2 AND guild_id ${gid ? '= ?' : 'IN (SELECT guild_id FROM members WHERE user_id=?)'}`, gid || uid)
+        .filter(ch => !chp.chCan(ch, uid, CH.CONNECT)).map(ch => ch.id);
+      if (hidden.length) { where.push('m.channel_id NOT IN (SELECT value FROM json_each(?))'); args.push(JSON.stringify(hidden)); }
+    }
     const fts = p.terms.map(t => t.replace(/[^\p{L}\p{N}_.-]+/gu, ' ').trim()).filter(Boolean).flatMap(t => t.split(/\s+/)).map(t => `"${t}"*`).join(' ');
     if (fts) { where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)'); args.push(fts); }
     else if (p.terms.length) return null; // só pontuação
