@@ -28,6 +28,7 @@ import { openGameNight } from './games.js';
 import { openSettings, openFullProfile, go, ctxSettings } from './nav.js';
 import { openMessages, friendsInServer } from './rail.js';
 import { focusSearch } from './gsearch.js';
+import { quickSwitch } from './quickswitch.js';
 import { renderSide } from './side.js';
 import { setInboxTab, showInbox } from './inbox.js';
 import { flushDraft } from './composer.js';
@@ -264,12 +265,13 @@ function statusMenu(e) {
 }
 
 // ---------- Ctrl+K e Ctrl+Shift+F ----------
-// levam à tela Resenha e focam a busca no topo da coluna das conversas (gsearch.js): pessoas, canais, servidores e mensagens.
-// Substituem a janela da busca rápida e o painel "Buscar em tudo"
+// Ctrl+K (Cmd+K no Mac): a janela da busca rápida por cima de qualquer tela (quickswitch.js). Ctrl+Shift+F: leva à tela
+// Resenha e foca a busca no topo da coluna das conversas (gsearch.js), que também acha mensagens
 document.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.altKey || !ready) return;
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || !ready || e.repeat) return;
   const k = e.key.toLowerCase();
-  if ((k === 'k' && !e.shiftKey) || (k === 'f' && e.shiftKey)) { e.preventDefault(); focusSearch(); }
+  if (k === 'k' && !e.shiftKey) { e.preventDefault(); quickSwitch(); }
+  else if (k === 'f' && e.shiftKey) { e.preventDefault(); focusSearch(); }
 });
 // Esc numa conversa direta volta para Amigos (como no WhatsApp Web). Só quando o Esc não tem outra coisa para fazer:
 // a situação é lida ANTES dos outros ouvintes (captura na window), senão o Esc que fecha um menu ou cancela a resposta
