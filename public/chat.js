@@ -134,6 +134,7 @@ export async function loadChannel(cid) {
   const msgs = $('#msgs');
   msgs.onscroll = async () => {
     farBar(cid, msgs);
+    if (!S.messages.get(cid)) return; // "Ir para o presente" recarregando o canal: a lista ainda não voltou
     if (detached.has(cid) && !msgs.dataset.loading && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80) {
       msgs.dataset.loading = 1; const cur = S.messages.get(cid), newer = await tryApi('GET', `/channels/${cid}/messages?limit=50&after=${cur[cur.length - 1]?.id}`); delete msgs.dataset.loading;
       if (S.messages.get(cid) !== cur || S.view.cid !== cid || !msgs.isConnected) return; // trocou de canal ou a lista foi refeita no meio
