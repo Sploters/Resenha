@@ -1,7 +1,7 @@
 // Página "Boas-vindas" como entrada do servidor (public/onboarding.js renderWelcome): existe com a central desligada (sem
-// regras nem perguntas) e ligada; recursos escolhidos no editor (quem não vê o canal não recebe o cartão); quem está em call;
+// regras nem perguntas) e ligada; recursos escolhidos no editor (quem não vê o canal não recebe o cartão); quem está em call (ao vivo);
 // próximo evento com Vou/Talvez/Não vou; servidor sem jogos; "Desde"; "Convidar" só para quem pode; teclado; uma coluna no
-// celular; lousa fora da chamada.
+// celular e capa empilhada a 360 px; sem o botão da lousa.
 // Uso: node scripts/boas-vindas-test.mjs   (capturas em .testshots/boas-vindas; BROWSER=caminho do Chrome/Edge)
 // tempo-ci: 30
 import puppeteer from 'puppeteer-core';
@@ -58,7 +58,7 @@ try {
     const t = (q) => document.querySelector(q)?.textContent || '';
     return { hero: t('.onb-hero'), facts: t('.onb-facts'), games: t('.onb-side'), res: [...document.querySelectorAll('.onb-res')].map(e => e.textContent),
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
-      call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), board: !!document.querySelector('.onb-board button') };
+      call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });
   ok(/Turma/.test(s1.hero) && /Entra quem tem o convite/.test(s1.hero), 'capa: nome e quem pode entrar', s1.hero);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
@@ -68,21 +68,21 @@ try {
   ok(!s1.rules && !s1.foot && !s1.opts, 'central desligada: sem regras, aceite nem perguntas', s1);
   ok(/Geral/.test(s1.call) && /ana/.test(s1.call) && !/Sala VIP/.test(s1.call), 'em call agora: a sala Geral com a Ana (a Sala VIP trancada não aparece)', s1.call);
   ok(/Noite do CS/.test(s1.ev) && /Vou/.test(s1.ev) && /Talvez/.test(s1.ev), 'próximo evento com Vou / Talvez', s1.ev.slice(0, 80));
-  ok(s1.board, 'botão para abrir a lousa');
+  ok(!s1.board, 'sem o botão da lousa (volta quando a lousa do servidor existir)');
+  // 'Em call agora' ao vivo (eventos do gateway), sem reabrir a página: a Ana sai (o bloco some), volta (aparece) e vai para a
+  // Sala VIP trancada (o bloco some de novo: a sala que o Beto não vê não aparece)
+  const callNow = () => P.evaluate(() => document.querySelector('.onb-calls')?.textContent || '');
+  const vs = async (c) => { await P.evaluate((u, c, gid) => window.__lc.onEvent('VOICE_STATE', { user_id: u, guild_id: gid, channel_id: c }), ana.id, c, g.id); await sleep(300); };
+  await P.evaluate(() => { document.querySelector('.onb-hub').dataset.mark = '1'; });
+  await vs(null); const gone = await callNow(); await vs(geral); const back = await callNow(); await vs(vip.id); const inVip = await callNow(); await vs(geral);
+  const same = await P.evaluate(() => document.querySelector('.onb-hub')?.dataset.mark === '1');
+  ok(gone === '' && /Geral/.test(back) && /ana/.test(back) && inVip === '' && same, 'em call agora ao vivo: some quando a Ana sai, volta quando ela entra e não mostra a Sala VIP trancada, sem redesenhar a página', { gone, back, inVip, same });
   const unnamed = await P.evaluate(() => [...document.querySelectorAll('.onb-hub button, .onb-hub [role=button]')].filter(b => !(b.getAttribute('aria-label') || b.title || b.textContent).trim()).map(b => b.className));
   ok(unnamed.length === 0, 'todo botão da página tem nome acessível', unnamed);
   await P.screenshot({ path: `${SH}/01-central-desligada.png` });
   // teclado: Tab chega no cartão e Enter abre o canal
   await P.focus('.onb-res'); await P.keyboard.press('Enter'); await sleep(400);
   ok(await P.evaluate((c) => window.__lc.S.view.cid === c, comece.id), 'teclado: Enter no cartão "Comece aqui" abre o canal');
-  // lousa fora da chamada
-  await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await P.waitForSelector('.onb-board button'); await sleep(300);
-  await P.click('.onb-board button'); await sleep(400);
-  const wb = await P.evaluate(() => { const c = document.querySelector('.modal .onb-wb canvas.board'); const r = c?.getBoundingClientRect(); return r ? { w: Math.round(r.width), h: Math.round(r.height) } : null; });
-  ok(wb && wb.w > 300 && wb.h > 200, 'a lousa abre numa janela, fora da call', wb);
-  if (wb) { const r = await P.$eval('.modal .onb-wb canvas.board', c => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y }; }); await P.mouse.move(r.x + 40, r.y + 40); await P.mouse.down(); await P.mouse.move(r.x + 200, r.y + 120, { steps: 6 }); await P.mouse.up(); }
-  await P.screenshot({ path: `${SH}/02-lousa.png` });
-  await P.keyboard.press('Escape'); await sleep(300);
 
   // central ligada: regras, aceite e perguntas aparecem; o cartão "Regras" leva até elas
   const on = await call(ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, intro: 'Bem-vindo à Turma!', rules: ['Respeite todo mundo', 'Sem spam'], require_rules: true, resources,
@@ -110,6 +110,16 @@ try {
   const col = await M.evaluate(() => { const a = document.querySelector('.onb-main').getBoundingClientRect(), b = document.querySelector('.onb-side').getBoundingClientRect(); return { mainL: Math.round(a.left), sideL: Math.round(b.left), sideTop: Math.round(b.top), mainBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(Math.abs(col.mainL - col.sideL) < 2 && col.sideTop >= col.mainBottom && col.wide, 'celular: uma coluna só, sem rolar para o lado', col);
   await M.screenshot({ path: `${SH}/04-celular.png` });
+  // capa a 360 px: ícone, nome e 'Convidar' um embaixo do outro, nada cortado
+  ok((await call(ana.tok, 'PATCH', `/guilds/${g.id}`, { invite_all: true })).status === 200, 'convite liberado de novo para todos');
+  await M.setViewport({ width: 360, height: 780, deviceScaleFactor: 1, isMobile: true, hasTouch: true }); await sleep(300);
+  await M.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await M.waitForSelector('.onb-invite', { timeout: 5000 }); await sleep(600);
+  const cov = await M.evaluate(() => {
+    const r = (q) => document.querySelector(q)?.getBoundingClientRect(), ic = r('.onb-hero-in > :first-child'), t = r('.onb-hero-t'), b = r('.onb-invite'), hero = r('.onb-hero'), h1 = document.querySelector('.onb-hero-t h1');
+    return { stack: ic.bottom <= t.top + 1 && t.bottom <= b.top + 1, inside: [ic, t, b].every(x => x.left >= hero.left - 1 && x.right <= hero.right + 1), btnW: Math.round(b.width), heroW: Math.round(hero.width), nameFits: h1.scrollWidth <= h1.clientWidth + 1, wide: document.documentElement.scrollWidth <= innerWidth };
+  });
+  ok(cov.stack && cov.inside && cov.btnW >= cov.heroW - 40 && cov.nameFits && cov.wide, '360 px: capa empilhada (ícone, nome, "Convidar" na largura toda), sem cortar', cov);
+  await M.evaluate(() => document.querySelector('#onbview .cbody')?.scrollTo({ top: 0 })); await M.screenshot({ path: `${SH}/05-capa-360.png` });
 } catch (e) { console.log('  FAIL', e.stack); fails++; }
 await browser?.close();
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

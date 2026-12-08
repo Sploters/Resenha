@@ -1,13 +1,13 @@
 // Página "Boas-vindas" do servidor (server/onboarding.js): a entrada de todo servidor, ligada ou não a central. Capa (banner,
 // ícone, nome, quem pode entrar e "Convidar"), coluna com online/membros/desde quando/jogos da turma, cartões de recursos
-// (Regras e canais fixos escolhidos pelo admin) e o que está rolando (call, próximo evento, clipe da semana, lousa).
+// (Regras e canais fixos escolhidos pelo admin) e o que está rolando (call, ao vivo; próximo evento; clipe da semana).
 // Com a central ligada, também a apresentação, as regras para aceitar e as perguntas de interesse que dão cargos e canais
 // recomendados. Mais a linha "Boas-vindas" no topo da lista de canais, o aviso no campo de mensagem enquanto as regras
 // obrigatórias não foram aceitas e o editor nas configurações do servidor (Gerenciar servidor).
 // Abre sozinha uma vez por sessão ao entrar num servidor em que a pessoa ainda não concluiu a central ligada (onbAutoOpen,
 // chamado pela navegação). O estado de cada servidor fica em ST (carregado sob demanda; a versão v diz quando recarregar).
 import { h, icon, imgUrl, avatar, thumbUrl } from './util.js';
-import { S, api, tryApi, toast, can, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH, modal } from './state.js';
+import { S, api, tryApi, toast, can, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH } from './state.js';
 import { chName } from './chnames.js';
 import { go } from './nav.js';
 import { toggle, row, section } from './ui.js';
@@ -15,7 +15,6 @@ import { chIcon } from './side.js';
 import { roomVoice, voice } from './gateway.js';
 import { joinVoice } from './userbar.js';
 import { eventCard } from './events.js';
-import { boardCanvas, boardTools, LOCAL_BOARD } from './board.js';
 import { lazy } from './lazy.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
@@ -75,11 +74,6 @@ function keepFocus(root, fn) {
   const k = document.activeElement?.closest?.('[data-k]')?.dataset.k; fn();
   if (k) root.querySelector(`[data-k="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
-// lousa fora da chamada: a mesma lousa da call (board.js), só na tela de quem abriu
-function openLocalBoard() {
-  modal('Lousa', 'Só você vê. Numa call, a lousa (em Atividades) é de todo mundo.',
-    [boardTools(LOCAL_BOARD), h('div.onb-wb', boardCanvas(LOCAL_BOARD, { interactive: true }))], [{ label: 'Fechar', cls: 'grey' }], { width: 'min(920px, 96vw)' });
-}
 
 export function renderWelcome(main, gid) {
   const g = guild(gid), root = h('div#onbview');
@@ -88,6 +82,26 @@ export function renderWelcome(main, gid) {
   let st = fresh(gid), picks = null, accepted = false, busy = false, done = null;
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
   const hub = { games: null, playing: 0, row: null, event: null, clip: null };
+  // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
+  const callBlock = () => {
+    if (!g) return null;
+    const rooms = g.channels.filter(ch => ch.type === 2 && chVisible(ch)).map(ch => ({ ch, vs: roomVoice(ch.id) })).filter(x => x.vs.length);
+    return rooms.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-call-h' }, h('div.onb-sech', h('h2#onb-call-h', 'Em call agora')),
+      h('div.onb-calls', rooms.map(({ ch, vs }) => {
+        const mine = voice?.channelId === ch.id, canJoin = chCan(ch, CH.CONNECT), ids = vs.map(v => v.user_id);
+        return h('div.onb-call', h('span.onb-call-ic', chIcon(ch, 18)), h('span.onb-call-t', h('b', chName(ch)), h('small', names(ids))),
+          h('span.onb-avs', { 'aria-hidden': 'true' }, ids.slice(0, 4).map(id => avatar(user(id), 24, { status: false }))),
+          h('button.btn.sm' + (mine || !canJoin ? '.grey' : '.green'), { type: 'button', 'data-k': 'call:' + ch.id, 'aria-label': `${mine ? 'Abrir' : canJoin ? 'Entrar na' : 'Ver a'} call ${chName(ch)}`, onclick: () => { if (mine || !canJoin) go(gid, ch.id); else joinVoice(ch.id); } },
+            mine ? 'Abrir' : canJoin ? 'Entrar' : 'Ver'));
+      })));
+  };
+  // alguém entrou ou saiu de uma sala: só o bloco de call muda (as escolhas, o aceite e a rolagem ficam como estão)
+  const onVoice = (e) => {
+    if (!root.isConnected) return document.removeEventListener('rs-voice-moved', onVoice);
+    const ids = [e.detail?.from, e.detail?.to].filter(Boolean); if (ids.length && !ids.some(id => g?.channels.some(c => c.id === id))) return;
+    const slot = root.querySelector('.onb-callslot'); if (slot) keepFocus(slot, () => slot.replaceChildren(...[callBlock()].filter(Boolean)));
+  };
+  document.addEventListener('rs-voice-moved', onVoice);
   const draw = () => {
     if (!root.isConnected) return;
     if (!st || !g) { root.replaceChildren(top, h('div.cbody', h('div.onb', h('p.onb-muted', 'Carregando…')))); return; }
@@ -137,16 +151,8 @@ export function renderWelcome(main, gid) {
     }
     const resSec = cards.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-res-h' }, h('div.onb-sech', h('h2#onb-res-h', 'Recursos')), h('div.onb-res-grid', cards));
 
-    // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar
-    const rooms = g.channels.filter(ch => ch.type === 2 && chVisible(ch)).map(ch => ({ ch, vs: roomVoice(ch.id) })).filter(x => x.vs.length);
-    const callSec = rooms.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-call-h' }, h('div.onb-sech', h('h2#onb-call-h', 'Em call agora')),
-      h('div.onb-calls', rooms.map(({ ch, vs }) => {
-        const mine = voice?.channelId === ch.id, canJoin = chCan(ch, CH.CONNECT), ids = vs.map(v => v.user_id);
-        return h('div.onb-call', h('span.onb-call-ic', chIcon(ch, 18)), h('span.onb-call-t', h('b', chName(ch)), h('small', names(ids))),
-          h('span.onb-avs', { 'aria-hidden': 'true' }, ids.slice(0, 4).map(id => avatar(user(id), 24, { status: false }))),
-          h('button.btn.sm' + (mine || !canJoin ? '.grey' : '.green'), { type: 'button', 'data-k': 'call:' + ch.id, 'aria-label': `${mine ? 'Abrir' : canJoin ? 'Entrar na' : 'Ver a'} call ${chName(ch)}`, onclick: () => { if (mine || !canJoin) go(gid, ch.id); else joinVoice(ch.id); } },
-            mine ? 'Abrir' : canJoin ? 'Entrar' : 'Ver'));
-      })));
+    // quem está em call agora: num espaço próprio, que se redesenha sozinho quando alguém entra ou sai (callBlock)
+    const callSec = h('div.onb-callslot', callBlock());
     // próximo evento, com Vou / Talvez / Não vou (events.js)
     const evSec = hub.event && h('section.onb-sec', { 'aria-labelledby': 'onb-ev-h' }, h('div.onb-sech', h('h2#onb-ev-h', 'Próximo evento'), h('button.btn.link.sm', { type: 'button', 'data-k': 'events', onclick: () => go(gid, 'events') }, 'Ver todos')),
       eventCard(hub.event, { compact: true }));
@@ -156,9 +162,6 @@ export function renderWelcome(main, gid) {
       h('button.onb-clip', { type: 'button', 'data-k': 'clip', 'aria-label': `Assistir ao clipe ${clip.title || ''} de ${user(clip.author_id).display_name}`, onclick: () => clipsMod.call('openClip', clip.id) },
         h('span.onb-clip-th', thumb && h('img', { src: thumb, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }), h('span.onb-clip-play', icon('play', 20)), h('span.onb-clip-dur', `${clip.secs || 0}s`)),
         h('span.onb-clip-t', h('b', clip.title || 'Clipe'), h('small', user(clip.author_id).display_name + (clip.stats?.views ? ' · ' + people(clip.stats.views, 'visualização', 'visualizações') : '')))));
-    const boardSec = h('section.onb-sec.onb-board', { 'aria-labelledby': 'onb-wb-h' }, h('div.onb-sech', h('h2#onb-wb-h', 'Lousa')),
-      h('p.onb-muted', 'Rabisque uma jogada ou um plano antes de chamar a galera.'),
-      h('button.btn.grey.sm', { type: 'button', 'data-k': 'board', onclick: openLocalBoard }, icon('edit', 16), 'Abrir a lousa'));
 
     // coluna: online e membros, desde quando e os jogos da turma
     const since = sinceText(gid), gm = hub.games;
@@ -197,7 +200,7 @@ export function renderWelcome(main, gid) {
     // redesenhar não pode levar a página para o topo (marcar o aceite das regras ou uma opção pulava a tela) nem tirar o foco
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
     keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub', adminBar, hero, doneCard,
-      h('div.onb-grid', h('div.onb-main', ...steps, resSec, callSec, evSec, clipSec, boardSec, foot), side)))));
+      h('div.onb-grid', h('div.onb-main', ...steps, resSec, callSec, evSec, clipSec, foot), side)))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
   };
   draw();

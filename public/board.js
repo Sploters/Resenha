@@ -13,9 +13,7 @@ const dropCanvas = (id) => { const c = cache.get(id); if (!c) return; cache.dele
 export const pruneBoardCanvases = (keep) => { for (const id of [...cache.keys()]) if (!keep.has(id)) dropCanvas(id); };
 const zooms = new Map(); // id -> { z, x, y }: zoom e deslocamento da lousa (só na minha tela)
 let send = () => { };
-// lousa fora da chamada (página "Boas-vindas" do servidor, onboarding.js): só na tela de quem abriu, nada vai para a sala
-export const LOCAL_BOARD = 'solo';
-export const initBoard = (fn) => { send = (t, d) => (d?.board === LOCAL_BOARD ? undefined : fn(t, d)); };
+export const initBoard = (fn) => { send = fn; };
 export const tool = { color: '#ff4d4d', w: 4, erase: false };
 const COLORS = ['#ff4d4d', '#ff922b', '#ffd43b', '#51cf66', '#20c997', '#4dabf7', '#7950f2', '#f06595', '#ffffff', '#adb5bd', '#8d6e63', '#111111'];
 const ZMIN = .25, ZMAX = 6;
@@ -23,7 +21,7 @@ const list = (id) => { let l = boards.get(id); if (!l) boards.set(id, l = []); r
 const repaint = (id) => { for (const v of views) { if (!v.canvas.isConnected) views.delete(v); else if (!id || v.id === id) v.paint(); } };
 const zoomOf = (id) => { let z = zooms.get(id); if (!z) zooms.set(id, z = { z: 1, x: 0, y: 0 }); return z; };
 
-export function boardState(map) { const solo = boards.get(LOCAL_BOARD); boards.clear(); if (solo) boards.set(LOCAL_BOARD, solo); for (const [id, l] of Object.entries(map || {})) boards.set(id, l); repaint(); }
+export function boardState(map) { boards.clear(); for (const [id, l] of Object.entries(map || {})) boards.set(id, l); repaint(); }
 export function onDraw(d) {
   const l = list(d.board);
   if (d.op === 'clear') boards.set(d.board, []);
@@ -163,7 +161,7 @@ export function boardTools(id, extra) {
     const own = !COLORS.includes(tool.color); custom.classList.toggle('on', !tool.erase && own); custom.style.color = own ? tool.color : ''; if (!fromPicker) customIn.value = /^#[0-9a-f]{6}$/i.test(tool.color) ? tool.color : '#ffffff';
     document.querySelectorAll('canvas.board.drawing').forEach(c => { c.style.cursor = tool.erase ? 'cell' : 'crosshair'; });
   };
-  const zoom = id === 'wb' || id === LOCAL_BOARD ? [h('span.bsep'),
+  const zoom = id === 'wb' ? [h('span.bsep'),
     h('button.ibtn', { title: 'Diminuir o zoom', onclick: () => zoomCenter(id, 1 / 1.25) }, icon('minus', 16)),
     h('button.bzoom', { 'data-b': id, title: 'Voltar ao zoom 100% (roda do mouse dá zoom; botão direito ou do meio arrasta)', onclick: () => { zooms.set(id, { z: 1, x: 0, y: 0 }); repaint(id); document.querySelectorAll(`.bzoom[data-b="${id}"]`).forEach(b => (b.textContent = '100%')); } }, Math.round(zoomOf(id).z * 100) + '%'),
     h('button.ibtn', { title: 'Aumentar o zoom', onclick: () => zoomCenter(id, 1.25) }, icon('plus', 16))] : [];
