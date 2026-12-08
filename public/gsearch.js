@@ -1,49 +1,183 @@
-// Buscar em tudo (painel ao lado da lista de canais) e o atalho flutuante do servidor com a lista de canais oculta.
-import { h, icon, avatar, stripInvites, skeleton, debounce, imgUrl } from './util.js';
-import { S, api, user, guild, channelById, chVisible, nameOf, dmPeer, menu, popout, savePrefs } from './state.js';
+// Busca na coluna das conversas (tela Resenha) e o atalho flutuante do servidor com a lista de canais oculta.
+import { h, icon, avatar, stripInvites, debounce, imgUrl } from './util.js';
+import { S, api, user, guild, channelById, chVisible, nameOf, shownName, dmPeer, menu, popout, CH_KINDS } from './state.js';
 import { chName } from './chnames.js';
 import { voice, $ } from './gateway.js';
 import { go } from './nav.js';
-import { renderRail } from './rail.js';
-import { shortWhen } from './side.js';
+import { shortWhen, lastTime, renderSide } from './side.js';
 import { joinVoice } from './userbar.js';
 import { initialsOf, openDM } from './usermenu.js';
 import { jumpTo } from './msgactions.js';
 import { isPhone } from './phone.js';
-// ---------- busca em tudo (lupa no topo da barra) ----------
-// a lista da esquerda vira o painel de busca: onde procurar, ordem (novas/antigas/relevantes) e resultados agrupados por
-// servidor e por conversa; abrir um grupo mostra as mensagens ali mesmo
-export const GS = { q: '', scope: 'all', sort: 'new', groups: null, loading: false, open: null, msgs: {}, seq: 0 };
-// Buscar em tudo é um painel próprio, ao lado da lista de canais (antes tomava o lugar dela): continua aberto enquanto
-// você troca de servidor e de canal, para comparar o resultado da busca com o que está nos canais. A largura é ajustável
-// arrastando a borda (fica na conta). No celular abre por cima e fecha ao escolher um resultado.
-const gsNarrow = () => isPhone();
-const gsNarrowClose = () => { if (gsNarrow()) closeGlobalSearch(); };
-export function renderGS() {
-  const box = $('#gsearch'); if (!box) return;
-  box.classList.toggle('hidden', !S.searchOpen);
-  if (!S.searchOpen) return box.replaceChildren();
-  const old = $('#gs-q'), focused = old && document.activeElement === old, val = old?.value, a = old?.selectionStart, b = old?.selectionEnd;
-  const keep = box.querySelector('.gs-list')?.scrollTop || 0;
-  const { head, list } = globalSearchPanel();
-  const grip = h('div.gs-grip', { title: 'Arraste para mudar a largura', onpointerdown: (e) => {
-    e.preventDefault(); const x0 = e.clientX, w0 = box.offsetWidth; grip.setPointerCapture(e.pointerId);
-    const mv = (ev) => { box.style.width = Math.max(260, Math.min(720, w0 + ev.clientX - x0)) + 'px'; $('#app').style.setProperty('--gs-w', box.offsetWidth + 'px'); };
-    const up = () => { grip.removeEventListener('pointermove', mv); S.prefs.gsWidth = box.offsetWidth; savePrefs(); };
-    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up, { once: true });
-  } });
-  if (S.prefs.gsWidth && !gsNarrow()) box.style.width = S.prefs.gsWidth + 'px';
-  box.replaceChildren(head, list, grip);
-  $('#app').style.setProperty('--gs-w', box.offsetWidth + 'px'); // as abas de canais passam por cima do painel também
-  list.scrollTop = keep;
-  const inp = $('#gs-q');
-  if (old && inp) { inp.value = val; if (focused) { inp.focus(); try { inp.setSelectionRange(a, b); } catch { } } }
+// ---------- busca no topo da coluna das conversas ----------
+// O campo fica no topo da coluna da tela Resenha (side.js). Vazio, a coluna é a de sempre. Digitando, aparecem uma linha de
+// filtros (onde: Tudo, DMs ou um servidor; ordem: Novas, Antigas, Relevantes) e, no lugar da lista, os resultados: Conversas
+// (pelo nome, na hora), Nos servidores (servidores e canais pelo nome) e Mensagens (do servidor; "Ver as N mensagens"
+// carrega ali mesmo). Abrir um resultado mostra a conversa no meio e a busca continua na coluna; X ou Esc limpam.
+// Substituiu o painel "Buscar em tudo" e a janela da busca rápida: Ctrl+K e Ctrl+Shift+F focam este campo (userbar.js).
+export const GS = { q: '', scope: 'all', sort: 'new', groups: null, msgs: null, raw: 0, more: false, loading: false, open: false, convAll: false, placeAll: false, seq: 0, hold: null };
+export const gsActive = () => !!GS.q.trim();
+// resultado de um servidor aberto: a coluna continua com a busca enquanto a pessoa estiver nele; qualquer outra navegação
+// (barra dos servidores, link, notificação) devolve a lista de canais
+export const gsHolding = () => gsActive() && !!GS.hold && S.view.gid === GS.hold.gid && S.view.cid === GS.hold.cid;
+addEventListener('hashchange', () => { if (GS.hold && location.hash !== GS.hold.hash) GS.hold = null; }, true);
+function openAt(gid, cid, mid) {
+  GS.hold = gid !== '@me' && cid ? { gid, cid, hash: `#/${gid}/${cid}` } : null;
+  go(gid, cid);
+  if (mid) setTimeout(() => jumpTo(mid), 600);
 }
-export function toggleGlobalSearch(focus = true) { S.searchOpen = !S.searchOpen; $('#app')?.classList.toggle('gs-open', S.searchOpen); renderRail(); renderGS(); if (S.searchOpen && focus) setTimeout(() => $('#gs-q')?.focus()); }
-function closeGlobalSearch() { if (!S.searchOpen) return; S.searchOpen = false; $('#app')?.classList.remove('gs-open'); renderRail(); renderGS(); }
-// ---------- Mensagens/Amigos e Buscar em tudo com a lista de canais oculta ----------
-// Buscar em tudo: só abre com clique (passar o mouse não faz nada); com a lista
-// oculta, o painel de busca aparece flutuando por cima da conversa e fecha ao clicar fora ou no ícone de novo
+// o canal que abrir o servidor mostraria (nav.js applyRoute): o último visto, senão o primeiro de texto
+const guildTarget = (g) => { const vis = g.channels.filter(c => c.type !== 4 && chVisible(c)); return (vis.find(c => c.id === S.lastChannel[g.id]) || vis.find(c => c.type === 0) || vis[0])?.id; };
+// Ctrl+K / Ctrl+Shift+F: vai para a tela Resenha (se precisar) e foca o campo; com a lista oculta, mostra a coluna; no
+// celular, abre a coluna (o mesmo que o botão de menu do topo)
+export function focusSearch() {
+  if (sideHidden()) document.querySelector('#hide-side.sel')?.click();
+  const here = S.view.gid === '@me' || gsHolding();
+  if (!here) go('@me');
+  if (isPhone()) setTimeout(() => $('#app')?.classList.add('nav-open'), here ? 0 : 120);
+  let n = 0; const f = () => { const i = $('#dm-q'); if (i && i.offsetParent) { i.focus(); i.select(); } else if (n++ < 30) setTimeout(f, 50); };
+  setTimeout(f, here ? 0 : 80);
+}
+export function clearSearch(focus = true) {
+  GS.q = ''; GS.seq++; GS.groups = GS.msgs = null; GS.raw = 0; GS.more = GS.loading = GS.open = GS.convAll = GS.placeAll = false; GS.hold = null;
+  const i = $('#dm-q'); if (i) i.value = '';
+  renderSide(); if (focus) setTimeout(() => $('#dm-q')?.focus());
+}
+function setQuery(v) {
+  if (v === GS.q) return;
+  const was = gsActive(); GS.q = v; GS.convAll = GS.placeAll = false;
+  if (!gsActive()) return clearSearch(false);
+  if (!was) GS.hold = null;
+  renderSide(); runLater();
+}
+// nomes: sem ligar para acento; nome exato, começo do nome, começo de uma palavra, trecho e, com 3 letras ou mais, as letras
+// na ordem ("cdg" acha clipes-da-galera) — a mesma regra da antiga busca rápida
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function score(name, q) {
+  const n = fold(name); if (!n || !q) return 99;
+  if (n === q) return 0; if (n.startsWith(q)) return 1;
+  const i = n.indexOf(q); if (i > 0) return /[\s\-_./|]/.test(n[i - 1]) ? 2 : 3;
+  if (q.length < 3) return 99; let k = 0; for (const ch of n) if (ch === q[k]) k++;
+  return k === q.length ? 4 : 99;
+}
+const best = (q, ...names) => Math.min(...names.map(n => score(n, q)));
+function markName(text, q) { const i = q ? fold(text).indexOf(q) : -1; if (i < 0) return text; return [text.slice(0, i), h('mark.gs-hl', text.slice(i, i + q.length)), text.slice(i + q.length)]; }
+function convHits(q) {
+  const out = [], seen = new Set();
+  for (const d of S.dms.values()) { const p = dmPeer(d); if (!p) continue; const u = user(p.id); seen.add(u.id); const s = best(q, shownName(u.id), u.display_name, u.username); if (s < 99) out.push({ s, u, dm: d, t: lastTime(d) }); }
+  for (const r of S.rels.values()) if (r.type === 1 && r.user?.id && !seen.has(r.user.id)) { const u = user(r.user.id), s = best(q, shownName(u.id), u.display_name, u.username); if (s < 99) out.push({ s, u, t: 0 }); }
+  return out.sort((a, b) => a.s - b.s || b.t - a.t);
+}
+function placeHits(q, only) {
+  const out = [];
+  for (const g of S.guilds.values()) {
+    if (only && g.id !== only) continue;
+    const sg = score(g.name, q); if (sg < 99 && !only) out.push({ s: sg, g });
+    for (const c of g.channels) if (c.type !== 4 && chVisible(c)) { const s = best(q, chName(c), c.name); if (s < 99) out.push({ s, g, c }); }
+  }
+  return out.sort((a, b) => a.s - b.s || !!a.c - !!b.c);
+}
+// mensagens: contagem por servidor/conversa (/search/groups) e as mensagens em páginas de 50 (/search?offset=)
+const PAGE = 50, FIRST = 5, LIM = 5;
+const scopeQ = () => (GS.scope === 'all' ? '&all=1' : GS.scope === 'dms' ? '' : '&guild=' + encodeURIComponent(GS.scope));
+const known = (m) => !!channelById(m.channel_id);
+async function runSearch() {
+  const q = GS.q.trim(), seq = ++GS.seq; if (!q) return;
+  GS.loading = true;
+  const e = encodeURIComponent(q);
+  const [groups, msgs] = await Promise.all([
+    api('GET', `/search/groups?q=${e}&scope=${encodeURIComponent(GS.scope)}&sort=${GS.sort}`).catch(() => []),
+    api('GET', `/search?q=${e}${scopeQ()}&sort=${GS.sort}`).catch(() => [])]);
+  if (seq !== GS.seq) return; // chegou uma busca mais nova
+  GS.groups = (groups || []).filter(g => (g.guild_id ? guild(g.guild_id) : S.dms.has(g.channel_id)));
+  GS.raw = (msgs || []).length; GS.msgs = (msgs || []).filter(known); GS.more = GS.raw >= PAGE; GS.open = false; GS.loading = false;
+  renderSide();
+}
+const runLater = debounce(runSearch, 300);
+async function loadMore() {
+  if (GS.loading || !GS.more) return;
+  const seq = GS.seq; GS.loading = true; renderSide();
+  const list = await api('GET', `/search?q=${encodeURIComponent(GS.q.trim())}${scopeQ()}&sort=${GS.sort}&offset=${GS.raw}`).catch(() => null);
+  if (seq !== GS.seq) return;
+  GS.loading = false; if (list) { GS.raw += list.length; GS.msgs.push(...list.filter(known)); GS.more = list.length >= PAGE; }
+  renderSide();
+}
+// termos digitados (sem os filtros de:, tem:, em:) para destacar nos resultados
+const gsTerms = () => GS.q.split(/\s+/).filter(t => t && !/^(de|tem|em|from|has|in):/i.test(t)).map(t => t.toLowerCase());
+function gsMark(text) {
+  const terms = gsTerms(); if (!terms.length) return [text];
+  const re = new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  return String(text).split(re).map((p, i) => (i % 2 ? h('mark.gs-hl', p) : p));
+}
+const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',') + ' mil' : String(n));
+const later = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn)); // depois do redesenho (renderSide espera o quadro)
+// o campo do topo da coluna (side.js). Setas descem para os resultados; Enter abre o primeiro nome achado
+export function searchField() {
+  const inp = h('input#dm-q', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar pessoas, conversas e mensagens', value: GS.q, autocomplete: 'off', spellcheck: false, enterkeyhint: 'search',
+    oninput: (e) => setQuery(e.target.value),
+    onkeydown: (e) => {
+      if (e.isComposing || !gsActive()) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector('#side-list .gs-nav')?.focus(); }
+      else if (e.key === 'Enter') { e.preventDefault(); setQuery(e.target.value); later(() => { const hit = document.querySelector('#side-list .gs-hit'); if (hit) hit.click(); else runSearch(); }); }
+    } });
+  return h('label.dm-q', icon('search', 14), inp,
+    gsActive() && h('button.gs-x', { type: 'button', title: 'Limpar a busca', 'aria-label': 'Limpar a busca', onclick: (e) => { e.preventDefault(); clearSearch(); } }, icon('x', 14)));
+}
+// setas entre os resultados (a primeira para cima volta ao campo); Esc limpa a busca
+export function gsKeys(e) {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const items = [...document.querySelectorAll('#side-list .gs-nav')], i = items.indexOf(document.activeElement); if (i < 0) return;
+  e.preventDefault();
+  if (e.key === 'ArrowUp' && i === 0) { $('#dm-q')?.focus(); return; }
+  items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+}
+// a coluna enquanto há texto no campo: filtros e as seções de resultado
+export function searchResults() {
+  const raw = GS.q.trim(), q = fold(raw), plain = !/:/.test(raw), sc = GS.scope;
+  const scopeLabel = sc === 'all' ? 'Tudo' : sc === 'dms' ? 'DMs' : (guild(sc)?.name || 'Servidor');
+  const scopeMenu = (e) => {
+    const it = (k, l) => ({ label: (sc === k ? '✓ ' : '') + l, fn: () => { GS.scope = k; renderSide(); runSearch(); } });
+    const r = e.currentTarget.getBoundingClientRect(); menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4 }, [it('all', 'Tudo'), it('dms', 'Só DMs'), '-', ...[...S.guilds.values()].map(g => it(g.id, g.name))]);
+  };
+  const chip = (k, l) => h('button.gs-chip' + (GS.sort === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(GS.sort === k), onclick: () => { if (GS.sort === k) return; GS.sort = k; renderSide(); runSearch(); } }, l);
+  const filters = h('div.gs-filters', { role: 'group', 'aria-label': 'Filtros da busca' },
+    h('button.gs-scope', { type: 'button', 'aria-haspopup': 'menu', 'aria-label': 'Onde buscar: ' + scopeLabel, onclick: scopeMenu }, h('span', scopeLabel), icon('chevdown', 12)),
+    chip('new', 'Novas'), chip('old', 'Antigas'), chip('relevant', 'Relevantes'));
+  const cat = (label, n) => h('div.cat.gs-cat', { role: 'heading', 'aria-level': '3' }, n != null ? `${label} · ${fmtN(n)}` : label);
+  const moreBtn = (label, fn) => h('button.gs-more.gs-nav', { type: 'button', onclick: fn }, label);
+  const convs = plain && (sc === 'all' || sc === 'dms') ? convHits(q) : [];
+  const places = plain && sc !== 'dms' ? placeHits(q, sc === 'all' ? null : sc) : [];
+  const convRow = (x) => h('button.gs-row.gs-hit.gs-nav' + (x.dm && S.view.cid === x.dm.id ? '.active' : ''), { type: 'button', onclick: () => (x.dm ? openAt('@me', x.dm.id) : openDM(x.u.id)) },
+    avatar(x.u, 20, { status: false }), h('span.gs-n', markName(shownName(x.u.id), q)), !x.dm && h('small.gs-w', 'Amigo'), S.mentions[x.dm?.id] > 0 && h('span.pill', S.mentions[x.dm.id]));
+  const placeRow = (x) => (x.c
+    ? h('button.gs-row.gs-hit.gs-nav' + (S.view.cid === x.c.id ? '.active' : ''), { type: 'button', onclick: () => openAt(x.g.id, x.c.id) },
+      h('span.gs-i', icon(CH_KINDS[x.c.type]?.[0] || 'hash', 16)), h('span.gs-n', markName(chName(x.c), q)), h('small.gs-w', x.g.name))
+    : h('button.gs-row.gs-hit.gs-nav', { type: 'button', onclick: () => openAt(x.g.id, guildTarget(x.g)) },
+      h('span.gs-i.gs-gi', x.g.icon ? h('img', { src: imgUrl(x.g.icon, 48), alt: '' }) : initialsOf(x.g.name)), h('span.gs-n', markName(x.g.name, q)), h('small.gs-w', 'Servidor')));
+  const convSec = convs.length > 0 && [cat('Conversas', convs.length), ...(GS.convAll ? convs : convs.slice(0, LIM)).map(convRow),
+    !GS.convAll && convs.length > LIM && moreBtn(`Ver as ${convs.length} conversas`, () => { GS.convAll = true; renderSide(); later(() => document.querySelectorAll('#side-list .gs-row')[LIM]?.focus()); })];
+  const placeSec = places.length > 0 && [cat('Nos servidores'), ...(GS.placeAll ? places : places.slice(0, LIM)).map(placeRow),
+    !GS.placeAll && places.length > LIM && moreBtn(`Ver mais ${places.length - LIM}`, () => { GS.placeAll = true; renderSide(); })];
+  const total = (GS.groups || []).reduce((n, g) => n + g.count, 0);
+  const msgs = GS.msgs, shown = msgs && (GS.open ? msgs : msgs.slice(0, FIRST));
+  const msgSec = msgs == null ? [cat('Mensagens'), h('div.gs-wait', { role: 'status' }, 'Buscando mensagens…')]
+    : msgs.length > 0 && [cat('Mensagens', Math.max(total, msgs.length)), ...shown.map(gsMsg),
+      !GS.open && Math.max(total, msgs.length) > shown.length && moreBtn(`Ver as ${fmtN(Math.max(total, msgs.length))} mensagens`, () => { GS.open = true; renderSide(); later(() => document.querySelectorAll('#side-list .gs-msg')[FIRST]?.focus()); }),
+      GS.open && GS.more && moreBtn(GS.loading ? 'Carregando…' : 'Carregar mais', loadMore)];
+  const empty = !convs.length && !places.length && msgs && !msgs.length && h('div.dm-empty.gs-empty', h('p', `Nada encontrado para “${raw}”.`), h('small', 'Filtros: de:nome · tem:imagem, arquivo, link ou video · em:canal'));
+  return [filters, convSec, placeSec, msgSec, empty];
+}
+function gsMsg(m) {
+  const ch = channelById(m.channel_id), gg = ch?.guild_id && guild(ch.guild_id), peer = !gg && ch && dmPeer(ch);
+  const txt = stripInvites(m.content || '').replace(/<@&(\d+)>/g, (x, id) => '@' + (gg?.roles.find(r => r.id === id)?.name || 'cargo')).replace(/<@!?(\d+)>/g, (x, id) => '@' + (S.users.get(id)?.display_name || 'alguém')).replace(/[*_~`>|]/g, '') || (m.attachments?.length ? 'Anexo' : '');
+  const where = gg ? `#${chName(ch)} · ${gg.name}` : peer ? 'DM · ' + shownName(peer.id) : 'DM';
+  return h('button.gs-row.gs-msg.gs-nav', { type: 'button', onclick: () => openAt(gg ? gg.id : '@me', m.channel_id, m.id) },
+    avatar(user(m.author_id), 20, { status: false }),
+    h('span.gs-mt', h('span.gs-mh', h('b', nameOf(m.author_id, ch?.guild_id)), h('small', where + ' · ' + shortWhen(m.created_at))), h('span.gs-mb', gsMark(txt.slice(0, 200)))));
+}
+// ---------- atalho do servidor com a lista de canais oculta ----------
 export const sideHidden = () => !!$('#app.hide-side') && matchMedia('(min-width: 641px)').matches;
 // Servidores com a lista de canais oculta: o mouse parado 0,45 s em cima do servidor abre um atalho com Clipes, Arquivos,
 // o canal de texto principal e a sala de voz principal (o primeiro de cada tipo, na ordem da lista). Clicar na sala já
@@ -94,75 +228,4 @@ function gFlyShow(anchor, g) {
     const k = flyOf(e), to = e.relatedTarget;
     if (k === 'g' && to?.closest?.('[data-fly]') !== e.target.closest('[data-fly]')) { gFlyCancel(); if (gFlyOpen() && !to?.closest?.('.gf-popout')) gFlyLater(); }
   });
-  // busca flutuando: clicar fora fecha; abrir um resultado também (para ver a mensagem que estava embaixo do painel)
-}
-const gsKey = (g) => g.guild_id ? 'g:' + g.guild_id : 'd:' + g.channel_id;
-async function runGlobalSearch() {
-  const q = GS.q.trim(), seq = ++GS.seq; GS.open = null; GS.msgs = {};
-  if (!q) { GS.groups = null; GS.loading = false; return renderGS(); }
-  GS.loading = true; renderGS();
-  const r = await api('GET', `/search/groups?q=${encodeURIComponent(q)}&scope=${encodeURIComponent(GS.scope)}&sort=${GS.sort}`).catch(() => []);
-  if (seq !== GS.seq) return; // chegou uma busca mais nova
-  GS.groups = (r || []).filter(g => g.guild_id ? guild(g.guild_id) : S.dms.has(g.channel_id)); GS.loading = false; renderGS();
-}
-// buscas recentes: ficam na conta (S.prefs, sincroniza com os outros aparelhos na hora) — a busca feita no PC aparece no celular
-function rememberSearch(q) {
-  q = String(q || '').trim(); if (q.length < 2) return;
-  const list = (S.prefs.recentSearches || []).filter(x => x.toLowerCase() !== q.toLowerCase());
-  S.prefs.recentSearches = [q, ...list].slice(0, 8); savePrefs();
-}
-async function openGsGroup(g) {
-  rememberSearch(GS.q);
-  const k = gsKey(g); if (GS.open === k) { GS.open = null; return renderGS(); }
-  GS.open = k; renderGS();
-  if (GS.msgs[k]) return;
-  const seq = GS.seq, list = await api('GET', `/search?q=${encodeURIComponent(GS.q.trim())}&${g.guild_id ? 'guild=' + g.guild_id : 'channel=' + g.channel_id}&sort=${GS.sort}`).catch(() => []);
-  if (seq !== GS.seq) return; // a busca mudou no meio: o resultado é da antiga
-  GS.msgs[k] = list || []; renderGS();
-}
-// termos digitados (sem os filtros de:, tem:, em:) para destacar nos resultados
-const gsTerms = () => GS.q.split(/\s+/).filter(t => t && !/^(de|tem|em|from|has|in):/i.test(t)).map(t => t.toLowerCase());
-function gsMark(text) {
-  const terms = gsTerms(); if (!terms.length) return [text];
-  const re = new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
-  return String(text).split(re).map((p, i) => (i % 2 ? h('mark.gs-hl', p) : p));
-}
-function globalSearchPanel() {
-  const input = h('input#gs-q', { type: 'search', placeholder: 'Buscar em tudo', value: GS.q, 'aria-label': 'Buscar em todas as conversas e servidores',
-    oninput: debounce((e) => { GS.q = e.target.value; runGlobalSearch(); }, 300), onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); closeGlobalSearch(); } else if (e.key === 'Enter') rememberSearch(e.target.value); } });
-  const head = h('div.gs-head', icon('search', 22), input, h('button.sh-btn', { type: 'button', title: 'Fechar a busca', 'aria-label': 'Fechar a busca', onclick: () => closeGlobalSearch() }, icon('x', 18)));
-  const scopeLabel = GS.scope === 'all' ? 'DMs e servidores' : GS.scope === 'dms' ? 'Mensagens diretas' : (guild(GS.scope)?.name || 'Servidor');
-  const scopeMenu = (e) => { const it = (k, l) => ({ label: (GS.scope === k ? '✓ ' : '') + l, fn: () => { GS.scope = k; runGlobalSearch(); } });
-    const r = e.currentTarget.getBoundingClientRect(); menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4 }, [it('all', 'DMs e servidores'), it('dms', 'Só mensagens diretas'), '-', ...[...S.guilds.values()].map(g => it(g.id, g.name))]); };
-  const chip = (k, l) => h('button.gs-chip' + (GS.sort === k ? '.on' : ''), { type: 'button', 'aria-pressed': String(GS.sort === k), onclick: () => { GS.sort = k; runGlobalSearch(); } }, l);
-  const filters = h('div.gs-filters', h('button.gs-scope', { type: 'button', onclick: scopeMenu }, h('span', scopeLabel), icon('chevdown', 16)), chip('new', 'Novas'), chip('old', 'Antigas'), chip('relevant', 'Relevantes'));
-  // servidores e pessoas cujo nome bate com a busca: atalho direto
-  const t = GS.q.trim().toLowerCase(), plain = t && !/[:]/.test(t);
-  const gHits = plain ? [...S.guilds.values()].filter(g => g.name.toLowerCase().includes(t)).slice(0, 4) : [];
-  const pHits = plain ? [...S.dms.values()].map(d => user(dmPeer(d)?.id)).filter(u => u && (u.display_name + ' ' + u.username).toLowerCase().includes(t)).slice(0, 4) : [];
-  const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',') + ' mil' : String(n));
-  const groupRow = (g) => {
-    const gg = g.guild_id && guild(g.guild_id), dm = !gg && S.dms.get(g.channel_id), u = dm && user(dmPeer(dm).id), k = gsKey(g), open = GS.open === k;
-    const ic = gg ? h('div.gs-ic', gg.icon ? h('img', { src: imgUrl(gg.icon, 48), alt: '' }) : initialsOf(gg.name)) : avatar(u, 40, { status: false });
-    const sub = `${fmtN(g.count)} ${g.count === 1 ? 'mensagem' : 'mensagens'}` + (gg ? ` em ${g.channels} ${g.channels === 1 ? 'canal' : 'canais'}` : '');
-    const msgs = open && (GS.msgs[k] ? h('div.gs-msgs', GS.msgs[k].length ? GS.msgs[k].map(m => gsMsg(m, !!gg)) : h('div.dm-empty', 'Nada encontrado')) : h('div.gs-msgs', skeleton('rows', 3)));
-    return [h('button.gs-group' + (open ? '.open' : ''), { type: 'button', 'aria-expanded': String(open), onclick: () => openGsGroup(g) }, ic, h('span.gs-t', h('b', gg ? gsMark(gg.name) : gsMark(u.display_name)), h('small', sub)), icon('chevdown', 16)), msgs];
-  };
-  const hits = (gHits.length + pHits.length > 0) && [h('div.cat', { style: { cursor: 'default' } }, 'Ir para'),
-    ...gHits.map(g => h('button.gs-group', { type: 'button', onclick: () => { gsNarrowClose(); go(g.id); } }, h('div.gs-ic', g.icon ? h('img', { src: imgUrl(g.icon, 48), alt: '' }) : initialsOf(g.name)), h('span.gs-t', h('b', gsMark(g.name)), h('small', 'Servidor')))),
-    ...pHits.map(u => h('button.gs-group', { type: 'button', onclick: () => { gsNarrowClose(); openDM(u.id); } }, avatar(u, 40), h('span.gs-t', h('b', gsMark(u.display_name)), h('small', 'Mensagem direta'))))];
-  const recent = S.prefs.recentSearches || [];
-  const recentBox = recent.length > 0 && h('div.gs-recent', h('div.cat', { style: { cursor: 'default' } }, h('span', 'Buscas recentes'),
-    h('button.gs-clear', { type: 'button', title: 'Limpar as buscas recentes (em todos os aparelhos)', onclick: () => { S.prefs.recentSearches = []; savePrefs(); renderGS(); } }, 'Limpar')),
-    recent.map(q => h('button.gs-rq', { type: 'button', onclick: () => { GS.q = q; const i = $('#gs-q'); if (i) i.value = q; runGlobalSearch(); } }, icon('clock', 16), h('span', q))));
-  const body = !t ? [recentBox, h('div.dm-empty', h('p', 'Procure mensagens em todas as suas conversas e servidores.'), h('small', 'Filtros: de:nome · tem:imagem, arquivo, link ou video · em:canal'))]
-    : GS.loading && !GS.groups ? skeleton('rows', 4)
-    : [hits, GS.groups?.length ? [h('div.cat', { style: { cursor: 'default' } }, 'Mensagens'), ...GS.groups.flatMap(groupRow)] : !GS.loading && h('div.dm-empty', 'Nenhuma mensagem encontrada')];
-  return { head, list: h('div.gs-list', filters, body) };
-}
-function gsMsg(m, inGuild) {
-  const ch = channelById(m.channel_id), txt = stripInvites(m.content || '').replace(/<@&(\d+)>/g, (x, id) => '@' + (guild(ch?.guild_id)?.roles.find(r => r.id === id)?.name || 'cargo')).replace(/<@!?(\d+)>/g, (x, id) => '@' + (S.users.get(id)?.display_name || 'alguém')).replace(/[*_~`>|]/g, '') || (m.attachments?.length ? 'Anexo' : '');
-  return h('button.gs-msg', { type: 'button', onclick: () => { rememberSearch(GS.q); gsNarrowClose(); go(ch?.guild_id || '@me', m.channel_id); setTimeout(() => jumpTo(m.id), 600); } },
-    avatar(user(m.author_id), 24, { status: false }),
-    h('span.gs-mt', h('span.gs-mh', h('b', nameOf(m.author_id, ch?.guild_id)), inGuild && ch && h('small', '#' + chName(ch)), h('small', shortWhen(m.created_at))), h('span.gs-mb', gsMark(txt.slice(0, 220)))));
 }

@@ -46,7 +46,6 @@ import { onUiVersion } from './uiupdate.js';
 import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite } from './rail.js';
-import { GS, renderGS } from './gsearch.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
 import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
@@ -689,7 +688,6 @@ function onSettingsSync(d) {
 }
 function prefsChanged() {
   applyTheme(); renderRail(); renderSide(); renderMembers();
-  if (S.searchOpen && !GS.q) renderGS();
 }
 S.onPrefsMerged = prefsChanged; // a resposta do envio trouxe mudanças de outro aparelho
 // modo foco ligado/desligado (e o fim do horário escolhido): atualiza o selo na barra do perfil

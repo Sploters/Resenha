@@ -73,14 +73,15 @@ export function mountMessages(app, d) {
     return { where: where.join(' AND '), args, fts };
   }
   const searchScope = (req) => (req.query.guild ? { guild: String(req.query.guild) } : req.query.channel ? { channel: String(req.query.channel) } : req.query.all ? { all: true } : {});
-  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca)
+  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca); 50 por vez, offset para as
+  // próximas ("Ver as N mensagens" da busca na coluna das conversas, public/gsearch.js)
   app.get('/api/search', auth, wrap((req, res) => {
     const q = clean(req.query.q, 200); if (!q) return res.json([]);
     const w = searchWhere(req.uid, q, searchScope(req)); if (!w) return res.json([]);
-    const sort = String(req.query.sort || 'new');
+    const sort = String(req.query.sort || 'new'), off = Math.max(0, Math.min(5000, parseInt(req.query.offset, 10) || 0));
     const rows = sort === 'relevant' && w.fts
-      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50`, ...w.args, w.fts)
-      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50`, ...w.args);
+      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50 OFFSET ?`, ...w.args, w.fts, off)
+      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50 OFFSET ?`, ...w.args, off);
     res.json(rows.map(messageObj));
   }));
   // busca em tudo, agrupada: um item por servidor (quantas mensagens, em quantos canais) e um por conversa

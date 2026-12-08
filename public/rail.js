@@ -13,7 +13,7 @@ import { isRepMod, repModal, auditModal } from './mod.js';
 import { voice, $, deferRender, logout } from './gateway.js';
 import { ack } from './unread.js';
 import { openSettings, go } from './nav.js';
-import { toggleGlobalSearch, sideHidden, gFlyHide, gFlyCancel } from './gsearch.js';
+import { sideHidden, gFlyHide, gFlyCancel } from './gsearch.js';
 import { renderSide } from './side.js';
 import { favList, openFavs } from './favs.js';
 import { channelModal, muteHint } from './chmenu.js';
@@ -69,9 +69,8 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Amigos, conversas e jogos', h('div.rail-item.rail-tool', { onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('dm', 26)), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('dm', 26)), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
-    wrap('.rail-fly' + (S.searchOpen ? '.active' : ''), 'Buscar em tudo (Ctrl+Shift+F)', h('div.rail-item.rail-tool', { 'data-fly': 'gs', onclick: () => toggleGlobalSearch(), style: { fontSize: '0' } }, icon('search', 26))),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',
       h('div.rail-item.rail-tool.fav-btn', { onclick: () => openFavs(), style: { fontSize: '0' } }, icon('star', 24)), badge(favList().reduce((n, f) => n + (S.mentions[f.c] || 0), 0))),

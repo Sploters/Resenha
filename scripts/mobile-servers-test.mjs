@@ -39,7 +39,7 @@ try {
   const rail = await box(p, '#rail');
   const items = await p.evaluate(() => [...document.querySelectorAll('#rail .rail-wrap')].filter(w => getComputedStyle(w).display !== 'none').map(w => { const r = w.querySelector('.rail-item').getBoundingClientRect(); return { w: r.width, h: r.height, y: r.top, cls: w.className }; }));
   ok(rail && rail.y === 0 && rail.h === 80 && rail.w === 390, '1) servidores numa fileira de 80 px no topo', rail);
-  ok(items.length >= 4 && items.every(i => i.w === 52 && i.h === 52) && new Set(items.map(i => Math.round(i.y))).size === 1, '1) itens de 52 px na mesma linha', items);
+  ok(items.length >= 3 && items.every(i => i.w === 52 && i.h === 52) && new Set(items.map(i => Math.round(i.y))).size === 1, '1) itens de 52 px na mesma linha', items);
   ok(!items.some(i => /rail-msgs|rail-inbox/.test(i.cls)), '1) Mensagens e Caixa fora da fileira (já são abas)', items.map(i => i.cls));
   const side = await box(p, '#side');
   ok(side && side.x === 0 && side.w === 390, '1) lista na largura toda', side);
