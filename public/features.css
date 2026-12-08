@@ -2486,6 +2486,19 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-accept { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider); cursor: pointer; transition: border-color .15s, background .15s; }
 .onb-accept input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; cursor: pointer; }
 .onb-accept.on { border-color: color-mix(in srgb, var(--brand) 60%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); }
+/* regras já aceitas (onboarding.js rulesMini): cartão compacto no topo, que abre para reler; ao lado, o espaço do pódio */
+.onb-toprow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.onb-toprow:has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.onb-podium-slot:empty { display: none; }
+.onb-rules-mini { padding: 12px 14px; }
+.onb-mini-head { display: flex; align-items: center; gap: 12px; }
+.onb-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.onb-mini-t h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--header); }
+.onb-mini-t small { color: var(--text-muted); font-size: 13px; }
+.onb-mini-head .btn { flex: none; }
+.onb-rules-mini.open .onb-rules { margin: 14px 0 2px; }
+@media (max-width: 700px) { .onb-toprow:has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .onb-mini-head { flex-wrap: wrap; } .onb-mini-head .btn { width: 100%; min-height: 40px; } }
 .onb-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .onb-opt { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider); background: var(--bg-pri); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
 .onb-opt:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--divider)); }

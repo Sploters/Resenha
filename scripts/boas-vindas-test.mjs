@@ -99,6 +99,47 @@ try {
   await P.focus('.onb-opt'); await P.keyboard.press('Enter'); await sleep(200);
   ok(await P.evaluate(() => document.activeElement?.classList.contains('onb-opt') && document.activeElement.getAttribute('aria-pressed') === 'true'), 'teclado: escolher uma opção não perde o foco');
 
+  // regras aceitas: cartão compacto no topo (com o espaço do pódio ao lado, vazio), que abre para reler, sem pedir aceite de novo
+  const rulesState = (X) => X.evaluate(() => {
+    const mini = document.querySelector('.onb-rules-mini'), btn = mini?.querySelector('[data-k="rules-toggle"]'), main = document.querySelector('.onb-main');
+    return { mini: !!mini, top: main?.firstElementChild?.classList.contains('onb-toprow') || false, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
+      text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!document.querySelector('.onb-toprow > .onb-podium-slot[data-slot="podium"]'),
+      slotShown: !!document.querySelector('.onb-podium-slot')?.offsetParent, lock: !!document.querySelector('.onb-lock') };
+  });
+  await P.click('[data-k="accept"]'); await sleep(200); await P.click('[data-k="finish"]'); await sleep(900);
+  let rs = await rulesState(P);
+  ok(rs.mini && rs.top && rs.rules === 0 && !rs.accept && /2 regras/.test(rs.text) && /você aceitou em/.test(rs.text) && rs.exp === 'false', 'aceitou: as regras viram um cartão compacto no topo, sem a caixa de aceite', rs);
+  ok(rs.slot && !rs.slotShown, 'ao lado do cartão compacto fica o espaço do pódio (vazio, escondido)', rs);
+  await P.click('[data-k="rules-toggle"]'); await sleep(250); rs = await rulesState(P);
+  ok(rs.rules === 2 && !rs.accept && rs.exp === 'true' && /Fechar/.test(rs.btn) && await P.evaluate(() => document.activeElement?.dataset.k === 'rules-toggle'), 'o cartão abre para reler as 2 regras (sem pedir aceite) e o foco fica no botão', rs);
+  await P.keyboard.press('Enter'); await sleep(250); rs = await rulesState(P);
+  ok(rs.rules === 0 && rs.exp === 'false', 'Enter fecha o cartão de novo', rs);
+  await P.evaluate(() => { const b = document.querySelector('#onbview .cbody'); b.scrollTop = b.scrollHeight; });
+  await P.evaluate(() => document.querySelector('[data-k="res:rules"]').click()); await sleep(300); rs = await rulesState(P);
+  const rolouSoAPagina = await P.evaluate(() => { const r = document.querySelector('#onb-rules').getBoundingClientRect(), b = document.querySelector('#onbview .cbody').getBoundingClientRect(); let x = 0; for (let e = document.querySelector('#onbview').parentElement; e; e = e.parentElement) x += e.scrollTop; return r.top >= b.top - 1 && r.top < b.top + 40 && x === 0; });
+  ok(rs.rules === 2 && rolouSoAPagina && await P.evaluate(() => document.activeElement?.id === 'onb-rules'), 'o cartão "Regras" dos recursos abre o compacto e leva até ele (rola só a página de boas-vindas)', { ...rs, rolouSoAPagina });
+  await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await sleep(150);
+  await P.screenshot({ path: `${SH}/03b-regras-aceitas.png` });
+  // recarregar: continua compacto (o aceite vem do servidor) e o campo de mensagem não pede o aceite
+  await P.reload(); await P.waitForSelector('#rail .rail-wrap'); await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await P.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
+  rs = await rulesState(P);
+  ok(rs.mini && rs.rules === 0 && !rs.accept, 'depois de recarregar: continua o cartão compacto', rs);
+  await P.evaluate((gid, c) => window.__lc.go(gid, c), g.id, comece.id); await sleep(600);
+  ok(await P.evaluate(() => !document.querySelector('.onb-lock') && !!document.querySelector('#composer textarea')), 'quem aceitou conversa sem novo aviso de aceite');
+  // a admin muda as regras: quem já aceitou não precisa aceitar de novo
+  ok((await call(ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { ...on.config, rules: ['Respeite todo mundo', 'Sem spam', 'Sem spoiler'] })).status === 200, 'admin acrescenta uma regra');
+  const meB = await call(beto.tok, 'GET', `/guilds/${g.id}/onboarding`);
+  ok(!!meB.me?.rules_at, 'o aceite salvo continua valendo depois de a regra mudar', meB.me);
+  await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await sleep(900); rs = await rulesState(P);
+  ok(rs.mini && /3 regras/.test(rs.text) && !rs.accept, 'a página mostra o cartão compacto com as 3 regras, sem pedir aceite', rs);
+  // quem ainda não aceitou (Carla) vê as regras completas, com o aceite
+  const carla = await reg('carla'); await call(carla.tok, 'POST', '/invites/' + inv);
+  const C = await open(carla, { width: 1280, height: 860, deviceScaleFactor: 1 });
+  await C.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await C.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
+  rs = await rulesState(C);
+  ok(!rs.mini && !rs.top && rs.rules === 3 && rs.accept, 'quem não aceitou: regras completas, com o aceite', rs);
+  await C.close();
+
   // "Convidar" some para quem não pode convidar
   ok((await call(ana.tok, 'PATCH', `/guilds/${g.id}`, { invite_all: false })).status === 200, 'só quem tem "Criar convite" convida');
   await sleep(800); await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await sleep(600);
@@ -109,6 +150,8 @@ try {
   await M.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await M.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
   const col = await M.evaluate(() => { const a = document.querySelector('.onb-main').getBoundingClientRect(), b = document.querySelector('.onb-side').getBoundingClientRect(); return { mainL: Math.round(a.left), sideL: Math.round(b.left), sideTop: Math.round(b.top), mainBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(Math.abs(col.mainL - col.sideL) < 2 && col.sideTop >= col.mainBottom && col.wide, 'celular: uma coluna só, sem rolar para o lado', col);
+  const rm = await rulesState(M);
+  ok(rm.mini && rm.rules === 0 && !rm.accept, 'em outro aparelho (celular): o mesmo cartão compacto, sem pedir aceite', rm);
   await M.screenshot({ path: `${SH}/04-celular.png` });
   // capa a 360 px: ícone, nome e 'Convidar' um embaixo do outro, nada cortado
   ok((await call(ana.tok, 'PATCH', `/guilds/${g.id}`, { invite_all: true })).status === 200, 'convite liberado de novo para todos');
