@@ -101,6 +101,12 @@ try {
   ok(await P.evaluate(() => !document.querySelector('.onb-podium') && !document.querySelector('.onb-toprow')), 'sem pódio: o bloco some (sem espaço vazio)');
   await call(U.beto.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone', deny: [] } } });
   await call(U.caio.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone' } } });
+  // esconder todos os jogos também tira a pessoa na hora (o pódio do dia é refeito); mostrar de novo, ela volta
+  for (const gm of ['alfa.exe', 'gama.exe']) await call(U.caio.tok, 'PUT', '/activity/games/pc/' + gm, { hidden: true });
+  const p3 = await pod(U.enzo.tok);
+  ok(JSON.stringify(p3.podium?.map(x => x.user_id)) === JSON.stringify([U.ana.id, U.beto.id, U.duda.id]), 'escondeu todos os jogos: sai na hora', p3);
+  for (const gm of ['alfa.exe', 'gama.exe']) await call(U.caio.tok, 'PUT', '/activity/games/pc/' + gm, { hidden: false });
+  ok((await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'mostrou os jogos de novo: volta ao pódio');
 
   // com as regras aceitas: o cartão compacto e o pódio lado a lado no PC; no celular, um embaixo do outro
   await call(U.ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, rules: ['Respeite todo mundo'], require_rules: true });

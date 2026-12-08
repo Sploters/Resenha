@@ -547,6 +547,7 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
     // entrou/saiu de uma sala de voz (servidor ou DM): começa/para de contar as horas do jogo aberto
     onVoice(uid) { for (const e of current.values()) if (e.uid === uid) touchVoice(e); },
     onGameHidden(uid, platform, gameId) { const cur = current.get(uid + ':' + platform); if (cur?.game.id === gameId) clear(uid, platform, { why: 'hidden' }); ggForget(); },
+    onGameShown() { ggForget(); }, // voltou a mostrar um jogo: entra de novo nas listas sem esperar
     // amizade criada/desfeita: cada lado passa a ver (ou deixa de ver) o que o outro está jogando, na hora
     onFriendsChanged(a, b) {
       for (const [x, y] of [[a, b], [b, a]]) for (const e of current.values()) if (e.uid === x) dispatch([y], 'ACTIVITY_UPDATE', { user_id: x, platform: e.platform, activity: canSee(y, x, e.platform) ? pub(e) : null });
