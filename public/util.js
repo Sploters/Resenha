@@ -741,4 +741,13 @@ export function skeleton(kind = 'rows', n = 6) {
 export const screenSkeleton = (title) => h('div.sk-screen', h('div#topbar', h('span', title)), h('div.sk-screen-body', skeleton('cards', 6)));
 
 // espera a pessoa parar de digitar (filtros de listas grandes): roda fn só depois de ms sem novas chamadas
+// rola SÓ a caixa até o elemento ('center', 'start' ou 'nearest'). O scrollIntoView rola também todos os pais que podem rolar,
+// inclusive os de overflow escondido (#content, #app, a página): com algo sobrando abaixo do chat, o app inteiro subia
+export function scrollInBox(box, el, block = 'center') {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - b.top, view = box.clientHeight;
+  const d = block === 'start' ? top : block === 'center' ? top - (view - r.height) / 2
+    : top < 0 ? top : r.bottom - b.top > view ? Math.min(top, r.bottom - b.top - view) : 0;
+  if (d) box.scrollTop += d;
+}
 export function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
