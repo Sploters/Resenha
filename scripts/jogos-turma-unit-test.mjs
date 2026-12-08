@@ -26,9 +26,9 @@ const JOIN_IVO = T - 3 * DAY; run("INSERT INTO members(guild_id,user_id,joined_a
 
 // uma partida que terminou em `end`: secs em call, open com o jogo aberto; o resumo diário recebe o tempo em call no dia
 // em que terminou (como o addDaily), menos a partida invisível
-const match = (uid, end, gameId, title, secs, { open = secs, platform = 'pc', priv = false } = {}) => {
+const match = (uid, end, gameId, title, secs, { open = secs, platform = 'pc', priv = false, steam = null } = {}) => {
   run('INSERT INTO activities(id,user_id,platform,kind,game_id,title,data,created_at) VALUES(?,?,?,?,?,?,?,?)', newId(), uid, platform, 'game_start', gameId, title, priv ? '{"priv":1}' : null, end - open * 1000);
-  run('INSERT INTO activities(id,user_id,platform,kind,game_id,title,data,created_at) VALUES(?,?,?,?,?,?,?,?)', newId(), uid, platform, 'game_stop', gameId, title, JSON.stringify({ seconds: secs, open, ...(priv ? { priv: 1 } : {}) }), end);
+  run('INSERT INTO activities(id,user_id,platform,kind,game_id,title,data,created_at) VALUES(?,?,?,?,?,?,?,?)', newId(), uid, platform, 'game_stop', gameId, title, JSON.stringify({ seconds: secs, open, ...(priv ? { priv: 1 } : {}), ...(steam ? { steam } : {}) }), end);
   if (!priv) run(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions) VALUES(?,?,?,?,?,?,1)
     ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call, sessions=sessions+1`, A.dayKey(end), uid, platform, gameId, title, secs);
 };
@@ -60,6 +60,14 @@ match('eva', ago(2), '1091500', 'Nu', H, { platform: 'steam' }); match('fabi', a
 match('ana', ago(2), 'omi.exe', 'Omicron', H); match('hugo', ago(2), 'omi.exe', 'Omicron', H);
 // Antigo: há 40 dias, fora da janela
 match('ana', ago(40), 'velho.exe', 'Velho', H); match('beto', ago(40), 'velho.exe', 'Velho', H);
+// Mesma partida vista pelo app do PC e pela Steam (eva compartilha a Steam): conta uma vez só, o maior por dia
+// Ômega: eva 1 h no PC e a mesma 1 h na Steam, dani 1 h no PC → 3,5 + 3,5 = 7 (somando, eva teria h = 2)
+match('eva', ago(1), 'omega.exe', 'Omega', H, { steam: '777' }); match('eva', ago(1), '777', 'Omega', H, { platform: 'steam' }); match('dani', ago(1), 'omega.exe', 'Omega', H, { steam: '777' });
+// Kapa: gui 10 min no PC e os mesmos 10 min na Steam (vinculada e compartilhando) → não chega aos 20 min
+run("INSERT INTO linked_accounts(user_id,platform,external_id,visibility) VALUES('gui','steam','st-gui','friends')");
+match('gui', ago(1), 'kapa.exe', 'Kapa', 600, { steam: '888' }); match('gui', ago(1), '888', 'Kapa', 600, { platform: 'steam' }); match('ana', ago(1), 'kapa.exe', 'Kapa', H, { steam: '888' });
+// Sigma: o mesmo appid com nomes diferentes (Steam "Sigma: Edition", PC "Sigma"): um jogo só, sem perder as horas → 7
+match('eva', ago(2), '555', 'Sigma: Edition', H, { platform: 'steam' }); match('gui', ago(2), 'sigma.exe', 'Sigma', H, { steam: '555' });
 
 const list = A.guildGames('g1', { limit: 30 }), by = (t) => list.find(x => x.game.title === t);
 const sc = A.guildScores('g1'), pts = (t, u) => sc.find(x => x.game.title === t)?.people.find(p => p.uid === u);
@@ -79,7 +87,10 @@ ok(!by('Eta'), 'jogo escondido por quem jogou não conta (Eta fica com 1 pessoa)
 ok(!by('Nu'), 'conta da Steam que não compartilha a atividade não conta (Nu fica com 1 pessoa)');
 ok(!by('Omicron'), 'quem não é membro não conta (Omicron fica com 1 pessoa)');
 ok(!by('Velho'), 'mais de 30 dias: fora');
-const order = list.map(x => x.game.title);
+ok(by('Omega')?.score === 7 && near(pts('Omega', 'eva')?.h, 1) && pts('Omega', 'eva').dj === 1, 'PC e Steam vendo a mesma partida: conta o maior do dia, não a soma', pts('Omega', 'eva'));
+ok(!pts('Kapa', 'gui') && !by('Kapa'), '10 min no PC e os mesmos 10 min na Steam: não chega aos 20 min', pts('Kapa', 'gui'));
+ok(list.filter(x => /sigma/i.test(x.game.title)).length === 1 && list.find(x => /sigma/i.test(x.game.title))?.score === 7 && near(pts(list.find(x => /sigma/i.test(x.game.title)).game.title, 'eva')?.h, 1), 'mesmo appid com nomes diferentes (Steam e PC): um jogo só, com as horas de todos', list.filter(x => /sigma/i.test(x.game.title)));
+const order = list.map(x => x.game.title).filter(t => !/Omega|Sigma/.test(t));
 ok(JSON.stringify(order) === JSON.stringify(['Mu', 'Beta', 'Alfa', 'Epsilon', 'Pi', 'Rho', 'Xi', 'Gama']), 'ordem pela nota (e desempates)', order);
 ok(by('Mu').hot === false && by('Alfa').hot === false, 'chama só com 3 pessoas na semana (ou jogando agora)');
 ok(A.guildGames('g1').length === 8 && A.guildGames('g1', { limit: 3 }).length === 3, 'limite da lista (8 por padrão)');
