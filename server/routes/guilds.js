@@ -100,6 +100,15 @@ export function mountGuilds(app, d) {
     const games = d.activity.guildGames(req.params.id, { limit: Math.max(1, Math.min(30, Math.round(+req.query.limit) || 8)) });
     res.json({ games, playing: games.reduce((n, x) => n + (x.playing || 0), 0) });
   }));
+  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): top 3 de quem ainda é membro e deixa todo mundo do
+  // servidor ver a atividade (quem desliga sai na hora; o 4º sobe). Com menos de 3 pessoas, vazio: o bloco some
+  app.get('/api/guilds/:id/podium', auth, wrap((req, res) => {
+    const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
+    if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
+    const mem = new Set(ids), open = d.privacy?.openTo || (() => true);
+    const list = d.activity.guildRanking(gid).filter(p => mem.has(p.uid) && open(p.uid, ids));
+    res.json({ podium: list.length >= 3 ? list.slice(0, 3).map((p, i) => ({ user_id: p.uid, place: i + 1, pts: p.pts })) : [], min: 3 });
+  }));
   app.get('/api/guilds/:id/audit', auth, wrap((req, res) => {
     if (!can(req.params.id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
     const rows = req.query.before ? all('SELECT * FROM audit_log WHERE guild_id=? AND id<? AND created_at>=? ORDER BY id DESC LIMIT 100', req.params.id, String(req.query.before), auditSince())

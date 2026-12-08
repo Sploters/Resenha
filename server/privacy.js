@@ -54,6 +54,9 @@ export function createPrivacy({ get, all }) {
     if (p.mode === 'friends') return p.allow.has(viewer) || areFriends(viewer, owner);
     return true;
   }
+  // todos de `uids` (os membros de um servidor) veem a atividade de `owner`? (pódio da turma: mostra o nome; só entra quem
+  // deixa todo mundo ver, sem esconder de alguém de lá)
+  const openTo = (owner, uids) => { const p = cache.get(owner)?.presence; return !p || (p.mode === 'everyone' && !uids.some(u => u !== owner && p.deny.has(u))); };
   // `caller` pode ligar para `target`? Bloqueio é tratado antes, em quem chama.
   function canCall(caller, target) {
     if (caller === target) return true;
@@ -64,7 +67,7 @@ export function createPrivacy({ get, all }) {
     return false;
   }
   return {
-    of, restricted, presenceVisible, canCall, memorySessions,
+    of, restricted, presenceVisible, openTo, canCall, memorySessions,
     set(uid, p) { keep(uid, p); },
   };
 }

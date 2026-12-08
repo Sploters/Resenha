@@ -7,6 +7,9 @@ import { activityOf, playingLine, gameIcon, titleEl, guildGamesPanel } from './a
 import { guildGames } from './rail.js';
 import { $, deferRender } from './gateway.js';
 import { profile, userMenu } from './usermenu.js';
+import { placeOf, medal } from './podium.js';
+// o pódio da turma mudou (chegou ou alguém saiu dele): as insígnias da lista acompanham
+document.addEventListener('rs-podium', (e) => { if (S.view?.kind === 'guild' && S.view.gid === e.detail?.gid) renderMembers(); });
 // ---------- lista de membros ----------
 // lista de membros: seu cartão fixo no topo (cargo + posição na hierarquia), busca, grupos recolhíveis (salvos por servidor)
 const memCol = JSON.parse(localStorage.getItem('lc_memcol') || '{}'); // { gid: { grupo: true (recolhido) | false (aberto) } }
@@ -43,17 +46,17 @@ export function renderMembers() {
   // e a tela antigos, com o chat inteiro). Painel novo (trocou de tela) = cache novo — antes isso vazava ~600 MB/hora.
   if (memRows.gid !== g.id || memRows.box !== box) { memRows.clear(); memRows.gid = g.id; memRows.box = box; }
   const row = (x, offline) => {
-    const { m, u } = x, vc = !offline && inVoice(u.id), act = offline ? null : activityOf(u.id), col = roleColor(g.id, u.id), name = nm(x), own = g.owner_id;
+    const { m, u } = x, vc = !offline && inVoice(u.id), act = offline ? null : activityOf(u.id), col = roleColor(g.id, u.id), name = nm(x), own = g.owner_id, pl = placeOf(g.id, u.id);
     const c = memRows.get(u.id);
-    if (c && c.u === u && c.m === m && c.off === offline && c.vc === vc && c.act === act && c.col === col && c.name === name && c.own === own) return c.el;
-    const el = buildRow(x, offline, vc);
-    memRows.set(u.id, { u, m, off: offline, vc, act, col, name, own, el });
+    if (c && c.u === u && c.m === m && c.off === offline && c.vc === vc && c.act === act && c.col === col && c.name === name && c.own === own && c.pl === pl) return c.el;
+    const el = buildRow(x, offline, vc, pl);
+    memRows.set(u.id, { u, m, off: offline, vc, act, col, name, own, pl, el });
     return el;
   };
-  const buildRow = ({ m, u }, offline, vc) => {
+  const buildRow = ({ m, u }, offline, vc, pl) => {
     return h('div.mem' + (offline ? '.off' : '') + (u.id === S.me.id ? '.me' : ''), { 'data-uid': u.id, onclick: (e) => profile(e.currentTarget, u.id, g.id), oncontextmenu: (e) => userMenu(e, u.id, g.id) },
       avatar(u, 32, { ring: 'var(--bg-sec)' }),
-      h('div', { style: { minWidth: 0, flex: 1 } }, h('div.mn', { style: { color: roleColor(g.id, u.id) || (offline ? '' : 'var(--header)') } }, styleName(h('span.mnn', nm({ m, u })), u.name_style), roleDot(g.id, u.id), g.owner_id === u.id && h('span.crown', { title: 'Dono do servidor', style: { marginLeft: '4px' } }, icon('crown', 12))), activityOf(u.id) && !offline ? h('div.cs.playing', { title: playingLine(activityOf(u.id)) }, gameIcon(activityOf(u.id), 14), 'Jogando ', titleEl(activityOf(u.id), 'b')) : u.custom_status && h('div.cs', u.custom_status)),
+      h('div', { style: { minWidth: 0, flex: 1 } }, h('div.mn', { style: { color: roleColor(g.id, u.id) || (offline ? '' : 'var(--header)') } }, styleName(h('span.mnn', nm({ m, u })), u.name_style), roleDot(g.id, u.id), g.owner_id === u.id && h('span.crown', { title: 'Dono do servidor', style: { marginLeft: '4px' } }, icon('crown', 12)), medal(pl, 14)), activityOf(u.id) && !offline ? h('div.cs.playing', { title: playingLine(activityOf(u.id)) }, gameIcon(activityOf(u.id), 14), 'Jogando ', titleEl(activityOf(u.id), 'b')) : u.custom_status && h('div.cs', u.custom_status)),
       vc && h('span.mem-vc', { title: 'Em chamada: ' + chName(vc) }, icon('voice', 14)));
   };
   const head = (k, name, color, list) => {
