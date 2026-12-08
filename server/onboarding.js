@@ -3,7 +3,9 @@
 //
 // Configuração (uma por servidor, guild_onboarding.data em JSON):
 //   { enabled, intro, rules: [texto], require_rules, channels: [ids recomendados para todos],
-//     questions: [{ id, title, multi, options: [{ id, label, emoji, desc, roles: [ids], channels: [ids] }] }] }
+//     questions: [{ id, title, multi, options: [{ id, label, emoji, desc, roles: [ids], channels: [ids] }] }],
+//     resources: [{ channel_id, title, desc }] }   ← cartões de canais fixos na página, que existe mesmo com a central desligada
+// A página "Boas-vindas" é a entrada de todo servidor; regras, aceite e perguntas só valem com a central ligada.
 // Cargos das opções: só os abaixo do cargo mais alto de quem configura e sem permissão de moderação/administração (a
 // resposta do membro dá o cargo sozinha, então não pode virar porta para permissões). Conferido de novo ao concluir.
 // Regras obrigatórias: até aceitar, o membro não manda mensagem no servidor (server/routes/messages.js → mustAccept);
@@ -17,25 +19,26 @@
 //   PUT  /api/guilds/:id/onboarding            (Gerenciar servidor) a configuração inteira
 //   POST /api/guilds/:id/onboarding/complete   { rules: bool, answers } → dá/tira os cargos das opções escolhidas
 // Evento: GUILD_ONBOARDING_UPDATE { guild_id, onboarding: summary } para os membros quando a configuração muda.
-export const LIMITS = { intro: 1000, rules: 20, rule: 300, questions: 6, options: 12, title: 100, label: 60, desc: 100, emoji: 16, roles: 5, channels: 10 };
+export const LIMITS = { intro: 1000, rules: 20, rule: 300, questions: 6, options: 12, title: 100, label: 60, desc: 100, emoji: 16, roles: 5, channels: 10, resources: 6 };
 
 export function mountOnboarding(app, d) {
-  const { auth, wrap, bad, db, all, get, run, dispatch, guildMemberIds, memberObj, refreshVoicePerms, can, P, rankOf, audit, clean } = d;
+  const { auth, wrap, bad, db, all, get, run, dispatch, guildMemberIds, memberObj, refreshVoicePerms, can, P, rankOf, audit, clean, canAccessChannel, chp, CH } = d;
   db.exec(`CREATE TABLE IF NOT EXISTS guild_onboarding(guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE, data TEXT NOT NULL, updated_at INTEGER);
   CREATE TABLE IF NOT EXISTS member_onboarding(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, rules_at INTEGER, done_at INTEGER, answers TEXT DEFAULT '{}',
     PRIMARY KEY(guild_id, user_id), FOREIGN KEY(guild_id, user_id) REFERENCES members(guild_id, user_id) ON DELETE CASCADE);`);
   // permissões que um cargo dado pela resposta do membro não pode ter
   const DANGER = P.ADMIN | P.MANAGE_GUILD | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.KICK | P.MANAGE_ROLES | P.BAN | P.MODERATE | P.VOICE_MOD | P.VIEW_MSGLOG;
   const cache = new Map(); // guild_id -> config (ou null)
-  const EMPTY = { enabled: false, intro: '', rules: [], require_rules: false, channels: [], questions: [] };
+  const EMPTY = { enabled: false, intro: '', rules: [], require_rules: false, channels: [], questions: [], resources: [] };
   function config(gid) {
     if (cache.has(gid)) return cache.get(gid);
     const r = get('SELECT data, updated_at FROM guild_onboarding WHERE guild_id=?', gid);
     let c = null; if (r) { try { c = { ...EMPTY, ...JSON.parse(r.data), v: r.updated_at || 0 }; } catch { c = null; } }
     cache.set(gid, c); return c;
   }
-  // o que vai no guildFull (todo mundo do servidor): ligado, regras obrigatórias e a versão
-  const summary = (gid) => { const c = config(gid); return c?.enabled ? { enabled: true, require_rules: !!(c.require_rules && c.rules.length), v: c.v } : null; };
+  // o que vai no guildFull (todo mundo do servidor): ligado, regras obrigatórias e a versão. Desligada com configuração salva
+  // também manda a versão: os cartões de recursos da página mudam sem a central ligada e o app precisa saber recarregar
+  const summary = (gid) => { const c = config(gid); return c ? { enabled: !!c.enabled, require_rules: !!(c.enabled && c.require_rules && c.rules.length), v: c.v } : null; };
   const isMember = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
   const meOf = (gid, uid) => { const r = get('SELECT rules_at, done_at, answers FROM member_onboarding WHERE guild_id=? AND user_id=?', gid, uid); let answers = {}; try { answers = JSON.parse(r?.answers || '{}') || {}; } catch { } return { rules_at: r?.rules_at || null, done_at: r?.done_at || null, answers }; };
   const exempt = (gid, uid) => get('SELECT owner_id FROM guilds WHERE id=?', gid)?.owner_id === uid || can(gid, uid, P.MANAGE_GUILD);
@@ -72,13 +75,21 @@ export function mountOnboarding(app, d) {
       return { id: id(q?.id, qIds), title: txt(q?.title, LIMITS.title), multi: q?.multi !== false, options };
     }).filter(q => q.title && q.options.length);
     const rules = (Array.isArray(b.rules) ? b.rules : []).map(r => txt(r, LIMITS.rule)).filter(Boolean).slice(0, LIMITS.rules);
-    return { enabled: !!b.enabled, intro: txt(b.intro, LIMITS.intro), rules, require_rules: !!b.require_rules && rules.length > 0, channels: chList(b.channels), questions };
+    // recursos: canal fixo com título e descrição curta (um canal só uma vez); sem título, a página usa o nome do canal
+    const seen = new Set(), resources = (Array.isArray(b.resources) ? b.resources : []).map(r => ({ channel_id: String(r?.channel_id || ''), title: txt(r?.title, LIMITS.label), desc: txt(r?.desc, LIMITS.desc) }))
+      .filter(r => chans.has(r.channel_id) && !seen.has(r.channel_id) && seen.add(r.channel_id)).slice(0, LIMITS.resources);
+    return { enabled: !!b.enabled, intro: txt(b.intro, LIMITS.intro), rules, require_rules: !!b.require_rules && rules.length > 0, channels: chList(b.channels), questions, resources };
   }
 
   app.get('/api/guilds/:id/onboarding', auth, wrap((req, res) => {
     const gid = req.params.id; if (!isMember(gid, req.uid)) return bad(res, 'Sem permissão', 403);
-    const c = config(gid), { v, ...cfg } = c || EMPTY;
-    res.json({ config: cfg, v: v || 0, me: meOf(gid, req.uid), can_edit: can(gid, req.uid, P.MANAGE_GUILD) });
+    const c = config(gid), { v, ...cfg } = c || EMPTY, canEdit = can(gid, req.uid, P.MANAGE_GUILD);
+    // título e descrição dos recursos são texto do admin: quem não vê o canal não recebe o cartão (quem edita recebe todos,
+    // senão salvar apagaria os que ele não vê)
+    // (sala de voz sem "Conectar" fica escondida da pessoa, como no app: state.js chVisible)
+    const sees = (ch) => canAccessChannel(req.uid, ch) && (ch.type !== 2 || chp.chCan(ch, req.uid, CH.CONNECT));
+    const resources = (cfg.resources || []).filter(r => canEdit || sees(get('SELECT * FROM channels WHERE id=?', r.channel_id)));
+    res.json({ config: { ...cfg, resources }, v: v || 0, me: meOf(gid, req.uid), can_edit: canEdit });
   }));
   app.put('/api/guilds/:id/onboarding', auth, wrap((req, res) => {
     const gid = req.params.id; if (!can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);

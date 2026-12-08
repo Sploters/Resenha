@@ -96,7 +96,9 @@ export function mountGuilds(app, d) {
   // jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite; server/activity.js → guildGames)
   app.get('/api/guilds/:id/games', auth, wrap((req, res) => {
     if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', req.params.id, req.uid)) return bad(res, 'Sem permissão', 403);
-    res.json({ games: d.activity.guildGames(req.params.id) });
+    // ?limit: a página "Boas-vindas" pede mais (mostra 8 e "+N"); playing: quantos jogam agora, somando os jogos da lista
+    const games = d.activity.guildGames(req.params.id, { limit: Math.max(1, Math.min(30, Math.round(+req.query.limit) || 8)) });
+    res.json({ games, playing: games.reduce((n, x) => n + (x.playing || 0), 0) });
   }));
   app.get('/api/guilds/:id/audit', auth, wrap((req, res) => {
     if (!can(req.params.id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
