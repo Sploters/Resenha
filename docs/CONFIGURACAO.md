@@ -62,7 +62,7 @@ público não oficial do Google Tradutor (o texto traduzido sai do servidor). `T
 | `OPENCRITIC_DAILY` | No máximo quantos pedidos por dia ao OpenCritic (padrão 100; o plano grátis é pequeno). Cada jogo fica guardado no banco por 14 dias (3 sem nota), então o mesmo jogo gasta 2 pedidos uma vez só. |
 | `ACH_GAMES` | Quantos jogos mais recentes da biblioteca trazem conquistas (padrão 40). |
 | `ACH_SYNC=0` | Desliga a sincronização de conquistas a cada 24 h. |
-| `GUILD_GAMES_MIN` | Mínimo de pessoas para um jogo aparecer em "Jogam aqui" (padrão 2). |
+| `GUILD_GAMES_MIN` | Mínimo de pessoas (cada uma com 20 min ou mais com o jogo aberto em 30 dias) para um jogo aparecer em "Jogos da turma" e "Jogam aqui" (padrão 2). |
 | `DISCORD_API` | Endereço da API do Discord usado por "Importar estrutura do Discord" (padrão `https://discord.com/api/v10`; os testes apontam para um Discord falso). O link de modelo é público: não precisa de bot nem de chave. |
 | `DISCOVER_OFF=1` | Desliga a aba Descobrir (fontes em [DESCOBRIR.md](DESCOBRIR.md)). |
 

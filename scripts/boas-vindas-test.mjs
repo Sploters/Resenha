@@ -63,7 +63,7 @@ try {
   ok(/Turma/.test(s1.hero) && /Entra quem tem o convite/.test(s1.hero), 'capa: nome e quem pode entrar', s1.hero);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
   ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts), 'coluna: online, membros e "Desde mês de ano"', s1.facts);
-  ok(/Mostrar o que eu jogo/.test(s1.games), 'servidor sem jogos: convite para mostrar o que joga', s1.games);
+  ok(/Mostrar o que eu jogo/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias) e convida a mostrar o que joga', s1.games);
   ok(s1.res.length === 1 && /Comece aqui/.test(s1.res[0]) && /Leia antes de tudo/.test(s1.res[0]), 'recursos: só o canal que o Beto vê, com título e descrição', s1.res);
   ok(!s1.rules && !s1.foot && !s1.opts, 'central desligada: sem regras, aceite nem perguntas', s1);
   ok(/Geral/.test(s1.call) && /ana/.test(s1.call) && !/Sala VIP/.test(s1.call), 'em call agora: a sala Geral com a Ana (a Sala VIP trancada não aparece)', s1.call);
