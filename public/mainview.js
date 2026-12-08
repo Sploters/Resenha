@@ -215,7 +215,7 @@ function toggleVcChat() {
 function stickToBottom(box) {
   let userAt = 0;
   box.stick = true;
-  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(ev, () => (userAt = Date.now()), { passive: true });
+  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(ev, () => (userAt = box.userAt = Date.now()), { passive: true }); // box.userAt: a tarja de não lidas também usa (chat.js resumeBar)
   box.addEventListener('scroll', () => { if (Date.now() - userAt < 1500) box.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; });
   const fix = () => { if (box.stick) box.scrollTop = box.scrollHeight; };
   box.addEventListener('load', fix, true); box.addEventListener('loadedmetadata', fix, true);

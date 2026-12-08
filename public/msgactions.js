@@ -154,9 +154,14 @@ export async function jumpTo(mid) {
   let el = document.querySelector(`[data-mid="${mid}"]`);
   if (!el) {
     const cid = S.view.cid; // a resposta pode chegar depois de trocar de canal: não guarda as mensagens no canal errado
+    const newest = detached.has(cid) ? null : S.messages.get(cid)?.at(-1)?.id; // a lista antes do pulo ia até o presente
     const list = await tryApi('GET', `/channels/${cid}/messages?around=${mid}`); if (!list || S.view.cid !== cid) return;
     list.forEach(m => mergeUser(m.author));
-    S.messages.set(cid, list); S.loaded.set(cid, false); renderMessages(false); el = document.querySelector(`[data-mid="${mid}"]`);
+    // o trecho em volta não chega até a mais nova: fica "vendo mensagens antigas" (as novas vêm ao rolar até o fim ou pelo
+    // botão). Antes a lista parava ali e as que chegavam ao vivo entravam coladas, com um buraco no meio.
+    const gap = newest && !list.some(m => m.id === newest);
+    S.messages.set(cid, list); S.loaded.set(cid, false); if (gap) detached.add(cid); renderMessages(false); el = document.querySelector(`[data-mid="${mid}"]`);
+    if (gap) detachedBar(cid, 'Você está vendo mensagens antigas');
   }
   if (el) { $('#msgs').stick = false; el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000); }
 }
@@ -170,9 +175,17 @@ export async function jumpToTop() {
     detached.add(cid); detachedBar(cid, 'Você está vendo o início do canal');
   }
 }
+// "Ir para o presente": com as mais novas descartadas (detached) recarrega o fim; com tudo carregado (só rolou para cima,
+// chat.js farBar) desce até o fim
 export function detachedBar(cid, text) {
   if ($('#detached-bar')) return;
-  $('#chat')?.append(h('div#detached-bar', h('span', text), h('button.btn', { onclick: () => { $('#detached-bar')?.remove(); loadChannel(cid); } }, 'Ir para o presente')));
+  const toPresent = () => {
+    $('#detached-bar')?.remove(); $('#resume-bar')?.remove(); // chegou ao fim: passou pelas novas
+    if (detached.has(cid) || S.view.cid !== cid) return loadChannel(cid);
+    const box = $('#msgs'); if (box) { box.stick = true; box.scrollTop = box.scrollHeight; }
+  };
+  $('#chat')?.append(h('div#detached-bar', h('span', text), h('button.btn', { onclick: toPresent }, 'Ir para o presente')));
+  $('#totop-btn')?.classList.add('hidden'); // com a barra na tela, o botão "primeira mensagem" sai (composer.js), já nesta rolagem
 }
 export function mentionAvatar(u) {
   return u.avatar ? h('img.mav', { src: imgUrl(u.avatar, 20, true), alt: '', loading: 'lazy' }) : h('span.mav.mini', { style: { background: u.color || '#5865f2' } }, (u.display_name || u.username || '?')[0].toUpperCase());
