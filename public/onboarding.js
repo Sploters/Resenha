@@ -79,7 +79,7 @@ export function renderWelcome(main, gid) {
   const g = guild(gid), root = h('div#onbview');
   main.replaceChildren(root);
   const top = h('div#topbar', h('span.hash', icon('sparkle', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
-  let st = fresh(gid), picks = null, accepted = false, busy = false, done = null;
+  let st = fresh(gid), picks = null, accepted = false, busy = false, done = null, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
   const hub = { games: null, playing: 0, row: null, event: null, clip: null };
   // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
@@ -124,11 +124,21 @@ export function renderWelcome(main, gid) {
     // central ligada: apresentação, regras (com o aceite) e perguntas
     const steps = [];
     if (on && c.intro) steps.push(h('section.onb-sec', h('p.onb-intro', c.intro)));
-    if (on && c.rules.length) steps.push(h('section#onb-rules.onb-sec', { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
+    // regras: quem ainda não aceitou vê todas, com o aceite. Quem já aceitou (rules_at, guardado no servidor: vale depois de
+    // recarregar e em outro aparelho) vê um cartão compacto no topo, que abre para reler, sem pedir o aceite de novo
+    const ruleList = (id) => h('ol.onb-rules', id ? { id } : null, c.rules.map((r, i) => h('li.onb-rule', h('span.onb-n', { 'aria-hidden': 'true' }, String(i + 1)), h('span', r))));
+    if (on && c.rules.length && !me.rules_at) steps.push(h('section#onb-rules.onb-sec', { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
       h('div.onb-sech', h('h2#onb-rules-h', 'Regras'), needRules && h('span.onb-tag', 'Obrigatório')),
-      h('ol.onb-rules', c.rules.map((r, i) => h('li.onb-rule', h('span.onb-n', { 'aria-hidden': 'true' }, String(i + 1)), h('span', r)))),
-      h('label.onb-accept' + (rulesOk ? '.on' : ''), h('input', { type: 'checkbox', 'data-k': 'accept', checked: rulesOk, disabled: !!me.rules_at, onchange: (e) => { accepted = e.target.checked; draw(); } }),
-        h('span', me.rules_at ? `Você aceitou as regras em ${new Date(me.rules_at).toLocaleDateString('pt-BR')}` : 'Li e aceito as regras'))));
+      ruleList(),
+      h('label.onb-accept' + (rulesOk ? '.on' : ''), h('input', { type: 'checkbox', 'data-k': 'accept', checked: rulesOk, onchange: (e) => { accepted = e.target.checked; draw(); } }),
+        h('span', 'Li e aceito as regras'))));
+    const rulesMini = on && c.rules.length > 0 && !!me.rules_at && h('section#onb-rules.onb-sec.onb-rules-mini' + (rulesOpen ? '.open' : ''), { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
+      h('div.onb-mini-head', h('span.onb-res-ic', icon('shield', 20)),
+        h('span.onb-mini-t', h('h2#onb-rules-h', 'Regras'), h('small', `${people(c.rules.length, 'regra', 'regras')} · você aceitou em ${new Date(me.rules_at).toLocaleDateString('pt-BR')}`)),
+        h('button.btn.sm.grey', { type: 'button', 'data-k': 'rules-toggle', 'aria-expanded': String(rulesOpen), 'aria-controls': 'onb-rules-list', onclick: () => { rulesOpen = !rulesOpen; draw(); } }, rulesOpen ? 'Fechar' : 'Reler as regras')),
+      rulesOpen && ruleList('onb-rules-list'));
+    // topo da página para quem já aceitou: o cartão compacto e, ao lado, o espaço do pódio (vazio por enquanto: some)
+    const topRow = rulesMini && h('div.onb-toprow', rulesMini, h('div.onb-podium-slot', { 'data-slot': 'podium' }));
     if (on) for (const q of c.questions) steps.push(h('section.onb-sec',
       h('div.onb-sech', h('h2', q.title), h('small', q.multi ? 'Escolha quantas quiser' : 'Escolha uma')),
       h('div.onb-opts', { role: 'group', 'aria-label': q.title }, q.options.map(o => {
@@ -142,7 +152,14 @@ export function renderWelcome(main, gid) {
 
     // recursos: "Regras" (central ligada) e os canais fixos escolhidos no editor, com título e descrição curta
     const cards = [];
-    if (on && c.rules.length) cards.push(h('button.onb-res', { type: 'button', 'data-k': 'res:rules', onclick: () => { const s = root.querySelector('#onb-rules'); s?.scrollIntoView({ block: 'start' }); s?.focus({ preventScroll: true }); } },
+    // "Regras": leva até elas (e abre o cartão compacto). Rola só a página de boas-vindas: o scrollIntoView rolava também o app
+    const toRules = () => {
+      if (me.rules_at && !rulesOpen) { rulesOpen = true; draw(); }
+      const s = root.querySelector('#onb-rules'), cb = root.querySelector('.cbody'); if (!s) return;
+      if (cb) cb.scrollTop += s.getBoundingClientRect().top - cb.getBoundingClientRect().top - 12;
+      s.focus({ preventScroll: true });
+    };
+    if (on && c.rules.length) cards.push(h('button.onb-res', { type: 'button', 'data-k': 'res:rules', onclick: toRules },
       h('span.onb-res-ic', icon('shield', 20)), h('span.onb-res-t', h('b', 'Regras'), h('small', people(c.rules.length, 'regra', 'regras') + (needRules && !me.rules_at ? ' · aceite para conversar' : '')))));
     for (const r of c.resources || []) {
       const ch = vis(r.channel_id); if (!ch) continue;
@@ -200,7 +217,7 @@ export function renderWelcome(main, gid) {
     // redesenhar não pode levar a página para o topo (marcar o aceite das regras ou uma opção pulava a tela) nem tirar o foco
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
     keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub', adminBar, hero, doneCard,
-      h('div.onb-grid', h('div.onb-main', ...steps, resSec, callSec, evSec, clipSec, foot), side)))));
+      h('div.onb-grid', h('div.onb-main', topRow, ...steps, resSec, callSec, evSec, clipSec, foot), side)))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
   };
   draw();
