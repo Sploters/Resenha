@@ -3541,3 +3541,22 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 @media (max-width: 420px) { .pub-row { flex-wrap: wrap; } .pub-acts { flex-direction: row; width: 100%; justify-content: space-between; align-items: center; } }
 .pub-reports { margin: 12px 0 18px; } .pub-reports h3 { margin: 0 0 8px; font-size: 16px; } .pub-replist { display: flex; flex-direction: column; gap: 8px; }
 .pub-reprow { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px; border-radius: 10px; background: var(--bg-sec); } .pub-reprow p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; } .pub-reprow small { color: var(--text-muted); } .pub-reprow.done { opacity: .6; }
+
+/* Modelos do Resenha (public/templates.js) */
+.tpl-card { display: flex; flex-direction: column; gap: 10px; }
+.tpl-linkrow { display: flex; gap: 8px; align-items: center; }
+.tpl-linkrow .tpl-link { flex: 1; min-width: 0; font-family: var(--font-code, monospace); font-size: 13px; }
+.tpl-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--text-muted); font-size: 13px; }
+.tpl-sync { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--green) 12%, transparent); color: var(--text); font-size: 13.5px; }
+.tpl-sync.dirty { background: color-mix(in srgb, var(--yellow, #f0b232) 16%, transparent); }
+.tpl-sync svg { flex: none; margin-top: 2px; }
+.tpl-prev { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.tpl-desc { margin: 0; color: var(--text); }
+.tpl-tree { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; padding: 8px 10px; border-radius: 8px; background: var(--bg-tert); }
+.tpl-cat { display: flex; flex-direction: column; gap: 2px; }
+.tpl-cat > b { font-size: 12px; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); margin-top: 4px; }
+.tpl-ch { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 14px; min-width: 0; }
+.tpl-ch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-roles { display: flex; flex-direction: column; gap: 6px; }
+.tpl-roles .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tpl-t { margin: 12px 0 4px; color: var(--header); }

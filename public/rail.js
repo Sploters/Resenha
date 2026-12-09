@@ -168,6 +168,7 @@ export function addServerModal() {
   function choose() {
     body.replaceChildren(
       card('plus', 'Criar o meu servidor', 'Um espaço novo para você e sua turma. Depois é só convidar.', create, '.create'),
+      card('copy', 'Criar a partir de um modelo', 'Alguém te mandou um link de modelo? Cria um servidor com a mesma estrutura.', fromTemplate),
       card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join),
       card('search', 'Explorar servidores públicos', 'Procure por nome ou assunto e entre direto.', explore, '.explore'));
   }
@@ -182,6 +183,11 @@ export function addServerModal() {
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); if (!name.value.trim()) return name.focus(); go2.disabled = true; const r = await tryApi('POST', '/guilds', { name: name.value.trim() }); if (!r) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); setTimeout(() => go(r.id), 100); } },
       h('label.f', 'Nome do servidor', name, h('small.addsrv-hint', 'Dá para mudar depois. Ex.: "Turma do CS", "Família", "Galera da facul".')), go2));
     name.focus(); name.select();
+  }
+  // modelo do Resenha (public/templates.js): só a estrutura (cargos, canais e permissões)
+  function fromTemplate() {
+    body.replaceChildren(back(), h('div.addsrv-step', 'Carregando…'));
+    import('./templates.js').then(m => { if (body.isConnected) m.templateStep(body, back, () => dlg.close()); });
   }
   function join() {
     const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', enterkeyhint: 'go' });

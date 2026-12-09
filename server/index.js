@@ -84,6 +84,7 @@ import { mountAccount } from './routes/account.js';
 import { mountGuilds } from './routes/guilds.js';
 import { mountChannels } from './routes/channels.js';
 import { mountDiscordImport } from './discordimport.js';
+import { mountTemplates } from './templates.js';
 import { mountInvites } from './routes/invites.js';
 import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
@@ -645,6 +646,7 @@ const { deleteAccount } = mountAccount(app, { ...core, cleanPos, cleanNameStyle,
 mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, modStopStream, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
 mountChannels(app, { ...core, get forum() { return forum; }, get intents() { return intents; } }); // canais e permissões (server/routes/channels.js)
 mountDiscordImport(app, core); // estrutura de um servidor do Discord por link de modelo (server/discordimport.js)
+mountTemplates(app, { ...core, guildFull }); // modelos do Resenha: link com a estrutura do servidor (server/templates.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)
 const prefsOfUser = (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}') || {}; } catch { return {}; } };
 const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl() });

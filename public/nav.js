@@ -62,6 +62,9 @@ export function applyRoute(first) {
   const dropNav = () => { if (!mobile?.ownsNav()) $('#app').classList.remove('nav-open'); }; // celular: quem abre e fecha a lista é o mobile.js
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
+  // link de modelo do Resenha (#/modelo/<código>, public/templates.js): abre a prévia por cima da tela de antes
+  const tplCode = /^#\/modelo\/([A-Za-z0-9]{12})$/.exec(location.hash)?.[1];
+  if (tplCode) { history.replaceState(history.state, '', routeBack); import('./templates.js').then(m => m.openTemplate(tplCode)); if (!first && S.view.gid) return; }
   // o estado da entrada fica (no celular ele diz que a entrada é de uma tela empilhada, backclose.js)
   if (clipId) { history.replaceState(history.state, '', routeBack); clipsMod.call('openClip', clipId); if (!first && S.view.gid) return; }
   // link de mensagem (#/servidor/canal/mensagem, "Copiar link da mensagem"): abre o canal e rola até ela
