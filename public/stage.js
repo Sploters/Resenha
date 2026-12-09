@@ -38,6 +38,7 @@ import { sheet } from './sheet.js';
 import { backCloses } from './backclose.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
+import { needsRules, rulesModal } from './onboarding.js';
 const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
 const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 // =============== Voz: palco ===============
@@ -319,6 +320,14 @@ let speakStale = false;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && speakStale && voice) { speakStale = false; renderVoiceUI(true); } });
 // Configurações → Clipes mudou algo que exige recomeçar a gravação (duração, placa de vídeo, ligar/desligar)
 document.addEventListener('voice-rerender', () => { if (voice?.active) renderVoiceUI(); });
+// regras obrigatórias ainda não aceitas: barra fixa embaixo da sala, com "Ler e aceitar as regras" (onboarding.js)
+function rulesBar(stage, gid) {
+  const host = stage.parentElement; if (!host) return;
+  const need = !!gid && needsRules(gid), old = host.querySelector(':scope > .rules-vbar');
+  if (!need) return void old?.remove();
+  if (!old) host.append(h('div.rules-vbar', { role: 'status' }, icon('shield', 18), h('span', 'Aceite as regras do servidor para entrar na sala e participar.'),
+    h('button.btn.sm', { type: 'button', 'data-k': 'rules-open', onclick: () => rulesModal(gid) }, 'Ler e aceitar as regras')));
+}
 export function renderVoiceUI(speakOnly) {
   if (!voice?.active || voice.screen) hideGameOffer();
   if (speakOnly) {
@@ -338,6 +347,7 @@ export function renderVoiceUI(speakOnly) {
   const stage = $('#stage'); if (!stage) return syncWatching(null);
   const ch = channelById(S.view.cid); if (!ch || ![1, 2].includes(ch.type)) return syncWatching(null);
   const dm = ch.type === 1, gid = ch.guild_id;
+  rulesBar(stage, gid);
   const members = roomVoice(ch.id);
   const inRoom = voice.channelId === ch.id;
   const tiles = [], live = new Set();
