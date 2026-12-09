@@ -1,5 +1,5 @@
 // Página "Boas-vindas" do servidor (server/onboarding.js): a entrada de todo servidor, ligada ou não a central. Capa (banner,
-// ícone, nome, quem pode entrar e "Convidar"), coluna com online/membros/desde quando/jogos da turma
+// ícone, nome e "Convidar"), coluna com online/membros/desde quando/jogos da turma
 // e o que está rolando (call, ao vivo; próximo evento; clipe da semana).
 // Com a central ligada, também a apresentação, as regras para aceitar e as perguntas de interesse que dão cargos e canais
 // recomendados. Mais a linha "Boas-vindas" no topo da lista de canais, o aviso no campo de mensagem enquanto as regras
@@ -66,8 +66,6 @@ export function onbRow(g) {
 // "Desde mês/ano": o id do servidor carrega a hora em que ele foi criado (server/db.js newId = ms × 1000 + sequência)
 const createdAt = (id) => { try { return Number(BigInt(id) / 1000n); } catch { return 0; } };
 const sinceText = (id) => { const t = createdAt(id); return t > 1e12 ? new Date(t).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : ''; };
-// quem pode entrar (Configurações do servidor › Convites: "Amigos dos membros podem pedir para entrar")
-const joinText = (g) => g.join_requests !== 0 ? 'Entra quem tem o convite · amigos dos membros podem pedir para entrar' : 'Entra só quem tem o convite';
 const people = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const names = (ids) => { const l = ids.map(id => (id === S.me?.id ? 'você' : user(id).display_name)); return l.length <= 3 ? l.join(', ').replace(/, ([^,]*)$/, ' e $1') : `${l.slice(0, 2).join(', ')} e mais ${l.length - 2}`; };
 // teclado: redesenhar troca os botões; o foco volta para o que tem a mesma chave (data-k)
@@ -80,7 +78,30 @@ export function renderWelcome(main, gid) {
   const g = guild(gid), root = h('div#onbview');
   main.replaceChildren(root);
   const top = h('div#topbar', h('span.hash', icon('home', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
-  let st = fresh(gid), picks = null, accepted = false, busy = false, done = null, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
+  let st = fresh(gid), picks = null, accepted = false, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
+  // sem botão "Concluir" (pedido do usuário): marcar "Li e aceito as regras" e cada opção escolhida já salvam, pela mesma
+  // chamada de antes (POST …/onboarding/complete: aceite, respostas e cargos; conta como concluída e a página não reabre
+  // sozinha). Com regras obrigatórias ainda não aceitas o servidor recusa: as escolhas ficam aqui e vão junto com o aceite.
+  // Um pedido por vez; o que mudar enquanto um está indo sai logo depois, com as escolhas mais novas
+  let saving = false, again = false, seen = false; // seen: a página já foi vista (salva sozinha uma vez só, sem repetir se falhar)
+  const save = async () => {
+    const c = st?.config; if (!c?.enabled) return;
+    if (c.require_rules && c.rules.length && !st.me?.rules_at && !accepted) return;
+    if (saving) { again = true; return; }
+    saving = true;
+    try {
+      do {
+        again = false;
+        const answers = Object.fromEntries(Object.entries(picks || {}).map(([k, v]) => [k, [...v]]));
+        const r = await tryApi('POST', `/guilds/${gid}/onboarding/complete`, { rules: !!st.me?.rules_at || accepted, answers });
+        if (!r) break;
+        st = { ...st, me: r.me }; ST.set(gid, st); document.querySelector('#side-list .onb-row')?.classList.remove('pending');
+        const got = (r.added || []).map(id => g.roles.find(x => x.id === id)?.name).filter(Boolean);
+        if (got.length) toast((got.length === 1 ? 'Você ganhou o cargo ' : 'Você ganhou os cargos ') + got.join(', '));
+      } while (again);
+    } finally { saving = false; }
+    draw();
+  };
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
   const hub = { pop: undefined, card: null, event: null, clip: null, podium: null };
   // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
@@ -115,7 +136,7 @@ export function renderWelcome(main, gid) {
     const recs = on ? recIds.map(vis).filter(Boolean) : [];
     const members = g.members?.size || 0, online = g.members ? [...g.members.keys()].filter(u => { const s = user(u)?.status; return s && s !== 'offline' && s !== 'invisible'; }).length : 0;
 
-    // capa: banner, ícone, nome, quem pode entrar, "Convidar" (só para quem pode convidar) e, embaixo, numa linha compacta,
+    // capa: banner, ícone, nome, "Convidar" (só para quem pode convidar) e, embaixo, numa linha compacta,
     // online, membros e desde quando
     const since = sinceText(gid);
     const facts = h('ul.onb-facts', { 'aria-label': 'Sobre o servidor' },
@@ -125,7 +146,7 @@ export function renderWelcome(main, gid) {
     const hero = h('header.onb-hero' + (g.banner ? '.has-banner' : ''), g.banner && { style: { backgroundImage: `url("${String(imgUrl(g.banner, 960)).replace(/["\\\n]/g, encodeURIComponent)}")` } },
       h('div.onb-hero-in',
         h('div.onb-gicon', g.icon ? h('img', { src: imgUrl(g.icon, 96), alt: '' }) : g.name.split(/\s+/).map(w => w[0]).join('').slice(0, 3)),
-        h('div.onb-hero-t', h('small', 'Boas-vindas a'), h('h1', g.name), h('p.onb-join', icon('invite', 14), joinText(g)), facts),
+        h('div.onb-hero-t', h('small', 'Boas-vindas a'), h('h1', g.name), facts),
         canInvite(g) && h('button.btn.onb-invite', { type: 'button', 'data-k': 'invite', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')));
 
     // central ligada: apresentação, regras (com o aceite) e perguntas
@@ -134,12 +155,13 @@ export function renderWelcome(main, gid) {
     // regras: quem ainda não aceitou vê todas, com o aceite. Quem já aceitou (rules_at, guardado no servidor: vale depois de
     // recarregar e em outro aparelho) vê um cartão compacto, que abre para reler, sem pedir o aceite de novo. Os dois ficam logo abaixo da apresentação
     const ruleList = (id) => h('ol.onb-rules', id ? { id } : null, c.rules.map((r, i) => h('li.onb-rule', h('span.onb-n', { 'aria-hidden': 'true' }, String(i + 1)), h('span', r))));
-    if (on && c.rules.length && !me.rules_at) steps.push(h('section#onb-rules.onb-sec', { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
+    // quem aceitou agora, nesta página, continua vendo a lista (marcada): virar o cartão compacto logo depois de salvar pularia a tela
+    if (on && c.rules.length && (!me.rules_at || accepted)) steps.push(h('section#onb-rules.onb-sec', { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
       h('div.onb-sech', h('h2#onb-rules-h', 'Regras'), needRules && h('span.onb-tag', 'Obrigatório')),
       ruleList(),
-      h('label.onb-accept' + (rulesOk ? '.on' : ''), h('input', { type: 'checkbox', 'data-k': 'accept', checked: rulesOk, onchange: (e) => { accepted = e.target.checked; draw(); } }),
+      h('label.onb-accept' + (rulesOk ? '.on' : ''), h('input', { type: 'checkbox', 'data-k': 'accept', checked: rulesOk, disabled: !!me.rules_at, onchange: (e) => { accepted = e.target.checked; draw(); if (accepted) save(); } }),
         h('span', 'Li e aceito as regras'))));
-    const rulesMini = on && c.rules.length > 0 && !!me.rules_at && h('section#onb-rules.onb-sec.onb-rules-mini' + (rulesOpen ? '.open' : ''), { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
+    const rulesMini = on && c.rules.length > 0 && !!me.rules_at && !accepted && h('section#onb-rules.onb-sec.onb-rules-mini' + (rulesOpen ? '.open' : ''), { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
       h('div.onb-mini-head', h('span.onb-res-ic', icon('shield', 20)),
         h('span.onb-mini-t', h('h2#onb-rules-h', 'Regras'), h('small', `${people(c.rules.length, 'regra', 'regras')} · você aceitou em ${new Date(me.rules_at).toLocaleDateString('pt-BR')}`)),
         h('button.btn.sm.grey', { type: 'button', 'data-k': 'rules-toggle', 'aria-expanded': String(rulesOpen), 'aria-controls': 'onb-rules-list', onclick: () => { rulesOpen = !rulesOpen; draw(); } }, rulesOpen ? 'Fechar' : 'Reler as regras')),
@@ -152,7 +174,7 @@ export function renderWelcome(main, gid) {
       h('div.onb-sech', h('h2', q.title), h('small', q.multi ? 'Escolha quantas quiser' : 'Escolha uma')),
       h('div.onb-opts', { role: 'group', 'aria-label': q.title }, q.options.map(o => {
         const sel = picks[q.id].has(o.id);
-        return h('button.onb-opt' + (sel ? '.on' : ''), { type: 'button', 'data-k': `opt:${q.id}:${o.id}`, 'aria-pressed': String(sel), onclick: () => { const s = picks[q.id]; if (sel) s.delete(o.id); else { if (!q.multi) s.clear(); s.add(o.id); } draw(); } },
+        return h('button.onb-opt' + (sel ? '.on' : ''), { type: 'button', 'data-k': `opt:${q.id}:${o.id}`, 'aria-pressed': String(sel), onclick: () => { const s = picks[q.id]; if (sel) s.delete(o.id); else { if (!q.multi) s.clear(); s.add(o.id); } draw(); save(); } },
           o.emoji && h('span.onb-emo', { 'aria-hidden': 'true' }, o.emoji), h('span.onb-ot', h('b', o.label), o.desc && h('small', o.desc)), h('span.onb-check', { 'aria-hidden': 'true' }, icon('check', 14)));
       }))));
     if (recs.length) steps.push(h('section.onb-sec',
@@ -178,32 +200,17 @@ export function renderWelcome(main, gid) {
       : h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos populares')), h('p.onb-muted', hub.pop === null ? 'Não deu para carregar os jogos.' : 'Carregando…'));
     const side = h('aside.onb-side', { 'aria-label': 'Jogos do servidor' }, gamesSec);
 
-    const finish = async () => {
-      if (busy) return; busy = true; draw();
-      const answers = Object.fromEntries(Object.entries(picks).map(([k, s]) => [k, [...s]]));
-      const r = await tryApi('POST', `/guilds/${gid}/onboarding/complete`, { rules: rulesOk, answers });
-      busy = false;
-      if (r) { st = { ...st, me: r.me }; ST.set(gid, st); done = r; document.querySelector('#side-list .onb-row')?.classList.remove('pending'); }
-      draw(); root.querySelector('.cbody')?.scrollTo({ top: 0 });
-    };
-    const foot = on && h('div.onb-foot',
-      h('span.onb-foot-t', needRules && !rulesOk ? 'Aceite as regras para concluir' : me.done_at ? 'Mudou de ideia? Salve as novas escolhas.' : 'Tudo certo? É só concluir.'),
-      !me.done_at && !needRules && h('button.btn.link', { type: 'button', 'data-k': 'later', onclick: () => go(gid) }, 'Agora não'),
-      h('button.btn.onb-finish', { type: 'button', 'data-k': 'finish', disabled: busy || (needRules && !rulesOk), onclick: finish }, busy ? 'Salvando…' : me.done_at ? 'Salvar escolhas' : 'Concluir'));
     const adminBar = st.can_edit && h('div.onb-admin', icon('eye', 16),
       h('span', on ? 'Você está vendo como um membro novo vê.' : 'A central está desligada: a página mostra a capa e o que está rolando, sem apresentação, regras e perguntas.'),
       h('button.btn.sm.grey', { type: 'button', 'data-k': 'edit', onclick: () => editHere(gid) }, on ? 'Editar' : 'Configurar'));
-    const doneCard = done && (() => {
-      const roles = (done.added || []).map(id => g.roles.find(r => r.id === id)).filter(Boolean);
-      return h('div.onb-done', { role: 'status' }, h('div.onb-done-ic', icon('check', 28)), h('div', h('b', 'Tudo pronto!'),
-        h('p', roles.length ? 'Você ganhou: ' : 'Suas escolhas foram salvas.', roles.map(r => h('span.onb-role', h('i', { style: { background: r.color || 'var(--text-muted)' } }), r.name))),
-        h('div.onb-done-acts', recs[0] && h('button.btn', { type: 'button', onclick: () => go(gid, recs[0].id) }, `Ir para ${chName(recs[0])}`), h('button.btn.grey', { type: 'button', onclick: () => go(gid) }, 'Ver o servidor'))));
-    })();
     // redesenhar não pode levar a página para o topo (marcar o aceite das regras ou uma opção pulava a tela) nem tirar o foco
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
-    keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub', adminBar, hero, doneCard,
-      h('div.onb-grid', h('div.onb-main', topRow, ...steps, callSec, evSec, clipSec, foot), side)))));
+    keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub', adminBar, hero,
+      h('div.onb-grid', h('div.onb-main', topRow, ...steps, callSec, evSec, clipSec), side)))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
+    // sem perguntas e sem regras obrigatórias para aceitar não há o que escolher: ver a página já conta como concluída
+    // (antes era o "Concluir"), senão ela reabriria sozinha a cada sessão
+    if (on && !me.done_at && !needRules && !c.questions.length && !seen) { seen = true; save(); }
   };
   draw();
   if (!st) loadOnb(gid, true).then(r => { st = r; draw(); });
