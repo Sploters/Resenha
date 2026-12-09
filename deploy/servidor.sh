@@ -54,6 +54,8 @@ hash_voz() {
   H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
   # o endereço oficial também é variável do container: passar a ter (ou mudar de) domínio troca o container
   D=$(dominio_oficial); [ -n "$D" ] && H=$(echo "$H oficial=$D" | sha1sum | cut -c1-40)
+  # chaves do IGDB (~/resenha-igdb.env, capas de jogos): também só valem com o container novo
+  [ -f "$HOME/resenha-igdb.env" ] && H=$(echo "$H igdb=$(sha1sum < "$HOME/resenha-igdb.env")" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o resto do servidor (o app reinicia sozinho dentro do container)
@@ -115,6 +117,9 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   COOKIES=; [ -f "$HOME/resenha-data/cookies.txt" ] && COOKIES='-e YTDLP_COOKIES=/data/cookies.txt'
   STEAM=; [ -f "$HOME/resenha-steam.env" ] && STEAM="--env-file $HOME/resenha-steam.env"
   VOZ=; [ -f "$HOME/resenha-voz.env" ] && VOZ="--env-file $HOME/resenha-voz.env" # TURN etc. (docs/TURN.md)
+  # capas de jogos fora da Steam (server/gameart.js): ~/resenha-igdb.env com TWITCH_CLIENT_ID=… e TWITCH_CLIENT_SECRET=… do app
+  # criado em dev.twitch.tv/console (a mesma chave vale para o IGDB). Fora do repositório; chmod 600
+  IGDB=; [ -f "$HOME/resenha-igdb.env" ] && IGDB="--env-file $HOME/resenha-igdb.env"
   # porta interna do túnel: só na rede resenha-tunel (sem -p, não fica aberta no servidor nem na VPN)
   TUN=; if [ "$TUNEL" != 0 ]; then TUN="-e TUNNEL_PORT=$TUNEL_PORTA"; docker network inspect resenha-tunel >/dev/null 2>&1 || docker network create resenha-tunel >/dev/null; fi
   PUB=; D=$(dominio_oficial); [ -n "$D" ] && PUB="-e PUBLIC_URL=https://$D" && echo "Endereço oficial dos links: https://$D"
@@ -149,7 +154,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   if [ "$VPN_IP" != 0 ]; then
     docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \

@@ -76,6 +76,8 @@ export const KNOWN_GAMES = [
 // é o do anticheat/Java e o nome da janela pode ser um aviso ("GPU drivers are out of date"), então não servem.
 export const WRAPPER_EXE = /^(start_protected_game|easyanticheat(_eos)?(_setup)?|eac_?launcher|eaclauncher|battleye(launcher)?|beservice(_x64)?|.+_be|.+_eac|javaw?)$/i;
 
+// nome -> chave para comparar ("VALORANT™" = "valorant"); o servidor usa a mesma em server/gameart.js
+export const normTitle = (t) => norm(t);
 const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, '');
 // game = { id, title, steam?, known? } -> entrada do catálogo ou null
 export function knownGame(game) {
