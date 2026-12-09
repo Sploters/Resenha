@@ -421,7 +421,7 @@ export function onEvent(t, d) {
     }
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
-    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); break;
+    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
       const g = S.guilds.get(d.id);

@@ -124,6 +124,9 @@ export function renderWelcome(main, gid) {
     const slot = root.querySelector('.onb-callslot'); if (slot) keepFocus(slot, () => slot.replaceChildren(...[callBlock()].filter(Boolean)));
   };
   document.addEventListener('rs-voice-moved', onVoice);
+  // o servidor mudou (banner, ícone, nome; gateway.js GUILD_UPDATE): a capa aberta acompanha, sem sair e voltar
+  const onGuild = (e) => { if (!root.isConnected) return document.removeEventListener('rs-guild-updated', onGuild); if (e.detail?.id === gid) draw(); };
+  document.addEventListener('rs-guild-updated', onGuild);
   const draw = () => {
     if (!root.isConnected) return;
     if (!st || !g) { root.replaceChildren(top, h('div.cbody', h('div.onb', h('p.onb-muted', 'Carregando…')))); return; }
@@ -148,6 +151,8 @@ export function renderWelcome(main, gid) {
         h('div.onb-gicon', g.icon ? h('img', { src: imgUrl(g.icon, 96), alt: '' }) : g.name.split(/\s+/).map(w => w[0]).join('').slice(0, 3)),
         h('div.onb-hero-t', h('small', 'Boas-vindas a'), h('h1', g.name), facts),
         canInvite(g) && h('button.btn.onb-invite', { type: 'button', 'data-k': 'invite', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')));
+    // banner que não abre (arquivo sumido ou que não é imagem): volta a capa padrão em vez de um fundo quebrado
+    if (g.banner) { const probe = new Image(); probe.onerror = () => { hero.classList.remove('has-banner'); hero.style.backgroundImage = ''; }; probe.src = imgUrl(g.banner, 960); }
 
     // central ligada: apresentação, regras (com o aceite) e perguntas
     const steps = [];

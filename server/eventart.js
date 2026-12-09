@@ -94,7 +94,7 @@ export function pageImage(html) {
   return { img, title: decodeAttr(title || '') };
 }
 const IMG_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' };
-const sniff = (b) => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : b.slice(0, 3).toString() === 'GIF' ? 'image/gif' : b.slice(4, 12).toString().startsWith('ftypavi') ? 'image/avif' : null;
+export const sniff = (b) => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : b.slice(0, 3).toString() === 'GIF' ? 'image/gif' : b.slice(4, 12).toString().startsWith('ftypavi') ? 'image/avif' : null;
 
 // link (página ou imagem) -> { url: '/files/<arquivo>/capa.jpg', title, source }
 export function createArt({ uploadDir, allowPrivate = false, log = console.log }) {
