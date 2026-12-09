@@ -121,7 +121,7 @@ try {
   ok(a.order.join() === 'games,podium,about' && a.half.join() === 'games,podium' && a.box.games.t === a.box.podium.t && a.box.games.l < a.box.podium.l && Math.abs(a.box.about.w - a.gridW) <= 1,
     'sem nada salvo: Jogos populares e Pódio lado a lado (metade cada) e "Texto e imagem" na largura toda', a);
   ok(/Bem-vindo à Turma!/.test(a.about), '"Texto e imagem" mostra a apresentação que já existia (nada se perde)', a.about);
-  ok(a.coverW >= 120, `capas dos jogos com ${a.coverW} px na metade da página (1280)`, a.coverW);
+  ok(a.coverW >= 90, `capas dos jogos com ${a.coverW} px na metade da página (1280; 3 por linha)`, a.coverW);
   ok(a.editBtn && a.btnBg === 'rgb(88, 101, 242)' && a.btnFg === 'rgb(255, 255, 255)' && a.btnIconFirst && a.btnText === 'Editar capa', 'dona: "Editar capa" no topo da capa, fundo #5865F2, texto branco, lápis à esquerda', a);
   ok(!b.editBtn && b.tools === 0 && b.order.join() === a.order.join(), 'membro: sem "Editar capa" e a mesma página', b);
   await shots('antes');
