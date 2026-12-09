@@ -43,7 +43,8 @@ try {
   await p.goto(`${BASE}/#/${g1.id}`); await p.waitForSelector('#rail .rail-wrap'); await sleep(1200);
   const tapCh = async () => { await p.evaluate(() => { const c = [...document.querySelectorAll('#side .ch')].find(x => x.querySelector('.name')?.textContent === 'geral'); c?.setAttribute('data-t', '1'); }); await p.tap('#side .ch[data-t="1"]'); };
   const vpc = await p.evaluate(() => document.querySelector('meta[name=viewport]').content);
-  ok(/viewport-fit=cover/.test(vpc), '1) meta viewport com viewport-fit=cover', vpc);
+  ok(/viewport-fit=cover/.test(vpc) && /maximum-scale=1/.test(vpc) && /user-scalable=no/.test(vpc), '1) meta viewport com viewport-fit=cover e sem zoom (maximum-scale=1, user-scalable=no)', vpc);
+  ok(await p.evaluate(() => getComputedStyle(document.querySelector('#side')).touchAction === 'manipulation'), '1) sem zoom de toque duplo (touch-action: manipulation)');
   let s = await st(p);
   ok(s.kind === 'guild' && !s.open && s.mi === 'chevl' && !s.mnav, '2) abre na conversa: ‹ no topo, sem abas embaixo', s);
   ok(s.over === 1, '2) a conversa tem a própria entrada no histórico', s);

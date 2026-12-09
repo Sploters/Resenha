@@ -151,3 +151,6 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   if (/^#\/@me\/discover\/?$/.test(location.hash)) prefetchDiscover(peekDiscoverTab()); // abrindo direto no Descobrir: as fontes dele também
   bootFromSnapshot();
 })();
+// celular sem zoom (pedido do usuário): o Safari do iPhone ignora user-scalable=no do viewport (index.html); a pinça é barrada
+// aqui. O toque duplo sai pelo touch-action: manipulation (style.css)
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
