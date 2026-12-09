@@ -28,6 +28,7 @@ try {
     const u = new URL(q.url());
     if (u.host === 'images.igdb.com') return igdbDown ? q.respond({ status: 404, body: '' }) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
     if (u.host === 'static-cdn.jtvnw.net' || u.host === 'cdn.steam.test') return q.respond({ status: 200, contentType: 'image/png', body: PNG });
+    if (u.pathname === '/api/game-art' && /Roblox/.test(u.searchParams.get('titles') || '')) return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ Roblox: { cover: 'https://cdn.steam.test/roblox-manual.jpg', manual: true } }) }); // capa trocada à mão pelo admin
     if (u.pathname === '/api/steam-art') { const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean); return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.fromEntries(ids.filter(i => STEAM[i]).map(i => [i, STEAM[i]]))) }); }
     if (u.host !== 'localhost:' + PORT && u.host !== 'localhost') return q.respond({ status: 404, body: '' }); // nada sai para a internet
     q.continue();
@@ -63,6 +64,9 @@ try {
   // jogo desconhecido: nada muda (ícone de controle, sem banner, sem crédito)
   const u = await open({ game: { title: 'Jogo Desconhecido Qualquer' }, platform: 'pc', since: Date.now() });
   ok(u.icon && !u.hasCover && !u.hasArt && !u.credit, 'jogo desconhecido: fica o ícone, sem banner nem crédito', u);
+  // capa trocada à mão (fora do IGDB) e o banner do catálogo vindo do IGDB (Roblox): o crédito aparece pelo banner
+  const r = await open({ game: { title: 'Roblox' }, platform: 'pc', since: Date.now() });
+  ok(r.cover === 'https://cdn.steam.test/roblox-manual.jpg' && /images\.igdb\.com\/.*ar5tpo\.jpg$/.test(r.art) && r.credit, 'Roblox com a capa trocada à mão: banner do IGDB e crédito "Imagens: IGDB.com"', r);
   await P.setViewport({ width: 360, height: 740, deviceScaleFactor: 1 });
   const m = await open({ game: { title: 'VALORANT' }, platform: 'pc', since: Date.now() });
   const wide = await P.evaluate(() => { const md = document.querySelector('.gamemodal'); return md.scrollWidth <= md.clientWidth + 1; });

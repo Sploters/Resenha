@@ -198,6 +198,9 @@ export function gameModal(a) {
       hero.querySelector('.gm-art')?.remove();
       hero.prepend(chainImg(banner, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
       hero.classList.add('has-art');
+    } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito quando é do IGDB
+      const art = hero.querySelector('.gm-art');
+      if (art && isIgdb(art.currentSrc || art.src)) { if (art.complete && art.naturalWidth) credit.hidden = false; else art.addEventListener('load', () => { credit.hidden = false; }, { once: true }); }
     }
     const cv = covers.filter(u => u !== x?.image);
     if (cv.length) {
