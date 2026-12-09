@@ -2488,7 +2488,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-accept.on { border-color: color-mix(in srgb, var(--brand) 60%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); }
 /* regras já aceitas (onboarding.js rulesMini): cartão compacto no topo, que abre para reler; ao lado, o espaço do pódio */
 .onb-toprow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.onb-toprow:has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.onb-toprow:has(> .onb-rules-mini):has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .onb-podium-slot:empty { display: none; }
 .onb-rules-mini { padding: 12px 14px; }
 .onb-mini-head { display: flex; align-items: center; gap: 12px; }
@@ -2497,7 +2497,28 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-mini-t small { color: var(--text-muted); font-size: 13px; }
 .onb-mini-head .btn { flex: none; }
 .onb-rules-mini.open .onb-rules { margin: 14px 0 2px; }
-@media (max-width: 700px) { .onb-toprow:has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .onb-toprow:has(> .onb-rules-mini):has(> .onb-podium-slot:not(:empty)) { grid-template-columns: minmax(0, 1fr); } }
+/* pódio da turma (podium.js): insígnia ouro/prata/bronze ao lado do nome (o nome fica na cor do cargo) e o bloco da Boas-vindas */
+.pmedal { display: inline-grid; place-items: center; width: var(--pm, 14px); height: var(--pm, 14px); border-radius: 50%; margin-left: 4px; flex: none; vertical-align: -2px;
+  font-size: calc(var(--pm, 14px) * .62); font-weight: 800; line-height: 1; font-style: normal; color: #3a2a00; -webkit-text-fill-color: currentColor;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .28), 0 0 0 1px rgba(0, 0, 0, .18); }
+.pmedal.p1 { background: linear-gradient(160deg, #ffe48a, #d9a514); }
+.pmedal.p2 { background: linear-gradient(160deg, #f4f6f8, #a9b2bb); color: #2c3238; }
+.pmedal.p3 { background: linear-gradient(160deg, #eeb07a, #b3672f); color: #3a1c06; }
+.onb-podium { padding: 12px 14px; }
+.onb-podium .onb-sech h2 { font-size: 15px; }
+.pod-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
+.pod-pl { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pod-pl.p1 { order: 2; } .pod-pl.p2 { order: 1; } .pod-pl.p3 { order: 3; }
+.pod-who { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.pod-who:hover { background: var(--bg-mod-hover); }
+.pod-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pod-name { display: flex; align-items: center; max-width: 100%; min-width: 0; font-weight: 600; color: var(--header); }
+.pod-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod-pts { color: var(--text-muted); font-size: 12px; }
+.pod-step { width: 100%; display: grid; place-items: center; border-radius: 6px 6px 0 0; background: var(--bg-tert); color: var(--text-muted); font-weight: 800; font-size: 13px; }
+.pod-pl.p1 .pod-step { height: 34px; } .pod-pl.p2 .pod-step { height: 24px; } .pod-pl.p3 .pod-step { height: 16px; font-size: 11px; }
+.pod-how { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--text-muted); }
 @media (max-width: 420px) { .onb-mini-head { flex-wrap: wrap; } .onb-mini-head .btn { width: 100%; min-height: 40px; } }
 .onb-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .onb-opt { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider); background: var(--bg-pri); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }

@@ -277,7 +277,7 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
       for (const u of y.now) x.now.add(u);
       for (const [uid, q] of y.people) {
         const p = x.people.get(uid); if (!p) { x.people.set(uid, q); continue; }
-        p.recent ||= q.recent;
+        p.recent ||= q.recent; if (q.first < p.first) p.first = q.first;
         for (const [pl, b] of q.plat) { const a = p.plat.get(pl); if (!a) { p.plat.set(pl, b); continue; } a.open += b.open; for (const [dk, sv] of b.day) a.day.set(dk, (a.day.get(dk) || 0) + sv); }
       }
       for (const [k, v] of games) if (v === y) games.set(k, x);
@@ -294,7 +294,8 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
       if (d && t >= x.art) { x.art = t; x.platform = platform; const ng = gameOf(gameId, title, d, platform); x.game = { ...ng, ...(!ng.icon && x.game.icon ? { icon: x.game.icon } : {}), ...(!ng.steam && x.game.steam && platform !== 'steam' ? { steam: x.game.steam } : {}) }; }
       else if (d) { if (!x.game.icon && d.icon) x.game.icon = d.icon; if (!x.game.steam && d.steam && x.platform !== 'steam') x.game.steam = String(d.steam); } // partida mais antiga lida depois: completa a arte que faltou
       if (t > x.at) x.at = t;
-      let p = x.people.get(uid); if (!p) x.people.set(uid, p = { plat: new Map(), recent: false });
+      let p = x.people.get(uid); if (!p) x.people.set(uid, p = { plat: new Map(), recent: false, first: Infinity });
+      if (t < p.first) p.first = t; // primeira vez que jogou na janela (desempate do pódio: quem chegou primeiro)
       let b = p.plat.get(platform); if (!b) p.plat.set(platform, b = { day: new Map(), open: 0 });
       return { x, p, b };
     };
@@ -340,7 +341,7 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
         for (const [dk, sv] of day) { secs += sv; capped += Math.min(sv, GG_DAY_CAP); if (sv >= GG_PAIR && pair.get(dk) >= 2) dj++; }
         if (Math.max(open, secs) < minOpen) continue; // abriu e fechou: não conta
         const h = capped / 3600;
-        people.push({ uid, pts: ggContrib(p.recent, h, dj), h, dj, recent: p.recent });
+        people.push({ uid, pts: ggContrib(p.recent, h, dj), h, dj, recent: p.recent, first: p.first });
       }
       if (!people.length) continue;
       const week7 = people.filter(p => p.recent).length, hours = people.reduce((n, p) => n + p.h, 0);
@@ -350,6 +351,27 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
     ggCache.set(ck, { at: now(), list });
     if (ggCache.size > 500) for (const [k, v] of ggCache) if (now() - v.at > GG_TTL) ggCache.delete(k);
     return list;
+  }
+  // ---- pódio da turma: quem mais movimenta os jogos da lista (página Boas-vindas, lista de membros e perfil) ----
+  // Pontos da pessoa = soma das contrib dela nos jogos que estão na lista (os que chegam ao mínimo de pessoas, até 30, como
+  // a Boas-vindas pede): jogo que só ela joga não conta. Desempate: mais dias juntos, mais horas (já com o limite por dia),
+  // quem chegou primeiro (a primeira partida que conta na janela). Calculado 1 vez por dia (fuso de weekFor) e guardado; quem
+  // aparece (privacidade, ainda membro) é decidido a cada pedido (routes/guilds.js), para quem desligar sair na hora.
+  const podCache = new Map();
+  // quem esconde um jogo, desliga ou desvincula a Steam sai na hora: as listas guardadas (jogos e pódio) são refeitas
+  const ggForget = () => { ggCache.clear(); podCache.clear(); };
+  function guildRanking(gid, { minPlayers = +process.env.GUILD_GAMES_MIN || 2 } = {}) {
+    const day = dayKey(now()), hit = podCache.get(gid); if (hit && hit.day === day) return hit.rank;
+    const per = new Map();
+    for (const x of guildScores(gid).filter(x => x.players >= minPlayers).slice(0, 30)) for (const p of x.people) {
+      const o = per.get(p.uid) || { uid: p.uid, pts: 0, dj: 0, h: 0, first: Infinity };
+      o.pts += p.pts; o.dj += p.dj; o.h += p.h; if (p.first < o.first) o.first = p.first; per.set(p.uid, o);
+    }
+    const rank = [...per.values()].map(o => ({ ...o, pts: r2(o.pts), h: Math.round(o.h * 10) / 10 }))
+      .sort((a, b) => b.pts - a.pts || b.dj - a.dj || b.h - a.h || a.first - b.first || (a.uid < b.uid ? -1 : 1));
+    podCache.set(gid, { day, rank });
+    if (podCache.size > 500) for (const [k, v] of podCache) if (v.day !== day) podCache.delete(k);
+    return rank;
   }
   function guildGames(gid, { days = 30, limit = 8, minPlayers = +process.env.GUILD_GAMES_MIN || 2, minOpen = GG_MIN_OPEN, sinceJoin = true } = {}) {
     return guildScores(gid, { days, minOpen, sinceJoin }).filter(x => x.players >= minPlayers).slice(0, limit)
@@ -480,18 +502,18 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
   return {
     start() { stopped = false; setTimeout(() => tick().catch(() => { }), 3000).unref?.(); schedule(); },
     stop() { stopped = true; clearTimeout(timer); },
-    tick, poke, readyFor, feedFor, weekFor, guildGames, guildScores, canSee, audience, clipGame, gamesDuring, dayKey,
+    tick, poke, readyFor, feedFor, weekFor, guildGames, guildScores, guildRanking, canSee, audience, clipGame, gamesDuring, dayKey,
     gameKeys: (g) => ggKeys(g.platform, g.game.id, g.game.title, g.game),
-    _ggClear() { ggCache.clear(); },
+    _ggClear: () => ggForget(),
     onLinked() { poke(); },
     // desvinculou: encerra a publicação (avisando o público ANTES de apagar a conta) e limpa o cache da conta
     onUnlinking(uid, platform, externalId) {
-      clear(uid, platform, { why: 'unlink' });
+      clear(uid, platform, { why: 'unlink' }); ggForget();
       cache.delete(platform + ':' + externalId);
     },
     // chamado ANTES de gravar a nova visibilidade (para ainda conhecer o público atual): desligar some para todos agora; ligar consulta logo
     onVisibility(uid, platform, visibility) {
-      if (visibility === 'off') clear(uid, platform, { why: 'off' });
+      if (visibility === 'off') { clear(uid, platform, { why: 'off' }); ggForget(); }
       else setTimeout(poke, 50).unref?.();
     },
     // jogo aberto no PC, informado pelo app desktop (game = { id, title } | null). Mesmo fluxo da Steam: publica, troca, encerra.
@@ -524,7 +546,8 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
     },
     // entrou/saiu de uma sala de voz (servidor ou DM): começa/para de contar as horas do jogo aberto
     onVoice(uid) { for (const e of current.values()) if (e.uid === uid) touchVoice(e); },
-    onGameHidden(uid, platform, gameId) { const cur = current.get(uid + ':' + platform); if (cur?.game.id === gameId) clear(uid, platform, { why: 'hidden' }); },
+    onGameHidden(uid, platform, gameId) { const cur = current.get(uid + ':' + platform); if (cur?.game.id === gameId) clear(uid, platform, { why: 'hidden' }); ggForget(); },
+    onGameShown() { ggForget(); }, // voltou a mostrar um jogo: entra de novo nas listas sem esperar
     // amizade criada/desfeita: cada lado passa a ver (ou deixa de ver) o que o outro está jogando, na hora
     onFriendsChanged(a, b) {
       for (const [x, y] of [[a, b], [b, a]]) for (const e of current.values()) if (e.uid === x) dispatch([y], 'ACTIVITY_UPDATE', { user_id: x, platform: e.platform, activity: canSee(y, x, e.platform) ? pub(e) : null });

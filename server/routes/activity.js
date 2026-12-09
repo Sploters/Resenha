@@ -80,7 +80,7 @@ export function mountActivity(app, d) {
     if (platform !== 'pc' && (!getAdapter(platform) || !accountOf(req.uid, platform))) return bad(res, 'Conta não vinculada', 404);
     const hidden = req.body?.hidden ? 1 : 0;
     run('INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,?,?,?) ON CONFLICT(user_id,platform,game_id) DO UPDATE SET hidden=excluded.hidden', req.uid, platform, gid, hidden);
-    if (hidden) activity.onGameHidden(req.uid, platform, gid);
+    if (hidden) activity.onGameHidden(req.uid, platform, gid); else activity.onGameShown?.();
     res.json({ hidden: !!hidden });
   }));
   app.get('/api/activity/hidden', auth, wrap((req, res) => res.json(all('SELECT gp.platform, gp.game_id, (SELECT a.title FROM activities a WHERE a.user_id=gp.user_id AND a.platform=gp.platform AND a.game_id=gp.game_id ORDER BY a.created_at DESC LIMIT 1) title FROM game_prefs gp WHERE gp.user_id=? AND gp.hidden=1', req.uid))));

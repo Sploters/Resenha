@@ -16,6 +16,7 @@ import { roomVoice, voice } from './gateway.js';
 import { joinVoice } from './userbar.js';
 import { eventCard } from './events.js';
 import { lazy } from './lazy.js';
+import { podiumOf, podiumCard } from './podium.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
 const ST = new Map(); // gid -> { config, v, me, can_edit }
@@ -81,7 +82,7 @@ export function renderWelcome(main, gid) {
   const top = h('div#topbar', h('span.hash', icon('sparkle', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
   let st = fresh(gid), picks = null, accepted = false, busy = false, done = null, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
-  const hub = { games: null, playing: 0, row: null, event: null, clip: null };
+  const hub = { games: null, playing: 0, row: null, event: null, clip: null, podium: null };
   // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
   const callBlock = () => {
     if (!g) return null;
@@ -137,8 +138,10 @@ export function renderWelcome(main, gid) {
         h('span.onb-mini-t', h('h2#onb-rules-h', 'Regras'), h('small', `${people(c.rules.length, 'regra', 'regras')} · você aceitou em ${new Date(me.rules_at).toLocaleDateString('pt-BR')}`)),
         h('button.btn.sm.grey', { type: 'button', 'data-k': 'rules-toggle', 'aria-expanded': String(rulesOpen), 'aria-controls': 'onb-rules-list', onclick: () => { rulesOpen = !rulesOpen; draw(); } }, rulesOpen ? 'Fechar' : 'Reler as regras')),
       rulesOpen && ruleList('onb-rules-list'));
-    // topo da página para quem já aceitou: o cartão compacto e, ao lado, o espaço do pódio (vazio por enquanto: some)
-    const topRow = rulesMini && h('div.onb-toprow', rulesMini, h('div.onb-podium-slot', { 'data-slot': 'podium' }));
+    // topo da página: o cartão compacto das regras (quem já aceitou) e, ao lado, o pódio da turma (podium.js; com menos de 3
+    // pessoas o servidor manda vazio e o espaço some)
+    const pod = podiumCard(gid, hub.podium);
+    const topRow = (rulesMini || pod) && h('div.onb-toprow', rulesMini, h('div.onb-podium-slot', { 'data-slot': 'podium' }, pod));
     if (on) for (const q of c.questions) steps.push(h('section.onb-sec',
       h('div.onb-sech', h('h2', q.title), h('small', q.multi ? 'Escolha quantas quiser' : 'Escolha uma')),
       h('div.onb-opts', { role: 'group', 'aria-label': q.title }, q.options.map(o => {
@@ -223,6 +226,7 @@ export function renderWelcome(main, gid) {
   draw();
   if (!st) loadOnb(gid, true).then(r => { st = r; draw(); });
   if (!g) return;
+  podiumOf(gid, { fresh: true }).then(list => { hub.podium = list; draw(); });
   tryApi('GET', `/guilds/${gid}/games?limit=30`).then(async r => {
     hub.row = (await import('./activity.js').catch(() => null))?.guildGamesRow || null;
     hub.games = r?.games || []; hub.playing = r?.playing || 0; draw();
