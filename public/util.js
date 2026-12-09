@@ -335,6 +335,10 @@ export function imgSrcset(url, w, hgt) {
 const bgShown = new Map(); let bgIO = null;
 const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, encodeURIComponent)}")`;
 export function lazyBg(el, url, size = 480) {
+  // a chave pela imagem: a lateral é redesenhada com morph(), que reaproveitava a capa do servidor anterior (mesma tag, mesma
+  // posição) e só copiava os atributos — o elemento novo, o observado, nunca entrava na página e a capa ficava só no fundo
+  // azul ao trocar para um servidor ainda não visto (com F5 aparecia). Com a chave, outra imagem = outro elemento
+  if (!el.getAttribute('data-key')) el.setAttribute('data-key', 'bg:' + url);
   if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); return el; }
   if (typeof IntersectionObserver !== 'function') { el.style.backgroundImage = cssUrl(imgUrl(url, size)); return el; }
   bgIO ||= new IntersectionObserver((es) => {
