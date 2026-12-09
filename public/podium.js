@@ -45,7 +45,7 @@ export function podiumCard(gid, list) {
     h('div.onb-sech', h('h2#onb-podium-h', 'Pódio da turma'), h('small', 'Quem mais movimenta os jogos daqui')),
     h('ol.pod-list', list.map(x => h('li.pod-pl.p' + x.place,
       h('button.pod-who', { type: 'button', 'data-uid': x.user_id, title: `Ver o perfil de ${nm(x.user_id)}`, onclick: open(x.user_id) },
-        avatar(user(x.user_id), x.place === 1 ? 48 : 40, { status: false }),
+        avatar(user(x.user_id), x.place === 1 ? 64 : 52, { status: false }),
         h('span.pod-name', h('span.pod-nm', nm(x.user_id)), medal(x.place, 16)),
         h('small.pod-pts', pts(x.pts))),
       h('span.pod-step', { 'aria-hidden': 'true' }, String(x.place))))));
