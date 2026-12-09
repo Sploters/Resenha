@@ -5,7 +5,7 @@ import { sfuModerate } from '../sfuapi.js';
 import { fileImageType } from '../eventart.js';
 
 export function mountGuilds(app, d) {
-  const ACCESS_MODES = ['invite', 'apply']; // Config. do servidor › Acesso: "Só por convite" (o padrão) e "Pedir para entrar"
+  const ACCESS_MODES = ['invite', 'apply', 'public']; // Config. do servidor › Acesso: "Só por convite" (o padrão) e "Pedir para entrar"
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
   // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
   const isImageFile = (url) => !!fileImageType(d.UPLOAD_DIR, url);

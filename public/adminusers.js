@@ -120,9 +120,10 @@ function userGuildsModal(u) {
   modal(`Servidores de @${u.username}`, 'Para ver o que tem dentro, entre no servidor (todos veem que você entrou).', h('div.adminusers.au-modal', guildList({ user: u })), [{ label: 'Fechar', cls: 'grey' }], { width: 'min(720px, 96vw)' });
 }
 export function adminServersPage() {
+  const reports = h('div'); import('./publicsrv.js').then(m => reports.replaceWith(m.guildReportsBox())); // denúncias de servidores públicos
   return h('div.adminusers', h('h2', 'Servidores'),
     h('p.au-muted', 'Todos os servidores desta instalação. Só você, como administrador, vê esta página. Entrar e excluir ficam no histórico em Usuários.'),
-    guildList());
+    reports, guildList());
 }
 
 // ---------------------------------------------------------------- cadastro por convite (server/signup.js)

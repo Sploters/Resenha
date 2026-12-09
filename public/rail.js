@@ -154,7 +154,7 @@ function addMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   menu({ preventDefault() { }, clientX: r.right + 8, clientY: r.top }, [
     { label: 'Bora?', hint: 'Chamar a turma para jogar ou resenhar', icon: 'megaphone', fn: () => openBoraModal(S.view.gid) },
-    { label: 'Adicionar um servidor', hint: 'Criar o seu ou entrar com convite', icon: 'plus', fn: addServerModal },
+    { label: 'Adicionar um servidor', hint: 'Criar, entrar com convite ou explorar', icon: 'plus', fn: addServerModal },
   ]);
 }
 // criar ou entrar: primeiro a escolha (dois cartões grandes), depois só o campo daquele caminho. Antes os dois campos e
@@ -168,7 +168,13 @@ export function addServerModal() {
   function choose() {
     body.replaceChildren(
       card('plus', 'Criar o meu servidor', 'Um espaço novo para você e sua turma. Depois é só convidar.', create, '.create'),
-      card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join));
+      card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join),
+      card('search', 'Explorar servidores públicos', 'Procure por nome ou assunto e entre direto.', explore, '.explore'));
+  }
+  // servidores públicos (publicsrv.js): busca, entrar direto e denunciar
+  function explore() {
+    body.replaceChildren(back(), h('div.addsrv-step', 'Carregando…'));
+    import('./publicsrv.js').then(m => { if (body.isConnected) body.replaceChildren(back(), m.publicSearch((gid) => { dlg.close(); setTimeout(() => go(gid), 150); })); });
   }
   function create() {
     const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100, enterkeyhint: 'go' });
