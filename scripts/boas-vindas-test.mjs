@@ -59,9 +59,11 @@ try {
     return { hero: t('.onb-hero'), facts: t('.onb-facts'), inHero: !!document.querySelector('.onb-hero-in .onb-facts') && !document.querySelector('section.onb-facts, .onb-side .onb-facts'),
       factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.onb-side'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
-      call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), board: !!document.querySelector('.onb-board, [data-k="board"]') };
+      call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), join: !!document.querySelector('.onb-join'), ic: (() => { const i = document.querySelector('.onb-gicon')?.getBoundingClientRect(), hh = document.querySelector('.onb-hero')?.getBoundingClientRect(); return i && hh && { w: Math.round(i.width), left: Math.round(i.left - hh.left), bottom: Math.round(hh.bottom - i.bottom) }; })(), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });
-  ok(/Turma/.test(s1.hero) && /Entra quem tem o convite/.test(s1.hero), 'capa: nome e quem pode entrar', s1.hero);
+  ok(/Turma/.test(s1.hero) && !/Entra quem tem o convite|Entra só quem/.test(s1.hero) && !s1.join, 'capa: nome, sem o parágrafo de quem pode entrar (p.onb-join)', { hero: s1.hero, join: s1.join });
+  // ícone do servidor maior e perto do canto de baixo à esquerda da capa
+  ok(s1.ic && s1.ic.w >= 90 && s1.ic.left <= 14 && s1.ic.bottom <= 14, 'capa: ícone de 96 px, a até 14 px da esquerda e de baixo', s1.ic);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
   ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts) && s1.inHero && s1.factsH > 0 && s1.factsH <= 24,
     'capa: online, membros e "Desde mês de ano" numa linha embaixo do nome (sem o bloco na coluna)', { facts: s1.facts, inHero: s1.inHero, h: s1.factsH });
@@ -91,7 +93,7 @@ try {
   await sleep(1200);
   if (!(await P.$('#onb-rules'))) { await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await sleep(900); }
   const s2 = await P.evaluate(() => ({ rules: document.querySelectorAll('.onb-rule').length, opts: document.querySelectorAll('.onb-opt').length, foot: !!document.querySelector('.onb-foot'), afterIntro: document.querySelector('.onb-intro')?.closest('section')?.nextElementSibling?.id === 'onb-rules' }));
-  ok(s2.rules === 2 && s2.opts === 2 && s2.foot && s2.afterIntro, 'central ligada: regras logo abaixo da apresentação, perguntas e "Concluir"', s2);
+  ok(s2.rules === 2 && s2.opts === 2 && !s2.foot && s2.afterIntro, 'central ligada: regras logo abaixo da apresentação e perguntas, sem a barra do "Concluir" (salva sozinho)', s2);
   await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await sleep(200);
   await P.screenshot({ path: `${SH}/03-central-ligada.png` });
   await P.focus('.onb-opt'); await P.keyboard.press('Enter'); await sleep(200);
@@ -104,7 +106,9 @@ try {
       text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!document.querySelector('.onb-toprow > .onb-podium-slot[data-slot="podium"]'),
       slotShown: !!document.querySelector('.onb-podium-slot')?.offsetParent, lock: !!document.querySelector('.onb-lock') };
   });
-  await P.click('[data-k="accept"]'); await sleep(200); await P.click('[data-k="finish"]'); await sleep(900);
+  // marcar o aceite já salva (sem "Concluir"); nesta página a lista continua, e ao voltar à página vira o cartão compacto
+  await P.click('[data-k="accept"]'); await P.waitForFunction(() => document.querySelector('.onb-accept input')?.disabled, { timeout: 5000 }).catch(() => { });
+  await P.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(300); await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await P.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(600);
   let rs = await rulesState(P);
   ok(rs.mini && rs.afterIntro && rs.rules === 0 && !rs.accept && /2 regras/.test(rs.text) && /você aceitou em/.test(rs.text) && rs.exp === 'false', 'aceitou: as regras viram um cartão compacto logo abaixo da apresentação, sem a caixa de aceite', rs);
   ok(!rs.top && !rs.slot, 'sem pódio, não sobra linha vazia no topo', rs);

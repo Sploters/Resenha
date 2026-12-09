@@ -2472,7 +2472,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 @media (max-width: 600px) { .onb-hero.has-banner { min-height: 200px; } }
 .onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, rgba(0,0,0,.72)); }
 .onb-hero-in { position: relative; display: flex; align-items: flex-end; gap: 16px; padding: 20px; color: #fff; }
-.onb-gicon { width: 72px; height: 72px; flex: none; border-radius: 20px; overflow: hidden; display: grid; place-items: center; background: var(--bg-sec); color: var(--text-strong); font-weight: 700; font-size: 22px; box-shadow: 0 0 0 4px rgba(0,0,0,.25); }
+/* ícone do servidor maior e mais perto do canto de baixo à esquerda da capa (margens negativas tiram parte do respiro) */
+.onb-gicon { width: 96px; height: 96px; margin: 0 0 -8px -8px; flex: none; border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: var(--bg-sec); color: var(--text-strong); font-weight: 700; font-size: 28px; box-shadow: 0 0 0 4px rgba(0,0,0,.25); }
 .onb-gicon img { width: 100%; height: 100%; object-fit: cover; }
 .onb-hero-t small { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
 .onb-hero-t h1 { margin: 2px 0 6px; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
@@ -2537,31 +2538,20 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-ch:hover { background: var(--bg-mod-hover); } .onb-ch > .icon { fill: var(--text-muted); flex: none; }
 .onb-cht { flex: 1; min-width: 0; display: flex; flex-direction: column; } .onb-cht b { font-weight: 600; font-size: 14px; }
 .onb-cht small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.onb-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 14px 0 18px; margin-top: 4px; background: linear-gradient(transparent, var(--bg-pri) 30%); }
-.onb-foot-t { flex: 1; color: var(--text-muted); font-size: 13px; }
-.onb-finish { min-width: 132px; } .onb-finish:disabled { opacity: .5; cursor: not-allowed; }
-.onb-done { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 10%, var(--bg-sec)); animation: onb-in .25s ease-out; }
-.onb-done-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--green); } .onb-done-ic .icon { fill: #fff; }
-.onb-done b { font-size: 16px; color: var(--header); } .onb-done p { margin: 4px 0 10px; color: var(--text); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.onb-done-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.onb-role { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; background: var(--bg-mod-hover); font-size: 13px; }
-.onb-role i { width: 10px; height: 10px; border-radius: 50%; }
 .onb-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 0; color: var(--text-muted); text-align: center; } .onb-empty .icon { fill: var(--text-muted); }
-@keyframes onb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .onb-done { animation: none; } .onb-opt:active { transform: none; } }
-@media (max-width: 600px) { #onbview .cbody { padding: 16px 12px 0; } .onb-hero-t h1 { font-size: 22px; } .onb-gicon { width: 56px; height: 56px; border-radius: 16px; } .onb-sec { padding: 14px; } }
+@media (prefers-reduced-motion: reduce) { .onb-opt:active { transform: none; } }
+@media (max-width: 600px) { #onbview .cbody { padding: 16px 12px 0; } .onb-hero-t h1 { font-size: 22px; } .onb-gicon { width: 72px; height: 72px; border-radius: 18px; font-size: 22px; } .onb-sec { padding: 14px; } }
 /* página "Boas-vindas" como entrada do servidor: capa larga, conteúdo + coluna lateral; uma coluna quando a área é estreita */
 #onbview .cbody { container-type: inline-size; }
 .onb.onb-hub { max-width: 1080px; }
 .onb-hero-in { width: 100%; box-sizing: border-box; }
 .onb-hero-t { flex: 1; min-width: 0; }
-.onb-join { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; opacity: .9; } .onb-join .icon { fill: currentColor; flex: none; }
 .onb-invite { flex: none; display: inline-flex; align-items: center; gap: 6px; } .onb-invite .icon { fill: currentColor; }
 .onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .onb-main, .onb-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @container (max-width: 760px) { .onb-grid { grid-template-columns: minmax(0, 1fr); } .onb-hero-in { flex-wrap: wrap; } }
 /* tela estreita (360 px): ícone, nome e "Convidar" um embaixo do outro, em vez do texto espremido ao lado do botão */
-@media (max-width: 520px) { .onb-hero-in { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; } .onb-hero-t { width: 100%; } .onb-invite { align-self: stretch; justify-content: center; } }
+@media (max-width: 520px) { .onb-hero-in { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; } .onb-gicon { margin: 0 0 0 -6px; } .onb-hero-t { width: 100%; } .onb-invite { align-self: stretch; justify-content: center; } }
 /* online, membros e "Desde" numa linha compacta dentro da capa, embaixo do nome (antes era um bloco na coluna lateral) */
 .onb-facts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 13px; opacity: .9; }
 .onb-facts li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .onb-facts li .icon { fill: currentColor; flex: none; } .onb-facts b { font-weight: 650; }
