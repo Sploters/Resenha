@@ -81,7 +81,7 @@ const ACTIONS = {
   voice_mute: 'mutou na voz', voice_unmute: 'desmutou na voz', voice_deaf: 'ensurdeceu na voz', voice_undeaf: 'tirou o ensurdecer de', voice_move: 'moveu de sala', voice_disconnect: 'desconectou da chamada', voice_stop_stream: 'encerrou a transmissão de',
   member_kick: 'expulsou', member_ban: 'baniu', member_unban: 'desbaniu', member_timeout: 'deu castigo a', member_timeout_remove: 'tirou o castigo de',
   member_roles: 'alterou os cargos de', message_delete: 'apagou uma mensagem de', msglog_settings: 'mudou a retenção do registro de mensagens para', message_spoiler: 'marcou como spoiler uma mensagem de', message_unspoiler: 'tirou o spoiler de uma mensagem de', role_create: 'criou o cargo', role_update: 'editou o cargo', role_delete: 'excluiu o cargo',
-  channel_create: 'criou o canal', channel_update: 'editou o canal', channel_delete: 'excluiu o canal', guild_update: 'editou o servidor', access_mode: 'mudou o acesso do servidor', application_approve: 'aprovou o pedido para entrar de', application_reject: 'recusou o pedido para entrar de', guild_transfer: 'transferiu o servidor para', invite_delete: 'revogou o convite',
+  channel_create: 'criou o canal', channel_update: 'editou o canal', channel_delete: 'excluiu o canal', guild_update: 'editou o servidor', access_mode: 'mudou o acesso do servidor', rules_release: 'liberou sem aceite das regras', application_approve: 'aprovou o pedido para entrar de', application_reject: 'recusou o pedido para entrar de', guild_transfer: 'transferiu o servidor para', invite_delete: 'revogou o convite',
 };
 const USER_TARGET = /^(member_|voice_|message_delete|message_spoiler|message_unspoiler|guild_transfer)/;
 export function auditPage(gid) {

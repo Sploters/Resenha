@@ -154,7 +154,9 @@ export function mountMessages(app, d) {
     if (ch.type === 4 || ch.type === 15 || ch.type === 17) return bad(res, 'Canal não aceita mensagens');
     if (!d.forum.canReply(ch, req.uid)) return bad(res, 'Este post está trancado: só a moderação comenta', 403);
     if (timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
-    if (d.onb?.mustAccept(ch.guild_id, req.uid)) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagens', code: 'rules' }); // server/onboarding.js
+    if (d.rulesBlock(ch.guild_id, req.uid, res, 'mandar mensagens')) return; // server/onboarding.js
+    // DM para quem a pessoa só conhece por um servidor cujas regras ela ainda não aceitou (server/onboarding.js dmBlocked)
+    if (ch.type === 1) { const gid = d.dmRules(req.uid, get('SELECT user_id FROM dm_participants WHERE channel_id=? AND user_id<>?', ch.id, req.uid)?.user_id); if (gid) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagem a quem você conheceu lá', code: 'rules', guild_id: gid }); }
     if (!chp.chCan(ch, req.uid, CH.SEND)) return bad(res, 'Você não tem permissão para enviar mensagens neste canal', 403);
     // agendada esperando o modo lento: confere antes do limite de velocidade, senão cada tentativa gastaria o limite da
     // pessoa (com várias na fila, as outras dela e até o que ela digita falhavam com "rápido demais")
@@ -346,6 +348,7 @@ export function mountMessageActions(app, d) {
     if (!m) return bad(res, 'Mensagem não encontrada', 404);
     const emoji = clean(req.params.emoji, 64);
     if (add && timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
+    if (add && d.rulesBlock(ch.guild_id, req.uid, res, 'reagir')) return; // tirar a própria reação continua valendo
     // sem permissão de reagir: ainda pode somar a uma reação que já existe (como no Discord), não criar uma nova
     if (add && !chp.chCan(ch, req.uid, CH.REACT) && !get('SELECT 1 x FROM reactions WHERE message_id=? AND emoji=?', m.id, emoji)) return bad(res, 'Você não tem permissão para reagir neste canal', 403);
     if (add) run('INSERT OR IGNORE INTO reactions VALUES(?,?,?)', m.id, req.uid, emoji);

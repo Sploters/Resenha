@@ -31,6 +31,7 @@ export function mountDms(app, d) {
   app.post('/api/dms', auth, wrap((req, res) => {
     const other = String(req.body.user_id);
     if (!getUser(other) || other === req.uid) return bad(res, 'Usuário inválido');
+    { const gid = d.dmRules?.(req.uid, other); if (gid) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagem a quem você conheceu lá', code: 'rules', guild_id: gid }); } // server/onboarding.js
     res.json(ensureDm(req.uid, other));
   }));
   // ---- relatório de problema ("Algo deu errado?"): diagnóstico do app vira um arquivo .json, guardado em <dados>/reports

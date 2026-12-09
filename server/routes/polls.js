@@ -16,6 +16,7 @@ export function mountPolls(app, d) {
   for (const p of all('SELECT * FROM polls WHERE ends_at IS NOT NULL AND closed_at IS NULL AND ends_at > ?', Date.now())) schedulePollEnd(p);
   app.post('/api/channels/:id/polls', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
+    if (d.rulesBlock(ch.guild_id, req.uid, res, 'criar enquetes')) return; // regras obrigatórias (server/onboarding.js)
     if (ch.type === 1) { const other = all('SELECT user_id FROM dm_participants WHERE channel_id=? AND user_id<>?', ch.id, req.uid)[0]; if (other && get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=2', other.user_id, req.uid)) return bad(res, 'Você não pode enviar mensagens para este usuário', 403); }
     const question = clean(req.body.question, 300);
     const texts = (Array.isArray(req.body.options) ? req.body.options : []).map(o => clean(o, 80)).filter(Boolean);
@@ -45,6 +46,7 @@ export function mountPolls(app, d) {
   app.put('/api/polls/:id/vote', auth, wrap((req, res) => {
     const f = pollFor(req, res); if (!f) return;
     const { p } = f;
+    if (d.rulesBlock(f.ch.guild_id, req.uid, res, 'votar')) return;
     if (p.closed_at || (p.ends_at && p.ends_at <= Date.now())) return bad(res, 'A enquete já foi encerrada', 409);
     const valid = new Set(JSON.parse(p.options).map(o => o.id));
     const pick = [...new Set((Array.isArray(req.body.options) ? req.body.options : []).map(String))];

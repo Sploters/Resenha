@@ -30,7 +30,7 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
+export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -129,6 +129,7 @@ export function mountEvents(app, { slow = { wait: () => 0, mark() { }, refuse: (
   app.post('/api/guilds/:id/events', auth, wrap((req, res) => {
     const gid = req.params.id; if (!member(gid, req.uid)) return bad(res, 'Sem acesso', 403);
     if (timedOut(gid, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
+    if (rulesBlock(gid, req.uid, res, 'criar eventos')) return; // regras obrigatórias (server/onboarding.js)
     if (get('SELECT COUNT(*) n FROM events WHERE guild_id=? AND cancelled_at IS NULL AND starts_at>?', gid, now()).n >= 50) return bad(res, 'Este servidor já tem 50 eventos marcados');
     let v; try { v = read(req.body || {}, gid); } catch (e) { return bad(res, e.message); }
     const ann = req.body?.announce_id ? get('SELECT * FROM channels WHERE id=? AND guild_id=?', req.body.announce_id, gid) : null;
@@ -225,6 +226,7 @@ export function mountEvents(app, { slow = { wait: () => 0, mark() { }, refuse: (
     const e = byId(req.params.id); if (!e || !member(e.guild_id, req.uid)) return bad(res, 'Evento não encontrado', 404);
     let st = req.body?.state ?? null;
     if (st !== null && !['yes', 'maybe', 'no'].includes(st)) return bad(res, 'Resposta inválida');
+    if ((st === 'yes' || st === 'maybe') && rulesBlock(e.guild_id, req.uid, res, 'confirmar presença')) return;
     const s = status(e); if (s === 'cancelled' || s === 'ended') return bad(res, s === 'cancelled' ? 'Evento cancelado' : 'Evento encerrado');
     const roles = rolesOf(e), cur = get('SELECT state, role FROM event_rsvps WHERE event_id=? AND user_id=?', e.id, req.uid);
     let role = null;

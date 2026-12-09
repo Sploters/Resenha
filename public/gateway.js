@@ -423,6 +423,7 @@ export function onEvent(t, d) {
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
     case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
+    case 'GUILD_ONBOARDING_ME': import('./onboarding.js').then(m => m.onMeUpdate(d)); break; // liberado sem aceite pela moderação
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
       const g = S.guilds.get(d.id);
@@ -567,7 +568,7 @@ export function onEvent(t, d) {
       else if (d.action === 'stop_stream' && voice?.channelId === d.channel_id) { if (voice.screen) voice.toggleScreen(); toast(`${by} encerrou a sua transmissão de tela`, true); }
       break;
     }
-    case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
+    case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else if (d.code === 'rules') import('./onboarding.js').then(m => m.rulesModal(d.guild_id, () => joinVoice(d.channel_id))); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
     case 'VOICE_TEAM_SET': case 'VOICE_TEAM_ERR': onTeamEvent(t, d); break; // times da sala (public/voicerooms.js)
     case 'VOICE_WHISPER': case 'VOICE_WHISPER_OK': case 'VOICE_WHISPER_ERR': case 'VOICE_HAND_LOWERED': onWhisperEvent(t, d); break; // sussurro e pedir a vez (public/voicerooms.js)
     case 'VOICE_PEER_LEFT': voice.onPeerLeft(d); break;

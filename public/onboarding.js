@@ -42,7 +42,34 @@ export function needsRules(gid) {
   return !st.me?.rules_at;
 }
 export const rulesLock = (gid) => h('div#composer-wrap', h('div.composer-locked.onb-lock', { role: 'status' }, icon('shield', 18),
-  h('span', 'Aceite as regras do servidor para conversar.'), h('button.btn.sm', { type: 'button', onclick: () => go(gid, 'welcome') }, 'Ver as regras')));
+  h('span', 'Aceite as regras do servidor para participar.'), h('button.btn.sm', { type: 'button', 'data-k': 'rules-open', onclick: () => rulesModal(gid) }, 'Ler e aceitar as regras')));
+// "Ler e aceitar as regras" (barra do canal e da sala, ou qualquer ação recusada com code 'rules'): as regras com o aceite,
+// salvas pela mesma chamada da página (POST …/onboarding/complete). after: o que a pessoa tentava fazer (entrar na sala)
+let rulesDlg = null;
+export async function rulesModal(gid, after) {
+  if (rulesDlg?.el.isConnected) return;
+  const st = await loadOnb(gid), c = st?.config; if (!c) return;
+  if (st.me?.rules_at || !c.require_rules || !c.rules?.length || exempt(gid)) return void after?.();
+  const btn = h('button.btn.green', { type: 'button', disabled: true, 'data-k': 'rules-accept' }, 'Aceitar e continuar');
+  const body = h('div.rules-modal', h('ol.onb-rules', c.rules.map((r, i) => h('li.onb-rule', h('span.onb-n', { 'aria-hidden': 'true' }, String(i + 1)), h('span', r)))),
+    h('label.onb-accept', h('input', { type: 'checkbox', 'data-k': 'rules-check', onchange: (e) => { btn.disabled = !e.target.checked; } }), h('span', 'Li e aceito as regras')));
+  const dlg = rulesDlg = modal(`Regras de ${guild(gid)?.name || 'servidor'}`, 'Para participar (conversar, reagir, entrar nas salas…), leia e aceite as regras.', body, []);
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const r = await tryApi('POST', `/guilds/${gid}/onboarding/complete`, { rules: true, answers: st.me?.answers || {} });
+    if (!r) { btn.disabled = false; return; }
+    ST.set(gid, { ...st, me: r.me }); dlg.close(); toast('Regras aceitas. Pode participar!'); rulesChanged(gid); after?.();
+  };
+  dlg.el.querySelector('.mf')?.append(h('button.btn.link', { type: 'button', onclick: () => dlg.close() }, 'Agora não'), btn);
+}
+const rulesChanged = (gid) => { document.querySelectorAll('.rules-vbar').forEach(b => b.remove()); if (S.view.gid === gid) import('./mainview.js').then(m => m.renderMain()); };
+// liberado pela moderação ("Liberar sem aceite"): some a trava sem recarregar
+export function onMeUpdate(d) { const st = ST.get(d.guild_id); if (st) ST.set(d.guild_id, { ...st, me: d.me }); rulesChanged(d.guild_id); }
+// regras de exemplo (Config. › Boas-vindas › Regras): um clique adiciona
+const SAMPLE_RULES = ['Respeite todo mundo: sem ofensas, preconceito ou assédio.', 'Nada de spam, flood ou propaganda sem permissão da moderação.',
+  'Use cada canal para o assunto dele.', 'Sem conteúdo adulto, violento ou chocante.', 'Não compartilhe dados pessoais, seus ou de outras pessoas.',
+  'Sem trapaça, hack ou venda de contas nos jogos.', 'Nas calls, respeite quem está falando e evite barulho no microfone.',
+  'Siga as orientações da moderação; na dúvida, chame um admin.'];
 // navegação entrou num servidor: na primeira vez da sessão, se a pessoa não concluiu, abre a central
 export function onbAutoOpen(gid) {
   if (!guild(gid)?.onboarding?.enabled || autoShown.has(gid)) return;
@@ -462,7 +489,18 @@ export function onboardingPage(gid) {
       section('Regras'),
       h('div.onbcfg-rules', c.rules.map((r, i) => h('div.onbcfg-rule', h('span.onb-n', String(i + 1)), input(r, 'Regra', v => { c.rules[i] = v; }, 300),
         h('button.ibtn', { type: 'button', title: 'Apagar regra', 'aria-label': 'Apagar regra', onclick: () => set(() => c.rules.splice(i, 1)) }, icon('x', 16))))),
-      c.rules.length < 20 && h('button.btn.link.sm', { type: 'button', onclick: () => set(() => c.rules.push('')) }, icon('plus', 14), 'Regra'),
+      h('div.onbcfg-rbtns', c.rules.length < 16 && h('button.btn.link.sm', { type: 'button', onclick: () => set(() => c.rules.push('')) }, icon('plus', 14), 'Regra'),
+        h('small.onb-muted', `${c.rules.length} de 16`)),
+      c.rules.length < 16 && h('details.onbcfg-sample', h('summary', 'Regras de exemplo'), h('div.onbcfg-chips', SAMPLE_RULES.map(r => h('button.onbcfg-chip' + (c.rules.includes(r) ? '.on' : ''), { type: 'button', disabled: c.rules.includes(r), 'data-k': 'sample-rule',
+        onclick: () => { if (c.rules.length < 16 && !c.rules.includes(r)) set(() => c.rules.push(r)); } }, icon('plus', 12), r)))),
+      // limite de 20 para 16: as regras que passavam da 16ª ficaram guardadas e ocultas; o admin escolhe quais 16 mostrar
+      c.rules_hidden?.length > 0 && h('div.onbcfg-over', { role: 'status' }, h('b', c.rules_pick ? 'Escolha quais regras mostrar' : 'Regras ocultas'),
+        h('p.onb-muted', `O limite agora é de 16 regras. ${c.rules_pick ? `Este servidor tem ${c.rules.length + c.rules_hidden.length}: as que passavam da 16ª ficaram guardadas e ocultas (não aparecem para os membros nem entram no aceite). ` : 'As desmarcadas ficam guardadas e ocultas. '}Nada foi apagado e quem já aceitou continua valendo. Marque até 16 e salve.`),
+        h('div.onbcfg-pick', [...c.rules.map(r => [r, true]), ...c.rules_hidden.map(r => [r, false])].map(([r, on]) => h('label.onbcfg-pickrow', h('input', { type: 'checkbox', checked: on, 'data-k': 'pick-rule',
+          onchange: (e) => set(() => {
+            const vis = new Set(c.rules); if (e.target.checked) { if (vis.size >= 16) { toast('Até 16 regras visíveis', true); return; } vis.add(r); } else vis.delete(r);
+            const order = [...c.rules, ...c.rules_hidden]; c.rules = order.filter(x => vis.has(x)); c.rules_hidden = order.filter(x => !vis.has(x)); c.rules_pick = false;
+          }) }), h('span', r))))),
       h('div.card2', row('Exigir aceite das regras para conversar', 'Até aceitar, a pessoa lê o servidor mas não manda mensagem. Quem gerencia o servidor não passa por isso.', toggle(c.require_rules, v => set(() => { c.require_rules = v; })))),
       section('Perguntas de interesse'),
       h('p.onb-muted', 'Cada opção pode dar cargos (só os abaixo do seu e sem permissões de moderação) e recomendar canais.'),
@@ -475,3 +513,5 @@ export function onboardingPage(gid) {
   api('GET', `/guilds/${gid}/onboarding`).then(r => { c = structuredClone(r.config); c.resources ||= []; draw(); }).catch(e => box.replaceChildren(h('h2', 'Boas-vindas'), h('p.onb-muted', e.message)));
   return box;
 }
+// Para stage.js e userbar.js usarem as regras sem importar este arquivo (o import fixo prendia o activity.js a quase todo o app: static-vers-test).
+S.rulesGate = { needsRules, rulesModal };

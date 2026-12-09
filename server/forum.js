@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
   app.post('/api/forums/:fid/posts', auth, wrap((req, res) => {
     const f = forumFor(req, res); if (!f) return;
     if (timedOut(f.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
+    if (d.rulesBlock?.(f.guild_id, req.uid, res, 'postar no fórum')) return; // as respostas passam pela rota de mensagens
     if (canSend && !canSend(f, req.uid)) return bad(res, 'Você não tem permissão para criar posts neste fórum', 403);
     if (!rateOk(req.uid)) return bad(res, 'Você está postando rápido demais', 429);
     { const left = slow.wait(f, req.uid); if (left) return slow.refuse(res, left); } // modo lento do fórum: post novo conta como mensagem

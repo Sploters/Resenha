@@ -27,7 +27,7 @@
 //   texto; sem text salvo vale a apresentação da central (config.intro), então nada do texto atual se perde. Imagens: só
 //   PNG, JPG ou WebP, conferidas pelos primeiros bytes do arquivo enviado (eventart.js fileImageType). Vale o último que salvar.
 import { fileImageType } from './eventart.js';
-export const LIMITS = { intro: 1000, rules: 20, rule: 300, questions: 6, options: 12, title: 100, label: 60, desc: 100, emoji: 16, roles: 5, channels: 10, resources: 6 };
+export const LIMITS = { intro: 1000, rules: 16, rulesStored: 20, rule: 300, questions: 6, options: 12, title: 100, label: 60, desc: 100, emoji: 16, roles: 5, channels: 10, resources: 6 };
 
 export function mountOnboarding(app, d) {
   const { auth, wrap, bad, db, all, get, run, dispatch, guildMemberIds, memberObj, refreshVoicePerms, can, P, rankOf, audit, clean, canAccessChannel, chp, CH, isFileUrl, UPLOAD_DIR } = d;
@@ -46,6 +46,9 @@ export function mountOnboarding(app, d) {
     if (cache.has(gid)) return cache.get(gid);
     const r = get('SELECT data, updated_at FROM guild_onboarding WHERE guild_id=?', gid);
     let c = null; if (r) { try { c = { ...EMPTY, ...JSON.parse(r.data), v: r.updated_at || 0 }; } catch { c = null; } }
+    // o limite caiu de 20 para 16 regras: nada é apagado. Servidor com 17–20 mostra as 16 primeiras; as outras ficam
+    // guardadas e ocultas (não aparecem nem entram no aceite) até o admin escolher quais 16 mostrar (rules_pick: o aviso)
+    if (c) { c.rules_hidden = Array.isArray(c.rules_hidden) ? c.rules_hidden : []; if (c.rules.length > LIMITS.rules) { c.rules_hidden = [...c.rules.slice(LIMITS.rules), ...c.rules_hidden]; c.rules = c.rules.slice(0, LIMITS.rules); c.rules_pick = true; } }
     cache.set(gid, c); return c;
   }
   // o que vai no guildFull (todo mundo do servidor): ligado, regras obrigatórias e a versão. Desligada com configuração salva
@@ -90,16 +93,19 @@ export function mountOnboarding(app, d) {
       const options = (Array.isArray(q?.options) ? q.options : []).slice(0, LIMITS.options).map(o => ({ id: id(o?.id, oIds), label: txt(o?.label, LIMITS.label), emoji: txt(o?.emoji, LIMITS.emoji), desc: txt(o?.desc, LIMITS.desc), roles: roleList(o?.roles), channels: chList(o?.channels) })).filter(o => o.label);
       return { id: id(q?.id, qIds), title: txt(q?.title, LIMITS.title), multi: q?.multi !== false, options };
     }).filter(q => q.title && q.options.length);
-    const rules = (Array.isArray(b.rules) ? b.rules : []).map(r => txt(r, LIMITS.rule)).filter(Boolean).slice(0, LIMITS.rules);
+    const rules = (Array.isArray(b.rules) ? b.rules : []).map(r => txt(r, LIMITS.rule)).filter(Boolean);
+    if (rules.length > LIMITS.rules) throw new Error(`Até ${LIMITS.rules} regras visíveis`);
+    const rules_hidden = (Array.isArray(b.rules_hidden) ? b.rules_hidden : []).map(r => txt(r, LIMITS.rule)).filter(Boolean).slice(0, LIMITS.rulesStored - rules.length);
     // recursos: canal fixo com título e descrição curta (um canal só uma vez); sem título, a página usa o nome do canal
     const seen = new Set(), resources = (Array.isArray(b.resources) ? b.resources : []).map(r => ({ channel_id: String(r?.channel_id || ''), title: txt(r?.title, LIMITS.label), desc: txt(r?.desc, LIMITS.desc) }))
       .filter(r => chans.has(r.channel_id) && !seen.has(r.channel_id) && seen.add(r.channel_id)).slice(0, LIMITS.resources);
-    return { enabled: !!b.enabled, intro: txt(b.intro, LIMITS.intro), rules, require_rules: !!b.require_rules && rules.length > 0, channels: chList(b.channels), questions, resources };
+    return { enabled: !!b.enabled, intro: txt(b.intro, LIMITS.intro), rules, rules_hidden, require_rules: !!b.require_rules && rules.length > 0, channels: chList(b.channels), questions, resources };
   }
 
   app.get('/api/guilds/:id/onboarding', auth, wrap((req, res) => {
     const gid = req.params.id; if (!isMember(gid, req.uid)) return bad(res, 'Sem permissão', 403);
-    const c = config(gid), { v, ...cfg } = c || EMPTY, canEdit = can(gid, req.uid, P.MANAGE_GUILD);
+    const c = config(gid), canEdit = can(gid, req.uid, P.MANAGE_GUILD), { v, rules_hidden, rules_pick, ...cfg } = c || EMPTY;
+    if (canEdit) Object.assign(cfg, { rules_hidden: rules_hidden || [], rules_pick: !!rules_pick }); // regras ocultas: só quem edita
     // título e descrição dos recursos são texto do admin: quem não vê o canal não recebe o cartão (quem edita recebe todos,
     // senão salvar apagaria os que ele não vê)
     // (sala de voz sem "Conectar" fica escondida da pessoa, como no app: state.js chVisible)
@@ -169,5 +175,28 @@ export function mountOnboarding(app, d) {
     }
     res.json({ me: meOf(gid, uid), added, removed });
   }));
-  return { summary, mustAccept, config };
+  // "Liberar sem aceite" (menu do membro): quem tem Gerenciar servidor libera a pessoa da trava, com registro na auditoria
+  app.post('/api/guilds/:id/members/:uid/rules-release', auth, wrap((req, res) => {
+    const gid = req.params.id, uid = String(req.params.uid);
+    if (!can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
+    if (!isMember(gid, uid)) return bad(res, 'Membro não encontrado', 404);
+    if (meOf(gid, uid).rules_at) return res.json({ me: meOf(gid, uid), already: true });
+    run(`INSERT INTO member_onboarding(guild_id, user_id, rules_at, answers) VALUES(?,?,?,'{}')
+      ON CONFLICT(guild_id, user_id) DO UPDATE SET rules_at=COALESCE(member_onboarding.rules_at, excluded.rules_at)`, gid, uid, Date.now());
+    audit?.(gid, req.uid, 'rules_release', uid, null);
+    dispatch([uid], 'GUILD_ONBOARDING_ME', { guild_id: gid, me: meOf(gid, uid) });
+    res.json({ me: meOf(gid, uid) });
+  }));
+  // DM para quem a pessoa só conhece pelo servidor: bloqueia (devolve o servidor) se os dois não são amigos, não havia DM
+  // entre eles antes de ela entrar e todos os servidores em comum são servidores onde ela ainda não aceitou as regras
+  function dmBlocked(uid, other) {
+    if (!other || other === uid || get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', uid, other)) return null;
+    const common = all('SELECT a.guild_id gid, a.joined_at FROM members a JOIN members b ON b.guild_id=a.guild_id AND b.user_id=? WHERE a.user_id=?', other, uid);
+    if (!common.length || !common.every(x => mustAccept(x.gid, uid))) return null;
+    const dm = get(`SELECT c.created_at FROM channels c JOIN dm_participants p1 ON p1.channel_id=c.id AND p1.user_id=? JOIN dm_participants p2 ON p2.channel_id=c.id AND p2.user_id=?
+      WHERE c.type=1 ORDER BY c.created_at LIMIT 1`, uid, other);
+    if (dm && dm.created_at < Math.min(...common.map(x => x.joined_at || 0))) return null;
+    return common[0].gid;
+  }
+  return { summary, mustAccept, config, dmBlocked };
 }

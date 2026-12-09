@@ -216,6 +216,8 @@ export function joinVoice(cid, { moved = false } = {}) {
   // tela aberta com a cópia guardada (public/bootcache.js) e a conexão ainda abrindo: entra assim que ela responder
   if (!live) return void whenLive().then(() => joinVoice(cid, { moved }));
   if (voice.channelId === cid) return;
+  // regras obrigatórias ainda não aceitas: as regras aparecem antes de entrar na sala (o convite para a chamada também)
+  { const c = channelById(cid); if (c?.guild_id && !moved && S.rulesGate?.needsRules(c.guild_id)) return void S.rulesGate?.rulesModal(c.guild_id, () => joinVoice(cid)); }
   // movido pela moderação: entra mesmo numa sala trancada para você (o servidor liberou essa entrada)
   { const c = channelById(cid); if (c?.guild_id && !moved && !chCan(c, CH.CONNECT)) return toast('Você não tem permissão para entrar nesta sala de voz', true); }
   // o "Entrar" do topo some já no clique (antes ficava ~100 ms a mais, até a sala responder, e piscava). Se a entrada

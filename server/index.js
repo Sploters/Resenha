@@ -354,6 +354,11 @@ function guildFull(gid, { users = true } = {}) {
 
 let eventsSvc = null; // server/events.js (montado mais abaixo)
 let onbSvc = null; // server/onboarding.js (montado mais abaixo)
+// regras obrigatórias ainda não aceitas (server/onboarding.js): 403 com code 'rules' e o servidor; o app abre as regras com
+// o aceite. Valem para mensagem, "digitando", reação, enquete, fórum, evento, sala de voz e DM para quem a pessoa só
+// conhece pelo servidor (onbSvc.dmBlocked)
+const rulesBlock = (gid, uid, res, what = 'participar') => { if (!gid || !onbSvc?.mustAccept(gid, uid)) return false; res.status(403).json({ error: `Aceite as regras do servidor para ${what}`, code: 'rules', guild_id: gid }); return true; };
+const dmRules = (uid, other) => onbSvc?.dmBlocked(uid, other) || null;
 // vídeo do chat: largura e altura da capa (a miniatura <arquivo>.thumb.jpg) vão junto do anexo, só na resposta (o banco
 // não muda), para o chat reservar o espaço antes da capa chegar. Sem isso o <video> nascia com 300x150 e crescia quando a
 // capa chegava, empurrando o chat (CLS 0,62 no Lighthouse mobile de 2026-12-05). Lido do começo do JPEG, guardado em
@@ -613,7 +618,7 @@ const allowMove = (uid, cid) => { movePass.set(uid, { cid, until: Date.now() + 3
 // modo lento por canal (server/slowmode.js): quem modera não tem limite
 const slow = createSlowMode({ get, exempt: (gid, uid) => can(gid, uid, P.ADMIN | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.MODERATE) });
 const core = {
-  slow,
+  slow, rulesBlock, dmRules,
   allowMove,
   msglog, vrooms,
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
@@ -689,8 +694,8 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
-const forum = mountForum(app, { slow, auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
+eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
 mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
 mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channelAudience, canAccessChannel, can, P, userPub, clean, audit }); // histórico do Discord
@@ -1249,6 +1254,7 @@ wss.on('connection', (ws) => {
           if (!ch.guild_id) { dispatch(channelAudience(ch).filter(x => x !== uid), 'TYPING', { channel_id: ch.id, user_id: uid }); break; }
           // canal de servidor: "digitando…" só aparece no chat e na prévia dos canais desse servidor, então vai só para
           // quem está olhando o servidor (VIEW) e para app antigo; antes ia para todos os membros (500 pessoas = 500 envios)
+          if (onbSvc?.mustAccept(ch.guild_id, uid)) break; // regras obrigatórias ainda não aceitas: sem "digitando…"
           const to = [];
           for (const w of viewers.get(ch.guild_id) || []) if (w.uid !== uid) to.push(w);
           if (legacyConns.size) { const mem = new Set(guildMemberIds(ch.guild_id)); for (const w of legacyConns) if (w.uid !== uid && mem.has(w.uid)) to.push(w); }
@@ -1260,6 +1266,8 @@ wss.on('connection', (ws) => {
           if (!ch || (ch.type !== 2 && ch.type !== 1) || !canAccessChannel(uid, ch)) return;
           if (timedOut(ch.guild_id, uid)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, reason: 'Você está de castigo neste servidor' });
           const pass = movePass.get(uid), moved = pass?.cid === ch.id && pass.until > Date.now(); if (pass?.cid === ch.id) movePass.delete(uid);
+          // regras obrigatórias ainda não aceitas: não entra na sala (o app mostra as regras com o aceite e entra depois)
+          if (ch.guild_id && !moved && onbSvc?.mustAccept(ch.guild_id, uid)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, guild_id: ch.guild_id, code: 'rules', reason: 'Aceite as regras do servidor para entrar nas salas de voz' });
           if (!chp.chCan(ch, uid, CH.CONNECT) && currentVoice(uid) !== ch.id && !moved) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, code: 'no_connect', reason: 'Você não tem permissão para entrar nesta sala de voz' });
           { const why = vrooms.checkJoin(ch, uid, voice.get(ch.id), { password: typeof d.password === 'string' ? d.password : undefined, moved }); if (why) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, ...why }); } // sala cheia ou com senha
           { const min = desktopMin(); if (min && ws.app && olderVer(ws.app, min)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, code: 'outdated', min, reason: `Seu app está na versão ${ws.app}. Para entrar nas calls, atualize para a ${min} ou mais nova.` }); }

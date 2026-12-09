@@ -3522,3 +3522,11 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .wb-ed-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 120px; }
 /* tela estreita: estado e "Desfazer" numa linha; "Sair da edição" e "Salvar alterações" lado a lado embaixo, sem quebrar o texto */
 @media (max-width: 520px) { .wb-bar { gap: 6px 8px; padding: 8px 10px; } .wb-bar .btn { white-space: nowrap; } .wb-bar [data-k="exit"], .wb-bar .wb-save { flex: 1 1 40%; } }
+/* regras obrigatórias (R4, onboarding.js): barra da sala de voz, janela do aceite, exemplos e escolha das 16 */
+.rules-vbar { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-sec); border: 1px solid color-mix(in srgb, var(--brand) 45%, transparent); color: var(--text); font-size: 14px; }
+.rules-vbar > span { flex: 1; min-width: 160px; }
+.rules-modal { display: flex; flex-direction: column; gap: 12px; } .rules-modal .onb-rules { max-height: min(50vh, 420px); overflow-y: auto; margin: 0; }
+.onbcfg-rbtns { display: flex; align-items: center; gap: 10px; } .onbcfg-sample { margin: 6px 0 10px; } .onbcfg-sample summary { cursor: pointer; color: var(--text-link, var(--brand)); font-size: 14px; }
+.onbcfg-sample .onbcfg-chip { display: inline-flex; align-items: center; gap: 4px; text-align: left; }
+.onbcfg-over { margin: 10px 0; padding: 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--yellow, #f0b232) 60%, transparent); background: color-mix(in srgb, var(--yellow, #f0b232) 8%, transparent); }
+.onbcfg-pick { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; } .onbcfg-pickrow { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; } .onbcfg-pickrow input { margin-top: 3px; accent-color: var(--brand); }
