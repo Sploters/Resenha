@@ -77,6 +77,16 @@ try {
   await ctrlK();
   ok(await isOpen() && await page.evaluate(() => !document.getElementById('settings')), 'Ctrl+K com as Configurações abertas: fecha as Configurações e abre a busca por cima');
   await page.keyboard.press('Escape'); await sleep(400);
+  // com outra janela aberta (ex.: renomear): Ctrl+K abre a busca por cima e o Esc fecha só a busca, a outra continua
+  // (o QA viu as duas fecharem: agora o próprio campo da busca trata o Esc e ele não chega às outras janelas)
+  await page.evaluate(() => { window.__lc.import('state.js').then(m => { window.__pb = m.promptBox('Renomear', 'Nome', 'teste'); }); }); await sleep(500);
+  await ctrlK();
+  const two = await page.evaluate(() => document.querySelectorAll('.backdrop:not(.leaving)').length);
+  await page.keyboard.press('Escape'); await sleep(500);
+  const after = await page.evaluate(() => ({ qs: !!document.querySelector('.qs-bd:not(.leaving)'), other: [...document.querySelectorAll('.backdrop:not(.leaving)')].some(b => /Renomear/.test(b.textContent)), focus: document.activeElement?.closest('.backdrop')?.textContent.includes('Renomear') }));
+  ok(two === 2 && !after.qs && after.other && after.focus, 'outra janela aberta: Esc fecha só a busca; a outra continua, com o foco nela', { two, after });
+  await page.keyboard.press('Escape'); await sleep(400);
+  ok(await page.evaluate(() => !document.querySelector('.backdrop:not(.leaving)')), 'o Esc seguinte fecha a outra janela');
   // Ctrl+Shift+F continua levando à busca no topo da coluna das conversas (acha mensagens)
   await page.keyboard.down('Control'); await page.keyboard.down('Shift'); await page.keyboard.press('F'); await page.keyboard.up('Shift'); await page.keyboard.up('Control'); await sleep(700);
   ok(await page.evaluate(() => window.__lc.S.view.gid === '@me' && document.activeElement?.id === 'dm-q' && !document.querySelector('.qs-bd:not(.leaving)')), 'Ctrl+Shift+F: vai para a tela Resenha e foca a busca da coluna');
