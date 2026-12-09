@@ -21,7 +21,7 @@ try {
   // ---- migração: pedido antigo pendente vira "expirado" e quem pediu recebe o aviso
   {
     const dir = './.testdata-pedir-mig'; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-    const boot = () => execFileSync(process.execPath, ['--input-type=module', '-e', "await import('./server/db.js'); process.exit(0)"], { env: { ...process.env, DATA_DIR: dir }, stdio: 'pipe' });
+    const boot = () => execFileSync(process.execPath, ['--input-type=module', '-e', "await import('./server/db.js'); process.exit(0)"], { env: { ...process.env, DATA_DIR: dir }, stdio: 'pipe', windowsHide: true });
     boot();
     const m = new DatabaseSync(dir + '/resenha.db'), now = Date.now();
     for (const [id, n] of [['u1', 'ped'], ['u2', 'amigo']]) m.prepare('INSERT INTO users(id,username,pass_hash,salt,created_at) VALUES(?,?,?,?,?)').run(id, n, 'x', 'x', now);
