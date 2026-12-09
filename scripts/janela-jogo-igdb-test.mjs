@@ -27,7 +27,8 @@ try {
   P.on('request', (q) => {
     const u = new URL(q.url());
     if (u.host === 'images.igdb.com') return igdbDown ? q.respond({ status: 404, body: '' }) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
-    if (u.host === 'ddragon.leagueoflegends.com') return riotDown ? q.respond({ status: 404, body: '' }) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
+    // fora do ar devagar: o erro chega depois de a página já ter montado a lista de banners (o caso que o QA achou no #125)
+    if (u.host === 'ddragon.leagueoflegends.com') return riotDown ? setTimeout(() => q.respond({ status: 404, body: '' }), 2000) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
     if (u.host === 'static-cdn.jtvnw.net' || u.host === 'cdn.steam.test') return q.respond({ status: 200, contentType: 'image/png', body: PNG });
     if (u.pathname === '/api/game-art' && /Roblox/.test(u.searchParams.get('titles') || '')) return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ Roblox: { cover: 'https://cdn.steam.test/roblox-manual.jpg', manual: true } }) }); // capa trocada à mão pelo admin
     if (u.pathname === '/api/steam-art') { const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean); return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.fromEntries(ids.filter(i => STEAM[i]).map(i => [i, STEAM[i]]))) }); }
@@ -36,10 +37,10 @@ try {
   });
   await P.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, tok);
   await P.goto(BASE); await P.waitForSelector('#rail .rail-wrap');
-  const open = async (a) => {
+  const open = async (a, ms = 1200) => {
     await P.evaluate(() => document.querySelectorAll('.gamemodal').forEach(m => m.closest('.backdrop')?.remove()));
     await P.evaluate(async (a) => (await window.__lc.import('activity.js')).gameModal(a), a);
-    await P.waitForSelector('.gamemodal .gm-hero'); await sleep(1200);
+    await P.waitForSelector('.gamemodal .gm-hero'); await sleep(ms);
     return P.evaluate(() => { const q = (s) => document.querySelector('.gamemodal ' + s);
       return { art: q('.gm-art')?.getAttribute('src') || '', cover: q('.gm-icon.gm-cover')?.getAttribute('src') || '', icon: !!q('.gm-icon'), hasArt: !!q('.gm-hero.has-art'),
         hasCover: !!q('.gm-hero.has-cover'), credit: !!q('.gm-credit') && !q('.gm-credit').hidden, creditT: q('.gm-credit')?.hidden ? '' : q('.gm-credit')?.textContent || '', coverBox: (() => { const r = q('.gm-icon')?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : null; })() }; });
@@ -72,7 +73,7 @@ try {
   igdbDown = false;
   // arte da Riot fora do ar: o banner volta para a arte do IGDB, com o crédito só do IGDB
   riotDown = true; await fresh();
-  const rd = await open({ game: { title: 'League of Legends' }, platform: 'pc', since: Date.now() });
+  const rd = await open({ game: { title: 'League of Legends' }, platform: 'pc', since: Date.now() }, 3500);
   ok(/t_1080p\/ar6di\.jpg$/.test(rd.art) && rd.hasArt && rd.creditT === 'Imagens: IGDB.com', 'LoL sem a arte da Riot: banner do IGDB e crédito só do IGDB', rd);
   riotDown = false;
   // jogo desconhecido: nada muda (ícone de controle, sem banner, sem crédito)

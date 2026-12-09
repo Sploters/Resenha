@@ -209,6 +209,12 @@ export function gameModal(a) {
     } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito (IGDB ou o dono da arte)
       const art = hero.querySelector('.gm-art'), src = art && (art.currentSrc || art.src);
       if (src && byOf(src)) { if (art.complete && art.naturalWidth) mark(src); else art.addEventListener('load', () => mark(src), { once: true }); }
+      // ainda carregando e não abrir depois (ex.: a arte da Riot fora do ar): segue para as próximas da lista (a do IGDB)
+      if (art && !(art.complete && art.naturalWidth) && banner.length > 1) art.addEventListener('error', () => {
+        if (!hero.isConnected && !m.el.isConnected) return;
+        hero.prepend(chainImg(banner.slice(1), { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
+        hero.classList.add('has-art');
+      }, { once: true });
     }
     const cv = covers.filter(u => u !== x?.image);
     if (cv.length) {
