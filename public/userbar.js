@@ -38,7 +38,6 @@ import { pingEl } from './ping.js';
 import { gameTick } from './desktopsetup.js';
 import { mobileCallHooks } from './mobilecall.js';
 import { touchOnly } from './phone.js';
-import { needsRules, rulesModal } from './onboarding.js';
 let panelFor = 0;
 export function voicePanel() {
   if (!voice?.active) return h('div.hidden');
@@ -218,7 +217,7 @@ export function joinVoice(cid, { moved = false } = {}) {
   if (!live) return void whenLive().then(() => joinVoice(cid, { moved }));
   if (voice.channelId === cid) return;
   // regras obrigatórias ainda não aceitas: as regras aparecem antes de entrar na sala (o convite para a chamada também)
-  { const c = channelById(cid); if (c?.guild_id && !moved && needsRules(c.guild_id)) return void rulesModal(c.guild_id, () => joinVoice(cid)); }
+  { const c = channelById(cid); if (c?.guild_id && !moved && S.rulesGate?.needsRules(c.guild_id)) return void S.rulesGate?.rulesModal(c.guild_id, () => joinVoice(cid)); }
   // movido pela moderação: entra mesmo numa sala trancada para você (o servidor liberou essa entrada)
   { const c = channelById(cid); if (c?.guild_id && !moved && !chCan(c, CH.CONNECT)) return toast('Você não tem permissão para entrar nesta sala de voz', true); }
   // o "Entrar" do topo some já no clique (antes ficava ~100 ms a mais, até a sala responder, e piscava). Se a entrada

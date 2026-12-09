@@ -38,7 +38,6 @@ import { sheet } from './sheet.js';
 import { backCloses } from './backclose.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
-import { needsRules, rulesModal } from './onboarding.js';
 const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
 const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 // =============== Voz: palco ===============
@@ -323,10 +322,10 @@ document.addEventListener('voice-rerender', () => { if (voice?.active) renderVoi
 // regras obrigatórias ainda não aceitas: barra fixa embaixo da sala, com "Ler e aceitar as regras" (onboarding.js)
 function rulesBar(stage, gid) {
   const host = stage.parentElement; if (!host) return;
-  const need = !!gid && needsRules(gid), old = host.querySelector(':scope > .rules-vbar');
+  const need = !!gid && S.rulesGate?.needsRules(gid), old = host.querySelector(':scope > .rules-vbar');
   if (!need) return void old?.remove();
   if (!old) host.append(h('div.rules-vbar', { role: 'status' }, icon('shield', 18), h('span', 'Aceite as regras do servidor para entrar na sala e participar.'),
-    h('button.btn.sm', { type: 'button', 'data-k': 'rules-open', onclick: () => rulesModal(gid) }, 'Ler e aceitar as regras')));
+    h('button.btn.sm', { type: 'button', 'data-k': 'rules-open', onclick: () => S.rulesGate?.rulesModal(gid) }, 'Ler e aceitar as regras')));
 }
 export function renderVoiceUI(speakOnly) {
   if (!voice?.active || voice.screen) hideGameOffer();
