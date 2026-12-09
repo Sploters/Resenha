@@ -273,10 +273,13 @@ const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function popularGamesCard(r, { onShare } = {}) {
   const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] }, me = r?.me;
   const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
+  // crédito ao IGDB (pedido pelos termos de uso), visível só quando alguma capa da lista veio de lá
+  const credit = h('small.pg-credit', { hidden: true }, 'Capas: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
+  const fromIgdb = (e) => { if ((e.currentTarget.currentSrc || e.currentTarget.src).startsWith('https://images.igdb.com/')) credit.hidden = false; };
   if (list[0]) coverSrcs(list[0]).then(s => { if (s.length) amb.replaceChildren(chainImg(s, { alt: '', decoding: 'async', referrerPolicy: 'no-referrer' }, () => amb.replaceChildren())); });
   const card = (x) => {
     const cv = h('span.pg-cover', gameIcon(x, 32)), n = pl(x.members, 'pessoa jogou', 'pessoas jogaram');
-    coverSrcs(x).then(s => { if (s.length) cv.replaceChildren(chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' }, () => cv.replaceChildren(gameIcon(x, 32)))); });
+    coverSrcs(x).then(s => { if (s.length) cv.replaceChildren(chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => cv.replaceChildren(gameIcon(x, 32)))); });
     return h('div.pg-card', { role: 'listitem' }, h('button.pg-game', { type: 'button', title: `${gameTitle(x)} — ${n} nos últimos 30 dias`, 'aria-label': `${gameTitle(x)}, ${n}. Ver o jogo`, onclick: openGame(x) },
       cv, h('span.pg-name', titleEl(x, 'span')), h('span.pg-n', icon('user', 12), String(x.members))));
   };
@@ -290,7 +293,7 @@ export function popularGamesCard(r, { onShare } = {}) {
     h('span.pg-sum', h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias'),
     h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
   return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
-    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), grid, up, foot);
+    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), grid, up, foot, credit);
 }
 
 // "Jogam aqui" no topo da lista de membros. Normal: só os ícones dos jogos, um ao lado do outro, com setinhas para andar

@@ -1,5 +1,5 @@
 // Capas do catálogo de jogos fora da Steam (public/gamecatalog.js): ids das imagens do IGDB (capa em pé e arte deitada) e
-// o id da Twitch de reserva. Sem rede: confere que LoL, Valorant, Fortnite e Diablo IV são achados pelo nome e pelo
+// o id da Twitch de reserva. Sem rede: confere que LoL, Valorant, Fortnite, Diablo IV e Overwatch 2 são achados pelo nome e pelo
 // executável, que cada id tem o formato do IGDB, que os endereços saem certos e que os jogos novos não roubam ids de outros.
 // Uso: node scripts/capas-catalogo-unit-test.mjs
 // tempo-ci: 1
@@ -9,7 +9,7 @@ let fails = 0;
 const ok = (c, msg, extra) => { console.log((c ? 'ok   ' : 'FALHA') + ' ' + msg + (c || extra === undefined ? '' : ' ' + JSON.stringify(extra))); if (!c) fails++; };
 
 for (const [title, exe, key] of [['League of Legends', 'leagueclient', 'lol'], ['VALORANT', 'valorant-win64-shipping', 'valorant'],
-  ['Fortnite', 'fortniteclient-win64-shipping', 'fortnite'], ['Diablo IV', 'diablo iv', 'diablo4']]) {
+  ['Fortnite', 'fortniteclient-win64-shipping', 'fortnite'], ['Diablo IV', 'diablo iv', 'diablo4'], ['Overwatch 2', 'overwatch', 'overwatch']]) {
   const byT = knownGame({ title }), byE = knownGame({ id: exe, title: 'janela qualquer' });
   ok(byT?.key === key && byE?.key === key, `${title}: achado pelo nome e pelo executável`, { byT: byT?.key, byE: byE?.key });
   ok(/^co[a-z0-9]+$/.test(byT?.igdb?.cover || ''), `${title}: tem capa do IGDB`, byT?.igdb);

@@ -41,7 +41,7 @@ export const KNOWN_GAMES = [
   { key: 'nfsunbound', title: 'Need for Speed Unbound', steam: '1846380', ids: ['needforspeedunbound'], titles: ['needforspeedunbound'] },
 
   // Battle.net: os que também estão na Steam usam a arte de lá; os só da Battle.net, a imagem do site oficial
-  { key: 'overwatch', title: 'Overwatch 2', steam: '2357570', ids: ['overwatch'], titles: ['overwatch', 'overwatch2'], twitch: '515025',
+  { key: 'overwatch', title: 'Overwatch 2', steam: '2357570', ids: ['overwatch'], titles: ['overwatch', 'overwatch2'], igdb: { cover: 'cod5so', art: 'ar6a9' }, twitch: '515025',
     links: [{ name: 'Site oficial', url: 'https://overwatch.blizzard.com/pt-br/' }] },
   { key: 'diablo4', title: 'Diablo IV', steam: '2344520', ids: ['diablo iv', 'diabloiv'], titles: ['diabloiv', 'diablo4'], igdb: { cover: 'co69sm', art: 'ar6bj0' }, twitch: '515024',
     links: [{ name: 'Site oficial', url: 'https://diablo4.blizzard.com/pt-br/' }] },

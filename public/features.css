@@ -2582,6 +2582,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-up-t b { font-size: 13px; font-weight: 600; } .pg-up-t small { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 .pg-upsell .btn { flex: none; }
 .pg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+.pg-credit { display: block; margin-top: 10px; font-size: 11px; color: var(--text-muted); } .pg-credit[hidden] { display: none; } .pg-credit a { color: inherit; text-decoration: underline; }
 .pg-sum { min-width: 0; } .pg-sum b { color: var(--text); font-weight: 600; }
 .pg-faces { display: flex; align-items: center; flex: none; }
 .pg-face { display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-sec); } .pg-face + .pg-face { margin-left: -6px; }
