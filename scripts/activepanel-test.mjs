@@ -106,8 +106,9 @@ try {
   if (process.env.SHOTS) await me.screenshot({ path: '.testshots/activepanel-gamepop.png' });
   await me.evaluate(() => document.querySelector('.modal.gamemodal .gm-x').click()); await sleep(300);
   await me.evaluate(() => [...document.querySelectorAll('#active-now .wk-row')].find(r => /Stardew/.test(r.textContent)).click()); await sleep(700);
-  const gp2 = await me.evaluate(() => { const m = document.querySelector('.modal.gamemodal'); return m && { title: m.querySelector('h2')?.textContent, steam: !!m.querySelector('a.gm-steam'), ph: !!m.querySelector('.gm-ph') }; });
-  ok(gp2?.title === 'Stardew Valley' && !gp2.steam && gp2.ph, 'jogo fora da Steam: popup sem botão da loja, com o ícone', gp2);
+  const gp2 = await me.evaluate(() => { const m = document.querySelector('.modal.gamemodal'); return m && { title: m.querySelector('h2')?.textContent, steam: !!m.querySelector('a.gm-steam'), ph: !!m.querySelector('.gm-ph, .gm-cover') }; });
+  // no lugar do ícone: a capa em pé quando alguma é achada pelo nome (Steam, IGDB, Twitch; com rede, a da Steam), senão o ícone
+  ok(gp2?.title === 'Stardew Valley' && !gp2.steam && gp2.ph, 'jogo fora da Steam: popup sem botão da loja, com a capa ou o ícone', gp2);
   await me.evaluate(() => document.querySelector('.modal.gamemodal .gm-x').click()); await sleep(300);
   // o autor do clipe abre o perfil (não o player)
   await me.evaluate(() => document.querySelector('#active-now .wk-clip .wk-who').click()); await sleep(600);

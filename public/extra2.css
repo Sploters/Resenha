@@ -333,6 +333,11 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .gm-hero .gm-x { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.45); color: #fff; border-radius: 50%; }
 .gm-main { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px; }
 .gm-hero.has-art + .gm-main { padding-top: 38px; }
+/* capa em pé no lugar do ícone (IGDB, Steam ou Twitch): 3:4, sem fundo nem margem; com banner, desce um pouco mais */
+.gm-hero .gm-icon.gm-cover { width: 66px; height: 88px; padding: 0; object-fit: cover; border-radius: 10px; background: var(--bg-float); }
+.gm-hero.has-art .gm-icon.gm-cover { bottom: -44px; width: 66px; height: 88px; padding: 0; border: 3px solid var(--bg-float); box-sizing: content-box; }
+.gm-hero.has-art.has-cover + .gm-main { padding-top: 54px; }
+.gm-credit { margin: 14px 0 0; font-size: 11px; color: var(--text-muted); } .gm-credit[hidden] { display: none; } .gm-credit a { color: inherit; text-decoration: underline; }
 .gm-head { display: flex; align-items: center; gap: 12px; } .gm-head h2 { margin: 0; flex: 1; min-width: 0; font-size: 20px; color: var(--header); }
 .gm-steam { display: inline-flex; align-items: center; gap: 6px; flex: none; text-decoration: none; } .gm-steam .icon { fill: currentColor; }
 .gm-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; } .gm-head { flex-wrap: wrap; }
