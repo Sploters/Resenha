@@ -43,11 +43,18 @@ import { isPhone, touchOnly } from './phone.js';
 const SWATCHES = ['#4b8bff', '#5865f1', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#3ba55d', '#faa61a', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#95a5a6', '#2c2f33', '#ffffff'];
 const save = () => savePrefs();
 
+// PNG, JPG, WebP, GIF ou AVIF pelos primeiros bytes (os mesmos que o servidor aceita como capa, server/eventart.js sniff)
+async function isImageBlob(f) {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), t = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+  return (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || (t(0, 4) === 'RIFF' && t(8, 4) === 'WEBP') || t(0, 3) === 'GIF' || t(4, 7) === 'ftypavi';
+}
 async function uploadFile(accept = 'image/*', maxMB = 12) {
   return new Promise(res => {
     const i = h('input', { type: 'file', accept, onchange: async () => {
       const f = i.files[0]; if (!f) return res(null);
       if (f.size > maxMB * 1048576) { toast(`Arquivo muito grande (máx. ${maxMB} MB)`, true); return res(null); }
+      // pedido de imagem: confere os primeiros bytes (o seletor só filtra pelo nome; um texto com nome .png passava)
+      if (accept === 'image/*' && !await isImageBlob(f)) { toast('Escolha uma imagem (PNG, JPG, WebP, GIF ou AVIF)', true); return res(null); }
       try { res({ ...(await api('POST', `/upload?name=${encodeURIComponent(f.name)}`, f)), file: f }); } catch (e) { toast(e.message, true); res(null); }
     } });
     i.click();

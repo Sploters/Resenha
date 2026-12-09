@@ -1,10 +1,14 @@
 // Servidores: criar, editar, excluir; membros (expulsar, banir, castigo, apelido, cargos), moderação de voz, registro de
 // auditoria, jogos do servidor e cargos (com a hierarquia: só se mexe em quem/no que está abaixo).
 // activity chega por getter (d.activity): é criado mais abaixo no index.js, então só é lido na hora da requisição
+import fs from 'node:fs'; import path from 'node:path';
 import { sfuModerate } from '../sfuapi.js';
+import { sniff } from '../eventart.js';
 
 export function mountGuilds(app, d) {
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
+  // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
+  const isImageFile = (url) => { const f = path.basename(String(url).split('/')[2] || ''); if (!f) return false; let fd; try { fd = fs.openSync(path.join(d.UPLOAD_DIR, f), 'r'); const buf = Buffer.alloc(16); fs.readSync(fd, buf, 0, 16, 0); return !!sniff(buf); } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); } };
   function createGuild(owner, name) {
     const gid = newId(), now = Date.now();
     run('INSERT INTO guilds(id,name,owner_id,created_at) VALUES(?,?,?,?)', gid, name, owner, now);
@@ -34,6 +38,9 @@ export function mountGuilds(app, d) {
       run('UPDATE guilds SET owner_id=? WHERE id=?', String(req.body.owner_id), g.id);
     }
     const b = req.body, file = (v, old) => v === undefined ? old : (isFileUrl(v) ? v : null);
+    // ícone e banner novos: só imagem de verdade (pelos primeiros bytes do arquivo enviado). Um .txt (ou texto com nome .png)
+    // virava capa quebrada na lateral e na Boas-vindas
+    for (const k of ['icon', 'banner']) if (b[k] && isFileUrl(b[k]) && b[k] !== g[k] && !isImageFile(b[k])) return bad(res, 'O ícone e o banner precisam ser uma imagem (PNG, JPG, WebP, GIF ou AVIF)');
     run('UPDATE guilds SET name=?,icon=?,banner=?,description=?,accent=? WHERE id=?', clean(b.name, 100) || g.name, file(b.icon, g.icon), file(b.banner, g.banner),
       b.description !== undefined ? clean(b.description, 300) : g.description, b.accent !== undefined ? cssColor(b.accent) ?? g.accent : g.accent, g.id);
     if (b.invite_all !== undefined) run('UPDATE guilds SET invite_all=? WHERE id=?', b.invite_all ? 1 : 0, g.id); // membros sem cargo podem convidar
