@@ -20,7 +20,6 @@ import { renderSide } from './side.js';
 import { joinVoice, voiceToggle } from './userbar.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
-import { podiumOf, placeOf, medal } from './podium.js';
 // =============== Perfil / menus de usuário ===============
 // apelido só seu mudou: redesenha lista de conversas, membros e o chat aberto com o nome novo
 const nickChanged = () => { renderSide(); import('./members.js').then(x => x.renderMembers?.()).catch(() => { }); import('./mainview.js').then(x => { if (S.view?.cid) x.renderMain(); }); };
@@ -28,7 +27,7 @@ let profileSeq = 0; // clicar em A e logo em B: o cartão de A chegando depois n
 export async function profile(anchor, uid, gid) {
   if (botOf(uid)) return openBot(anchor, uid);
   // a vitrine "Mais jogados" vem junto com o perfil: chegando depois, empurrava "Servidores em comum" e o botão (layout shift)
-  const seq = ++profileSeq, [full] = await Promise.all([tryApi('GET', `/users/${uid}`), topGames(uid), podiumOf(gid)]); if (!full) return; // o pódio também: a insígnia chegando depois mexia no nome
+  const seq = ++profileSeq, [full] = await Promise.all([tryApi('GET', `/users/${uid}`), topGames(uid)]); if (!full) return;
   if (seq !== profileSeq) { mergeUser(full); return; }
   mergeUser(full);
   const u = full, m = gid && gid !== '@me' ? member(gid, uid) : null, g = m && guild(gid);
@@ -41,12 +40,12 @@ export async function profile(anchor, uid, gid) {
       rt === 3 && h('button.btn.green', { onclick: async () => { await tryApi('PUT', `/relationships/${uid}`, {}); closeFloating(); } }, 'Aceitar'));
   const note = !isMe && S.prefs.notes?.[uid];
   const extra = [note && [h('h4', 'Sua nota'), h('p.pnote', { style: { whiteSpace: 'pre-wrap' } }, note)], u.mutual_guilds?.length > 0 && !isMe && [h('h4', 'Servidores em comum'), h('p', u.mutual_guilds.map(x => x.name).join(', '))], actions];
-  const node = profileCard(u, { nickname: (!isMe && myNick(uid)) || m?.nickname, roles, extra, badge: m && medal(placeOf(gid, uid), 16), top: !isMe && myNick(uid) ? h('small.pnick-real', { title: 'Apelido que só você vê' }, `Seu apelido para ${m?.nickname || u.display_name}`) : null, onImage: () => { closeFloating(); isMe ? openFullProfile() : openUserProfile(uid, gid); } }); // clicar na foto/banner abre o perfil completo (o próprio abre o editor)
+  const node = profileCard(u, { nickname: (!isMe && myNick(uid)) || m?.nickname, roles, extra, top: !isMe && myNick(uid) ? h('small.pnick-real', { title: 'Apelido que só você vê' }, `Seu apelido para ${m?.nickname || u.display_name}`) : null, onImage: () => { closeFloating(); isMe ? openFullProfile() : openUserProfile(uid, gid); } }); // clicar na foto/banner abre o perfil completo (o próprio abre o editor)
   popout(anchor, node, anchor.closest('#members') || anchor.closest('.msg') ? 'left' : 'right');
 }
 // perfil completo de outra pessoa (clicar na foto/banner do cartão): banner e dados à esquerda, atividade e itens em comum à direita
 export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 1 amigos em comum, 2 servidores em comum, 3 conquistas
-  const seq = ++profileSeq, [u] = await Promise.all([tryApi('GET', `/users/${uid}`), podiumOf(gid)]); if (!u) return;
+  const seq = ++profileSeq, u = await tryApi('GET', `/users/${uid}`); if (!u) return;
   if (seq !== profileSeq) { mergeUser(u); return; }
   mergeUser(u);
   const m = gid && gid !== '@me' ? member(gid, uid) : null, g = m && guild(gid);
@@ -79,7 +78,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const left = h('main.upleft',
     h('div.uphead', banner, h('div.upav', av)),
     h('div.upbody',
-      h('h2', styleName(h('span', { title: myNick(uid) ? `Apelido só seu · nome: ${m?.nickname || u.display_name}` : undefined }, myNick(uid) || m?.nickname || u.display_name), u.name_style), m && medal(placeOf(gid, uid), 18)),
+      h('h2', styleName(h('span', { title: myNick(uid) ? `Apelido só seu · nome: ${m?.nickname || u.display_name}` : undefined }, myNick(uid) || m?.nickname || u.display_name), u.name_style)),
       h('div.un', u.username + (u.pronouns ? ' • ' + u.pronouns : '') + (u.status && u.status !== 'offline' ? ' • ' + STATUS_TXT[u.status] : '')),
       (u.custom_status || emoji) && h('p.cstat', emoji && h('span', emoji + ' '), u.custom_status),
       h('div.upbtns',
