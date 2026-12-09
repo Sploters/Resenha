@@ -40,7 +40,10 @@ export function go(gid, cid) {
 const chNameKey = () => ['chCaps', 'chDashes', 'chNoEmoji', 'chNamesVoice', 'chNameWords'].map(k => S.prefs[k]).join('|');
 let lastChNames = chNameKey();
 document.addEventListener('settings-closed', () => { if (!ready || chNameKey() === lastChNames) return; lastChNames = chNameKey(); renderSide(); if (S.view.cid) renderMain(); });
-window.addEventListener('hashchange', () => { hidePreview(); if (ready) { S.staggerNext = true; S.inVT = true; viewTransition(() => { applyRoute(); S.inVT = false; }); S.inVT = false; if (voice) updatePip(pipCtx); } }); // troca de tela com as duas versões sobrepostas (motion.js)
+// quem tem alterações não salvas na tela segura a troca (onboarding.js: blocos da Boas-vindas); devolve true para segurar
+let leaveGuard = null;
+export function setLeaveGuard(fn) { leaveGuard = fn; }
+window.addEventListener('hashchange', (e) => { if (leaveGuard?.(e)) return; hidePreview(); if (ready) { S.staggerNext = true; S.inVT = true; viewTransition(() => { applyRoute(); S.inVT = false; }); S.inVT = false; if (voice) updatePip(pipCtx); } }); // troca de tela com as duas versões sobrepostas (motion.js)
 let routeBack = '#/@me'; // última tela "de verdade" (o link de clipe abre por cima dela)
 // link do próprio Resenha no chat (canal, mensagem, clipe: endereço/#/…): abre aqui, não numa aba nova
 document.addEventListener('click', (e) => {

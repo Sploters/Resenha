@@ -1,15 +1,14 @@
 // Servidores: criar, editar, excluir; membros (expulsar, banir, castigo, apelido, cargos), moderação de voz, registro de
 // auditoria, jogos do servidor e cargos (com a hierarquia: só se mexe em quem/no que está abaixo).
 // activity chega por getter (d.activity): é criado mais abaixo no index.js, então só é lido na hora da requisição
-import fs from 'node:fs'; import path from 'node:path';
 import { sfuModerate } from '../sfuapi.js';
-import { sniff } from '../eventart.js';
+import { fileImageType } from '../eventart.js';
 
 export function mountGuilds(app, d) {
   const ACCESS_MODES = ['invite']; // Config. do servidor › Acesso: só "Só por convite" nesta fase (F2 e F3 trazem os outros)
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
   // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
-  const isImageFile = (url) => { const f = path.basename(String(url).split('/')[2] || ''); if (!f) return false; let fd; try { fd = fs.openSync(path.join(d.UPLOAD_DIR, f), 'r'); const buf = Buffer.alloc(16); fs.readSync(fd, buf, 0, 16, 0); return !!sniff(buf); } catch { return false; } finally { if (fd !== undefined) fs.closeSync(fd); } };
+  const isImageFile = (url) => !!fileImageType(d.UPLOAD_DIR, url);
   function createGuild(owner, name) {
     const gid = newId(), now = Date.now();
     run('INSERT INTO guilds(id,name,owner_id,created_at) VALUES(?,?,?,?)', gid, name, owner, now);

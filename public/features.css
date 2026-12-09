@@ -2482,8 +2482,9 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-hero.has-banner { min-height: 240px; }
 @media (max-width: 600px) { .onb-hero.has-banner { min-height: 200px; } }
 /* vinheta escura embaixo: o nome, os números e o "Convidar" ficam legíveis com qualquer imagem (até banner quase branco) */
-.onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.12) 0%, transparent 22%, rgba(0,0,0,.5) 55%, rgba(0,0,0,.86) 100%); }
+.onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.12) 0%, transparent 18%, rgba(0,0,0,.55) 48%, rgba(0,0,0,.86) 100%); }
 .onb-hero.has-banner .onb-hero-in { text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+.onb-hero.has-banner .onb-hero-t small { opacity: 1; }
 @media (max-width: 520px) { .onb-hero.has-banner::before { background: linear-gradient(180deg, rgba(0,0,0,.12) 0%, rgba(0,0,0,.35) 25%, rgba(0,0,0,.7) 55%, rgba(0,0,0,.9) 100%); } }
 .onb-hero-in { position: relative; display: flex; align-items: flex-end; gap: 16px; padding: 20px; color: #fff; }
 /* ícone do servidor maior e mais perto do canto de baixo à esquerda da capa (margens negativas tiram parte do respiro) */
@@ -2504,11 +2505,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-accept { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--divider); cursor: pointer; transition: border-color .15s, background .15s; }
 .onb-accept input { width: 18px; height: 18px; accent-color: var(--brand); margin: 0; cursor: pointer; }
 .onb-accept.on { border-color: color-mix(in srgb, var(--brand) 60%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); }
-/* regras já aceitas (onboarding.js rulesMini): cartão compacto no topo, que abre para reler; ao lado, o espaço do pódio */
-.onb-toprow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.onb-podium-slot:empty { display: none; }
-/* pódio: toda a largura da coluna, mais alto (degraus e fotos maiores) */
-.onb-podium-slot { width: 100%; }
+/* regras já aceitas (onboarding.js rulesMini): cartão compacto, que abre para reler */
 .onb-rules-mini { padding: 12px 14px; }
 .onb-mini-head { display: flex; align-items: center; gap: 12px; }
 .onb-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2516,13 +2513,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-mini-t small { color: var(--text-muted); font-size: 13px; }
 .onb-mini-head .btn { flex: none; }
 .onb-rules-mini.open .onb-rules { margin: 14px 0 2px; }
-/* pódio da turma (podium.js): insígnia ouro/prata/bronze ao lado do nome (o nome fica na cor do cargo) e o bloco da Boas-vindas */
-.pmedal { display: inline-grid; place-items: center; width: var(--pm, 14px); height: var(--pm, 14px); border-radius: 50%; margin-left: 4px; flex: none; vertical-align: -2px;
-  font-size: calc(var(--pm, 14px) * .62); font-weight: 800; line-height: 1; font-style: normal; color: #3a2a00; -webkit-text-fill-color: currentColor;
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .28), 0 0 0 1px rgba(0, 0, 0, .18); }
-.pmedal.p1 { background: linear-gradient(160deg, #ffe48a, #d9a514); }
-.pmedal.p2 { background: linear-gradient(160deg, #f4f6f8, #a9b2bb); color: #2c3238; }
-.pmedal.p3 { background: linear-gradient(160deg, #eeb07a, #b3672f); color: #3a1c06; }
+/* pódio da turma (podium.js): o bloco da Boas-vindas */
 .onb-podium { padding: 18px 20px; }
 .onb-podium .onb-sech h2 { font-size: 15px; }
 .pod-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
@@ -2561,9 +2552,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-hero-in { width: 100%; box-sizing: border-box; }
 .onb-hero-t { flex: 1; min-width: 0; }
 .onb-invite { flex: none; display: inline-flex; align-items: center; gap: 6px; } .onb-invite .icon { fill: currentColor; }
-.onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 16px; align-items: start; }
-.onb-main, .onb-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-@container (max-width: 760px) { .onb-grid { grid-template-columns: minmax(0, 1fr); } .onb-hero-in { flex-wrap: wrap; } }
+@container (max-width: 760px) { .onb-hero-in { flex-wrap: wrap; } }
 /* tela estreita (360 px): ícone, nome e "Convidar" um embaixo do outro, em vez do texto espremido ao lado do botão */
 @media (max-width: 520px) { .onb-hero-in { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; } .onb-gicon { margin: 0 0 0 -6px; } .onb-hero-t { width: 100%; } .onb-invite { align-self: stretch; justify-content: center; } }
 /* online, membros e "Desde" numa linha compacta dentro da capa, embaixo do nome (antes era um bloco na coluna lateral) */
@@ -2607,8 +2596,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-faces { display: flex; align-items: center; flex: none; }
 .pg-face { display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-sec); } .pg-face + .pg-face { margin-left: -6px; }
 .pg-more { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
-.onb-side .gg { flex-wrap: wrap; }
-.onb-side .onb-muted { margin: 0 0 10px; }
+.wb-block .gg { flex-wrap: wrap; }
+.wb-block .pg .onb-muted { margin: 0 0 10px; }
 .onb-res-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 14%, transparent); } .onb-res-ic .icon { fill: var(--brand); }
 .onb-call-t, .onb-clip-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .onb-call-t b, .onb-clip-t b { font-weight: 600; font-size: 14px; }
@@ -3452,3 +3441,56 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .rcbox .rc-ans .btn { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; }
 .rcbox .rc-ans .btn.on { box-shadow: 0 0 0 2px currentColor inset; }
 .rcbox.done.allin { box-shadow: 0 0 0 2px #3ba55d, 0 8px 24px rgba(0,0,0,.45); }
+
+/* Boas-vindas por blocos (onboarding.js): embaixo da capa, blocos de largura inteira ou metade (a metade vira inteira na área
+   estreita). "Editar capa" abre a edição na própria página: alça de arrastar, subir/descer (área estreita), lápis e lixeira */
+.onb-editcap { position: absolute; top: 12px; right: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; background: #5865F2; color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.3); text-shadow: none; }
+.onb-editcap:hover { background: #4752c4; } .onb-editcap .icon { fill: currentColor; }
+.wb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.wb-block { position: relative; grid-column: 1 / -1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wb-block.half { grid-column: auto; }
+.wb-block > section, .wb-block > .onb-sec, .wb-block > .wb-empty { flex: 1; }
+@container (max-width: 760px) { .wb-grid { grid-template-columns: minmax(0, 1fr); } .wb-block.half { grid-column: 1 / -1; } }
+.wb-banner img { display: block; width: 100%; height: auto; max-height: 360px; object-fit: cover; border-radius: 14px; }
+.wb-about { overflow: hidden; }
+.wb-about-img { margin: -18px -20px 14px; } .wb-about-img img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: cover; }
+.wb-about-img:last-child { margin-bottom: -18px; }
+@media (max-width: 600px) { .wb-about-img { margin: -14px -14px 12px; } .wb-about-img:last-child { margin-bottom: -14px; } }
+.wb-editing .wb-block { padding: 8px; border: 1px dashed color-mix(in srgb, var(--text-muted) 45%, transparent); border-radius: 16px; }
+.wb-tools { display: flex; align-items: center; gap: 2px; min-height: 36px; }
+.wb-tool { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.wb-tool:hover:not(:disabled) { background: color-mix(in srgb, var(--text-muted) 16%, transparent); color: var(--text); }
+.wb-tool .icon { fill: currentColor; } .wb-tool:disabled { opacity: .35; cursor: default; }
+.wb-tool:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.wb-drag { cursor: grab; touch-action: none; } .wb-drag:active { cursor: grabbing; }
+.wb-del:hover:not(:disabled) { color: var(--red, #f23f43); }
+.wb-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 4px; font-size: 13px; color: var(--header); white-space: nowrap; overflow: hidden; }
+.wb-name b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; } .wb-name small { color: var(--text-muted); font-size: 12px; } .wb-name .icon { fill: var(--text-muted); flex: none; }
+.wb-up, .wb-down { display: none; }
+@container (max-width: 520px) { .wb-up, .wb-down { display: grid; } .wb-name small { display: none; } }
+.wb-block.dragging { opacity: .45; }
+.wb-grid.sorting { user-select: none; -webkit-user-select: none; }
+.wb-block.drop-before::before, .wb-block.drop-after::after { content: ''; position: absolute; left: 0; right: 0; height: 4px; border-radius: 2px; background: #5865F2; pointer-events: none; z-index: 3; }
+.wb-block.drop-before::before { top: -10px; } .wb-block.drop-after::after { bottom: -10px; }
+.wb-block.half.drop-before::before, .wb-block.half.drop-after::after { top: 0; bottom: 0; width: 4px; height: auto; }
+.wb-block.half.drop-before::before { left: -10px; right: auto; } .wb-block.half.drop-after::after { left: auto; right: -10px; }
+.wb-empty { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-radius: 14px; border: 1px dashed var(--divider); background: var(--bg-sec); color: var(--text-muted); min-height: 72px; }
+.wb-empty > span { display: flex; flex-direction: column; gap: 2px; } .wb-empty b { color: var(--text); font-weight: 600; } .wb-empty small { font-size: 13px; } .wb-empty .icon { fill: var(--text-muted); flex: none; }
+.wb-add { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.wb-addbtn { display: inline-flex; align-items: center; gap: 6px; } .wb-addbtn .icon { fill: currentColor; }
+.wb-addlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; width: 100%; }
+.wb-addopt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider); background: var(--bg-sec); color: var(--text); text-align: left; cursor: pointer; }
+.wb-addopt:hover { border-color: #5865F2; } .wb-addopt:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.wb-addt { display: flex; flex-direction: column; min-width: 0; } .wb-addt b { font-weight: 600; } .wb-addt small { color: var(--text-muted); font-size: 12px; }
+.wb-note { margin: 0; font-size: 13px; }
+.wb-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px 12px 0 0; background: var(--bg-float); box-shadow: 0 -4px 16px rgba(0,0,0,.25); }
+.wb-state { flex: 1; min-width: 120px; font-size: 13px; color: var(--text-muted); }
+.wb-save { background: #5865F2; color: #fff; }
+.wb-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wb-ed { display: flex; flex-direction: column; gap: 14px; } .wb-ed .f { display: flex; flex-direction: column; gap: 6px; }
+.wb-ed-w { display: flex; gap: 16px; } .wb-ed-w label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.wb-ed-img { display: flex; flex-direction: column; gap: 8px; } .wb-ed-img img { max-width: 100%; max-height: 180px; border-radius: 10px; object-fit: cover; align-self: flex-start; }
+.wb-ed-btns { display: flex; gap: 8px; flex-wrap: wrap; } .wb-ed-btns .btn { display: inline-flex; align-items: center; gap: 6px; } .wb-ed-btns .icon { fill: currentColor; }
+.wb-ed-text { width: 100%; box-sizing: border-box; resize: vertical; min-height: 120px; }
+/* tela estreita: estado e "Desfazer" numa linha; "Sair da edição" e "Salvar alterações" lado a lado embaixo, sem quebrar o texto */
+@media (max-width: 520px) { .wb-bar { gap: 6px 8px; padding: 8px 10px; } .wb-bar .btn { white-space: nowrap; } .wb-bar [data-k="exit"], .wb-bar .wb-save { flex: 1 1 40%; } }

@@ -1,39 +1,22 @@
 // Pódio da turma (server/activity.js → guildRanking; GET /api/guilds/:id/podium): as 3 pessoas que mais movimentam os jogos
-// da lista do servidor. Insígnia ouro, prata ou bronze ao lado do nome, só naquele servidor: no pódio (página Boas-vindas),
-// na lista de membros e no perfil. A cor do nome não muda. O servidor recalcula 1 vez por dia e decide quem aparece a cada
-// pedido (quem deixa de mostrar a atividade sai na hora); aqui a lista fica guardada por 2 min por servidor.
+// da lista do servidor, num bloco da página Boas-vindas (sem insígnia ao lado do nome em nenhuma tela, a pedido do usuário).
+// O servidor recalcula 1 vez por dia e decide quem aparece a cada pedido (quem deixa de mostrar a atividade sai na hora);
+// aqui a lista fica guardada por 2 min por servidor.
 import { h, avatar } from './util.js';
 import { api, user, member, myNick } from './state.js';
 
 const TTL = 2 * 60e3, cache = new Map(); // gid -> { at, list, p }
 const isGuild = (gid) => !!gid && gid !== '@me';
-// busca (ou devolve a guardada) a lista do pódio; mudou: avisa (rs-podium) para a lista de membros redesenhar
+// busca (ou devolve a guardada) a lista do pódio
 export function podiumOf(gid, { fresh = false } = {}) {
   if (!isGuild(gid)) return Promise.resolve([]);
   const c = cache.get(gid);
   if (c?.p) return c.p;
   if (c && !fresh && Date.now() - c.at < TTL) return Promise.resolve(c.list);
-  const p = api('GET', `/guilds/${gid}/podium`).then(r => r?.podium || [], () => c?.list || []).then(list => {
-    const before = JSON.stringify(c?.list || []);
-    cache.set(gid, { at: Date.now(), list });
-    if (before !== JSON.stringify(list)) document.dispatchEvent(new CustomEvent('rs-podium', { detail: { gid } }));
-    return list;
-  });
+  const p = api('GET', `/guilds/${gid}/podium`).then(r => r?.podium || [], () => c?.list || []).then(list => { cache.set(gid, { at: Date.now(), list }); return list; });
   cache.set(gid, { at: c?.at || 0, list: c?.list || [], p });
   return p;
 }
-// lugar da pessoa no pódio daquele servidor (0: fora); sem a lista ou com ela velha, busca em segundo plano
-export function placeOf(gid, uid) {
-  if (!isGuild(gid)) return 0;
-  const c = cache.get(gid);
-  if (!c || (!c.p && Date.now() - c.at >= TTL)) podiumOf(gid);
-  return c?.list.find(x => x.user_id === uid)?.place || 0;
-}
-const METAL = ['', 'ouro', 'prata', 'bronze'];
-// a insígnia: círculo com o número, na cor do metal (o nome continua na cor do cargo)
-export const medal = (place, size = 14) => place >= 1 && place <= 3 && h('span.pmedal.p' + place, {
-  role: 'img', title: `${place}º lugar no pódio da turma deste servidor (${METAL[place]})`, 'aria-label': `${place}º lugar no pódio da turma (${METAL[place]})`,
-  style: { '--pm': size + 'px' } }, String(place));
 
 const pts = (n) => `${(+n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${n === 1 ? 'ponto' : 'pontos'}`;
 // o bloco da página Boas-vindas: 1º no meio e mais alto, 2º à esquerda, 3º à direita (a ordem da lista segue 1, 2, 3)
