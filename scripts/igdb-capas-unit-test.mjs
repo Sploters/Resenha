@@ -103,12 +103,24 @@ ok(!dump.includes('segredofalso456') && !dump.includes('idfalso123'), 'chave for
 // rotas: só o administrador troca; a lista devolve um objeto por nome
 const routes = {}, app = { get: (p, a, f) => (routes['GET ' + p] = f), put: (p, a, f) => (routes['PUT ' + p] = f), delete: (p, a, f) => (routes['DELETE ' + p] = f) };
 mountGameArt(app, { auth: null, wrap: (f) => f, bad: (res, msg, code = 400) => res.status(code).json({ error: msg }), isAdmin: (u) => u === 'admin1', svc, waitMs: 2000 });
-const call = async (k, req) => { const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, set() { return this; } }; await routes[k]({ query: {}, body: {}, ...req }, res); return res; };
+const call = async (k, req) => { const res = { code: 200, body: null, headers: {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, set(k, v) { this.headers[k] = v; return this; } }; await routes[k]({ query: {}, body: {}, ...req }, res); return res; };
 const g = await call('GET /api/game-art', { uid: 'u2', query: { titles: 'Overwatch 2|Jogo Que Nao Existe', steam: 'Fortnite' } });
 ok(g.body['Overwatch 2']?.igdb_id === 125174 && g.body['Jogo Que Nao Existe'] === null && g.body.Fortnite?.manual, 'GET: capa por nome; jogo da Steam só com a troca manual', g.body);
 ok((await call('PUT /api/game-art', { uid: 'u2', body: { title: 'Fortnite', image: 'https://exemplo.com/a.png' } })).code === 403, 'PUT: quem não é administrador recebe 403');
 ok((await call('DELETE /api/game-art', { uid: 'u2', query: { title: 'Fortnite' } })).code === 403, 'DELETE: quem não é administrador recebe 403');
 ok((await call('PUT /api/game-art', { uid: 'admin1', body: { title: 'Fortnite', image: 'https://exemplo.com/b.png' } })).body?.manual === true, 'PUT do administrador troca a capa');
+ok(g.headers['Cache-Control'] === 'private, no-cache', 'GET sem cache no navegador (troca e volta ao automático valem na hora)', g.headers);
+// limite por conta: só buscas novas contam; passou do limite, nada é buscado até a próxima hora
+const routes2 = {}, app2 = { get: (p, a, f) => (routes2['GET ' + p] = f), put() {}, delete() {} };
+mountGameArt(app2, { auth: null, wrap: (f) => f, bad: () => {}, isAdmin: () => false, svc, waitMs: 2000, perHour: 2, now: () => clock });
+const get2 = async (uid, titles) => { const res = { body: null, set() { return this; }, json(b) { this.body = b; return this; } }; await routes2['GET /api/game-art']({ uid, query: { titles } }, res); return res.body; };
+const n3 = calls.length; await get2('u9', 'Jogo A|Jogo B|Jogo C');
+const searched = calls.slice(n3).filter(u => u === 'https://api.igdb.com/v4/games').length;
+ok(searched === 2, 'limite por conta: 3 jogos novos, só 2 buscas', searched);
+const n4 = calls.length; const again = await get2('u9', 'Overwatch 2');
+ok(calls.length === n4 && again['Overwatch 2']?.igdb_id === 125174, 'o que já está no cache não conta no limite');
+const n5 = calls.length; await get2('u10', 'Jogo C');
+ok(calls.slice(n5).includes('https://api.igdb.com/v4/games'), 'outra conta tem o próprio limite');
 
 console.log(fails ? `${fails} falha(s)` : 'tudo ok');
 process.exit(fails ? 1 : 0);

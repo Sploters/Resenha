@@ -97,13 +97,15 @@ export function createGameArt({ db, get, run, uploadDir, env = process.env, fetc
     save(key, title, v); return pub(row(key));
   }
   const busy = new Map(); // key -> Promise (o mesmo jogo pedido por várias pessoas ao mesmo tempo = uma busca)
-  // nome -> Promise<capa | null>. search=false (jogo da Steam): só a troca manual, sem buscar no IGDB
-  function forTitle(title, { search = true } = {}) {
+  // nome -> Promise<capa | null>. search=false (jogo da Steam): só a troca manual, sem buscar no IGDB. budget(): chamado só
+  // quando uma busca nova começaria; false = sem busca agora (limite por conta, mountGameArt)
+  function forTitle(title, { search = true, budget } = {}) {
     const key = normTitle(title); if (!key || key.length > 80) return Promise.resolve(null);
     const r = row(key);
     if (r?.manual || !search) return Promise.resolve(r?.manual ? pub(r) : null);
     if (r && now() - r.updated_at < (r.miss ? MISS : FRESH)) return Promise.resolve(pub(r));
     if (!on()) return Promise.resolve(pub(r));
+    if (!busy.has(key) && budget && !budget()) return Promise.resolve(pub(r));
     if (!busy.has(key)) busy.set(key, lookup(key, title).catch(e => { log('[capas] ' + title + ': ' + e.message); return pub(r); }).finally(() => busy.delete(key)));
     return busy.get(key);
   }
@@ -131,15 +133,19 @@ export function createGameArt({ db, get, run, uploadDir, env = process.env, fetc
 
 // GET /api/game-art?titles=A|B (busca no IGDB) &steam=C|D (jogos da Steam: só a troca manual) -> { nome: capa | null }
 // PUT /api/game-art { title, igdb | image } e DELETE /api/game-art?title=…: só o administrador da instalação
-export function mountGameArt(app, { auth, wrap, bad, isAdmin, svc, waitMs = 6000 }) {
+export function mountGameArt(app, { auth, wrap, bad, isAdmin, svc, waitMs = 6000, perHour = 30, now = Date.now }) {
+  // limite por conta: até perHour buscas novas no IGDB por hora (o que já está no cache não conta)
+  const spent = new Map(); // uid -> { n, until }
+  const budget = (uid) => () => { const t = now(), b = spent.get(uid); if (!b || t > b.until) { spent.set(uid, { n: 1, until: t + 3600e3 }); if (spent.size > 5000) spent.delete(spent.keys().next().value); return true; } return ++b.n <= perHour; };
   const list = (s) => [...new Set(String(s || '').split('|').map(t => t.trim()).filter(t => t.length >= 2 && t.length <= 80))].slice(0, 10);
   app.get('/api/game-art', auth, wrap(async (req, res) => {
     const titles = list(req.query.titles), steam = list(req.query.steam).filter(t => !titles.includes(t));
     // a busca segue sozinha depois do prazo: quem pedir de novo já recebe do cache
     const wait = (p) => Promise.race([p, new Promise(r => setTimeout(() => r(null), waitMs).unref?.())]);
     const out = {};
-    await Promise.all([...titles.map(t => [t, true]), ...steam.map(t => [t, false])].map(async ([t, search]) => { out[t] = await wait(svc.forTitle(t, { search })).catch(() => null); }));
-    res.set('Cache-Control', 'private, max-age=600');
+    await Promise.all([...titles.map(t => [t, true]), ...steam.map(t => [t, false])].map(async ([t, search]) => { out[t] = await wait(svc.forTitle(t, { search, budget: budget(req.uid) })).catch(() => null); }));
+    // sem guardar no navegador: a troca manual e o "voltar ao automático" valem na hora (a página já guarda a resposta)
+    res.set('Cache-Control', 'private, no-cache');
     res.json(out);
   }));
   app.put('/api/game-art', auth, wrap(async (req, res) => {
