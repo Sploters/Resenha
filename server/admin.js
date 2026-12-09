@@ -79,6 +79,17 @@ export function mountAdmin(app, d) {
     res.json({});
   }));
   const glog = (actor, action, g, detail = '') => run('INSERT INTO admin_log(at, actor_id, action, target_id, target_name, detail) VALUES(?,?,?,?,?,?)', Date.now(), actor, action, g.id, g.name, detail);
+  // denúncias de servidores públicos ("Denunciar servidor" na busca; server/routes/invites.js): abertas primeiro
+  app.get('/api/admin/guild-reports', auth, only((req, res) => {
+    res.json(all(`SELECT r.id, r.guild_id, r.reason, r.created_at, r.resolved_at, g.name guild_name, g.icon guild_icon, g.access_mode, u.username reporter,
+        (SELECT COUNT(*) FROM guild_reports x WHERE x.guild_id=r.guild_id AND x.resolved_at IS NULL) open_for_guild
+      FROM guild_reports r LEFT JOIN guilds g ON g.id=r.guild_id LEFT JOIN users u ON u.id=r.reporter_id
+      ORDER BY (r.resolved_at IS NOT NULL), r.created_at DESC LIMIT 200`));
+  }));
+  app.post('/api/admin/guild-reports/:id/resolve', auth, only((req, res) => {
+    run('UPDATE guild_reports SET resolved_at=?, resolved_by=? WHERE id=? AND resolved_at IS NULL', Date.now(), req.uid, Number(req.params.id));
+    res.json({});
+  }));
   app.get('/api/admin/guilds', auth, only((req, res) => {
     const uid = req.query.user ? String(req.query.user) : null, q = clean(req.query.q, 60).toLowerCase().replace(/[%_\\]/g, '');
     const rows = all(`SELECT g.id, g.name, g.icon, g.created_at, g.owner_id, o.username owner_name,

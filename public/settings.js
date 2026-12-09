@@ -1353,11 +1353,12 @@ function accessPage(gid) {
   const opt = (k, title, desc) => h('label.acc-opt' + (mode === k ? '.on' : ''), { 'data-k': k }, h('input', { type: 'radio', name: 'acc-mode', value: k, checked: mode === k, disabled: !canEdit,
     onchange: async () => {
       if (!await tryApi('PATCH', `/guilds/${gid}`, { access_mode: k })) { paint(); return; }
-      mode = k; if (g) g.access_mode = k; toast(k === 'apply' ? 'Agora as pessoas pedem para entrar' : 'Acesso salvo: só por convite'); paint();
+      mode = k; if (g) g.access_mode = k; toast(k === 'apply' ? 'Agora as pessoas pedem para entrar' : k === 'public' ? 'Servidor público: aparece na busca' : 'Acesso salvo: só por convite'); paint();
     } }), h('span', h('b', title), h('small', desc)));
   const paint = () => {
     opts.replaceChildren(
       opt('invite', 'Só por convite', 'Entra quem recebe um link de convite. Cada convite pode ter validade e limite de usos (em Convites).'),
+      opt('public', 'Público', 'Aparece na busca de servidores, com o nome, o ícone, a descrição (em Visão geral) e o número de membros. Quem tem conta de 3 dias ou mais entra direto, sem aprovação; conta mais nova entra por convite.'),
       opt('apply', 'Pedir para entrar', 'O convite leva a um formulário. A pessoa só entra depois que o dono, um admin ou quem pode expulsar aprovar o pedido (na lista de Membros).'));
     qbox.replaceChildren(...(mode === 'apply' ? [questions()] : []));
   };

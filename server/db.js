@@ -123,7 +123,7 @@ addCol('guilds', 'accent', 'TEXT');
 addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1');
 addCol('invites', 'max_uses', 'INTEGER DEFAULT 0'); // limite de usos do convite (0 = sem limite; os convites de antes ficam sem limite)
 addCol('invites', 'expires_at', 'INTEGER'); // validade do convite (vazio = não expira; os convites de antes ficam sem validade)
-addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso): 'invite' (só por convite, o padrão) ou 'apply' (pedir para entrar)
+addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso): 'invite' (só por convite, o padrão) ou 'apply' (pedir para entrar) ou 'public' (na busca de servidores, entrada direta)
 addCol('guilds', 'apply_questions', "TEXT DEFAULT '[]'"); // "Pedir para entrar": até 5 perguntas (JSON), respondidas no formulário
 addCol('invites', 'skip_apply', 'INTEGER DEFAULT 0'); // convite de quem tem Expulsar que pula o pedido (entra direto)
 addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
@@ -283,6 +283,11 @@ CREATE TABLE IF NOT EXISTS applications(id TEXT PRIMARY KEY, guild_id TEXT NOT N
 CREATE INDEX IF NOT EXISTS idx_applications_guild ON applications(guild_id, state, created_at);
 CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_pending ON applications(guild_id, user_id) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS public_joins(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_public_joins_g ON public_joins(guild_id, at);
+CREATE INDEX IF NOT EXISTS idx_public_joins_u ON public_joins(user_id, at);
+CREATE TABLE IF NOT EXISTS guild_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, reason TEXT NOT NULL, created_at INTEGER NOT NULL, resolved_at INTEGER, resolved_by TEXT);
+CREATE INDEX IF NOT EXISTS idx_guild_reports ON guild_reports(resolved_at, created_at);
 CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
 CREATE TABLE IF NOT EXISTS radar_peaks(puuid TEXT NOT NULL, queue TEXT NOT NULL, tier TEXT, rank TEXT, lp INTEGER, score INTEGER, seen_at INTEGER, first_seen INTEGER, PRIMARY KEY(puuid, queue));`);

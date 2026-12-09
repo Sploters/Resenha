@@ -7,7 +7,7 @@ import { pruneHits } from '../limits.js';
 import { clientIp } from '../clientip.js';
 
 export function mountInvites(app, d) {
-  const { auth, wrap, bad, all, get, run, lim, P, can, audit, dispatch, userPub, pubUser, statusFor, platformsFor, conns, voice, sessions, privacy, social, joinGuild, postDm, ensureDm, guildMemberIds } = d;
+  const { auth, wrap, bad, clean, all, get, run, lim, P, can, audit, dispatch, userPub, pubUser, statusFor, platformsFor, conns, voice, sessions, privacy, social, joinGuild, postDm, ensureDm, guildMemberIds } = d;
   // Quem convida: o cargo com "Criar convite" (dono e administradores sempre) ou, com a opção do servidor "membros sem cargo
   // podem convidar" ligada (o padrão, guilds.invite_all), qualquer membro. Vale para o link e para chamar um não membro
   // para uma sala de voz do servidor (o convite para a chamada também o põe no servidor).
@@ -251,6 +251,42 @@ export function mountInvites(app, d) {
     const dm = ensureDm(req.uid, a.user_id);
     run('UPDATE applications SET dm_id=? WHERE id=?', dm.id, a.id);
     res.json({ dm });
+  }));
+  // ---------- servidores públicos (Config. do servidor › Acesso › "Público") ----------
+  // Aparecem na busca (nome, ícone, descrição, membros), por nome e descrição, em páginas, e entram direto, sem aprovação:
+  // só conta de 3 dias ou mais (a mais nova vê o motivo e ainda entra por convite); banido não entra; 30 entradas por hora
+  // por servidor e 10 por hora por pessoa. Deixou de ser público, sai da busca. "Denunciar servidor" guarda a denúncia, que
+  // aparece no painel de admin do site (server/admin.js)
+  const PUB_AGE = 3 * 864e5, PUB_G_HOUR = 30, PUB_U_HOUR = 10, PUB_PAGE = 20;
+  setInterval(() => run('DELETE FROM public_joins WHERE at<?', Date.now() - 864e5), 3600e3).unref();
+  app.get('/api/public-guilds', auth, wrap((req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60).replace(/[%_\\]/g, ''), page = Math.max(0, Math.min(100, Number.parseInt(req.query.page, 10) || 0)), like = `%${q}%`;
+    const rows = all(`SELECT g.id, g.name, g.icon, g.banner, g.accent, COALESCE(g.description,'') description, (SELECT COUNT(*) FROM members m WHERE m.guild_id=g.id) members
+      FROM guilds g WHERE g.access_mode='public' AND (?='' OR g.name LIKE ? OR COALESCE(g.description,'') LIKE ?)
+      ORDER BY members DESC, g.name COLLATE NOCASE LIMIT ? OFFSET ?`, q, like, like, PUB_PAGE + 1, page * PUB_PAGE);
+    res.json({ items: rows.slice(0, PUB_PAGE).map(g => ({ ...g, member: isMember(g.id, req.uid) })), page, more: rows.length > PUB_PAGE });
+  }));
+  app.post('/api/public-guilds/:id/join', auth, wrap((req, res) => {
+    const gid = String(req.params.id), g = get('SELECT id, access_mode FROM guilds WHERE id=?', gid), now = Date.now();
+    if (!g || g.access_mode !== 'public') return bad(res, 'Este servidor não está aberto ao público', 403);
+    if (isMember(gid, req.uid)) return res.json({ id: gid });
+    if (isBanned(gid, req.uid)) return bad(res, 'Você foi banido deste servidor', 403);
+    if (now - (get('SELECT created_at FROM users WHERE id=?', req.uid)?.created_at || 0) < PUB_AGE) return res.status(403).json({ error: 'Sua conta tem menos de 3 dias, então ainda não entra direto em servidores públicos. Dá para entrar por um convite de alguém do servidor.', code: 'young' });
+    if (get('SELECT COUNT(*) n FROM public_joins WHERE user_id=? AND at>?', req.uid, now - 3600e3).n >= PUB_U_HOUR) return bad(res, `Você entrou em ${PUB_U_HOUR} servidores públicos na última hora. Tente de novo mais tarde.`, 429);
+    if (get('SELECT COUNT(*) n FROM public_joins WHERE guild_id=? AND at>?', gid, now - 3600e3).n >= PUB_G_HOUR) return bad(res, 'Muita gente entrou neste servidor na última hora. Tente de novo daqui a pouco.', 429);
+    { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
+    run('INSERT INTO public_joins(guild_id,user_id,at) VALUES(?,?,?)', gid, req.uid, now);
+    joinGuild(gid, req.uid); // as regras obrigatórias da Boas-vindas continuam valendo
+    res.json({ id: gid });
+  }));
+  app.post('/api/public-guilds/:id/report', auth, wrap((req, res) => {
+    const gid = String(req.params.id), g = get('SELECT id, access_mode FROM guilds WHERE id=?', gid), now = Date.now();
+    if (!g || g.access_mode !== 'public') return bad(res, 'Servidor não encontrado', 404);
+    const reason = clean(String(req.body?.reason || ''), 500); if (!reason) return bad(res, 'Conte o motivo da denúncia');
+    if (get('SELECT 1 x FROM guild_reports WHERE guild_id=? AND reporter_id=? AND created_at>?', gid, req.uid, now - 864e5)) return bad(res, 'Você já denunciou este servidor hoje', 429);
+    if (get('SELECT COUNT(*) n FROM guild_reports WHERE reporter_id=? AND created_at>?', req.uid, now - 864e5).n >= 10) return bad(res, 'Muitas denúncias hoje. Tente de novo amanhã.', 429);
+    run('INSERT INTO guild_reports(guild_id,reporter_id,reason,created_at) VALUES(?,?,?,?)', gid, req.uid, reason, now);
+    res.json({});
   }));
   // avisos para a pessoa (resultado do pedido; pedido antigo expirado porque o servidor mudou a forma de entrada)
   app.get('/api/notices', auth, wrap((req, res) => {
