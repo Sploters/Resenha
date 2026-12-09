@@ -65,8 +65,8 @@ try {
   // ícone do servidor maior e perto do canto de baixo à esquerda da capa
   ok(s1.ic && s1.ic.w >= 90 && s1.ic.left <= 14 && s1.ic.bottom <= 14, 'capa: ícone de 96 px, a até 14 px da esquerda e de baixo', s1.ic);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
-  ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts) && s1.inHero && s1.factsH > 0 && s1.factsH <= 24,
-    'capa: online, membros e "Desde mês de ano" numa linha embaixo do nome (sem o bloco na coluna)', { facts: s1.facts, inHero: s1.inHero, h: s1.factsH });
+  ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /[A-Z][a-zç]{2} 20\d\d$/.test(s1.facts) && !/Desde/.test(s1.facts) && s1.inHero && s1.factsH > 0 && s1.factsH <= 24,
+    'capa: online, membros e "Out 2026" (mês curto) numa linha embaixo do nome (sem o bloco na coluna)', { facts: s1.facts, inHero: s1.inHero, h: s1.factsH });
   ok(!/Compartilhar atividade/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias), sem convite para compartilhar (atividade sempre ligada)', s1.games);
   ok(s1.res === 0, 'sem a seção "Recursos" (tirada a pedido do usuário; os cartões salvos ficam guardados)', s1.res);
   ok(s1.home, 'ícone de casa no topo de Boas-vindas');

@@ -353,6 +353,16 @@ function swapCover(x, after) {
 // <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
 const chainImg = (srcs, attrs, onFail, tag = 'img') => { let i = 0; const img = h(tag, { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// texto numa linha só: diminui a fonte até caber (até 11 px); se ainda não couber, o CSS corta com "…" e o title tem o texto todo
+function fitLine(el) {
+  if (typeof ResizeObserver !== 'function') return el;
+  const ro = new ResizeObserver(() => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize) || 12;
+    while (el.scrollWidth > el.clientWidth + 1 && f > 11) { f = Math.max(11, f - .5); el.style.fontSize = f + 'px'; }
+  });
+  ro.observe(el); return el;
+}
 export function popularGamesCard(r) {
   const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] };
   const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
@@ -378,7 +388,7 @@ export function popularGamesCard(r) {
     : h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias.');
   const more = wk.members - (wk.users || []).length;
   const foot = wk.members > 0 && h('div.pg-foot',
-    h('span.pg-sum', h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias'),
+    fitLine(h('span.pg-sum', { title: `${pl(wk.members, 'membro', 'membros')} ${wk.members === 1 ? 'jogou' : 'jogaram'} ${pl(wk.games, 'jogo', 'jogos')} nos últimos 7 dias` }, h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias')),
     h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
   return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
     h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), feat, grid, foot, credit);

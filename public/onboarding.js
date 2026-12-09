@@ -65,7 +65,9 @@ export function onbRow(g) {
 // ---------------------------------------------------------------- a tela
 // "Desde mês/ano": o id do servidor carrega a hora em que ele foi criado (server/db.js newId = ms × 1000 + sequência)
 const createdAt = (id) => { try { return Number(BigInt(id) / 1000n); } catch { return 0; } };
-const sinceText = (id) => { const t = createdAt(id); return t > 1e12 ? new Date(t).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : ''; };
+// curto, como "Out 2026" (mês abreviado, maiúscula, sem ponto); o longo ("outubro de 2026") vai no title
+const sinceText = (id) => { const t = createdAt(id); if (t <= 1e12) return ''; const d = new Date(t), m = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''); return `${m[0].toUpperCase()}${m.slice(1)} ${d.getFullYear()}`; };
+const sinceLong = (id) => { const t = createdAt(id); return t > 1e12 ? new Date(t).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }) : ''; };
 const people = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const names = (ids) => { const l = ids.map(id => (id === S.me?.id ? 'você' : user(id).display_name)); return l.length <= 3 ? l.join(', ').replace(/, ([^,]*)$/, ' e $1') : `${l.slice(0, 2).join(', ')} e mais ${l.length - 2}`; };
 // teclado: redesenhar troca os botões; o foco volta para o que tem a mesma chave (data-k)
@@ -145,7 +147,7 @@ export function renderWelcome(main, gid) {
     const facts = h('ul.onb-facts', { 'aria-label': 'Sobre o servidor' },
       h('li', h('i.onb-on', { 'aria-hidden': 'true' }), h('b', String(online)), ' online'),
       h('li', icon('users', 14), h('b', String(members)), members === 1 ? ' membro' : ' membros'),
-      since && h('li', icon('calendar', 14), 'Desde ' + since));
+      since && h('li', { title: 'No Resenha desde ' + sinceLong(gid) }, icon('calendar', 14), since));
     const hero = h('header.onb-hero' + (g.banner ? '.has-banner' : ''), g.banner && { style: { backgroundImage: `url("${String(imgUrl(g.banner, 960)).replace(/["\\\n]/g, encodeURIComponent)}")` } },
       h('div.onb-hero-in',
         h('div.onb-gicon', g.icon ? h('img', { src: imgUrl(g.icon, 96), alt: '' }) : g.name.split(/\s+/).map(w => w[0]).join('').slice(0, 3)),

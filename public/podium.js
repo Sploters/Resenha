@@ -42,11 +42,11 @@ export function podiumCard(gid, list) {
   const nm = (id) => myNick(id) || member(gid, id)?.nickname || user(id)?.display_name || 'Alguém';
   const open = (id) => (e) => { const a = e.currentTarget; import('./usermenu.js').then(m => m.profile(a, id, gid)); };
   return h('section.onb-sec.onb-podium', { 'aria-labelledby': 'onb-podium-h' },
-    h('div.onb-sech', h('h2#onb-podium-h', 'Pódio da turma'), h('small', 'Quem mais movimenta os jogos daqui')),
+    h('div.onb-sech', h('h2#onb-podium-h', 'Pódio da turma')),
     h('ol.pod-list', list.map(x => h('li.pod-pl.p' + x.place,
       h('button.pod-who', { type: 'button', 'data-uid': x.user_id, title: `Ver o perfil de ${nm(x.user_id)}`, onclick: open(x.user_id) },
         avatar(user(x.user_id), x.place === 1 ? 64 : 52, { status: false }),
-        h('span.pod-name', h('span.pod-nm', nm(x.user_id)), medal(x.place, 16)),
+        h('span.pod-name', h('span.pod-nm', nm(x.user_id))), // sem a insígnia aqui: o degrau já mostra o lugar (a da lista de membros e do perfil fica)
         h('small.pod-pts', pts(x.pts))),
       h('span.pod-step', { 'aria-hidden': 'true' }, String(x.place))))));
 }
