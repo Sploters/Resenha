@@ -56,13 +56,15 @@ try {
   await P.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
   const s1 = await P.evaluate(() => {
     const t = (q) => document.querySelector(q)?.textContent || '';
-    return { hero: t('.onb-hero'), facts: t('.onb-facts'), games: t('.onb-side'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
+    return { hero: t('.onb-hero'), facts: t('.onb-facts'), inHero: !!document.querySelector('.onb-hero-in .onb-facts') && !document.querySelector('section.onb-facts, .onb-side .onb-facts'),
+      factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.onb-side'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
       call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });
   ok(/Turma/.test(s1.hero) && /Entra quem tem o convite/.test(s1.hero), 'capa: nome e quem pode entrar', s1.hero);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
-  ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts), 'coluna: online, membros e "Desde mês de ano"', s1.facts);
+  ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts) && s1.inHero && s1.factsH > 0 && s1.factsH <= 24,
+    'capa: online, membros e "Desde mês de ano" numa linha embaixo do nome (sem o bloco na coluna)', { facts: s1.facts, inHero: s1.inHero, h: s1.factsH });
   ok(!/Compartilhar atividade/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias), sem convite para compartilhar (atividade sempre ligada)', s1.games);
   ok(s1.res === 0, 'sem a seção "Recursos" (tirada a pedido do usuário; os cartões salvos ficam guardados)', s1.res);
   ok(s1.home, 'ícone de casa no topo de Boas-vindas');
