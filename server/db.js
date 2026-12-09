@@ -123,7 +123,9 @@ addCol('guilds', 'accent', 'TEXT');
 addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1');
 addCol('invites', 'max_uses', 'INTEGER DEFAULT 0'); // limite de usos do convite (0 = sem limite; os convites de antes ficam sem limite)
 addCol('invites', 'expires_at', 'INTEGER'); // validade do convite (vazio = não expira; os convites de antes ficam sem validade)
-addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso); por enquanto só 'invite'
+addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso): 'invite' (só por convite, o padrão) ou 'apply' (pedir para entrar)
+addCol('guilds', 'apply_questions', "TEXT DEFAULT '[]'"); // "Pedir para entrar": até 5 perguntas (JSON), respondidas no formulário
+addCol('invites', 'skip_apply', 'INTEGER DEFAULT 0'); // convite de quem tem Expulsar que pula o pedido (entra direto)
 addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
 addCol('messages', 'type', 'INTEGER DEFAULT 0');
 addCol('messages', 'fwd', 'TEXT'); // encaminhada: de onde veio (JSON: canal, servidor, mensagem, data, rótulo)
@@ -277,5 +279,20 @@ CREATE INDEX IF NOT EXISTS idx_radar_notes ON radar_notes(scout_id, created_at);
 CREATE TABLE IF NOT EXISTS radar_cache(k TEXT PRIMARY KEY, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS join_requests(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, to_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, answered_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_join_requests_from ON join_requests(from_id, created_at);
+CREATE TABLE IF NOT EXISTS applications(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL, answers TEXT, invite_code TEXT, dm_id TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT);
+CREATE INDEX IF NOT EXISTS idx_applications_guild ON applications(guild_id, state, created_at);
+CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_pending ON applications(guild_id, user_id) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
 CREATE TABLE IF NOT EXISTS radar_peaks(puuid TEXT NOT NULL, queue TEXT NOT NULL, tier TEXT, rank TEXT, lp INTEGER, score INTEGER, seen_at INTEGER, first_seen INTEGER, PRIMARY KEY(puuid, queue));`);
+// F2: o pedido antigo "amigos de membros" (I14) saiu. Os pendentes viram 'expired' (não são migrados: não têm respostas e iam
+// para um amigo, não para quem revisa) e quem pediu nos últimos 7 dias recebe um aviso de que o servidor mudou a forma de entrada
+{
+  const old = db.prepare("SELECT j.id, j.from_id, j.guild_id, j.created_at, g.name, g.icon FROM join_requests j LEFT JOIN guilds g ON g.id=j.guild_id WHERE j.state='pending'").all();
+  for (const r of old) {
+    db.prepare("UPDATE join_requests SET state='expired' WHERE id=?").run(r.id);
+    if (r.name && Date.now() - r.created_at < 7 * 864e5) db.prepare('INSERT INTO notices(user_id,kind,data,created_at) VALUES(?,?,?,?)').run(r.from_id, 'join_mode_changed', JSON.stringify({ guild: { id: r.guild_id, name: r.name, icon: r.icon || null } }), Date.now());
+  }
+}
 db.exec('PRAGMA optimize'); // o SQLite atualiza as estatísticas que usa para escolher os índices

@@ -437,6 +437,34 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 .inv-opts { display: flex; gap: 12px; flex-wrap: wrap; } .inv-opt { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .inv-opt select { width: 100%; }
 .frow.inv-gone .fn { opacity: .6; }
+/* convite que pula o pedido (invopts.js) */
+.inv-skip { display: flex; align-items: flex-start; gap: 8px; flex-basis: 100%; font-size: 13px; cursor: pointer; } .inv-skip input { margin-top: 3px; accent-color: var(--brand); }
+.inv-skip span { display: flex; flex-direction: column; gap: 2px; } .inv-skip small { color: var(--text-muted); font-size: 12px; }
+/* Acesso › perguntas do "Pedir para entrar" */
+.acc-qcard { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--bg-sec); } .acc-qcard > small { color: var(--text-muted); }
+.acc-qlist { display: flex; flex-direction: column; gap: 6px; } .acc-q { display: flex; gap: 6px; align-items: center; } .acc-q input { flex: 1; min-width: 0; }
+.acc-qbtns { display: flex; gap: 8px; flex-wrap: wrap; } .acc-qbtns .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Pedir para entrar (apply.js): formulário, meus pedidos, revisão e avisos */
+.apl { display: flex; flex-direction: column; gap: 12px; } .apl-head { display: flex; gap: 12px; align-items: center; } .apl-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.apl-head small, .apl-note { color: var(--text-muted); font-size: 13px; margin: 0; }
+.apl-gicon { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 700; font-size: 14px; }
+.apl-head .apl-gicon { width: 48px; height: 48px; }
+.apl-q { display: flex; flex-direction: column; gap: 4px; } .apl-q b { font-size: 14px; } .apl-a { width: 100%; resize: vertical; min-height: 64px; box-sizing: border-box; } .apl-n { align-self: flex-end; color: var(--text-muted); font-size: 11px; }
+.apl-st { font-weight: 600; } .apl-st.approved { color: var(--green, #23a55a); } .apl-st.rejected { color: var(--red, #f23f43); }
+.apl-qa { margin: 0; display: flex; flex-direction: column; gap: 4px; } .apl-qa dt { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .02em; margin-top: 6px; }
+.apl-qa dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.apl-mine { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; } .apl-mine:empty { display: none; }
+.apl-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--divider); background: none; color: var(--text); cursor: pointer; text-align: left; }
+.apl-row > span { flex: 1; display: flex; flex-direction: column; min-width: 0; } .apl-row small { color: var(--text-muted); } .apl-row .apl-gicon { width: 32px; height: 32px; border-radius: 10px; }
+.apl-list { display: flex; flex-direction: column; gap: 10px; max-height: min(60vh, 560px); overflow-y: auto; }
+.apl-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg-sec); }
+.apl-who { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .apl-who > div { display: flex; flex-direction: column; min-width: 0; } .apl-who small { color: var(--text-muted); font-size: 12px; }
+.apl-dates { margin-left: auto; text-align: right; } .apl-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 480px) { .apl-dates { margin-left: 0; text-align: left; flex-basis: 100%; } .apl-acts .btn { flex: 1; } }
+.apl-notices { display: flex; flex-direction: column; gap: 12px; } .apl-notice { display: flex; gap: 12px; align-items: flex-start; } .apl-notice p { margin: 4px 0 0; color: var(--text-muted); }
+/* aviso de pedidos na lista de membros */
+.mem-apps { display: flex; align-items: center; gap: 8px; width: calc(100% - 16px); margin: 6px 8px 2px; padding: 8px 10px; border-radius: 8px; border: 0; cursor: pointer; background: color-mix(in srgb, var(--brand) 16%, transparent); color: var(--text); font-size: 13px; text-align: left; }
+.mem-apps > span { flex: 1; min-width: 0; } .mem-apps-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red, #f23f43); color: #fff; font-size: 12px; display: grid; place-items: center; }
 /* Config. do servidor › Acesso */
 .acc-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .acc-opt { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--divider); cursor: pointer; }

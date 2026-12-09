@@ -6,7 +6,7 @@ import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
 import { INV_DEFAULT, invPickers, invLinkText } from './invopts.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue, notifPolicy, alertAllowed } from './state.js';
 import { chName } from './chnames.js';
-import { friendServersBox } from './joinreq.js';
+import { myApplicationsBox } from './apply.js';
 import { sortable, reordering } from './reorder.js';
 import { setLfgGuild } from './lfg.js';
 import { track, flow } from './ux.js';
@@ -182,7 +182,7 @@ export function addServerModal() {
     code.spellcheck = false; // link ou código: o teclado do celular não põe maiúscula nem corrige
     const go2 = h('button.btn.block.green', { type: 'submit' }, 'Entrar no servidor');
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); const v = code.value.trim(); if (!v) { toast('Cole o convite que seu amigo mandou', true); return code.focus(); } go2.disabled = true; if (await joinInvite(v.replace(/[/#?]+$/, '').split('/').pop()) === false) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); } },
-      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, ou peça para entrar logo abaixo.')), go2), friendServersBox());
+      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, .')), go2), myApplicationsBox());
     code.focus();
   }
   choose();
@@ -196,6 +196,7 @@ export async function joinInvite(code, room, o = {}) {
   try {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
+    if (r.apply) { import('./apply.js').then(m => m.applyForm(r.apply)); return true; } // "Pedir para entrar": o formulário
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
     for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
@@ -303,7 +304,7 @@ export async function inviteModal(g) {
     regen.disabled = true; const r2 = await tryApi('POST', `/guilds/${g.id}/invites`, { new: true, ...st }); regen.disabled = false; if (!r2) return;
     inv = r2; link = `${publicOrigin()}/invite/${inv.code}`; inp.value = link; paintDesc(); panel.classList.add('hidden'); editBtn.setAttribute('aria-expanded', 'false'); toast('Novo link de convite criado');
   } }, 'Gerar novo link');
-  panel.append(invPickers(st), regen); paintDesc();
+  panel.append(invPickers(st, { skip: can(g.id, PERM.KICK) && g.access_mode === 'apply' }), regen); paintDesc();
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',
       land && h('p.inv-land', 'Os convidados vão cair em ', h('span', icon('hash', 14), chName(land))),
