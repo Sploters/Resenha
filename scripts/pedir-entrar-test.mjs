@@ -154,7 +154,7 @@ try {
     await A.evaluate(async (gid) => { const m = await window.__lc.import('nav.js'); m.openSettings('server', { gid, page: 'access' }); }, g.id);
     await A.waitForSelector('.acc-q input', { timeout: 5000 }).catch(() => null);
     const acc = await A.evaluate(() => ({ n: document.querySelectorAll('.acc-opt').length, on: document.querySelector('.acc-opt.on')?.textContent || '', qs: [...document.querySelectorAll('.acc-q input')].map(i => i.value) }));
-    ok(acc.n === 2 && /Pedir para entrar/.test(acc.on) && acc.qs.join('|') === QS.join('|'), tag('Config. › Acesso: "Pedir para entrar" marcado, com as perguntas'), acc);
+    ok(acc.n === 3 && /Pedir para entrar/.test(acc.on) && acc.qs.join('|') === QS.join('|'), tag('Config. › Acesso: "Pedir para entrar" marcado, com as perguntas'), acc);
     await A.screenshot({ path: `${SH}/acesso-${w}.png` });
     await ctx.close(); await ctx2.close();
   }

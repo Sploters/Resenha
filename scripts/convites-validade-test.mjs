@@ -77,7 +77,7 @@ try {
     await P.evaluate(async (gid) => { const m = await window.__lc.import('nav.js'); m.openSettings('server', { gid, page: 'access' }); }, g.id);
     await P.waitForSelector('.acc-opt', { timeout: 5000 }).catch(() => null);
     const acc = await P.evaluate(() => ({ on: document.querySelector('.acc-opt.on')?.textContent || '', n: document.querySelectorAll('.acc-opt').length }));
-    ok(acc.n === 2 && /Só por convite/.test(acc.on), `${w} px · Config. › Acesso: "Só por convite" marcado`, acc);
+    ok(acc.n === 3 && /Só por convite/.test(acc.on), `${w} px · Config. › Acesso: "Só por convite" marcado`, acc);
     await P.screenshot({ path: `${SH}/acesso-${w}.png` });
     await P.keyboard.press('Escape'); await sleep(300);
     if (w === 1280) { // cartão no chat de um convite vencido e de um esgotado (vistos por quem não é membro: a Ana não é membro de outro servidor)
