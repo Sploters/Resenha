@@ -296,6 +296,7 @@ export function onEvent(t, d) {
       const fromSnap = !!d.__snap, afterSnap = !fromSnap && snapBoot && !live;
       const wasReady = ready && !afterSnap; // conexão nova depois de uma que caiu (não a primeira abertura)
       if (d.now) S.clockOff = d.now - Date.now(); // relógio do servidor - o deste aparelho (cronômetro da chamada vem com a hora do servidor)
+      if (!fromSnap && !wasReady) import('./apply.js').then(m => m.checkNotices()); // avisos que chegaram com o app fechado
       if (!fromSnap) keepLoginDevice(d.user.username); // código do aparelho para o login (public/state.js)
       S.me = d.user; S.users.set(d.user.id, d.user); S.ice = d.ice; S.unread = d.unread; S.mentions = {}; S.devices = []; S.desktopMin = d.desktop_min || null;
       if (!fromSnap) onUiVersion(d.ui); // interface nova no servidor desde que esta página abriu? (public/uiupdate.js)
@@ -539,7 +540,9 @@ export function onEvent(t, d) {
       if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); filesMod.ifLoaded('onFilesClip', t, d); } break;
     case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': case 'PERF_HOST_ASK': case 'PERF_HOST': onRemoteEvent(t, d); break;
     case 'CALL_INVITE_UPDATE': onCallInviteUpdate(d); break;
-    case 'JOIN_REQUEST_UPDATE': import('./joinreq.js').then(m => m.onJoinRequestUpdate(d)); break;
+    case 'APPLICATIONS_COUNT': import('./apply.js').then(m => m.onAppCount(d)); break; // pedidos para entrar esperando (quem revisa)
+    case 'APPLICATION_UPDATE': import('./apply.js').then(m => m.onAppUpdate(d)); break; // um pedido meu mudou
+    case 'NOTICE': import('./apply.js').then(m => m.onNotice(d)); break; // aviso: resultado do pedido, pedido antigo expirado
     case 'READY_CHECK': case 'READY_CHECK_ERR': onReadyCheck(t, d); break; // "Todo mundo pronto?" (public/readycheck.js)
     case 'ROOM_LOBBY_ERR': toast(d.code === 'full' ? 'O lobby está cheio.' : 'Precisa de pelo menos 2 pessoas para sortear times.', true); break;
     case 'ROOM_STATE': if (d.channel_id === voice?.channelId) { if (d.code && !(S.room?.cid === d.channel_id && S.room.code)) codeSet(d.code); if (!d.code) codeReset(); if (!d.rpg) rpgMod.ifLoaded('rpgReset'); if (d.rpg && !(S.room?.cid === d.channel_id && S.room.rpg)) S.focus = 'rpg'; const prevSpot = S.room?.cid === d.channel_id ? S.room.spot : null, prevLobby = S.room?.cid === d.channel_id ? S.room.lobby : null; S.room = { cid: d.channel_id, wb: d.wb, code: !!d.code, spot: d.spot || null, spotBy: d.spot_by || null, lobby: d.lobby || null, rpg: !!d.rpg }; if (JSON.stringify(prevLobby) !== JSON.stringify(d.lobby || null)) lobbyChanged(prevLobby, d.lobby || null); boardState(d.boards);

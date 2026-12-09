@@ -1338,22 +1338,46 @@ function invitesPage(gid) {
   const g = S.guilds.get(gid);
   const who = card(row('Membros sem cargo podem convidar', 'Ligado (o padrão), qualquer membro cria convites e chama pessoas de fora para as salas de voz. Desligado, só quem tem um cargo com "Criar convite" (e o dono e os administradores).',
     toggle(g?.invite_all !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { invite_all: v })) { if (g) g.invite_all = v ? 1 : 0; toast(v ? 'Qualquer membro pode convidar' : 'Só quem tem "Criar convite" pode convidar'); } })));
-  const reqs = card(row('Amigos dos membros podem pedir para entrar', 'Ligado (o padrão), este servidor aparece para os amigos dos membros em "Entrar com um convite", com o botão "Pedir para entrar". O pedido chega para um amigo que pode convidar, que aceita ou recusa. Desligado, o servidor não aparece.',
-    toggle(g?.join_requests !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { join_requests: v })) { if (g) g.join_requests = v ? 1 : 0; toast(v ? 'Amigos dos membros podem pedir para entrar' : 'O servidor não aparece mais para pedidos'); } })));
   // convite novo com validade e limite de usos (o padrão: 7 dias, sem limite; invopts.js)
   const st = { ...INV_DEFAULT };
-  const create = card(invPickers(st), h('button.btn', { 'data-k': 'create-invite', style: { marginTop: '12px' }, onclick: async () => { if (await tryApi('POST', `/guilds/${gid}/invites`, { new: true, ...st })) { toast('Convite criado'); draw(); } } }, 'Criar convite'));
-  return h('div', h('h2', 'Convites'), who, reqs, create, box);
+  const create = card(invPickers(st, { skip: can(gid, PERM.KICK) && guild(gid)?.access_mode === 'apply' }), h('button.btn', { 'data-k': 'create-invite', style: { marginTop: '12px' }, onclick: async () => { if (await tryApi('POST', `/guilds/${gid}/invites`, { new: true, ...st })) { toast('Convite criado'); draw(); } } }, 'Criar convite'));
+  return h('div', h('h2', 'Convites'), who, create, box);
 }
-// como as pessoas entram (guilds.access_mode, server/routes/guilds.js). Nesta fase só "Só por convite" (o padrão)
+// como as pessoas entram (guilds.access_mode, server/routes/guilds.js): "Só por convite" (o padrão) ou "Pedir para entrar",
+// com até 5 perguntas (public/apply.js mostra o formulário; os pedidos chegam na lista de Membros)
 function accessPage(gid) {
-  const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD), mode = g?.access_mode || 'invite';
-  const opt = (k, title, desc) => h('label.acc-opt' + (mode === k ? '.on' : ''), h('input', { type: 'radio', name: 'acc-mode', value: k, checked: mode === k, disabled: !canEdit,
-    onchange: async () => { if (await tryApi('PATCH', `/guilds/${gid}`, { access_mode: k })) { if (g) g.access_mode = k; toast('Acesso salvo'); } } }), h('span', h('b', title), h('small', desc)));
-  return h('div', h('h2', 'Acesso'), card(hint('Como as pessoas entram neste servidor.'),
-    h('div.acc-opts', { role: 'radiogroup', 'aria-label': 'Como as pessoas entram' },
-      opt('invite', 'Só por convite', 'Entra quem recebe um link de convite. Cada convite pode ter validade e limite de usos (em Convites).'))),
-  !canEdit && note('Só o dono e quem tem "Gerenciar servidor" mudam o acesso.'));
+  const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD);
+  let mode = g?.access_mode || 'invite';
+  const qbox = h('div.acc-qs');
+  const opts = h('div.acc-opts', { role: 'radiogroup', 'aria-label': 'Como as pessoas entram' });
+  const opt = (k, title, desc) => h('label.acc-opt' + (mode === k ? '.on' : ''), { 'data-k': k }, h('input', { type: 'radio', name: 'acc-mode', value: k, checked: mode === k, disabled: !canEdit,
+    onchange: async () => {
+      if (!await tryApi('PATCH', `/guilds/${gid}`, { access_mode: k })) { paint(); return; }
+      mode = k; if (g) g.access_mode = k; toast(k === 'apply' ? 'Agora as pessoas pedem para entrar' : 'Acesso salvo: só por convite'); paint();
+    } }), h('span', h('b', title), h('small', desc)));
+  const paint = () => {
+    opts.replaceChildren(
+      opt('invite', 'Só por convite', 'Entra quem recebe um link de convite. Cada convite pode ter validade e limite de usos (em Convites).'),
+      opt('apply', 'Pedir para entrar', 'O convite leva a um formulário. A pessoa só entra depois que o dono, um admin ou quem pode expulsar aprovar o pedido (na lista de Membros).'));
+    qbox.replaceChildren(...(mode === 'apply' ? [questions()] : []));
+  };
+  // perguntas do formulário (até 5; resposta em texto de até 500 caracteres)
+  const questions = () => {
+    let qs = []; try { qs = JSON.parse(g?.apply_questions || '[]'); } catch { }
+    const list = h('div.acc-qlist'), add = h('button.btn.grey.sm', { type: 'button', 'data-k': 'add-q', onclick: () => { row(''); sync(); list.lastChild?.querySelector('input')?.focus(); } }, icon('plus', 14), 'Adicionar pergunta');
+    const sync = () => { add.disabled = !canEdit || list.children.length >= 5; };
+    const row = (v) => list.append(h('div.acc-q', h('input', { value: v, maxLength: 200, placeholder: 'Ex.: Como você conheceu o servidor?', disabled: !canEdit }),
+      canEdit && h('button.btn.link.sm', { type: 'button', title: 'Remover pergunta', onclick: (e) => { e.currentTarget.parentElement.remove(); sync(); } }, icon('trash', 14))));
+    qs.forEach(row); sync();
+    const save = canEdit && h('button.btn.sm', { type: 'button', 'data-k': 'save-qs', onclick: async () => {
+      const v = [...list.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+      if (await tryApi('PATCH', `/guilds/${gid}`, { apply_questions: v })) { if (g) g.apply_questions = JSON.stringify(v); toast('Perguntas salvas'); }
+    } }, 'Salvar perguntas');
+    return h('div.acc-qcard', h('b', 'Perguntas do formulário'), h('small', 'Até 5 perguntas. Quem pede responde cada uma com até 500 caracteres; só quem revisa vê as respostas.'), list, h('div.acc-qbtns', add, save || ''));
+  };
+  paint();
+  return h('div', h('h2', 'Acesso'), card(hint('Como as pessoas entram neste servidor.'), opts, qbox),
+    !canEdit && note('Só o dono e quem tem "Gerenciar servidor" mudam o acesso.'));
 }
 const lockedSwitch = (on, title = 'Igual ou acima do seu cargo mais alto') => h('div.switch' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': String(!!on), 'aria-disabled': 'true', title, style: { opacity: '.45', cursor: 'not-allowed' } });
 function rolesPage(gid) {

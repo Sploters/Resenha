@@ -554,7 +554,11 @@ function joinGuild(gid, uid) {
 }
 const channelFor = (req, res) => {
   const ch = get('SELECT * FROM channels WHERE id=?', req.params.id);
-  if (!canAccessChannel(req.uid, ch)) { bad(res, 'Canal não encontrado', 404); return null; }
+  if (!canAccessChannel(req.uid, ch)) {
+    // quem pediu para entrar e espera a resposta não vê nada do servidor ("Pedir para entrar", server/routes/invites.js)
+    if (ch?.guild_id && get("SELECT 1 x FROM applications WHERE guild_id=? AND user_id=? AND state='pending'", ch.guild_id, req.uid)) { bad(res, 'Seu pedido para entrar ainda não foi aprovado', 403); return null; }
+    bad(res, 'Canal não encontrado', 404); return null;
+  }
   return ch;
 };
 // apaga o arquivo do disco se nada mais usa (mensagens, perfis, emojis, sons, servidores, clipes)
@@ -640,7 +644,7 @@ mountDiscordImport(app, core); // estrutura de um servidor do Discord por link d
 const prefsOfUser = (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}') || {}; } catch { return {}; } };
 const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl() });
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
-const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
+const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)
 const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
 // ---------- Procurar jogadores (server/lfg.js) ----------
@@ -670,7 +674,7 @@ mountPolls(app, { ...core, pollObj }); // enquetes (server/routes/polls.js)
 const clips = mountClips(app, { ...core, get activity() { return activity; } }); // galeria de clipes (server/routes/clips.js)
 const { dropClipsOfMessage, clipKeys, migrateOldClips, clipsWeekFor } = clips;
 mountMessageActions(app, core); // fixar, spoiler, reações e lido (server/routes/messages.js)
-const { postDm } = mountDms(app, { ...core, dmChannelObj }); // conversas diretas e relatório de problema (server/routes/dms.js)
+const { postDm, ensureDm } = mountDms(app, { ...core, dmChannelObj }); // conversas diretas e relatório de problema (server/routes/dms.js)
 const { friendLossesFor } = mountUsers(app, { ...core, guildCached, userJson, PUB_COLS, get activity() { return activity; } }); // amizades, bloqueios e perfis (server/routes/users.js)
 mountTranslate(app, core); // tradução (server/routes/translate.js)
 const { finalizeUpload } = mountUpload(app, { ...core, MAX_UPLOAD, get thumbs() { return thumbs; } }); // envio de arquivo inteiro (server/routes/files.js)

@@ -5,7 +5,7 @@ import { sfuModerate } from '../sfuapi.js';
 import { fileImageType } from '../eventart.js';
 
 export function mountGuilds(app, d) {
-  const ACCESS_MODES = ['invite']; // Config. do servidor › Acesso: só "Só por convite" nesta fase (F2 e F3 trazem os outros)
+  const ACCESS_MODES = ['invite', 'apply']; // Config. do servidor › Acesso: "Só por convite" (o padrão) e "Pedir para entrar"
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
   // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
   const isImageFile = (url) => !!fileImageType(d.UPLOAD_DIR, url);
@@ -38,8 +38,14 @@ export function mountGuilds(app, d) {
       run('UPDATE guilds SET owner_id=? WHERE id=?', String(req.body.owner_id), g.id);
     }
     const b = req.body, file = (v, old) => v === undefined ? old : (isFileUrl(v) ? v : null);
-    // como as pessoas entram (Config. do servidor › Acesso). Nesta fase só existe "Só por convite" ('invite', o padrão)
+    // como as pessoas entram (Config. do servidor › Acesso): 'invite' (o padrão) ou 'apply', com até 5 perguntas
     if (b.access_mode !== undefined && !ACCESS_MODES.includes(b.access_mode)) return bad(res, 'Modo de acesso inválido');
+    let qs;
+    if (b.apply_questions !== undefined) {
+      if (!Array.isArray(b.apply_questions) || b.apply_questions.length > 5) return bad(res, 'Até 5 perguntas');
+      qs = b.apply_questions.map(q => String(q ?? '').trim()).filter(Boolean);
+      if (qs.some(q => q.length > 200)) return bad(res, 'Cada pergunta pode ter até 200 caracteres');
+    }
     // ícone e banner novos: só imagem de verdade (pelos primeiros bytes do arquivo enviado). Um .txt (ou texto com nome .png)
     // virava capa quebrada na lateral e na Boas-vindas
     for (const k of ['icon', 'banner']) if (b[k] && isFileUrl(b[k]) && b[k] !== g[k] && !isImageFile(b[k])) return bad(res, 'O ícone e o banner precisam ser uma imagem (PNG, JPG, WebP, GIF ou AVIF)');
@@ -48,10 +54,10 @@ export function mountGuilds(app, d) {
     if (b.invite_all !== undefined) run('UPDATE guilds SET invite_all=? WHERE id=?', b.invite_all ? 1 : 0, g.id); // membros sem cargo podem convidar
     if (b.rivalries !== undefined) run('UPDATE guilds SET rivalries=? WHERE id=?', b.rivalries ? 1 : 0, g.id); // Rivalidades do grupo (I9)
     if (b.access_mode !== undefined && b.access_mode !== g.access_mode) { run('UPDATE guilds SET access_mode=? WHERE id=?', b.access_mode, g.id); audit(g.id, req.uid, 'access_mode', null, b.access_mode); }
-    if (b.join_requests !== undefined) run('UPDATE guilds SET join_requests=? WHERE id=?', b.join_requests ? 1 : 0, g.id); // amigos de membros podem pedir para entrar (I14)
+    if (qs) run('UPDATE guilds SET apply_questions=? WHERE id=?', JSON.stringify(qs), g.id);
     const n = get('SELECT * FROM guilds WHERE id=?', g.id);
     audit(g.id, req.uid, req.body.owner_id !== undefined ? 'guild_transfer' : 'guild_update', req.body.owner_id !== undefined ? String(req.body.owner_id) : null, n.name);
-    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, join_requests: n.join_requests, rivalries: n.rivalries, access_mode: n.access_mode });
+    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, apply_questions: n.apply_questions, rivalries: n.rivalries, access_mode: n.access_mode });
     res.json({});
   }));
   app.delete('/api/guilds/:id', auth, wrap((req, res) => {

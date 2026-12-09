@@ -54,6 +54,9 @@ export function deleteMenu(e, m) {
 }
 
 // cartão de convite de servidor no chat (no lugar do link)
+// pedido antigo "amigos de membros" (/join/ID, I14): o fluxo saiu; as mensagens antigas mostram que expirou
+export const oldJoinCard = () => h('div.callcard.jrcard.done', h('div.cch', icon('plus', 16), h('span', 'Pedido para entrar no servidor')),
+  h('div.ccbody', h('div.ccwhere', h('b', 'Pedido expirado'), h('small', 'O servidor mudou a forma de entrada. Para entrar, peça um convite.'))));
 const inviteInfo = new Map();
 // erro (limite de convites errados ou sem rede) não fica guardado: antes virava "Convite inválido" até recarregar a página
 const fetchInvite = (code) => {
@@ -83,7 +86,7 @@ export function inviteCard(code) {
     }
     const g = info.guild, inside = () => S.guilds.has(g.id);
     const btn = h('button.btn');
-    const paint = () => { btn.textContent = inside() ? 'Ir para o servidor' : 'Entrar'; btn.className = 'btn ' + (inside() ? 'grey' : 'green'); };
+    const paint = () => { btn.textContent = inside() ? 'Ir para o servidor' : info.apply ? 'Pedir para entrar' : 'Entrar'; btn.className = 'btn ' + (inside() ? 'grey' : 'green'); };
     btn.onclick = async () => {
       if (inside()) return go(g.id);
       btn.disabled = true; btn.textContent = 'Entrando…';
