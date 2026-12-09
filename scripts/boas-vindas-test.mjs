@@ -56,7 +56,7 @@ try {
   await P.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
   const s1 = await P.evaluate(() => {
     const t = (q) => document.querySelector(q)?.textContent || '';
-    return { hero: t('.onb-hero'), facts: t('.onb-facts'), games: t('.onb-side'), res: [...document.querySelectorAll('.onb-res')].map(e => e.textContent),
+    return { hero: t('.onb-hero'), facts: t('.onb-facts'), games: t('.onb-side'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
       call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });
@@ -64,7 +64,8 @@ try {
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
   ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts), 'coluna: online, membros e "Desde mês de ano"', s1.facts);
   ok(/Mostrar o que eu jogo/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias) e convida a mostrar o que joga', s1.games);
-  ok(s1.res.length === 1 && /Comece aqui/.test(s1.res[0]) && /Leia antes de tudo/.test(s1.res[0]), 'recursos: só o canal que o Beto vê, com título e descrição', s1.res);
+  ok(s1.res === 0, 'sem a seção "Recursos" (tirada a pedido do usuário; os cartões salvos ficam guardados)', s1.res);
+  ok(s1.home, 'ícone de casa no topo de Boas-vindas');
   ok(!s1.rules && !s1.foot && !s1.opts, 'central desligada: sem regras, aceite nem perguntas', s1);
   ok(/Geral/.test(s1.call) && /ana/.test(s1.call) && !/Sala VIP/.test(s1.call), 'em call agora: a sala Geral com a Ana (a Sala VIP trancada não aparece)', s1.call);
   ok(/Noite do CS/.test(s1.ev) && /Vou/.test(s1.ev) && /Talvez/.test(s1.ev), 'próximo evento com Vou / Talvez', s1.ev.slice(0, 80));
@@ -80,44 +81,35 @@ try {
   const unnamed = await P.evaluate(() => [...document.querySelectorAll('.onb-hub button, .onb-hub [role=button]')].filter(b => !(b.getAttribute('aria-label') || b.title || b.textContent).trim()).map(b => b.className));
   ok(unnamed.length === 0, 'todo botão da página tem nome acessível', unnamed);
   await P.screenshot({ path: `${SH}/01-central-desligada.png` });
-  // teclado: Tab chega no cartão e Enter abre o canal
-  await P.focus('.onb-res'); await P.keyboard.press('Enter'); await sleep(400);
-  ok(await P.evaluate((c) => window.__lc.S.view.cid === c, comece.id), 'teclado: Enter no cartão "Comece aqui" abre o canal');
 
-  // central ligada: regras, aceite e perguntas aparecem; o cartão "Regras" leva até elas
+  // central ligada: regras, aceite e perguntas aparecem, com as regras logo abaixo da apresentação
   const on = await call(ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, intro: 'Bem-vindo à Turma!', rules: ['Respeite todo mundo', 'Sem spam'], require_rules: true, resources,
     questions: [{ id: 'jogos', title: 'Do que você curte jogar?', multi: true, options: [{ id: 'fps', label: 'Tiro', emoji: '🎯' }, { id: 'rpg', label: 'RPG' }] }] });
   ok(on.status === 200 && on.config.enabled, 'admin liga a central', on);
   await sleep(1200);
   if (!(await P.$('#onb-rules'))) { await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await sleep(900); }
-  const s2 = await P.evaluate(() => ({ rules: document.querySelectorAll('.onb-rule').length, opts: document.querySelectorAll('.onb-opt').length, foot: !!document.querySelector('.onb-foot'), first: document.querySelector('.onb-res')?.textContent || '' }));
-  ok(s2.rules === 2 && s2.opts === 2 && s2.foot && /Regras/.test(s2.first), 'central ligada: regras, perguntas, "Concluir" e o cartão "Regras"', s2);
-  await P.focus('.onb-res'); await P.keyboard.press('Enter'); await sleep(300);
-  ok(await P.evaluate(() => document.activeElement?.id === 'onb-rules'), 'teclado: o cartão "Regras" leva o foco até as regras');
+  const s2 = await P.evaluate(() => ({ rules: document.querySelectorAll('.onb-rule').length, opts: document.querySelectorAll('.onb-opt').length, foot: !!document.querySelector('.onb-foot'), afterIntro: document.querySelector('.onb-intro')?.closest('section')?.nextElementSibling?.id === 'onb-rules' }));
+  ok(s2.rules === 2 && s2.opts === 2 && s2.foot && s2.afterIntro, 'central ligada: regras logo abaixo da apresentação, perguntas e "Concluir"', s2);
   await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await sleep(200);
   await P.screenshot({ path: `${SH}/03-central-ligada.png` });
   await P.focus('.onb-opt'); await P.keyboard.press('Enter'); await sleep(200);
   ok(await P.evaluate(() => document.activeElement?.classList.contains('onb-opt') && document.activeElement.getAttribute('aria-pressed') === 'true'), 'teclado: escolher uma opção não perde o foco');
 
-  // regras aceitas: cartão compacto no topo (com o espaço do pódio ao lado, vazio), que abre para reler, sem pedir aceite de novo
+  // regras aceitas: cartão compacto logo abaixo da apresentação (não mais no topo, ao lado do pódio), que abre para reler, sem pedir aceite de novo
   const rulesState = (X) => X.evaluate(() => {
     const mini = document.querySelector('.onb-rules-mini'), btn = mini?.querySelector('[data-k="rules-toggle"]'), main = document.querySelector('.onb-main');
-    return { mini: !!mini, top: main?.firstElementChild?.classList.contains('onb-toprow') || false, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
+    return { mini: !!mini, top: main?.firstElementChild?.classList.contains('onb-toprow') || false, afterIntro: document.querySelector('.onb-intro')?.closest('section')?.nextElementSibling === mini, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
       text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!document.querySelector('.onb-toprow > .onb-podium-slot[data-slot="podium"]'),
       slotShown: !!document.querySelector('.onb-podium-slot')?.offsetParent, lock: !!document.querySelector('.onb-lock') };
   });
   await P.click('[data-k="accept"]'); await sleep(200); await P.click('[data-k="finish"]'); await sleep(900);
   let rs = await rulesState(P);
-  ok(rs.mini && rs.top && rs.rules === 0 && !rs.accept && /2 regras/.test(rs.text) && /você aceitou em/.test(rs.text) && rs.exp === 'false', 'aceitou: as regras viram um cartão compacto no topo, sem a caixa de aceite', rs);
-  ok(rs.slot && !rs.slotShown, 'ao lado do cartão compacto fica o espaço do pódio (vazio, escondido)', rs);
+  ok(rs.mini && rs.afterIntro && rs.rules === 0 && !rs.accept && /2 regras/.test(rs.text) && /você aceitou em/.test(rs.text) && rs.exp === 'false', 'aceitou: as regras viram um cartão compacto logo abaixo da apresentação, sem a caixa de aceite', rs);
+  ok(!rs.top && !rs.slot, 'sem pódio, não sobra linha vazia no topo', rs);
   await P.click('[data-k="rules-toggle"]'); await sleep(250); rs = await rulesState(P);
   ok(rs.rules === 2 && !rs.accept && rs.exp === 'true' && /Fechar/.test(rs.btn) && await P.evaluate(() => document.activeElement?.dataset.k === 'rules-toggle'), 'o cartão abre para reler as 2 regras (sem pedir aceite) e o foco fica no botão', rs);
   await P.keyboard.press('Enter'); await sleep(250); rs = await rulesState(P);
   ok(rs.rules === 0 && rs.exp === 'false', 'Enter fecha o cartão de novo', rs);
-  await P.evaluate(() => { const b = document.querySelector('#onbview .cbody'); b.scrollTop = b.scrollHeight; });
-  await P.evaluate(() => document.querySelector('[data-k="res:rules"]').click()); await sleep(300); rs = await rulesState(P);
-  const rolouSoAPagina = await P.evaluate(() => { const r = document.querySelector('#onb-rules').getBoundingClientRect(), b = document.querySelector('#onbview .cbody').getBoundingClientRect(); let x = 0; for (let e = document.querySelector('#onbview').parentElement; e; e = e.parentElement) x += e.scrollTop; return r.top >= b.top - 1 && r.top < b.top + 40 && x === 0; });
-  ok(rs.rules === 2 && rolouSoAPagina && await P.evaluate(() => document.activeElement?.id === 'onb-rules'), 'o cartão "Regras" dos recursos abre o compacto e leva até ele (rola só a página de boas-vindas)', { ...rs, rolouSoAPagina });
   await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await sleep(150);
   await P.screenshot({ path: `${SH}/03b-regras-aceitas.png` });
   // recarregar: continua compacto (o aceite vem do servidor) e o campo de mensagem não pede o aceite

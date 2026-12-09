@@ -59,13 +59,13 @@ try {
     const pl = [...document.querySelectorAll('.onb-podium .pod-pl')], x = (q) => document.querySelector(q)?.getBoundingClientRect();
     return { n: pl.length, medals: pl.map(li => li.querySelector('.pmedal')?.className), names: pl.map(li => li.querySelector('.pod-nm')?.textContent),
       mid: x('.pod-pl.p2').left < x('.pod-pl.p1').left && x('.pod-pl.p1').left < x('.pod-pl.p3').left, taller: x('.pod-pl.p1 .pod-step').height > x('.pod-pl.p2 .pod-step').height,
-      how: document.querySelector('.onb-podium .pod-how')?.textContent || '', inTop: !!document.querySelector('.onb-main > .onb-toprow .onb-podium-slot .onb-podium'),
+      how: !!document.querySelector('.onb-podium .pod-how'), inTop: !!document.querySelector('.onb-main > .onb-toprow .onb-podium-slot .onb-podium'),
       ariaFirst: document.querySelector('.onb-podium .pod-list > li')?.className };
   });
   ok(card.n === 3 && card.names.join() === 'ana,beto,caio' && card.medals.join() === 'pmedal p1,pmedal p2,pmedal p3', 'Boas-vindas: pódio com ana (ouro), beto (prata) e caio (bronze)', card);
   ok(card.mid && card.taller && /p1/.test(card.ariaFirst), '1º no meio e mais alto; a lista segue 1, 2, 3 para o leitor de tela', card);
-  ok(/^Como pontua: /.test(card.how) && /até 7 pontos/.test(card.how) && /1 vez por dia/.test(card.how), 'linha "Como pontua"', card.how);
-  ok(card.inTop, 'o pódio fica no topo da página (no espaço ao lado das regras)');
+  ok(!card.how, 'sem a linha "Como pontua" (tirada a pedido do usuário)', card);
+  ok(card.inTop, 'o pódio fica no topo da página');
   // lista de membros: insígnia ao lado do nome, sem mudar a cor do nome
   await P.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(900); // a lista de membros fica ao lado dos canais
   await P.waitForSelector(`#members .mem[data-uid="${U.ana.id}"] .pmedal`, { timeout: 6000 }).catch(() => null);
@@ -108,22 +108,22 @@ try {
   for (const gm of ['alfa.exe', 'gama.exe']) await call(U.caio.tok, 'PUT', '/activity/games/pc/' + gm, { hidden: false });
   ok((await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'mostrou os jogos de novo: volta ao pódio');
 
-  // com as regras aceitas: o cartão compacto e o pódio lado a lado no PC; no celular, um embaixo do outro
+  // com as regras aceitas: o pódio no topo e o cartão compacto das regras abaixo da apresentação (PC e celular)
   await call(U.ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, rules: ['Respeite todo mundo'], require_rules: true });
   await call(U.enzo.tok, 'POST', `/guilds/${g.id}/onboarding/complete`, { rules: true, answers: {} });
   const P2 = await open(U.enzo, { width: 1280, height: 860, deviceScaleFactor: 1 });
   await P2.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await P2.waitForSelector('.onb-podium .pod-pl', { timeout: 6000 }).catch(() => null);
-  const side = await P2.evaluate(() => { const a = document.querySelector('.onb-rules-mini')?.getBoundingClientRect(), b = document.querySelector('.onb-podium')?.getBoundingClientRect(); return a && b && { sameRow: Math.abs(a.top - b.top) < 4 && b.left > a.right }; });
-  ok(side?.sameRow, 'PC: regras (compacto) e pódio lado a lado', side);
+  const side = await P2.evaluate(() => { const a = document.querySelector('.onb-rules-mini')?.getBoundingClientRect(), b = document.querySelector('.onb-podium')?.getBoundingClientRect(); return a && b && { podTop: b.bottom <= a.top }; });
+  ok(side?.podTop, 'PC: pódio no topo e as regras (compacto) abaixo', side);
   await P2.screenshot({ path: `${SH}/02-pc-regras.png` });
   const M = await open(U.enzo, { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await M.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await M.waitForSelector('.onb-podium .pod-pl', { timeout: 6000 }).catch(() => null);
   const mob = await M.evaluate(() => {
     const a = document.querySelector('.onb-rules-mini')?.getBoundingClientRect(), b = document.querySelector('.onb-podium')?.getBoundingClientRect(), body = document.querySelector('.cbody');
     const names = [...document.querySelectorAll('.onb-podium .pod-who')].every(e => e.getBoundingClientRect().right <= innerWidth + 1 && e.getBoundingClientRect().left >= -1);
-    return a && b && { below: b.top >= a.bottom, wide: body.scrollWidth <= body.clientWidth + 1, inside: b.right <= innerWidth + 1, names, how: !!document.querySelector('.onb-podium .pod-how') };
+    return a && b && { below: a.top >= b.bottom, wide: body.scrollWidth <= body.clientWidth + 1, inside: b.right <= innerWidth + 1, names, how: !!document.querySelector('.onb-podium .pod-how') };
   });
-  ok(mob?.below && mob.wide && mob.inside && mob.names && mob.how, 'celular: pódio embaixo das regras, inteiro na tela, sem rolar para o lado', mob);
+  ok(mob?.below && mob.wide && mob.inside && mob.names && !mob.how, 'celular: regras embaixo do pódio, sem "Como pontua", inteiro na tela, sem rolar para o lado', mob);
   await M.screenshot({ path: `${SH}/03-celular.png` });
 } finally { await browser?.close(); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');

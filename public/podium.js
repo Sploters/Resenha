@@ -48,6 +48,5 @@ export function podiumCard(gid, list) {
         avatar(user(x.user_id), x.place === 1 ? 48 : 40, { status: false }),
         h('span.pod-name', h('span.pod-nm', nm(x.user_id)), medal(x.place, 16)),
         h('small.pod-pts', pts(x.pts))),
-      h('span.pod-step', { 'aria-hidden': 'true' }, String(x.place))))),
-    h('p.pod-how', h('b', 'Como pontua: '), 'em cada jogo da lista, até 7 pontos por pessoa: 2 por jogar 20 min ou mais, até 2 pelas horas em call (até 4 h por dia) e até 3 pelos dias jogando junto com mais alguém daqui. Vale a metade depois de 7 dias. Atualiza 1 vez por dia; só entra quem deixa o servidor ver o que joga.'));
+      h('span.pod-step', { 'aria-hidden': 'true' }, String(x.place))))));
 }
