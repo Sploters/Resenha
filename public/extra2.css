@@ -287,7 +287,6 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 #active-now .an-card .act-link { display: inline-block; margin-top: 8px; font-size: 12.5px; }
 #active-now .an-me { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-sec); font-size: 13px; color: var(--text-muted); }
 #active-now .an-me span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #active-now .an-me b { color: var(--header); }
-#active-now .an-me .btn.link { padding: 0; min-height: 0; font-size: 12px; }
 #active-now .an-empty.small { padding: 10px 8px; font-size: 13px; }
 /* o início não cresce além da janela: sem isso o painel "Ativo agora" (e as listas) esticavam a página e não rolavam */
 #home { min-height: 0; }

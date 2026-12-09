@@ -15,7 +15,7 @@ import { gamesBlock } from './games.js';
 import { stagger } from './motion.js';
 import { intentSection } from './intents.js';
 import { liveIn, boraCard, openBoraModal } from './bora.js';
-import { toggle, section } from './ui.js';
+import { toggle } from './ui.js';
 
 import { openPosts, lfgMini, ensureLfgPosts } from './lfg.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
@@ -317,8 +317,8 @@ function swapCover(x, after) {
 // <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
 const chainImg = (srcs, attrs, onFail) => { let i = 0; const img = h('img', { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-export function popularGamesCard(r, { onShare } = {}) {
-  const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] }, me = r?.me;
+export function popularGamesCard(r) {
+  const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] };
   const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
   // crédito ao IGDB (pedido pelos termos de uso), visível só quando alguma capa da lista veio de lá
   const credit = h('small.pg-credit', { hidden: true }, 'Capas: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
@@ -340,15 +340,12 @@ export function popularGamesCard(r, { onShare } = {}) {
   };
   const grid = list.length ? h('div.pg-grid', { role: 'list', 'aria-label': 'Jogos populares' }, list.map(card))
     : h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias.');
-  const up = me && !me.shares && h('div.pg-upsell',
-    h('span.pg-up-t', h('b', 'Compartilhar minha atividade'), h('small', me.why === 'privacy' ? 'Sua privacidade esconde o que você joga de alguém daqui. Deixe todo mundo ver para os seus jogos entrarem na lista.' : 'Ligue o compartilhamento da atividade para os jogos que você joga entrarem na lista.')),
-    h('button.btn.sm.grey', { type: 'button', 'data-k': 'share', onclick: () => onShare?.(me.why) }, 'Compartilhar atividade'));
   const more = wk.members - (wk.users || []).length;
   const foot = wk.members > 0 && h('div.pg-foot',
     h('span.pg-sum', h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias'),
     h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
   return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
-    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), feat, grid, up, foot, credit);
+    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), feat, grid, foot, credit);
 }
 
 // "Jogam aqui" no topo da lista de membros. Normal: só os ícones dos jogos, um ao lado do outro, com setinhas para andar
@@ -1124,9 +1121,8 @@ export function activityPanel(box) {
     const stage = anStage(), start = startSection(stage, draw);
     // sem amigos, o vazio vira o guia (mesmo com outras seções); com amigos, só quando o painel inteiro está vazio
     if (!now.length && (!friends.length || (!forMe.length && !srv.length && !recent.length && !back))) { const e = emptyNow(stage, usageStats()); if (e) now.push(e); }
-    // você também está jogando: linha discreta (dá para esconder o jogo daqui)
-    if (mine) now.push(h('div.an-me', gameIcon(mine, 18), h('span', 'Você está jogando ', h('b', mine.game.title)),
-      h('button.btn.link.sm', { title: 'Este jogo nunca aparece como atividade', onclick: async () => { if (await tryApi('PUT', `/activity/games/${mine.platform}/${encodeURIComponent(mine.game.id)}`, { hidden: true })) toast('Jogo escondido. Você pode reexibi-lo em Contas vinculadas.'); } }, 'Esconder jogo')));
+    // você também está jogando: linha discreta
+    if (mine) now.push(h('div.an-me', gameIcon(mine, 18), h('span', 'Você está jogando ', h('b', mine.game.title))));
     // cada pedaço do painel vira uma seção que recolhe, muda de lugar (arrastando) e pode ser ocultada (S.prefs.anLay)
     const bora = boraSection(), ints = intentSection(), cta = playCta(), lfg = lfgSection();
     const parts = {
@@ -1176,10 +1172,9 @@ const pill = (tone, text) => h('span.lk-pill.' + tone, h('i'), text);
 const feats = (list) => h('ul.lk-feats', list.filter(Boolean).map(([ic, t]) => h('li', icon(ic, 16), h('span', t))));
 export function connectionsPage(reg) {
   const box = h('div.lk-steamslot', h('div.lk-card', skeleton('rows', 2)));
-  const hiddenBox = h('div');
   const draw = async () => {
-    let ints, hidden = [];
-    try { [ints, hidden] = await Promise.all([api('GET', '/integrations'), api('GET', '/activity/hidden')]); S.integrations = ints; }
+    let ints;
+    try { ints = await api('GET', '/integrations'); S.integrations = ints; }
     catch (e) { return box.replaceChildren(h('div.lk-card', h('p.lk-err', icon('warn', 16), 'Não foi possível carregar: ' + e.message))); }
     box.replaceChildren(...ints.map(i => {
       const a = i.account;
@@ -1197,18 +1192,15 @@ export function connectionsPage(reg) {
           h('div.lk-acct', h('b', a.display_name || 'Conta vinculada'), h('small', SYNC[a.sync_state] || '')),
           a.profile_url && h('a.btn.grey.sm.lk-open', { href: a.profile_url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil', icon('external', 14))),
         h('div.lk-opts',
-          h('div.lk-opt', h('span', h('b', 'Mostrar aos amigos o que estou jogando'), h('small', 'Só amigos, ao vivo e no feed. Desligado, nada é consultado.')), toggle(a.visibility === 'friends', (on) => patch({ visibility: on ? 'friends' : 'off' }))),
           h('div.lk-opt', h('span', h('b', 'Mostrar aos amigos que vinculei esta conta'), h('small', 'Aparece no seu perfil para os amigos.')), toggle(a.link_visibility === 'friends', (on) => patch({ link_visibility: on ? 'friends' : 'off' })))),
         h('div.lk-foot', h('button.btn.link.lk-unlink', { onclick: async () => { if (await confirmBox('Desvincular ' + i.name, 'Para de consultar e apaga o histórico desta conta.', 'Desvincular')) { await tryApi('DELETE', `/integrations/${i.id}`); draw(); } } }, 'Desvincular')));
     }));
-    hiddenBox.replaceChildren(...(hidden.length ? [section('Jogos escondidos'), h('div.card2.lk-hidden', h('p.hintline', 'Nunca aparecem como atividade, nem do PC nem da Steam.'),
-      ...hidden.map(g => h('div.lk-hrow', h('span', icon('eyeoff', 16), g.title || 'Jogo ' + g.game_id), h('button.btn.grey.sm', { onclick: async () => { await tryApi('PUT', `/activity/games/${g.platform}/${g.game_id}`, { hidden: false }); draw(); } }, 'Mostrar de novo'))))] : []));
   };
   S.refreshConnections = draw; reg?.(() => { S.refreshConnections = null; });
   draw();
   return h('div.lk-page', h('h2', 'Contas vinculadas'),
-    h('p.lk-lead', 'Mostre aos amigos o que você está jogando e traga sua biblioteca da Steam. Você escolhe quem vê cada coisa.'),
-    h('div.lk-grid', pcActivityBlock(), box), hiddenBox, gamesBlock());
+    h('p.lk-lead', 'Mostre aos amigos o que você está jogando e traga sua biblioteca da Steam.'),
+    h('div.lk-grid', pcActivityBlock(), box), gamesBlock());
 }
 // jogo aberto no PC (app desktop detecta, como na transmissão): quem pode ver
 // 'off' era "Ninguém" até 24/11/2026: agora só os amigos veem (o valor guardado continua 'off'; server/activity.js)

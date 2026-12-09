@@ -90,8 +90,8 @@ try {
   ok((await call(tb, 'GET', '/integrations')).data[0].account === null, 'o state sempre vincula ao usuário que iniciou o pedido');
 
   // ---- privacidade ----
-  ok((await call(ta, 'PATCH', '/integrations/steam', { visibility: 'todos' })).status === 400, 'visibilidade inválida é recusada');
-  const off = await call(ta, 'PATCH', '/integrations/steam', { visibility: 'off' }); ok(off.status === 200 && off.data.visibility === 'off', 'usuário pode desligar o compartilhamento');
+  ok((await call(ta, 'PATCH', '/integrations/steam', { link_visibility: 'todos' })).status === 400, 'visibilidade inválida é recusada');
+  const off = await call(ta, 'PATCH', '/integrations/steam', { visibility: 'off' }); ok(off.status === 200 && off.data.visibility === 'friends', 'atividade sempre ligada: o "off" de um app antigo não é gravado');
   ok((await call(tb, 'PATCH', '/integrations/steam', { visibility: 'off' })).status === 404, 'sem conta vinculada não há o que alterar');
 
   // ---- desvincular ----

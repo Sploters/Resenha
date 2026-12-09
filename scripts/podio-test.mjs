@@ -91,22 +91,20 @@ try {
   ok(await P.evaluate(() => !!document.querySelector('.popout h3') && !document.querySelector('.popout h3 .pmedal')), 'cartão de perfil aberto em outro servidor: sem insígnia');
   await P.keyboard.press('Escape'); await sleep(200);
 
-  // privacidade: caio passa a mostrar a atividade só para amigos → sai na hora e a duda sobe
+  // atividade sempre ligada: a privacidade da presença vale só para o status online. caio mostra o status só para amigos
+  // e beto esconde o status do enzo → os dois continuam no pódio
   await call(U.caio.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'friends' } } });
-  const p2 = await pod(U.enzo.tok);
-  ok(JSON.stringify(p2.podium?.map(x => x.user_id)) === JSON.stringify([U.ana.id, U.beto.id, U.duda.id]), 'quem limita a atividade sai na hora (a duda sobe para o 3º)', p2);
   await call(U.beto.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone', deny: [U.enzo.id] } } });
-  ok((await pod(U.ana.tok)).podium?.length === 0, 'escondeu de alguém do servidor: fica fora; com menos de 3 pessoas, sem pódio');
-  await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await P.waitForSelector('.onb-hub', { timeout: 6000 }); await sleep(1200);
-  ok(await P.evaluate(() => !document.querySelector('.onb-podium') && !document.querySelector('.onb-toprow')), 'sem pódio: o bloco some (sem espaço vazio)');
+  const p2 = await pod(U.enzo.tok);
+  ok(JSON.stringify(p2.podium?.map(x => x.user_id)) === JSON.stringify([U.ana.id, U.beto.id, U.caio.id]), 'a privacidade do status não tira ninguém do pódio', p2);
   await call(U.beto.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone', deny: [] } } });
   await call(U.caio.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone' } } });
-  // esconder todos os jogos também tira a pessoa na hora (o pódio do dia é refeito); mostrar de novo, ela volta
-  for (const gm of ['alfa.exe', 'gama.exe']) await call(U.caio.tok, 'PUT', '/activity/games/pc/' + gm, { hidden: true });
-  const p3 = await pod(U.enzo.tok);
-  ok(JSON.stringify(p3.podium?.map(x => x.user_id)) === JSON.stringify([U.ana.id, U.beto.id, U.duda.id]), 'escondeu todos os jogos: sai na hora', p3);
-  for (const gm of ['alfa.exe', 'gama.exe']) await call(U.caio.tok, 'PUT', '/activity/games/pc/' + gm, { hidden: false });
-  ok((await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'mostrou os jogos de novo: volta ao pódio');
+  // esconder jogos saiu: o pedido é recusado e a pessoa segue no pódio
+  const hd = await call(U.caio.tok, 'PUT', '/activity/games/pc/alfa.exe', { hidden: true });
+  ok(hd.status === 410 && (await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'esconder um jogo não existe mais (410): o caio segue no pódio', hd.status);
+  // servidor sem pódio (menos de 3 pessoas): o bloco some (sem espaço vazio)
+  await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g2.id); await P.waitForSelector('.onb-hub', { timeout: 6000 }); await sleep(1200);
+  ok(await P.evaluate(() => !document.querySelector('.onb-podium') && !document.querySelector('.onb-toprow')), 'sem pódio: o bloco some (sem espaço vazio)');
 
   // com as regras aceitas: o pódio no topo e o cartão compacto das regras abaixo da apresentação (PC e celular)
   await call(U.ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, rules: ['Respeite todo mundo'], require_rules: true });

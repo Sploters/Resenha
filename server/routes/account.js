@@ -93,7 +93,7 @@ export function mountAccount(app, d) {
     if (req.body.privacy && typeof req.body.privacy === 'object') {
       const before = privacy.of(req.uid), p = cleanPrivacy(req.body.privacy, before);
       run('UPDATE users SET privacy=? WHERE id=?', JSON.stringify(p), req.uid); privacy.set(req.uid, p); userCache.delete(req.uid);
-      if (JSON.stringify(before.presence) !== JSON.stringify(p.presence)) { broadcastPresence(req.uid); d.activity.onPresencePrivacy(req.uid); } // quem deixou de poder ver passa a ver offline na hora
+      if (JSON.stringify(before.presence) !== JSON.stringify(p.presence)) broadcastPresence(req.uid); // quem deixou de poder ver passa a ver offline na hora (a atividade não depende disso)
       return res.json({ privacy: p, ...(merged ? { settings: merged } : {}) });
     }
     res.json(merged ? { settings: merged } : {});

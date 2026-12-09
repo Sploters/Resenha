@@ -94,12 +94,9 @@ try {
   // abriu de novo e fechou o app: some na hora
   await A.evaluate(() => { window.__game = { id: 'cs2', title: 'Counter-Strike 2' }; }); await A.evaluate(() => new Promise(r => setTimeout(r, 20500))); await sleep(500);
   ok((await seen(B, alice.id)) === 'pc:Counter-Strike 2', 'trocou de jogo', await seen(B, alice.id));
-  // esconder o jogo
-  await call(alice.tok, 'PUT', '/activity/games/pc/cs2', { hidden: true }); await sleep(300);
-  ok((await seen(B, alice.id)) === null, 'jogo escondido some e não volta');
-  await call(alice.tok, 'PUT', '/activity/games/pc/cs2', { hidden: false });
-  await A.evaluate(() => new Promise(r => setTimeout(r, 20500))); await sleep(500);
-  ok((await seen(B, alice.id)) === 'pc:Counter-Strike 2', 'reexibido: volta');
+  // esconder o jogo: a opção saiu (atividade sempre ligada)
+  ok(/esconder/.test((await call(alice.tok, 'PUT', '/activity/games/pc/cs2', { hidden: true })).error || ''), 'esconder o jogo não existe mais (recusa com aviso)'); await sleep(300);
+  ok((await seen(B, alice.id)) === 'pc:Counter-Strike 2', 'o jogo continua aparecendo');
   await A.close(); await sleep(800);
   ok((await seen(B, alice.id)) === null, 'fechou o app: "Jogando" some na hora');
 
