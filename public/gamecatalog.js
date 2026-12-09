@@ -17,7 +17,9 @@ export const KNOWN_GAMES = [
     links: [{ name: 'Site oficial', url: 'https://playvalorant.com/pt-br/' }, { name: 'Epic Games', url: 'https://store.epicgames.com/p/valorant?lang=pt-BR' }] },
   { key: 'lol', title: 'League of Legends', ids: ['league of legends', 'leagueclient', 'leagueclientux'], titles: ['leagueoflegends', 'lol'], igdb: { cover: 'coc99o', art: 'ar6di' }, twitch: '21779',
     icon: `${RIOT}/news_live/d3b7bd9decb1e1672dcb80be4f8bc1aa05490dc1-110x70.svg`,
-    banner: `${RIOT}/news_live/12474c4bfa178d523d3935227373133a32ae0445-1920x1080.jpg?w=960&q=80`,
+    // arte deitada escolhida à mão: a do IGDB (a única que ele tem do LoL) ficava feia cortada na janela do jogo. A splash
+    // oficial da Jinx (Riot, Data Dragon, 1215×717). bannerFirst: vem antes da arte automática do IGDB; bannerBy: o crédito
+    banner: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Jinx_0.jpg', bannerFirst: true, bannerBy: 'Riot Games',
     links: [{ name: 'Site oficial', url: 'https://www.leagueoflegends.com/pt-br/' }, { name: 'Epic Games', url: 'https://store.epicgames.com/p/league-of-legends?lang=pt-BR' }] },
   // Minecraft Java roda no javaw.exe: o ícone do executável é o do Java (o Duke com o cadeado), nunca o do jogo
   { key: 'minecraft', title: 'Minecraft', ids: ['minecraft', 'minecraft.windows', 'javaw'], titles: ['minecraft'], igdb: { cover: 'coa77e', art: 'ar30cv' },

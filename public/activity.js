@@ -177,9 +177,16 @@ export function gameModal(a) {
   const ext = (name, url) => h('a.btn.gm-steam', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('external', 16), name);
   const store = [...(kg?.links || []).map(l => ext(l.name, l.url)), sid && ext('Ver na Steam', `https://store.steampowered.com/app/${sid}/`)].filter(Boolean);
   const people = gamePeople(a);
-  // crédito ao IGDB quando a capa ou a arte desta janela veio de lá
-  const credit = h('p.gm-credit', { hidden: true }, 'Imagens: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
-  const fromIgdb = (e) => { if (isIgdb(e.currentTarget.currentSrc || e.currentTarget.src)) credit.hidden = false; };
+  // crédito de quem fez as imagens desta janela: o IGDB quando a capa ou a arte veio de lá; e o dono da arte escolhida à mão
+  // no catálogo (bannerBy, public/gamecatalog.js) quando ela está no banner
+  const credit = h('p.gm-credit', { hidden: true }), by = new Set();
+  const byOf = (src) => isIgdb(src) ? 'igdb' : kg?.bannerBy && src === kg.banner ? 'cat' : null;
+  const mark = (src) => {
+    const k = byOf(src); if (!k || by.has(k)) return; by.add(k);
+    const who = [by.has('igdb') && h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'), by.has('cat') && kg.bannerBy].filter(Boolean);
+    credit.replaceChildren('Imagens: ', ...who.flatMap((w, i) => i ? [' · ', w] : [w])); credit.hidden = false;
+  };
+  const fromIgdb = (e) => mark(e.currentTarget.currentSrc || e.currentTarget.src);
   const body = h('div.gm', hero, h('div.gm-main',
     h('div.gm-head', titleEl(a, 'h2'), store.length > 0 && h('div.gm-links', store)),
     meta, critic, tags,
@@ -193,14 +200,21 @@ export function gameModal(a) {
   const st = sid ? steamArt(sid).catch(() => null) : Promise.resolve(null);
   Promise.all([st, artSrcs(a), coverSrcs(a)]).then(([x, arts, covers]) => {
     if (!hero.isConnected && !m.el.isConnected) return;
-    const banner = [x?.image, ...arts, kg?.banner].filter((u, i, xs) => u && xs.indexOf(u) === i);
+    // arte escolhida à mão no catálogo (bannerFirst) vem antes da Steam e da automática do IGDB
+    const banner = (kg?.bannerFirst ? [kg.banner, x?.image, ...arts] : [x?.image, ...arts, kg?.banner]).filter((u, i, xs) => u && xs.indexOf(u) === i);
     if (banner.length && banner[0] !== hero.querySelector('.gm-art')?.getAttribute('src')) {
       hero.querySelector('.gm-art')?.remove();
       hero.prepend(chainImg(banner, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
       hero.classList.add('has-art');
-    } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito quando é do IGDB
-      const art = hero.querySelector('.gm-art');
-      if (art && isIgdb(art.currentSrc || art.src)) { if (art.complete && art.naturalWidth) credit.hidden = false; else art.addEventListener('load', () => { credit.hidden = false; }, { once: true }); }
+    } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito (IGDB ou o dono da arte)
+      const art = hero.querySelector('.gm-art'), src = art && (art.currentSrc || art.src);
+      if (src && byOf(src)) { if (art.complete && art.naturalWidth) mark(src); else art.addEventListener('load', () => mark(src), { once: true }); }
+      // ainda carregando e não abrir depois (ex.: a arte da Riot fora do ar): segue para as próximas da lista (a do IGDB)
+      if (art && !(art.complete && art.naturalWidth) && banner.length > 1) art.addEventListener('error', () => {
+        if (!hero.isConnected && !m.el.isConnected) return;
+        hero.prepend(chainImg(banner.slice(1), { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
+        hero.classList.add('has-art');
+      }, { once: true });
     }
     const cv = covers.filter(u => u !== x?.image);
     if (cv.length) {
