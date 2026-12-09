@@ -57,7 +57,7 @@ export function deleteMenu(e, m) {
 const inviteInfo = new Map();
 // erro (limite de convites errados ou sem rede) não fica guardado: antes virava "Convite inválido" até recarregar a página
 const fetchInvite = (code) => {
-  if (!inviteInfo.has(code)) inviteInfo.set(code, api('GET', `/invites/${encodeURIComponent(code)}?peek=1`).then(r => (r?.gone ? null : r))
+  if (!inviteInfo.has(code)) inviteInfo.set(code, api('GET', `/invites/${encodeURIComponent(code)}?peek=1`).then(r => (r?.gone ? (r.reason ? { gone: r.reason } : null) : r))
     .catch(e => { inviteInfo.delete(code); return { err: e?.status === 429 ? 'limit' : 'net', wait: Math.max(1, Math.ceil(+e?.data?.retry_after || 15)) }; }));
   return inviteInfo.get(code);
 };
@@ -72,6 +72,10 @@ export function inviteCard(code) {
         h('div.ivinfo', h('b', limit ? 'Muitos convites em pouco tempo' : 'Não deu para carregar o convite'), h('small', limit ? `Ele volta sozinho em ${w}.` : 'Confira a conexão.')),
         h('button.btn.grey', { onclick: again }, 'Tentar de novo')));
       return setTimeout(again, info.wait * 1e3 + 300);
+    }
+    if (info?.gone) { // vencido ou esgotado: diz qual (server/routes/invites.js)
+      card.className = 'invcard bad';
+      return card.replaceChildren(h('div.ivh', 'Convite para um servidor'), h('div.ivbody', h('div.ivicon', icon(info.gone === 'expired' ? 'clock' : 'users', 28)), h('div.ivinfo', h('b', info.gone === 'expired' ? 'Convite expirado' : 'Convite esgotado'), h('small', 'Peça um novo a quem convidou você.'))));
     }
     if (!info) {
       card.className = 'invcard bad';

@@ -431,6 +431,17 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 .inv-copy { display: flex; align-items: center; gap: 8px; background: var(--bg-tert); border-radius: 6px; padding: 4px 4px 4px 10px; }
 .inv-copy input { flex: 1; border: 0; background: none; outline: none; color: var(--text); font-size: 14px; min-width: 0; padding: 6px 0; } .inv-copy .btn { flex: none; padding: 6px 16px; }
 .inv-foot small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 8px; }
+/* validade e limite do link (invopts.js): o texto e "Editar link de convite"; aberto, os dois seletores e "Gerar novo link" */
+.inv-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .inv-meta small { flex: 1; min-width: 160px; } .inv-editbtn { padding: 0; }
+.inv-edit { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; } .inv-edit > .btn { align-self: flex-start; }
+.inv-opts { display: flex; gap: 12px; flex-wrap: wrap; } .inv-opt { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.inv-opt select { width: 100%; }
+.frow.inv-gone .fn { opacity: .6; }
+/* Config. do servidor › Acesso */
+.acc-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.acc-opt { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--divider); cursor: pointer; }
+.acc-opt.on { border-color: color-mix(in srgb, var(--brand) 60%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.acc-opt input { margin-top: 3px; accent-color: var(--brand); } .acc-opt span { display: flex; flex-direction: column; gap: 2px; } .acc-opt small { color: var(--text-muted); }
 /* chat da sala de voz aberto: cabeçalho próprio com o X no lugar do botão "Mostrar chat" */
 #chat.side { width: min(450px, 46%); }
 #chat.side > .vchead { flex: none; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 16px; border-bottom: 1px solid var(--divider); }

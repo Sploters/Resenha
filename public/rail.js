@@ -3,6 +3,7 @@
 import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
+import { INV_DEFAULT, invPickers, invLinkText } from './invopts.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue, notifPolicy, alertAllowed } from './state.js';
 import { chName } from './chnames.js';
 import { friendServersBox } from './joinreq.js';
@@ -267,8 +268,8 @@ export function guildMenu(e, g, opts = {}) {
 }
 // convidar para o servidor: amigos com botão "Convidar" (vai por DM) e o link para copiar embaixo
 export async function inviteModal(g) {
-  const r = await tryApi('POST', `/guilds/${g.id}/invites`); if (!r) return;
-  const link = `${publicOrigin()}/invite/${r.code}`;
+  let inv = await tryApi('POST', `/guilds/${g.id}/invites`); if (!inv) return;
+  let link = `${publicOrigin()}/invite/${inv.code}`;
   const land = g.channels.filter(c => c.type === 0).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
   const friends = [...S.rels.values()].filter(x => x.type === 1).map(x => S.users.get(x.user.id) || x.user).filter(u => !g.members?.has(u.id))
     .sort((a, b) => (a.display_name || '').localeCompare(b.display_name || ''));
@@ -294,12 +295,21 @@ export async function inviteModal(g) {
   // celular: "Compartilhar" abre a folha do sistema (WhatsApp, Telegram…) com o link
   const phone = isPhone() && matchMedia('(pointer: coarse)').matches;
   const share = phone && navigator.share && h('button.btn.block.inv-share', { type: 'button', onclick: () => navigator.share({ title: `Convite para ${g.name}`, text: `Vem pro ${g.name} no Resenha:`, url: link }).catch(() => { }) }, icon('upload', 18), 'Compartilhar convite');
+  // validade e limite do link (invopts.js; o padrão é 7 dias, sem limite): "Editar link de convite" gera outro com a escolha
+  const st = { ...INV_DEFAULT }, desc = h('small.inv-desc'), panel = h('div.inv-edit.hidden');
+  const paintDesc = () => { desc.textContent = invLinkText(inv); };
+  const editBtn = h('button.btn.link.sm.inv-editbtn', { type: 'button', 'aria-expanded': 'false', onclick: () => { const open = !panel.classList.toggle('hidden'); editBtn.setAttribute('aria-expanded', String(open)); } }, 'Editar link de convite');
+  const regen = h('button.btn.sm', { type: 'button', 'data-k': 'regen', onclick: async () => {
+    regen.disabled = true; const r2 = await tryApi('POST', `/guilds/${g.id}/invites`, { new: true, ...st }); regen.disabled = false; if (!r2) return;
+    inv = r2; link = `${publicOrigin()}/invite/${inv.code}`; inp.value = link; paintDesc(); panel.classList.add('hidden'); editBtn.setAttribute('aria-expanded', 'false'); toast('Novo link de convite criado');
+  } }, 'Gerar novo link');
+  panel.append(invPickers(st), regen); paintDesc();
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',
       land && h('p.inv-land', 'Os convidados vão cair em ', h('span', icon('hash', 14), chName(land))),
       h('label.inv-search', icon('search', 16), q),
       h('div.inv-scroll', sec, list),
-      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('small', 'Este link de convite não expira.'))), []);
+      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('div.inv-meta', desc, editBtn), panel)), []);
   dlg.el.querySelector('.modal')?.classList.add('invmodal');
   dlg.el.querySelector('.mh')?.append(h('button.inv-x', { title: 'Fechar', onclick: dlg.close }, icon('x', 20)));
   draw(); if (phone) document.activeElement?.blur(); else q.focus(); // no celular o teclado cobriria a lista (modal() foca o 1º campo)
