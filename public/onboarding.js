@@ -1,6 +1,6 @@
 // Página "Boas-vindas" do servidor (server/onboarding.js): a entrada de todo servidor, ligada ou não a central. Capa (banner,
-// ícone, nome, quem pode entrar e "Convidar"), coluna com online/membros/desde quando/jogos da turma, cartões de recursos
-// (Regras e canais fixos escolhidos pelo admin) e o que está rolando (call, ao vivo; próximo evento; clipe da semana).
+// ícone, nome, quem pode entrar e "Convidar"), coluna com online/membros/desde quando/jogos da turma
+// e o que está rolando (call, ao vivo; próximo evento; clipe da semana).
 // Com a central ligada, também a apresentação, as regras para aceitar e as perguntas de interesse que dão cargos e canais
 // recomendados. Mais a linha "Boas-vindas" no topo da lista de canais, o aviso no campo de mensagem enquanto as regras
 // obrigatórias não foram aceitas e o editor nas configurações do servidor (Gerenciar servidor).
@@ -59,7 +59,7 @@ export function onbRow(g) {
   if (g.onboarding?.enabled && !fresh(g.id)) loadOnb(g.id).then(() => { const el = document.querySelector('#side-list .onb-row'); if (el && onbPending(g.id)) el.classList.add('pending'); });
   return h('div.ch.onb-row' + (S.view.kind === 'welcome' && S.view.gid === g.id ? '.active' : '') + (onbPending(g.id) ? '.pending' : ''),
     { role: 'button', tabIndex: 0, title: 'A entrada do servidor: quem está aqui, o que está rolando e por onde começar', onclick: () => go(g.id, 'welcome'), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(g.id, 'welcome'); } } },
-    h('span.chic', icon('sparkle', 20)), h('span.name', 'Boas-vindas'), h('i.onb-dot', { 'aria-label': 'Falta concluir' }));
+    h('span.chic', icon('home', 20)), h('span.name', 'Boas-vindas'), h('i.onb-dot', { 'aria-label': 'Falta concluir' }));
 }
 
 // ---------------------------------------------------------------- a tela
@@ -79,7 +79,7 @@ function keepFocus(root, fn) {
 export function renderWelcome(main, gid) {
   const g = guild(gid), root = h('div#onbview');
   main.replaceChildren(root);
-  const top = h('div#topbar', h('span.hash', icon('sparkle', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
+  const top = h('div#topbar', h('span.hash', icon('home', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
   let st = fresh(gid), picks = null, accepted = false, busy = false, done = null, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
   const hub = { games: null, playing: 0, row: null, event: null, clip: null, podium: null };
@@ -126,7 +126,7 @@ export function renderWelcome(main, gid) {
     const steps = [];
     if (on && c.intro) steps.push(h('section.onb-sec', h('p.onb-intro', c.intro)));
     // regras: quem ainda não aceitou vê todas, com o aceite. Quem já aceitou (rules_at, guardado no servidor: vale depois de
-    // recarregar e em outro aparelho) vê um cartão compacto no topo, que abre para reler, sem pedir o aceite de novo
+    // recarregar e em outro aparelho) vê um cartão compacto, que abre para reler, sem pedir o aceite de novo. Os dois ficam logo abaixo da apresentação
     const ruleList = (id) => h('ol.onb-rules', id ? { id } : null, c.rules.map((r, i) => h('li.onb-rule', h('span.onb-n', { 'aria-hidden': 'true' }, String(i + 1)), h('span', r))));
     if (on && c.rules.length && !me.rules_at) steps.push(h('section#onb-rules.onb-sec', { tabIndex: -1, 'aria-labelledby': 'onb-rules-h' },
       h('div.onb-sech', h('h2#onb-rules-h', 'Regras'), needRules && h('span.onb-tag', 'Obrigatório')),
@@ -138,10 +138,10 @@ export function renderWelcome(main, gid) {
         h('span.onb-mini-t', h('h2#onb-rules-h', 'Regras'), h('small', `${people(c.rules.length, 'regra', 'regras')} · você aceitou em ${new Date(me.rules_at).toLocaleDateString('pt-BR')}`)),
         h('button.btn.sm.grey', { type: 'button', 'data-k': 'rules-toggle', 'aria-expanded': String(rulesOpen), 'aria-controls': 'onb-rules-list', onclick: () => { rulesOpen = !rulesOpen; draw(); } }, rulesOpen ? 'Fechar' : 'Reler as regras')),
       rulesOpen && ruleList('onb-rules-list'));
-    // topo da página: o cartão compacto das regras (quem já aceitou) e, ao lado, o pódio da turma (podium.js; com menos de 3
-    // pessoas o servidor manda vazio e o espaço some)
+    if (rulesMini) steps.push(rulesMini);
+    // topo da página: o pódio da turma (podium.js; com menos de 3 pessoas o servidor manda vazio e o espaço some)
     const pod = podiumCard(gid, hub.podium);
-    const topRow = (rulesMini || pod) && h('div.onb-toprow', rulesMini, h('div.onb-podium-slot', { 'data-slot': 'podium' }, pod));
+    const topRow = pod && h('div.onb-toprow', h('div.onb-podium-slot', { 'data-slot': 'podium' }, pod));
     if (on) for (const q of c.questions) steps.push(h('section.onb-sec',
       h('div.onb-sech', h('h2', q.title), h('small', q.multi ? 'Escolha quantas quiser' : 'Escolha uma')),
       h('div.onb-opts', { role: 'group', 'aria-label': q.title }, q.options.map(o => {
@@ -153,23 +153,6 @@ export function renderWelcome(main, gid) {
       h('div.onb-sech', h('h2', 'Canais para você'), h('small', c.questions.length ? 'Mudam com o que você escolher' : '')),
       h('div.onb-chans', recs.map(ch => h('button.onb-ch', { type: 'button', 'data-k': 'rec:' + ch.id, onclick: () => go(gid, ch.id) }, chIcon(ch, 18), h('span.onb-cht', h('b', chName(ch)), ch.topic && h('small', ch.topic)), icon('chevr', 16))))));
 
-    // recursos: "Regras" (central ligada) e os canais fixos escolhidos no editor, com título e descrição curta
-    const cards = [];
-    // "Regras": leva até elas (e abre o cartão compacto). Rola só a página de boas-vindas: o scrollIntoView rolava também o app
-    const toRules = () => {
-      if (me.rules_at && !rulesOpen) { rulesOpen = true; draw(); }
-      const s = root.querySelector('#onb-rules'), cb = root.querySelector('.cbody'); if (!s) return;
-      if (cb) cb.scrollTop += s.getBoundingClientRect().top - cb.getBoundingClientRect().top - 12;
-      s.focus({ preventScroll: true });
-    };
-    if (on && c.rules.length) cards.push(h('button.onb-res', { type: 'button', 'data-k': 'res:rules', onclick: toRules },
-      h('span.onb-res-ic', icon('shield', 20)), h('span.onb-res-t', h('b', 'Regras'), h('small', people(c.rules.length, 'regra', 'regras') + (needRules && !me.rules_at ? ' · aceite para conversar' : '')))));
-    for (const r of c.resources || []) {
-      const ch = vis(r.channel_id); if (!ch) continue;
-      cards.push(h('button.onb-res', { type: 'button', 'data-k': 'res:' + ch.id, onclick: () => go(gid, ch.id) },
-        h('span.onb-res-ic', chIcon(ch, 20)), h('span.onb-res-t', h('b', r.title || chName(ch)), (r.desc || ch.topic) && h('small', r.desc || ch.topic))));
-    }
-    const resSec = cards.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-res-h' }, h('div.onb-sech', h('h2#onb-res-h', 'Recursos')), h('div.onb-res-grid', cards));
 
     // quem está em call agora: num espaço próprio, que se redesenha sozinho quando alguém entra ou sai (callBlock)
     const callSec = h('div.onb-callslot', callBlock());
@@ -209,7 +192,7 @@ export function renderWelcome(main, gid) {
       !me.done_at && !needRules && h('button.btn.link', { type: 'button', 'data-k': 'later', onclick: () => go(gid) }, 'Agora não'),
       h('button.btn.onb-finish', { type: 'button', 'data-k': 'finish', disabled: busy || (needRules && !rulesOk), onclick: finish }, busy ? 'Salvando…' : me.done_at ? 'Salvar escolhas' : 'Concluir'));
     const adminBar = st.can_edit && h('div.onb-admin', icon('eye', 16),
-      h('span', on ? 'Você está vendo como um membro novo vê.' : 'A central está desligada: a página mostra a capa, os recursos e o que está rolando, sem apresentação, regras e perguntas.'),
+      h('span', on ? 'Você está vendo como um membro novo vê.' : 'A central está desligada: a página mostra a capa e o que está rolando, sem apresentação, regras e perguntas.'),
       h('button.btn.sm.grey', { type: 'button', 'data-k': 'edit', onclick: () => editHere(gid) }, on ? 'Editar' : 'Configurar'));
     const doneCard = done && (() => {
       const roles = (done.added || []).map(id => g.roles.find(r => r.id === id)).filter(Boolean);
@@ -220,7 +203,7 @@ export function renderWelcome(main, gid) {
     // redesenhar não pode levar a página para o topo (marcar o aceite das regras ou uma opção pulava a tela) nem tirar o foco
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
     keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub', adminBar, hero, doneCard,
-      h('div.onb-grid', h('div.onb-main', topRow, ...steps, resSec, callSec, evSec, clipSec, foot), side)))));
+      h('div.onb-grid', h('div.onb-main', topRow, ...steps, callSec, evSec, clipSec, foot), side)))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
   };
   draw();
@@ -270,17 +253,8 @@ export function onboardingPage(gid) {
         h('div.onbcfg-sub', h('small', 'Recomenda os canais'), chips(chans(), o.channels, ch => [chIcon(ch, 14), chName(ch)], id => set(() => flip(o.channels, id)))))),
       q.options.length < 12 && h('button.btn.link.sm', { type: 'button', onclick: () => set(() => q.options.push({ id: rid(), label: '', emoji: '', desc: '', roles: [], channels: [] })) }, icon('plus', 14), 'Opção'));
     box.replaceChildren(h('h2', 'Boas-vindas'),
-      h('p.onb-muted', 'A entrada do servidor, no topo da lista de canais: capa, recursos e o que está rolando. Com a central ligada, também apresentação, regras e perguntas que dão cargos e canais recomendados, e a página abre sozinha na primeira visita.'),
-      h('div.card2', row('Ligar a central de boas-vindas', 'Desligada, a página continua com a capa, os recursos e o que está rolando, mas sem apresentação, regras e perguntas, e as regras não são exigidas.', toggle(c.enabled, v => set(() => { c.enabled = v; })))),
-      section('Recursos'),
-      h('p.onb-muted', 'Cartões com os canais mais importantes (até 6), com título e uma descrição curta. Cada pessoa só vê os canais que já pode ver.'),
-      h('div.onbcfg-res', c.resources.map((r, i) => h('div.onbcfg-rrow',
-        h('select', { 'aria-label': 'Canal do recurso', onchange: (e) => set(() => { r.channel_id = e.target.value; }) },
-          chans().filter(ch => ch.id === r.channel_id || !c.resources.some(x => x.channel_id === ch.id)).map(ch => h('option', { value: ch.id, selected: ch.id === r.channel_id }, (ch.type === 2 ? '🔊 ' : '# ') + chName(ch)))),
-        input(r.title, 'Título (ex.: Comece aqui)', v => { r.title = v; }, 60),
-        input(r.desc, 'Descrição curta', v => { r.desc = v; }, 100),
-        h('button.ibtn', { type: 'button', title: 'Tirar recurso', 'aria-label': 'Tirar recurso', onclick: () => set(() => c.resources.splice(i, 1)) }, icon('x', 16))))),
-      c.resources.length < 6 && chans().some(ch => !c.resources.some(x => x.channel_id === ch.id)) && h('button.btn.link.sm', { type: 'button', onclick: () => set(() => c.resources.push({ channel_id: chans().find(ch => !c.resources.some(x => x.channel_id === ch.id)).id, title: '', desc: '' })) }, icon('plus', 14), 'Recurso'),
+      h('p.onb-muted', 'A entrada do servidor, no topo da lista de canais: capa e o que está rolando. Com a central ligada, também apresentação, regras e perguntas que dão cargos e canais recomendados, e a página abre sozinha na primeira visita.'),
+      h('div.card2', row('Ligar a central de boas-vindas', 'Desligada, a página continua com a capa e o que está rolando, mas sem apresentação, regras e perguntas, e as regras não são exigidas.', toggle(c.enabled, v => set(() => { c.enabled = v; })))),
       section('Apresentação'),
       h('textarea.onbcfg-intro', { value: c.intro, maxLength: 1000, rows: 4, placeholder: 'Conte do que é o servidor, quando o pessoal joga, o que esperar…', oninput: (e) => { c.intro = e.target.value; dirty = true; saveBtn.disabled = false; } }),
       section('Regras'),
