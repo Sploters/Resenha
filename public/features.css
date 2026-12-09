@@ -2470,7 +2470,10 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* com banner, a capa fica mais alta para a imagem aparecer (sem banner continua 168 px) */
 .onb-hero.has-banner { min-height: 240px; }
 @media (max-width: 600px) { .onb-hero.has-banner { min-height: 200px; } }
-.onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, rgba(0,0,0,.72)); }
+/* vinheta escura embaixo: o nome, os números e o "Convidar" ficam legíveis com qualquer imagem (até banner quase branco) */
+.onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.12) 0%, transparent 22%, rgba(0,0,0,.5) 55%, rgba(0,0,0,.86) 100%); }
+.onb-hero.has-banner .onb-hero-in { text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+@media (max-width: 520px) { .onb-hero.has-banner::before { background: linear-gradient(180deg, rgba(0,0,0,.12) 0%, rgba(0,0,0,.35) 25%, rgba(0,0,0,.7) 55%, rgba(0,0,0,.9) 100%); } }
 .onb-hero-in { position: relative; display: flex; align-items: flex-end; gap: 16px; padding: 20px; color: #fff; }
 /* ícone do servidor maior e mais perto do canto de baixo à esquerda da capa (margens negativas tiram parte do respiro) */
 .onb-gicon { width: 96px; height: 96px; margin: 0 0 -8px -8px; flex: none; border-radius: 24px; overflow: hidden; display: grid; place-items: center; background: var(--bg-sec); color: var(--text-strong); font-weight: 700; font-size: 28px; box-shadow: 0 0 0 4px rgba(0,0,0,.25); }
@@ -2493,8 +2496,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* regras já aceitas (onboarding.js rulesMini): cartão compacto no topo, que abre para reler; ao lado, o espaço do pódio */
 .onb-toprow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .onb-podium-slot:empty { display: none; }
-/* pódio: mais estreito (até 420 px, no meio) e mais alto (degraus e fotos maiores) */
-.onb-podium-slot { justify-self: center; width: 100%; max-width: 420px; }
+/* pódio: toda a largura da coluna, mais alto (degraus e fotos maiores) */
+.onb-podium-slot { width: 100%; }
 .onb-rules-mini { padding: 12px 14px; }
 .onb-mini-head { display: flex; align-items: center; gap: 12px; }
 .onb-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2547,7 +2550,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-hero-in { width: 100%; box-sizing: border-box; }
 .onb-hero-t { flex: 1; min-width: 0; }
 .onb-invite { flex: none; display: inline-flex; align-items: center; gap: 6px; } .onb-invite .icon { fill: currentColor; }
-.onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 16px; align-items: start; }
 .onb-main, .onb-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @container (max-width: 760px) { .onb-grid { grid-template-columns: minmax(0, 1fr); } .onb-hero-in { flex-wrap: wrap; } }
 /* tela estreita (360 px): ícone, nome e "Convidar" um embaixo do outro, em vez do texto espremido ao lado do botão */
@@ -2564,8 +2567,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pg-head h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--header); }
 .pg-ic { display: grid; place-items: center; } .pg-ic .icon { fill: var(--text-muted); }
-/* capas de ~93 px na coluna lateral (3 por linha); com a página em uma coluna, cabem mais por linha */
-.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 10px; }
+/* capas maiores: ~158 px na coluna lateral (2 por linha); com a página em uma coluna, cabem mais por linha */
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 14px 12px; }
 .pg-game { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .pg-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text-muted) 14%, transparent); transition: transform .15s; }
 .pg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -2589,7 +2592,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-card:hover .pg-swap, .pg-swap:focus-visible { opacity: 1; } .pg-swap:focus-visible { outline: 2px solid var(--brand); }
 @media (hover: none) { .pg-swap { opacity: 1; } }
 .pg-credit { display: block; margin-top: 10px; font-size: 11px; color: var(--text-muted); } .pg-credit[hidden] { display: none; } .pg-credit a { color: inherit; text-decoration: underline; }
-.pg-sum { min-width: 0; } .pg-sum b { color: var(--text); font-weight: 600; }
+.pg-sum { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .pg-sum b { color: var(--text); font-weight: 600; }
 .pg-faces { display: flex; align-items: center; flex: none; }
 .pg-face { display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-sec); } .pg-face + .pg-face { margin-left: -6px; }
 .pg-more { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-muted); }

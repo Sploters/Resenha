@@ -84,14 +84,15 @@ try {
     return { cards: document.querySelectorAll('.pg .pg-card').length, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, coverW: Math.round(document.querySelector('.pg .pg-cover')?.getBoundingClientRect().width || 0),
       first: document.querySelector('.pg .pg-card .pg-name')?.textContent || '', n: document.querySelector('.pg .pg-card .pg-n')?.textContent || '',
       head: document.querySelector('.pg .pg-head')?.textContent || '', icon: !!document.querySelector('.pg .pg-head .pg-ic svg'), amb: !!document.querySelector('.pg .pg-amb'),
-      sum: document.querySelector('.pg .pg-sum')?.textContent || '', faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
+      sum: document.querySelector('.pg .pg-sum')?.textContent || '', sumOne: (() => { const e = document.querySelector('.pg .pg-sum'); if (!e) return null; const f = parseFloat(getComputedStyle(e).fontSize); return { h: Math.round(e.getBoundingClientRect().height), f, ok: e.getBoundingClientRect().height < f * 2 && f >= 11 && !!e.title }; })(), faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
       up: !!document.querySelector('.pg .pg-upsell, .pg [data-k="share"]'), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
   });
   await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   let ps = await pgState(p);
-  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 85 && /Marvel Rivals/.test(ps.first) && ps.n === '4', 'Boas-vindas: capas de 85 px ou mais, 3 por linha na coluna lateral; capa, nome e 4 pessoas no 1º jogo', ps);
+  ok(ps.cards === 4 && ps.cols === 2 && ps.coverW >= 140 && /Marvel Rivals/.test(ps.first) && ps.n === '4', 'Boas-vindas: capas maiores (140 px ou mais), 2 por linha na coluna lateral; capa, nome e 4 pessoas no 1º jogo', ps);
   ok(/Jogos populares/.test(ps.head) && ps.icon && ps.amb, 'cabeçalho com o controle e o título; arte de fundo', ps);
   ok(/^7 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+4', 'resumo com 3 rostos e "+4"', ps);
+  ok(ps.sumOne?.ok, 'resumo numa linha só (fonte de 11 px ou mais; o texto inteiro no title)', ps.sumOne);
   ok(!ps.up, 'sem o convite "Compartilhar atividade" (saiu com a atividade sempre ligada)');
   await p.screenshot({ path: '.testshots/guild-games-boas-vindas.png' });
   const pw = await ctx.newPage(); await pw.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
@@ -104,7 +105,7 @@ try {
   await pd.goto(BASE); await pd.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pd.reload(); await pd.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
   await pd.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pd.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   ps = await pgState(pd);
-  ok(!ps.up && ps.cols === 3 && ps.coverW >= 85 && ps.wide, 'celular (duda, status só para amigos): sem convite, 3 capas de 85 px ou mais por linha, sem rolar para o lado', ps);
+  ok(!ps.up && ps.cols === 2 && ps.coverW >= 140 && ps.wide, 'celular (duda, status só para amigos): sem convite, 2 capas de 140 px ou mais por linha, sem rolar para o lado', ps);
   await pd.evaluate(() => document.querySelector('.pg')?.scrollIntoView()); await pd.screenshot({ path: '.testshots/guild-games-boas-vindas-celular.png' }); await pd.close(); await p.bringToFront(); // a aba de trás não tira print
   const dm = await call(U.beto.tok, 'POST', '/dms', { user_id: U.hugo.id });
   await call(U.beto.tok, 'POST', `/channels/${dm.id}/messages`, { content: `${BASE}/invite/${code}` });

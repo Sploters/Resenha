@@ -59,10 +59,10 @@ try {
     const pl = [...document.querySelectorAll('.onb-podium .pod-pl')], x = (q) => document.querySelector(q)?.getBoundingClientRect();
     return { n: pl.length, medals: pl.map(li => li.querySelector('.pmedal')?.className), names: pl.map(li => li.querySelector('.pod-nm')?.textContent),
       mid: x('.pod-pl.p2').left < x('.pod-pl.p1').left && x('.pod-pl.p1').left < x('.pod-pl.p3').left, taller: x('.pod-pl.p1 .pod-step').height > x('.pod-pl.p2 .pod-step').height,
-      how: !!document.querySelector('.onb-podium .pod-how'), inTop: !!document.querySelector('.onb-main > .onb-toprow .onb-podium-slot .onb-podium'),
+      how: !!document.querySelector('.onb-podium .pod-how'), inTop: !!document.querySelector('.onb-main > .onb-toprow .onb-podium-slot .onb-podium'), fullW: Math.abs(x('.onb-podium').width - x('.onb-main').width) <= 2, sub: !!document.querySelector('.onb-podium .onb-sech small'),
       ariaFirst: document.querySelector('.onb-podium .pod-list > li')?.className };
   });
-  ok(card.n === 3 && card.names.join() === 'ana,beto,caio' && card.medals.join() === 'pmedal p1,pmedal p2,pmedal p3', 'Boas-vindas: pódio com ana (ouro), beto (prata) e caio (bronze)', card);
+  ok(card.n === 3 && card.names.join() === 'ana,beto,caio' && card.medals.every(m => !m) && card.fullW && !card.sub, 'Boas-vindas: pódio com ana, beto e caio na largura toda, sem as insígnias e sem o subtítulo', card);
   ok(card.mid && card.taller && /p1/.test(card.ariaFirst), '1º no meio e mais alto; a lista segue 1, 2, 3 para o leitor de tela', card);
   ok(!card.how, 'sem a linha "Como pontua" (tirada a pedido do usuário)', card);
   ok(card.inTop, 'o pódio fica no topo da página');
