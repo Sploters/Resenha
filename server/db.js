@@ -121,6 +121,8 @@ addCol('guilds', 'banner', 'TEXT');
 addCol('guilds', 'description', "TEXT DEFAULT ''");
 addCol('guilds', 'accent', 'TEXT');
 addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1');
+addCol('guilds', 'everyone_perms', 'INTEGER DEFAULT 63'); // o que o @everyone faz nos canais (bits CH de server/chperms.js; 63 = tudo, o de sempre)
+addCol('roles', 'ch_allow', 'INTEGER DEFAULT 0'); // o que o cargo devolve nos canais quando o @everyone não tem (servidor privado)
 addCol('invites', 'max_uses', 'INTEGER DEFAULT 0'); // limite de usos do convite (0 = sem limite; os convites de antes ficam sem limite)
 addCol('invites', 'expires_at', 'INTEGER'); // validade do convite (vazio = não expira; os convites de antes ficam sem validade)
 addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso): 'invite' (só por convite, o padrão) ou 'apply' (pedir para entrar) ou 'public' (na busca de servidores, entrada direta)

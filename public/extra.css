@@ -67,6 +67,8 @@ body { background: var(--bg-tert); }
 @media (max-width: 1100px) { .pgrid { grid-template-columns: 1fr; } }
 
 .srv-banner { height: 130px; background-size: cover; background-position: center; background-color: var(--brand); }
+/* banner GIF parado (public/banneranim.js): o primeiro quadro por cima do GIF; sem quadro ainda, só a cor */
+.srv-banner.ban-still { background-image: var(--ban-still, none) !important; }
 .emoji-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; } .emoji-item { background: var(--bg-sec); border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 10px; } .emoji-item img { width: 36px; height: 36px; object-fit: contain; } .emoji-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 kbd { background: var(--bg-tert); border: 1px solid var(--divider); border-bottom-width: 2px; border-radius: 4px; padding: 2px 8px; font-size: 13px; font-family: inherit; }
 button.capturing { outline: 2px solid var(--yellow); }

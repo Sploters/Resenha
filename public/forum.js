@@ -12,7 +12,12 @@ export const initForum = (c) => Object.assign(ctx, c);
 S.posts ||= new Map();
 
 const SORTS = [['hot', 'Em alta', 'fire'], ['new', 'Novos', 'sparkle'], ['top', 'Top', 'upvote'], ['activity', 'Atividade', 'clock']];
-const view = { fid: null, sort: 'hot', tag: '', q: '', posts: [], next: null, forum: null, loading: false, err: null };
+// old: vendo "Posts antigos" (sem atividade há mais que o tempo do fórum); layout: lista/galeria escolhido aqui (null = o do fórum)
+const view = { fid: null, sort: 'hot', tag: '', q: '', posts: [], next: null, forum: null, loading: false, err: null, old: false, oldCount: 0, layout: null };
+// "Esconder posts parados depois de" (server/forum.js ARCHIVE_AFTER)
+const ARCHIVE = [[0, 'Nunca'], [3600e3, '1 hora'], [864e5, '24 horas'], [3 * 864e5, '3 dias'], [7 * 864e5, '1 semana']];
+const archiveLabel = (ms) => ARCHIVE.find(([v]) => v === +ms)?.[1] || '';
+const layoutOf = (cfg) => view.layout || (cfg.layout === 'gallery' ? 'gallery' : 'list');
 
 const ago = (t) => {
   const s = Math.max(1, Math.round((Date.now() - t) / 1000));
@@ -70,7 +75,7 @@ export function onPostReply(m) {
 let feedEl = null, sideEl = null, toolsEl = null;
 export function renderForum(main, f) {
   const g = guild(f.guild_id);
-  if (view.fid !== f.id) Object.assign(view, { fid: f.id, tag: '', q: '', posts: [], next: null, forum: null, err: null });
+  if (view.fid !== f.id) Object.assign(view, { fid: f.id, tag: '', q: '', posts: [], next: null, forum: null, err: null, old: false, oldCount: 0, layout: null });
   const cfg = cfgOf(f);
   const q = h('input.fo-q', { type: 'search', placeholder: `Buscar em ${ctx.chName(f)}`, value: view.q, 'aria-label': 'Buscar posts',
     oninput: debounce(() => { view.q = q.value.trim(); load(true); }, 300) });
@@ -92,6 +97,10 @@ function drawTools(f, cfg) {
     h('div.fo-sorts', { role: 'tablist' }, SORTS.map(([k, l, ic]) => h('button.fo-sort' + (view.sort === k ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(view.sort === k), onclick: () => { view.sort = k; drawTools(f, cfg); load(true); } }, icon(ic, 16), l))),
     cfg.tags.length ? h('div.fo-tags', tagEl({ name: 'Todas', color: '#80848e' }, !view.tag, () => { view.tag = ''; drawTools(f, cfg); load(true); }),
       ...cfg.tags.map(t => tagEl(t, view.tag === t.id, () => { view.tag = view.tag === t.id ? '' : t.id; drawTools(f, cfg); load(true); }))) : null);
+  // lista ou galeria: começa no visual padrão do fórum; trocar aqui vale até sair do fórum
+  toolsEl.querySelector('.fo-sorts').append(h('div.fo-layout', { role: 'group', 'aria-label': 'Visual' },
+    ...[['list', 'Lista', 'menu'], ['gallery', 'Galeria', 'grid4']].map(([k, l, ic]) => h('button.fo-lay' + (layoutOf(cfg) === k ? '.on' : ''),
+      { type: 'button', title: l, 'aria-label': l, 'aria-pressed': String(layoutOf(cfg) === k), 'data-layout': k, onclick: () => { view.layout = k; drawTools(f, cfg); drawFeed(); } }, icon(ic, 16)))));
 }
 function drawSide(f, g, cfg) {
   if (!sideEl) return;
@@ -108,26 +117,46 @@ async function load(reset) {
   const fid = view.fid; if (!fid) return;
   if (reset) { view.posts = []; view.next = null; view.loading = true; drawFeed(); }
   const off = reset ? 0 : view.next || 0;
-  const qs = new URLSearchParams({ sort: view.sort, offset: off, ...(view.tag ? { tag: view.tag } : {}), ...(view.q ? { q: view.q } : {}) });
+  const qs = new URLSearchParams({ sort: view.sort, offset: off, ...(view.tag ? { tag: view.tag } : {}), ...(view.q ? { q: view.q } : {}), ...(view.old ? { old: '1' } : {}) });
   const key = qs.toString(); view.key = key; view.loading = true;
   try {
     const r = await api('GET', `/forums/${fid}/posts?${qs}`);
     if (view.fid !== fid || view.key !== key) return; // trocou de ordem/filtro enquanto carregava
     for (const p of r.posts) rememberPost(p);
     view.posts = reset ? r.posts : [...view.posts, ...r.posts]; view.next = r.next; view.err = null;
+    if (reset && !view.old) view.oldCount = r.old_count || 0;
   } catch (e) { view.err = e.message; }
   view.loading = false; drawFeed();
 }
+const showOld = (on) => { view.old = on; load(true); };
 function drawFeed() {
   if (!feedEl?.isConnected) return;
-  const f = channelById(view.fid), cfg = cfgOf(f);
+  const f = channelById(view.fid), cfg = cfgOf(f), gallery = layoutOf(cfg) === 'gallery';
   feedEl.setAttribute('aria-busy', String(view.loading));
+  feedEl.classList.toggle('fo-gallery', gallery);
+  // "Posts antigos": em cima, o aviso com o caminho de volta; na lista principal, o botão no fim (ou no lugar do vazio)
+  const oldBar = view.old && h('div.fo-oldbar', icon('clock', 16), h('span', `Posts antigos: sem atividade há mais de ${archiveLabel(cfg.archiveAfter) || 'um tempo'}. Um comentário novo traz o post de volta.`),
+    h('button.btn.grey.sm', { type: 'button', onclick: () => showOld(false) }, 'Voltar aos posts'));
+  const oldBtn = !view.old && !view.q && view.oldCount > 0 && h('button.btn.grey.fo-oldbtn', { type: 'button', onclick: () => showOld(true) }, icon('clock', 16), `Posts antigos (${view.oldCount})`);
   if (view.err) return feedEl.replaceChildren(h('div.fo-empty', h('b', 'Não deu para carregar os posts'), h('p', view.err), h('button.btn.sm', { onclick: () => load(true) }, 'Tentar de novo')));
-  if (!view.posts.length) return feedEl.replaceChildren(view.loading ? h('div.fo-skel', ...[0, 1, 2].map(() => h('div.fo-card.fo-skelcard', h('i'), h('i'), h('i'))))
-    : h('div.fo-empty', icon('forum', 40), h('b', view.q || view.tag ? 'Nada encontrado' : 'Nenhum post ainda'), h('p', view.q || view.tag ? 'Tente outra busca ou tag.' : 'Comece a conversa: o primeiro post fica no topo.'),
-      !view.q && !view.tag && h('button.btn', { onclick: () => newPostModal(f) }, icon('plus', 16), 'Criar o primeiro post')));
-  feedEl.replaceChildren(...view.posts.map(p => postCard(p, cfg)),
-    view.next != null && h('button.btn.grey.fo-more', { disabled: view.loading, onclick: () => load(false) }, view.loading ? 'Carregando…' : 'Carregar mais'));
+  if (!view.posts.length) return feedEl.replaceChildren(oldBar || '', view.loading ? h('div.fo-skel', ...[0, 1, 2].map(() => h('div.fo-card.fo-skelcard', h('i'), h('i'), h('i'))))
+    : view.old ? h('div.fo-empty', icon('clock', 40), h('b', 'Nenhum post antigo'), h('p', 'Todos os posts tiveram atividade recente.'))
+      : h('div.fo-empty', icon('forum', 40), h('b', view.q || view.tag ? 'Nada encontrado' : view.oldCount ? 'Nenhum post com atividade recente' : 'Nenhum post ainda'),
+        h('p', view.q || view.tag ? 'Tente outra busca ou tag.' : view.oldCount ? 'Os posts parados estão em Posts antigos.' : 'Comece a conversa: o primeiro post fica no topo.'),
+        !view.q && !view.tag && h('button.btn', { onclick: () => newPostModal(f) }, icon('plus', 16), view.oldCount ? 'Criar post' : 'Criar o primeiro post'), oldBtn));
+  feedEl.replaceChildren(oldBar || '', ...view.posts.map(p => (gallery ? galleryCard(p, cfg) : postCard(p, cfg))),
+    view.next != null && h('button.btn.grey.fo-more', { disabled: view.loading, onclick: () => load(false) }, view.loading ? 'Carregando…' : 'Carregar mais'), oldBtn || '');
+}
+// galeria: a capa grande em cima (sem imagem, a inicial do título), título, tags e números; clique direito igual à lista
+function galleryCard(p, cfg) {
+  const open = () => { rememberPost(p); ctx.go(p.guild_id, p.id); };
+  return h('article.fo-card.fo-gcard' + (p.pinned ? '.pinned' : ''), { 'data-pid': p.id, tabIndex: 0, onclick: open, onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }, oncontextmenu: (e) => postMenu(e, p) },
+    h('div.fo-gimg', p.cover ? h('img', { src: p.cover, alt: '', loading: 'lazy' }) : h('span.fo-gini', (p.title || '?').trim().slice(0, 1).toUpperCase()),
+      p.pinned && h('span.fo-flag.pin.fo-gflag', { title: 'Fixado pela moderação' }, icon('pin', 13))),
+    h('div.fo-gbody',
+      h('h3.fo-title', p.title),
+      p.tags.length > 0 && h('div.fo-tags.fo-ptags', ...p.tags.map(id => tagOf(cfg, id)).filter(Boolean).slice(0, 3).map(t => tagEl(t, false, (e) => { e.stopPropagation(); view.tag = t.id; drawTools(channelById(view.fid), cfg); load(true); }))),
+      h('div.fo-gfoot', voteBox(p), h('span.fo-act', icon('dm', 14), String(p.replies)), h('span.fo-act.muted', ago(p.last_at || p.created_at)))));
 }
 function voteBox(p, big) {
   return h('div.fo-vote' + (p.voted ? '.on' : '') + (big ? '.lg' : ''), { onclick: (e) => e.stopPropagation() },
@@ -175,14 +204,29 @@ function postCard(p, cfg) {
         h('button.fo-act.fo-more-btn', { type: 'button', title: 'Mais opções', 'aria-label': 'Mais opções', onclick: (e) => { e.stopPropagation(); postMenu(e, p); } }, icon('more', 16)))));
 }
 const copyLink = (p) => { navigator.clipboard?.writeText(`${publicOrigin()}/#/${p.guild_id}/${p.id}`); toast('Link do post copiado'); };
+// tags do post pelo clique direito: marca/desmarca uma de cada vez (até 5; "só moderação" só para a moderação)
+async function setPostTags(p, tags) {
+  const r = await tryApi('PATCH', `/posts/${p.id}`, { tags });
+  if (r) refreshPost(rememberPost(r).post);
+}
+function tagMenuItems(p) {
+  const f = channelById(p.forum_id), cfg = cfgOf(f), mod = isMod(p.guild_id), cur = p.tags || [];
+  return cfg.tags.filter(t => !t.modOnly || mod).map(t => ({ label: (t.emoji ? t.emoji + ' ' : '') + t.name, checked: cur.includes(t.id),
+    fn: () => {
+      if (!cur.includes(t.id) && cur.length >= 5) return toast('Cada post tem no máximo 5 tags', true);
+      if (cur.includes(t.id) && cur.length === 1 && cfg.requireTag) return toast('Este fórum exige pelo menos uma tag em cada post', true);
+      setPostTags(p, cur.includes(t.id) ? cur.filter(x => x !== t.id) : [...cur, t.id]);
+    } }));
+}
 function postMenu(e, p) {
   e.preventDefault?.();
-  const mine = p.author_id === S.me.id, mod = isMod(p.guild_id);
+  const mine = p.author_id === S.me.id, mod = isMod(p.guild_id), tagItems = (mine || mod) ? tagMenuItems(p) : [];
   menu(e, [
     { label: 'Abrir post', fn: () => { rememberPost(p); ctx.go(p.guild_id, p.id); } },
     { label: 'Copiar link', icon: 'link', fn: () => copyLink(p) },
     { label: ctx.isFav?.(p.id) ? 'Remover dos favoritos' : 'Adicionar aos favoritos', icon: 'star', fn: () => { ctx.toggleFavPost?.(p); paintPostHead(); } },
     (mine || mod) && { label: 'Editar post', icon: 'edit', fn: () => newPostModal(channelById(p.forum_id), p) },
+    tagItems.length > 0 && { label: 'Editar tags', icon: 'tag', sub: tagItems },
     mod && '-',
     mod && { label: p.pinned ? 'Desafixar' : 'Fixar no topo', icon: 'pin', fn: () => tryApi('PATCH', `/posts/${p.id}`, { pinned: !p.pinned }) },
     mod && { label: p.locked ? 'Destrancar comentários' : 'Trancar comentários', icon: 'lock', hint: 'Só a moderação comenta', fn: () => tryApi('PATCH', `/posts/${p.id}`, { locked: !p.locked }) },
@@ -252,10 +296,14 @@ function forumSettings(f) {
     tags.length < 20 && h('button.btn.grey.sm', { type: 'button', onclick: () => { tags.push({ name: '', emoji: '', color: COLORS[tags.length % COLORS.length] }); draw(); } }, icon('plus', 14), 'Nova tag'));
   const guide = h('textarea', { rows: 5, maxLength: 2000, placeholder: 'Ex.: sem spoiler no título; marque a tag certa; seja gentil.', value: cfg.guidelines || '' });
   const req = h('input', { type: 'checkbox', checked: !!cfg.requireTag });
+  const arch = h('select.fo-arch', { 'aria-label': 'Esconder posts parados depois de' }, ARCHIVE.map(([v, l]) => h('option', { value: String(v), selected: v === (+cfg.archiveAfter || 0) }, l)));
+  const lay = h('select.fo-laysel', { 'aria-label': 'Visual padrão' }, [['list', 'Lista'], ['gallery', 'Galeria']].map(([v, l]) => h('option', { value: v, selected: (cfg.layout || 'list') === v }, l)));
   draw();
-  modal('Tags e regras do fórum', ctx.chName(f), h('div.fo-form', h('label.f', 'Tags'), list, h('label.fo-chk', req, 'Exigir pelo menos uma tag em cada post'), h('label.f', 'Regras (aparecem ao lado e na hora de postar)'), guide),
+  modal('Tags e regras do fórum', ctx.chName(f), h('div.fo-form', h('label.f', 'Tags'), list, h('label.fo-chk', req, 'Exigir pelo menos uma tag em cada post'), h('label.f', 'Regras (aparecem ao lado e na hora de postar)'), guide,
+    h('label.f', 'Esconder posts parados depois de', arch), h('small.fo-muted', 'Post sem comentário novo nesse tempo vai para "Posts antigos" (fixados ficam). Um comentário novo traz de volta.'),
+    h('label.f', 'Visual padrão', lay), h('small.fo-muted', 'Cada pessoa ainda pode trocar entre lista e galeria no próprio fórum.')),
     [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => {
-      const r = await tryApi('PATCH', `/forums/${f.id}`, { tags: tags.filter(t => t.name.trim()), guidelines: guide.value, requireTag: req.checked });
+      const r = await tryApi('PATCH', `/forums/${f.id}`, { tags: tags.filter(t => t.name.trim()), guidelines: guide.value, requireTag: req.checked, archiveAfter: +arch.value, layout: lay.value });
       if (!r) return false; toast('Fórum atualizado');
     } }], { width: '640px' });
 }

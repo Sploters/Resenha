@@ -422,7 +422,7 @@ export function onEvent(t, d) {
     }
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
-    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
+    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); if ('everyone_perms' in d && S.view.gid === d.id) renderMain(); /* @everyone mudou: o compositor confere de novo */ document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
     case 'GUILD_ONBOARDING_ME': import('./onboarding.js').then(m => m.onMeUpdate(d)); break; // liberado sem aceite pela moderação
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
@@ -455,7 +455,12 @@ export function onEvent(t, d) {
     case 'MEMBER_ADD': { const g = guild(d.guild_id); if (g) { g.members.set(d.member.user_id, d.member); mergeUser(d.user); renderMembers(); } break; }
     case 'MEMBER_REMOVE': { const g = guild(d.guild_id); if (g) { g.members.delete(d.user_id); renderMembers(); } break; }
     case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) renderSoftmute(); } break; }
-    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); } break; }
+    case 'ROLE_MEMBERS_ADD': { // "Deixar servidor privado": o cargo Membro para todos de uma vez (server/routes/guilds.js)
+      const g = guild(d.guild_id); if (!g) break;
+      for (const uid of d.user_ids || []) { const m = g.members.get(uid); if (m && !m.roles.includes(d.role_id)) m.roles.push(d.role_id); }
+      renderMembers(); renderSide(); if (S.view.gid === d.guild_id) renderMain(); break;
+    }
+    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); if ((g.everyone_perms ?? 63) !== 63 && S.view.gid === g.id) { renderSide(); renderMain(); } } break; } // servidor privado: o ch_allow do cargo muda o que a pessoa faz nos canais
     case 'CHANNEL_PERMS': { // ajustes de permissão de um canal/categoria (server/chperms.js)
       const g = guild(d.guild_id); if (!g) break;
       (g.channel_perms ||= {})[d.channel_id] = d.overwrites || [];
