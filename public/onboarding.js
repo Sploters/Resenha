@@ -184,7 +184,7 @@ export function renderWelcome(main, gid) {
     const since = sinceText(gid), gm = hub.games;
     const gamesBody = gm == null ? h('p.onb-muted', 'Carregando…')
       : gm.length && hub.row ? [hub.row(gm, { size: 32, show: gm.length > 8 ? 9 : 8 }), hub.playing > 0 && h('p.onb-fire', `🔥 ${people(hub.playing, 'jogando agora', 'jogando agora')}`)]
-        : [h('p.onb-muted', 'Os jogos aparecem quando 2 ou mais pessoas daqui mostram o que jogam.'),
+        : [h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias, mostrando o que jogam.'),
           h('button.btn.grey.sm', { type: 'button', 'data-k': 'share', onclick: () => import('./nav.js').then(m => m.openSettings('connections')) }, icon('gamepad', 16), 'Mostrar o que eu jogo')];
     const side = h('aside.onb-side', { 'aria-label': 'Sobre o servidor' },
       h('section.onb-sec.onb-facts', h('ul',

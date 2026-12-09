@@ -236,44 +236,124 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
     return { friends, events };
   }
 
-  // ---- jogos que a galera mais joga num servidor (como o cartão do servidor no Discord) ----
-  // Conta, para cada jogo, quantos membros jogaram nos últimos `days` dias (o histórico guarda 30) e quantos estão jogando
-  // agora. Só entram contas que compartilham a atividade (PC fora de "off", conta vinculada fora de "off"), sem jogos
-  // escondidos nem launchers, e só jogos com pelo menos MIN_PLAYERS pessoas (o cartão não entrega o que UMA pessoa joga).
-  // hot: muita gente nesta semana (a chama do Discord). Guardado por 10 min por servidor.
+  // ---- jogos que a galera mais joga num servidor ("Jogos da turma", "Jogam aqui" e o cartão de convite) ----
+  // Critério v1 (P&D, 08/12/2026, Shared/pd-jogos-da-turma-criterio-2026-12-08.md): janela de 30 dias (fuso de weekFor) e,
+  // para cada pessoa p que conta em cada jogo g,
+  //   contrib(p,g) = r × [ 2 + min(√h, 2) + 0,5 × min(dj, 6) ]
+  //   r  = 1 se jogou g nos últimos 7 dias; 0,5 se só nos dias 8 a 30
+  //   h  = horas em call com o jogo aberto (activity_daily.secs_call), no máximo 4 h por dia
+  //   dj = dias em que p e mais alguém daqui tiveram 10 min ou mais em call com g aberto
+  // Nota do jogo = soma das contrib; aparece com MIN_PLAYERS pessoas que contam. Desempate: mais pessoas nos últimos 7 dias,
+  // mais horas, o jogado mais recentemente, o nome de A a Z. Cada pessoa vale no máximo 7 pontos por jogo: juntar gente pesa
+  // mais do que jogar muito sozinho. Quem conta: membro, com 20 min ou mais com o jogo aberto na janela, e só o que jogou
+  // depois de entrar no servidor (joined_at; sair e voltar zera). Ficam de fora, como antes: partida jogada invisível, jogo
+  // escondido, launcher e conta que não compartilha a atividade (PC fora de "off", conta vinculada fora de "off").
+  // "Jogando agora" e a chama (hot) são só selos: a partida em andamento conta como no weekFor. Guardado por 10 min.
   const GG_TTL = 10 * 60e3, ggCache = new Map();
+  const GG_MIN_OPEN = 20 * 60, GG_DAY_CAP = 4 * 3600, GG_PAIR = 10 * 60, GG_WEEK = 7;
+  const ggContrib = (recent, h, dj) => (recent ? 1 : 0.5) * (2 + Math.min(Math.sqrt(h), 2) + 0.5 * Math.min(dj, 6));
+  const r2 = (n) => Math.round(n * 100) / 100;
   // o mesmo jogo pode vir pela Steam (appid), pelo PC com o appid ou só com o nome: casa por qualquer um dos dois
   const ggKeys = (platform, gameId, title, d) => { const st = platform === 'steam' ? gameId : d?.steam; return [st && 's:' + st, 'n:' + String(title || gameId).toLowerCase().replace(/[^a-z0-9]+/g, '')].filter(Boolean); };
-  function guildGames(gid, { days = 30, limit = 8, minPlayers = +process.env.GUILD_GAMES_MIN || 2 } = {}) {
-    const ck = gid + ':' + days + ':' + limit, hit = ggCache.get(ck); if (hit && now() - hit.at < GG_TTL) return hit.list;
-    const since = now() - days * 864e5, week = now() - 7 * 864e5;
+  // todos os jogos do servidor com a nota e as contribuições de cada pessoa (people: uid, pts, h, dj, recent), do mais
+  // pontuado para o menos. minOpen: segundos com o jogo aberto para a pessoa contar; sinceJoin: só o que jogou depois de
+  // entrar no servidor (as sugestões de jogos usam minOpen 0 e sinceJoin false: qualquer partida da turma, como antes)
+  function guildScores(gid, { days = 30, minOpen = GG_MIN_OPEN, sinceJoin = true } = {}) {
+    const ck = gid + ':' + days + ':' + minOpen + ':' + sinceJoin, hit = ggCache.get(ck); if (hit && now() - hit.at < GG_TTL) return hit.list;
+    const t0 = now(), since = t0 - days * 864e5, week = t0 - GG_WEEK * 864e5;
+    const dayList = []; for (let i = days - 1; i >= 0; i--) dayList.push(dayKey(t0 - i * 864e5));
+    const inWin = new Set(dayList), weekDays = new Set(dayList.slice(-GG_WEEK)), today = dayList[dayList.length - 1];
+    const joined = new Map(all('SELECT user_id, joined_at FROM members WHERE guild_id=?', gid).map(r => [r.user_id, sinceJoin ? +r.joined_at || 0 : 0]));
+    const joinDay = new Map([...joined].map(([u, t]) => [u, t ? dayKey(t) : '']));
     const shares = (uid, platform) => platform === 'pc' ? true : (acct(uid, platform)?.visibility || 'off') !== 'off';
-    const memo = new Map(), ok = (uid, platform) => { const k = uid + ':' + platform; if (!memo.has(k)) memo.set(k, shares(uid, platform)); return memo.get(k); };
-    const games = new Map(), add = (uid, platform, gameId, title, d, t, live) => {
-      if (!ok(uid, platform) || hiddenGame(uid, platform, gameId) || isLauncher({ id: gameId, title })) return;
-      const ks = ggKeys(platform, gameId, title, d);
-      let x = ks.map(k => games.get(k)).find(Boolean);
-      if (!x) x = { platform, game: { id: gameId, title }, at: 0, players: new Set(), week: new Set(), now: new Set(), secs: 0 };
-      for (const k of ks) games.set(k, x);
-      if (t >= x.at) { x.at = t; x.platform = platform; const ng = gameOf(gameId, title, d, platform); x.game = { ...ng, ...(!ng.icon && x.game.icon ? { icon: x.game.icon } : {}), ...(!ng.steam && x.game.steam && platform !== 'steam' ? { steam: x.game.steam } : {}) }; }
-      else { if (!x.game.icon && d?.icon) x.game.icon = d.icon; if (!x.game.steam && d?.steam && x.platform !== 'steam') x.game.steam = String(d.steam); } // partida mais antiga lida depois: completa a arte que faltou
-      x.players.add(uid); if (t >= week) x.week.add(uid); if (live) x.now.add(uid);
-      if (d?.seconds) x.secs += d.seconds;
+    const memo = new Map(), ok = (uid, platform, gameId, title) => { const k = uid + ':' + platform + ':' + gameId; if (!memo.has(k)) memo.set(k, shares(uid, platform) && !hiddenGame(uid, platform, gameId) && !isLauncher({ id: gameId, title })); return memo.get(k); };
+    const games = new Map();
+    // dois baldes do mesmo jogo, ligados depois (a partida do PC com o appid da Steam e outro nome): viram um só, sem
+    // deixar o primeiro órfão (antes as horas dele sumiam)
+    const fuse = (x, y) => {
+      if (y.art > x.art) { x.art = y.art; x.platform = y.platform; x.game = { ...x.game, ...y.game }; }
+      else { if (!x.game.icon && y.game.icon) x.game.icon = y.game.icon; if (!x.game.steam && y.game.steam && x.platform !== 'steam') x.game.steam = y.game.steam; }
+      if (y.at > x.at) x.at = y.at;
+      for (const u of y.now) x.now.add(u);
+      for (const [uid, q] of y.people) {
+        const p = x.people.get(uid); if (!p) { x.people.set(uid, q); continue; }
+        p.recent ||= q.recent;
+        for (const [pl, b] of q.plat) { const a = p.plat.get(pl); if (!a) { p.plat.set(pl, b); continue; } a.open += b.open; for (const [dk, sv] of b.day) a.day.set(dk, (a.day.get(dk) || 0) + sv); }
+      }
+      for (const [k, v] of games) if (v === y) games.set(k, x);
     };
-    for (const ev of all(`SELECT a.user_id, a.platform, a.game_id, a.title, a.data, a.created_at FROM activities a JOIN members m ON m.user_id=a.user_id AND m.guild_id=?
-      WHERE a.created_at>? AND a.kind IN ('game_start','game_stop')`, gid, since)) {
-      let d = null; try { d = ev.data ? JSON.parse(ev.data) : null; } catch { }
-      if (privEv(ev, d)) continue; // partida jogada invisível não entra no cartão do servidor
-      add(ev.user_id, ev.platform, ev.game_id, ev.title, d, ev.created_at, false);
+    // jogo (juntando Steam e PC) e a pessoa nele, com o que veio de cada plataforma; t: quando jogou (a arte e a plataforma
+    // vêm da partida mais recente); kd: de onde vêm as chaves (no resumo diário do PC, o appid aprendido de outra partida)
+    const slot = (uid, platform, gameId, title, d, t, kd = d) => {
+      if (!ok(uid, platform, gameId, title)) return null;
+      const ks = ggKeys(platform, gameId, title, kd), found = [...new Set(ks.map(k => games.get(k)).filter(Boolean))];
+      let x = found[0];
+      if (!x) x = { platform, game: { id: gameId, title }, at: 0, art: -1, now: new Set(), people: new Map() };
+      for (const y of found.slice(1)) fuse(x, y);
+      for (const k of ks) games.set(k, x);
+      if (d && t >= x.art) { x.art = t; x.platform = platform; const ng = gameOf(gameId, title, d, platform); x.game = { ...ng, ...(!ng.icon && x.game.icon ? { icon: x.game.icon } : {}), ...(!ng.steam && x.game.steam && platform !== 'steam' ? { steam: x.game.steam } : {}) }; }
+      else if (d) { if (!x.game.icon && d.icon) x.game.icon = d.icon; if (!x.game.steam && d.steam && x.platform !== 'steam') x.game.steam = String(d.steam); } // partida mais antiga lida depois: completa a arte que faltou
+      if (t > x.at) x.at = t;
+      let p = x.people.get(uid); if (!p) x.people.set(uid, p = { plat: new Map(), recent: false });
+      let b = p.plat.get(platform); if (!b) p.plat.set(platform, b = { day: new Map(), open: 0 });
+      return { x, p, b };
+    };
+    const addDay = (b, dk, secs) => { if (secs > 0) b.day.set(dk, (b.day.get(dk) || 0) + secs); };
+    // horas em call por dia (resumo permanente; partida invisível não entra nele). O dia da entrada vem das partidas,
+    // com só o que terminou depois de entrar
+    for (const r of all(`SELECT d.day, d.user_id, d.platform, d.game_id, d.title, d.secs_call FROM activity_daily d JOIN members m ON m.user_id=d.user_id AND m.guild_id=?
+      WHERE d.day>=?`, gid, dayList[0])) {
+      if (!inWin.has(r.day) || r.day <= joinDay.get(r.user_id)) continue;
+      const s0 = slot(r.user_id, r.platform, r.game_id, r.title, null, Date.parse(r.day + 'T12:00:00Z'), r.platform === 'steam' ? null : artFor(r.platform, r.game_id, r.title)); if (!s0) continue;
+      addDay(s0.b, r.day, +r.secs_call || 0); if (weekDays.has(r.day)) s0.p.recent = true;
     }
-    const members = new Set(all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id));
-    for (const e of current.values()) if (!e.priv && members.has(e.uid) && !isInvisible(e.uid)) add(e.uid, e.platform, e.game.id, e.game.title, e.game, now(), true);
-    const list = [...new Set(games.values())].filter(x => x.players.size >= minPlayers)
-      .sort((a, b) => b.players.size - a.players.size || b.week.size - a.week.size || b.secs - a.secs || b.at - a.at).slice(0, limit)
-      .map(x => ({ platform: x.platform, game: x.game, players: x.players.size, week: x.week.size, playing: x.now.size, hours: Math.round(x.secs / 360) / 10, hot: x.week.size >= 3 || x.now.size >= 3 }));
+    // partidas (30 dias): tempo com o jogo aberto, quando jogou e as horas do dia da entrada
+    for (const ev of all(`SELECT a.user_id, a.platform, a.kind, a.game_id, a.title, a.data, a.created_at FROM activities a JOIN members m ON m.user_id=a.user_id AND m.guild_id=?
+      WHERE a.created_at>? AND a.kind IN ('game_start','game_stop')`, gid, since)) {
+      if (ev.created_at < (joined.get(ev.user_id) || 0)) continue; // antes de entrar no servidor
+      const d = parse(ev.data); if (privEv(ev, d)) continue; // partida jogada invisível não entra no cartão do servidor
+      const s0 = slot(ev.user_id, ev.platform, ev.game_id, ev.title, d, ev.created_at); if (!s0) continue;
+      if (ev.created_at >= week) s0.p.recent = true;
+      if (ev.kind !== 'game_stop') continue;
+      s0.b.open += +d.open || +d.seconds || 0; // partida antiga sem "open": no mínimo o tempo em call
+      const dk = dayKey(ev.created_at); if (dk === joinDay.get(ev.user_id) && inWin.has(dk)) addDay(s0.b, dk, +d.seconds || 0);
+    }
+    // quem está jogando agora: a partida em andamento já conta
+    for (const e of current.values()) {
+      if (e.priv || !joined.has(e.uid) || isInvisible(e.uid)) continue;
+      const s0 = slot(e.uid, e.platform, e.game.id, e.game.title, e.game, t0); if (!s0) continue;
+      s0.x.now.add(e.uid); s0.p.recent = true;
+      s0.b.open += Math.max(0, t0 - Math.max(e.since, joined.get(e.uid) || 0)) / 1000;
+      addDay(s0.b, today, counted(e) / 1000);
+    }
+    const list = [];
+    // por pessoa e dia, o MAIOR entre as plataformas (o app do PC e a Steam veem a mesma partida: não conta em dobro); o tempo
+    // aberto também é o maior
+    const merged = (p) => { const day = new Map(); let open = 0; for (const b of p.plat.values()) { if (b.open > open) open = b.open; for (const [dk, sv] of b.day) if (sv > (day.get(dk) || 0)) day.set(dk, sv); } return { day, open }; };
+    for (const x of new Set(games.values())) {
+      const mp = new Map([...x.people].map(([uid, p]) => [uid, merged(p)]));
+      const pair = new Map(); for (const m of mp.values()) for (const [dk, sv] of m.day) if (sv >= GG_PAIR) pair.set(dk, (pair.get(dk) || 0) + 1);
+      const people = [];
+      for (const [uid, p] of x.people) {
+        const { day, open } = mp.get(uid);
+        let secs = 0, capped = 0, dj = 0;
+        for (const [dk, sv] of day) { secs += sv; capped += Math.min(sv, GG_DAY_CAP); if (sv >= GG_PAIR && pair.get(dk) >= 2) dj++; }
+        if (Math.max(open, secs) < minOpen) continue; // abriu e fechou: não conta
+        const h = capped / 3600;
+        people.push({ uid, pts: ggContrib(p.recent, h, dj), h, dj, recent: p.recent });
+      }
+      if (!people.length) continue;
+      const week7 = people.filter(p => p.recent).length, hours = people.reduce((n, p) => n + p.h, 0);
+      list.push({ platform: x.platform, game: x.game, at: x.at, score: r2(people.reduce((n, p) => n + p.pts, 0)), players: people.length, week: week7, playing: x.now.size, hours, people });
+    }
+    list.sort((a, b) => b.score - a.score || b.week - a.week || b.hours - a.hours || b.at - a.at || String(a.game.title || '').localeCompare(String(b.game.title || ''), 'pt'));
     ggCache.set(ck, { at: now(), list });
     if (ggCache.size > 500) for (const [k, v] of ggCache) if (now() - v.at > GG_TTL) ggCache.delete(k);
     return list;
+  }
+  function guildGames(gid, { days = 30, limit = 8, minPlayers = +process.env.GUILD_GAMES_MIN || 2, minOpen = GG_MIN_OPEN, sinceJoin = true } = {}) {
+    return guildScores(gid, { days, minOpen, sinceJoin }).filter(x => x.players >= minPlayers).slice(0, limit)
+      .map(x => ({ platform: x.platform, game: x.game, players: x.players, week: x.week, playing: x.playing, hours: Math.round(x.hours * 10) / 10, score: x.score, hot: x.week >= 3 || x.playing >= 3 }));
   }
 
   // ---- a semana da galera: retrospectiva dos últimos 7 dias (você + amigos), por JOGO e não por evento ----
@@ -400,7 +480,7 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
   return {
     start() { stopped = false; setTimeout(() => tick().catch(() => { }), 3000).unref?.(); schedule(); },
     stop() { stopped = true; clearTimeout(timer); },
-    tick, poke, readyFor, feedFor, weekFor, guildGames, canSee, audience, clipGame, gamesDuring, dayKey,
+    tick, poke, readyFor, feedFor, weekFor, guildGames, guildScores, canSee, audience, clipGame, gamesDuring, dayKey,
     gameKeys: (g) => ggKeys(g.platform, g.game.id, g.game.title, g.game),
     _ggClear() { ggCache.clear(); },
     onLinked() { poke(); },
