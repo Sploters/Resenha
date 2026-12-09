@@ -85,7 +85,8 @@ try {
       first: document.querySelector('.pg .pg-card .pg-name')?.textContent || '', n: document.querySelector('.pg .pg-card .pg-n')?.textContent || '',
       head: document.querySelector('.pg .pg-head')?.textContent || '', icon: !!document.querySelector('.pg .pg-head .pg-ic svg'), amb: !!document.querySelector('.pg .pg-amb'),
       sum: document.querySelector('.pg .pg-sum')?.textContent || '', faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
-      up: !!document.querySelector('.pg .pg-upsell [data-k="share"]'), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
+      up: !!document.querySelector('.pg .pg-upsell [data-k="share"]'), upW: Math.round(document.querySelector('.pg .pg-up-t')?.getBoundingClientRect().width || 0),
+      upH: Math.round(document.querySelector('.pg .pg-upsell')?.getBoundingClientRect().height || 0), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
   });
   await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   let ps = await pgState(p);
@@ -94,6 +95,12 @@ try {
   ok(/^6 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+3', 'resumo com 3 rostos e "+3"', ps);
   ok(!ps.up, 'quem compartilha não vê o convite');
   await p.screenshot({ path: '.testshots/guild-games-boas-vindas.png' });
+  const pw = await ctx.newPage(); await pw.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await pw.goto(BASE); await pw.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pw.reload(); await pw.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
+  await pw.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pw.waitForSelector('.pg .pg-upsell', { timeout: 6000 }).catch(() => null); await sleep(300);
+  ps = await pgState(pw);
+  ok(ps.up && ps.upW >= 150 && ps.upH <= 180, 'PC (duda): convite empilhado, texto largo e caixa baixa (não uma palavra por linha)', ps);
+  await pw.close(); await p.bringToFront();
   const pd = await ctx.newPage(); await pd.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await pd.goto(BASE); await pd.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pd.reload(); await pd.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
   await pd.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pd.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
