@@ -69,6 +69,7 @@ import { knownGame, WRAPPER_EXE } from '../public/gamecatalog.js';
 import { mountGames } from './games.js';
 import { mountAchievements } from './achievements.js';
 import { mountEvents } from './events.js';
+import { createGameArt, mountGameArt } from './gameart.js';
 import { createChPerms, CH } from './chperms.js';
 import { createVoiceRooms, MAX_WHISPER } from './voicerooms.js';
 import { createLimits, LIMITS } from './limits.js';
@@ -562,7 +563,7 @@ function unlinkIfUnused(url) {
   const like = '%' + fname.replace(/[%_\\]/g, '\\$&') + '%', used = (sql) => get(sql + " LIKE ? ESCAPE '\\'", like);
   const usedOpt = (sql) => { try { return used(sql); } catch { return true; } }; // tabela de um módulo que pode não existir ainda: na dúvida, não apaga
   if (fname && !used('SELECT 1 x FROM messages WHERE attachments') && !used('SELECT 1 x FROM users WHERE avatar') && !used('SELECT 1 x FROM users WHERE banner') && !used('SELECT 1 x FROM users WHERE settings')
-    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM media_favs WHERE url') && !usedOpt('SELECT 1 x FROM forum_posts WHERE attachments')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
+    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM game_art WHERE cover') && !usedOpt('SELECT 1 x FROM game_art WHERE art') && !usedOpt('SELECT 1 x FROM media_favs WHERE url') && !usedOpt('SELECT 1 x FROM forum_posts WHERE attachments')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
 }
 // administrador da instalação (LC_ADMIN = nome de usuário; sem isso, a conta mais antiga): recebe os relatórios de problema
 const reportAdmin = () => (process.env.LC_ADMIN && get('SELECT id FROM users WHERE username=?', process.env.LC_ADMIN)) || get('SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1');
@@ -692,6 +693,9 @@ mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channe
 mountMyMessages(app, { auth, wrap, bad, all, get, run, db, dispatch, channelAudience, unlinkIfUnused, dropClipsOfMessage, clean });
 mountStorage(app, { auth, wrap, bad, all, get, run, can, P, dispatch, channelAudience, messageObj, unlinkIfUnused, db, uploadDir: UPLOAD_DIR,
   isAdmin: (uid) => reportAdmin()?.id === uid, removeDerived: (f) => thumbs.remove(f) });
+
+// capas de jogos fora da Steam pelo IGDB, com cache e troca manual pelo administrador (server/gameart.js)
+mountGameArt(app, { auth, wrap: wrapA, bad, isAdmin: (uid) => reportAdmin()?.id === uid, svc: createGameArt({ db, get, run, uploadDir: UPLOAD_DIR }) });
 
 mountFiles(app, { ...core, thumbs, clipKeys }); // /files e miniaturas de vídeo (server/routes/files.js)
 
