@@ -81,7 +81,7 @@ try {
   ok((await call(U.hugo.tok, 'GET', `/guilds/${g.id}/popular-games`)).status === 403, 'quem não é membro não consulta os jogos populares');
   const pgState = (X) => X.evaluate(() => {
     const grid = document.querySelector('.pg .pg-grid'), body = document.querySelector('#onbview .cbody');
-    return { cards: document.querySelectorAll('.pg .pg-card').length, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+    return { cards: document.querySelectorAll('.pg .pg-card').length, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0, coverW: Math.round(document.querySelector('.pg .pg-cover')?.getBoundingClientRect().width || 0),
       first: document.querySelector('.pg .pg-card .pg-name')?.textContent || '', n: document.querySelector('.pg .pg-card .pg-n')?.textContent || '',
       head: document.querySelector('.pg .pg-head')?.textContent || '', icon: !!document.querySelector('.pg .pg-head .pg-ic svg'), amb: !!document.querySelector('.pg .pg-amb'),
       sum: document.querySelector('.pg .pg-sum')?.textContent || '', faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
@@ -90,7 +90,7 @@ try {
   });
   await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   let ps = await pgState(p);
-  ok(ps.cards === 4 && ps.cols === 4 && /Marvel Rivals/.test(ps.first) && ps.n === '3', 'Boas-vindas: grade de 4 colunas; capa, nome e 3 pessoas no 1º jogo', ps);
+  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 85 && /Marvel Rivals/.test(ps.first) && ps.n === '3', 'Boas-vindas: capas de 85 px ou mais, 3 por linha na coluna lateral; capa, nome e 3 pessoas no 1º jogo', ps);
   ok(/Jogos populares/.test(ps.head) && ps.icon && ps.amb, 'cabeçalho com o controle e o título; arte de fundo', ps);
   ok(/^6 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+3', 'resumo com 3 rostos e "+3"', ps);
   ok(!ps.up, 'quem compartilha não vê o convite');
@@ -105,7 +105,7 @@ try {
   await pd.goto(BASE); await pd.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pd.reload(); await pd.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
   await pd.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pd.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   ps = await pgState(pd);
-  ok(ps.up && ps.cols === 4 && ps.wide, 'celular (duda, só para amigos): convite "Compartilhar atividade", 4 colunas, sem rolar para o lado', ps);
+  ok(ps.up && ps.cols === 3 && ps.coverW >= 85 && ps.wide, 'celular (duda, só para amigos): convite "Compartilhar atividade", 3 capas de 85 px ou mais por linha, sem rolar para o lado', ps);
   await pd.evaluate(() => document.querySelector('.pg')?.scrollIntoView()); await pd.screenshot({ path: '.testshots/guild-games-boas-vindas-celular.png' }); await pd.close(); await p.bringToFront(); // a aba de trás não tira print
   const dm = await call(U.beto.tok, 'POST', '/dms', { user_id: U.hugo.id });
   await call(U.beto.tok, 'POST', `/channels/${dm.id}/messages`, { content: `${BASE}/invite/${code}` });

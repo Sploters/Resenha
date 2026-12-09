@@ -2467,6 +2467,9 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-admin { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--text); font-size: 13px; }
 .onb-admin span { flex: 1; } .onb-admin .icon { fill: var(--brand); flex: none; }
 .onb-hero { position: relative; border-radius: 16px; overflow: hidden; min-height: 168px; display: flex; align-items: flex-end; background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 55%, var(--bg-tert)), var(--bg-tert)); background-size: cover; background-position: center; }
+/* com banner, a capa fica mais alta para a imagem aparecer (sem banner continua 168 px) */
+.onb-hero.has-banner { min-height: 240px; }
+@media (max-width: 600px) { .onb-hero.has-banner { min-height: 200px; } }
 .onb-hero.has-banner::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, rgba(0,0,0,.72)); }
 .onb-hero-in { position: relative; display: flex; align-items: flex-end; gap: 16px; padding: 20px; color: #fff; }
 .onb-gicon { width: 72px; height: 72px; flex: none; border-radius: 20px; overflow: hidden; display: grid; place-items: center; background: var(--bg-sec); color: var(--text-strong); font-weight: 700; font-size: 22px; box-shadow: 0 0 0 4px rgba(0,0,0,.25); }
@@ -2489,6 +2492,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* regras já aceitas (onboarding.js rulesMini): cartão compacto no topo, que abre para reler; ao lado, o espaço do pódio */
 .onb-toprow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .onb-podium-slot:empty { display: none; }
+/* pódio: mais estreito (até 420 px, no meio) e mais alto (degraus e fotos maiores) */
+.onb-podium-slot { justify-self: center; width: 100%; max-width: 420px; }
 .onb-rules-mini { padding: 12px 14px; }
 .onb-mini-head { display: flex; align-items: center; gap: 12px; }
 .onb-mini-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -2503,9 +2508,9 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pmedal.p1 { background: linear-gradient(160deg, #ffe48a, #d9a514); }
 .pmedal.p2 { background: linear-gradient(160deg, #f4f6f8, #a9b2bb); color: #2c3238; }
 .pmedal.p3 { background: linear-gradient(160deg, #eeb07a, #b3672f); color: #3a1c06; }
-.onb-podium { padding: 12px 14px; }
+.onb-podium { padding: 18px 20px; }
 .onb-podium .onb-sech h2 { font-size: 15px; }
-.pod-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
+.pod-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
 .pod-pl { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .pod-pl.p1 { order: 2; } .pod-pl.p2 { order: 1; } .pod-pl.p3 { order: 3; }
 .pod-who { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
@@ -2515,7 +2520,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pod-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pod-pts { color: var(--text-muted); font-size: 12px; }
 .pod-step { width: 100%; display: grid; place-items: center; border-radius: 6px 6px 0 0; background: var(--bg-tert); color: var(--text-muted); font-weight: 800; font-size: 13px; }
-.pod-pl.p1 .pod-step { height: 34px; } .pod-pl.p2 .pod-step { height: 24px; } .pod-pl.p3 .pod-step { height: 16px; font-size: 11px; }
+.pod-pl.p1 .pod-step { height: 64px; } .pod-pl.p2 .pod-step { height: 46px; } .pod-pl.p3 .pod-step { height: 32px; font-size: 12px; }
 @media (max-width: 420px) { .onb-mini-head { flex-wrap: wrap; } .onb-mini-head .btn { width: 100%; min-height: 40px; } }
 .onb-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .onb-opt { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider); background: var(--bg-pri); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
@@ -2552,7 +2557,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-hero-t { flex: 1; min-width: 0; }
 .onb-join { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; opacity: .9; } .onb-join .icon { fill: currentColor; flex: none; }
 .onb-invite { flex: none; display: inline-flex; align-items: center; gap: 6px; } .onb-invite .icon { fill: currentColor; }
-.onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
+.onb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .onb-main, .onb-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @container (max-width: 760px) { .onb-grid { grid-template-columns: minmax(0, 1fr); } .onb-hero-in { flex-wrap: wrap; } }
 /* tela estreita (360 px): ícone, nome e "Convidar" um embaixo do outro, em vez do texto espremido ao lado do botão */
@@ -2560,7 +2565,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-facts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--text); }
 .onb-facts li { display: flex; align-items: center; gap: 8px; } .onb-facts li .icon { fill: var(--text-muted); flex: none; } .onb-facts b { color: var(--header); font-weight: 650; }
 .onb-facts .onb-on { margin: 0 4px; flex: none; }
-/* "Jogos populares" (activity.js → popularGamesCard): capa do 1º jogo esmaecida atrás, grade de 4 colunas, convite e resumo */
+/* "Jogos populares" (activity.js → popularGamesCard): capa do 1º jogo esmaecida atrás, grade de capas, convite e resumo */
 .pg { position: relative; overflow: hidden; }
 .pg > :not(.pg-amb) { position: relative; z-index: 1; }
 .pg-amb { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
@@ -2568,7 +2573,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pg-head h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--header); }
 .pg-ic { display: grid; place-items: center; } .pg-ic .icon { fill: var(--text-muted); }
-.pg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; }
+/* capas de ~93 px na coluna lateral (3 por linha); com a página em uma coluna, cabem mais por linha */
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px 10px; }
 .pg-game { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .pg-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text-muted) 14%, transparent); transition: transform .15s; }
 .pg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
