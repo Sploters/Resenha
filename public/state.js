@@ -286,7 +286,7 @@ async function request(method, path, body) {
   return data;
 }
 // recusado por regras obrigatórias ainda não aceitas (code 'rules', server/index.js rulesBlock): abre as regras com o aceite
-export const tryApi = async (...a) => { try { return await api(...a); } catch (e) { toast(e.message, true); if (e?.data?.code === 'rules' && e.data.guild_id) import('./onboarding.js').then(m => m.rulesModal(e.data.guild_id)); return null; } };
+export const tryApi = async (...a) => { try { return await api(...a); } catch (e) { toast(e.message, true); if (e?.data?.code === 'rules' && e.data.guild_id) S.rulesGate?.rulesModal(e.data.guild_id); return null; } };
 
 // ---------- consultas ----------
 // bot de música: não é uma pessoa nem membro do servidor; o estado de voz dele traz { kind, n, name }
