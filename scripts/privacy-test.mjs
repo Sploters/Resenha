@@ -36,7 +36,7 @@ try {
 
   // ---------- presença: só amigos ----------
   let r = await call(a.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'friends' } } });
-  ok(r.privacy?.presence?.mode === 'friends', 'salvou "só amigos" para status e atividade', r.privacy?.presence);
+  ok(r.privacy?.presence?.mode === 'friends', 'salvou "só amigos" para o status', r.privacy?.presence);
   const B = await connect(b), C = await connect(c); await sleep(300);
   ok(statusIn(B.ready, a.id) === 'online', 'amigo (bruno) vê a ana online no READY', statusIn(B.ready, a.id));
   ok(statusIn(C.ready, a.id) === 'offline', 'quem não é amigo (caio) vê a ana offline no READY', statusIn(C.ready, a.id));
@@ -60,15 +60,15 @@ try {
   await call(a.tok, 'PUT', '/me/settings', { privacy: { presence: { deny: [] } } }); await sleep(400);
   ok(last(B, 'USER_UPDATE', d => d.id === a.id)?.status === 'idle', 'tirou o bruno da lista: ele volta a ver o status');
 
-  // ---------- atividade (jogo aberto no PC): segue a mesma regra ----------
+  // ---------- atividade (jogo aberto no PC): sempre visível; a privacidade da presença vale só para o status ----------
   await call(a.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'chosen', allow: [b.id] } } }); await sleep(300);
   A.ws.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game: { id: 'valorant', title: 'VALORANT' } } })); await sleep(500);
   ok(last(B, 'ACTIVITY_UPDATE', d => d.user_id === a.id)?.activity?.game?.title === 'VALORANT', 'escolhido (bruno) vê "Jogando VALORANT"');
-  ok(!last(C, 'ACTIVITY_UPDATE', d => d.user_id === a.id && d.activity), 'quem não foi escolhido (caio) não recebe a atividade');
+  ok(last(C, 'ACTIVITY_UPDATE', d => d.user_id === a.id)?.activity?.game?.title === 'VALORANT', 'quem não foi escolhido (caio) também vê o jogo: a atividade fica sempre ligada');
+  ok(last(C, 'USER_UPDATE', d => d.id === a.id)?.status === 'offline', 'e continua vendo a ana offline: o status segue a privacidade', last(C, 'USER_UPDATE', d => d.id === a.id)?.status);
   await call(a.tok, 'PUT', '/me/settings', { privacy: { presence: { allow: [] } } }); await sleep(400);
-  ok(last(B, 'ACTIVITY_UPDATE', d => d.user_id === a.id)?.activity === null, 'tirou o bruno: a atividade some para ele na hora');
+  ok(last(B, 'ACTIVITY_UPDATE', d => d.user_id === a.id)?.activity?.game?.title === 'VALORANT' && last(B, 'USER_UPDATE', d => d.id === a.id)?.status === 'offline', 'tirou o bruno: o status dele vira offline, mas o jogo não some');
   await call(a.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'everyone' } } }); await sleep(400);
-  ok(last(C, 'ACTIVITY_UPDATE', d => d.user_id === a.id)?.activity?.game?.title === 'VALORANT', 'voltou para todo mundo: o caio passa a ver o jogo');
   A.ws.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game: null } }));
 
   // ---------- ligações ----------

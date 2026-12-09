@@ -100,21 +100,22 @@ export function mountGuilds(app, d) {
     const games = d.activity.guildGames(req.params.id, { limit: Math.max(1, Math.min(30, Math.round(+req.query.limit) || 8)) });
     res.json({ games, playing: games.reduce((n, x) => n + (x.playing || 0), 0) });
   }));
-  // "Jogos populares" da página Boas-vindas (server/activity.js → popularGames): só quem deixa todo mundo do servidor ver a
-  // atividade conta e aparece (decidido a cada pedido: quem desliga sai na hora); me: se quem pede aparece na lista
+  // "Jogos populares" da página Boas-vindas (server/activity.js → popularGames): só quem ainda é membro conta e aparece
+  // (decidido a cada pedido: quem sai some na hora); me: se quem pede aparece na lista
   app.get('/api/guilds/:id/popular-games', auth, wrap((req, res) => {
     const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
     if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
-    const mem = new Set(ids), openTo = d.privacy?.openTo || (() => true);
-    res.json(d.activity.popularGames(gid, { open: (u) => mem.has(u) && openTo(u, ids), me: req.uid }));
+    const mem = new Set(ids);
+    res.json(d.activity.popularGames(gid, { open: (u) => mem.has(u), me: req.uid }));
   }));
-  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): top 3 de quem ainda é membro e deixa todo mundo do
-  // servidor ver a atividade (quem desliga sai na hora; o 4º sobe). Com menos de 3 pessoas, vazio: o bloco some
+  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): top 3 de quem ainda é membro (quem sai some na
+  // hora; o 4º sobe). A atividade é sempre visível: a privacidade da presença vale só para o status online. Com menos de
+  // 3 pessoas, vazio: o bloco some
   app.get('/api/guilds/:id/podium', auth, wrap((req, res) => {
     const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
     if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
-    const mem = new Set(ids), open = d.privacy?.openTo || (() => true);
-    const list = d.activity.guildRanking(gid).filter(p => mem.has(p.uid) && open(p.uid, ids));
+    const mem = new Set(ids);
+    const list = d.activity.guildRanking(gid).filter(p => mem.has(p.uid));
     res.json({ podium: list.length >= 3 ? list.slice(0, 3).map((p, i) => ({ user_id: p.uid, place: i + 1, pts: p.pts })) : [], min: 3 });
   }));
   app.get('/api/guilds/:id/audit', auth, wrap((req, res) => {

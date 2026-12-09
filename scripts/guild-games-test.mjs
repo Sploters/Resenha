@@ -33,7 +33,7 @@ try {
   played('gui', 'uno.exe', 'UNO', 1, 300); // gui abriu UNO por 5 min: não conta (mínimo de 20 min)
   played('hugo', 'palworld.exe', 'Palworld', 1); // hugo não é membro: não conta
   played('ana', 'velho.exe', 'Jogo Antigo', 40); played('beto', 'velho.exe', 'Jogo Antigo', 40); // fora dos 30 dias
-  // privacidade: enzo escondeu ARC Raiders → ARC fica com 2 (beto, caio)
+  // enzo escondeu ARC Raiders antes da atividade sempre ligada: continua fora → ARC fica com 2 (beto, caio)
   db.prepare("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,'pc','arc-raiders.exe',1)").run(U.enzo.id);
   // enzo está jogando Palworld AGORA (app desktop): aparece em "jogando agora" e conta uma vez só
   const live = [];
@@ -43,7 +43,7 @@ try {
   const r = await call(U.beto.tok, 'GET', `/guilds/${g.id}/games`), list = r.games || [], by = (t) => list.find(x => x.game.title === t);
   ok(list[0]?.game.title === 'Marvel Rivals' && by('Marvel Rivals').players === 4, 'mais jogado primeiro (Marvel Rivals, 4 pessoas)', list.map(x => [x.game.title, x.players]));
   ok(by('Marvel Rivals').hot === true, 'muita gente na semana: chama acesa');
-  ok(by('ARC Raiders')?.players === 2 && !by('ARC Raiders').hot, 'jogo escondido por quem jogou não conta; jogado há 20 dias: sem chama', by('ARC Raiders'));
+  ok(by('ARC Raiders')?.players === 2 && !by('ARC Raiders').hot, 'jogo escondido antes da atividade sempre ligada continua fora; jogado há 20 dias: sem chama', by('ARC Raiders'));
   ok(by('UNO')?.players === 2, 'o mesmo jogo com e sem número da Steam vira um só; 5 min abertos não contam', by('UNO'));
   ok(by('Palworld')?.players === 2 && by('Palworld').playing === 1, 'quem está jogando agora aparece em "jogando agora" e conta uma vez (e quem não é membro, não)', by('Palworld'));
   ok(!by('Jogo Antigo'), 'mais de 30 dias: fora');
@@ -70,14 +70,14 @@ try {
   ok(!(await p.$('#members .ggp-row')) && !!(await p.$('#members .ggp-head.col')) && !!(await p.$('#members .ggp-ic')), 'o título volta para a faixa de ícones');
   fs.mkdirSync('.testshots', { recursive: true }); await p.screenshot({ path: '.testshots/guild-games-members.png' });
 
-  // ---- "Jogos populares" da Boas-vindas: a duda passa a mostrar a atividade só para amigos → não conta nem aparece ----
-  ok((await call(U.duda.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'friends' } } })).status !== 400, 'duda: atividade só para amigos');
+  // ---- "Jogos populares" da Boas-vindas: a duda mostra o status online só para amigos → a atividade dela conta igual ----
+  ok((await call(U.duda.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'friends' } } })).status !== 400, 'duda: status online só para amigos');
   const pop = await call(U.beto.tok, 'GET', `/guilds/${g.id}/popular-games`), pby = (t) => pop.games?.find(x => x.game.title === t);
-  ok(pop.games?.[0]?.game.title === 'Marvel Rivals' && pby('Marvel Rivals').members === 3, 'jogos populares: Marvel Rivals com 3 pessoas (a duda não conta)', pop.games?.map(x => [x.game.title, x.members]));
-  ok(pop.week?.members === 6 && pop.week.games === 3 && pop.week.users.length === 3 && !pop.week.users.includes(U.duda.id), 'resumo: 6 membros jogaram 3 jogos nos últimos 7 dias, 3 rostos, sem a duda', pop.week);
-  ok(!JSON.stringify(pop).includes(U.duda.id) && pop.me?.shares === true, 'o id da duda não vai na resposta; o beto (com partidas) não recebe o convite', pop.me);
+  ok(pop.games?.[0]?.game.title === 'Marvel Rivals' && pby('Marvel Rivals').members === 4, 'jogos populares: Marvel Rivals com 4 pessoas (a privacidade do status não tira a duda)', pop.games?.map(x => [x.game.title, x.members]));
+  ok(pop.week?.members === 7 && pop.week.games === 3 && pop.week.users.length === 3, 'resumo: 7 membros jogaram 3 jogos nos últimos 7 dias, 3 rostos', pop.week);
+  ok(pop.me?.shares === true, 'o beto (com partidas) entra na lista', pop.me);
   const popD = await call(U.duda.tok, 'GET', `/guilds/${g.id}/popular-games`);
-  ok(popD.me?.shares === false && popD.me.why === 'privacy', 'a duda recebe o convite (motivo: privacidade)', popD.me);
+  ok(popD.me?.shares === true && !popD.me.why, 'a duda também (sem motivo para convite)', popD.me);
   ok((await call(U.hugo.tok, 'GET', `/guilds/${g.id}/popular-games`)).status === 403, 'quem não é membro não consulta os jogos populares');
   const pgState = (X) => X.evaluate(() => {
     const grid = document.querySelector('.pg .pg-grid'), body = document.querySelector('#onbview .cbody');
@@ -85,27 +85,26 @@ try {
       first: document.querySelector('.pg .pg-card .pg-name')?.textContent || '', n: document.querySelector('.pg .pg-card .pg-n')?.textContent || '',
       head: document.querySelector('.pg .pg-head')?.textContent || '', icon: !!document.querySelector('.pg .pg-head .pg-ic svg'), amb: !!document.querySelector('.pg .pg-amb'),
       sum: document.querySelector('.pg .pg-sum')?.textContent || '', faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
-      up: !!document.querySelector('.pg .pg-upsell [data-k="share"]'), upW: Math.round(document.querySelector('.pg .pg-up-t')?.getBoundingClientRect().width || 0),
-      upH: Math.round(document.querySelector('.pg .pg-upsell')?.getBoundingClientRect().height || 0), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
+      up: !!document.querySelector('.pg .pg-upsell, .pg [data-k="share"]'), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
   });
   await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   let ps = await pgState(p);
-  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 85 && /Marvel Rivals/.test(ps.first) && ps.n === '3', 'Boas-vindas: capas de 85 px ou mais, 3 por linha na coluna lateral; capa, nome e 3 pessoas no 1º jogo', ps);
+  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 85 && /Marvel Rivals/.test(ps.first) && ps.n === '4', 'Boas-vindas: capas de 85 px ou mais, 3 por linha na coluna lateral; capa, nome e 4 pessoas no 1º jogo', ps);
   ok(/Jogos populares/.test(ps.head) && ps.icon && ps.amb, 'cabeçalho com o controle e o título; arte de fundo', ps);
-  ok(/^6 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+3', 'resumo com 3 rostos e "+3"', ps);
-  ok(!ps.up, 'quem compartilha não vê o convite');
+  ok(/^7 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+4', 'resumo com 3 rostos e "+4"', ps);
+  ok(!ps.up, 'sem o convite "Compartilhar atividade" (saiu com a atividade sempre ligada)');
   await p.screenshot({ path: '.testshots/guild-games-boas-vindas.png' });
   const pw = await ctx.newPage(); await pw.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
   await pw.goto(BASE); await pw.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pw.reload(); await pw.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
-  await pw.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pw.waitForSelector('.pg .pg-upsell', { timeout: 6000 }).catch(() => null); await sleep(300);
+  await pw.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pw.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   ps = await pgState(pw);
-  ok(ps.up && ps.upW >= 150 && ps.upH <= 180, 'PC (duda): convite empilhado, texto largo e caixa baixa (não uma palavra por linha)', ps);
+  ok(!ps.up && ps.cards === 4, 'PC (duda, status só para amigos): os 4 jogos e nenhum convite', ps);
   await pw.close(); await p.bringToFront();
   const pd = await ctx.newPage(); await pd.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await pd.goto(BASE); await pd.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pd.reload(); await pd.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
   await pd.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pd.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   ps = await pgState(pd);
-  ok(ps.up && ps.cols === 3 && ps.coverW >= 85 && ps.wide, 'celular (duda, só para amigos): convite "Compartilhar atividade", 3 capas de 85 px ou mais por linha, sem rolar para o lado', ps);
+  ok(!ps.up && ps.cols === 3 && ps.coverW >= 85 && ps.wide, 'celular (duda, status só para amigos): sem convite, 3 capas de 85 px ou mais por linha, sem rolar para o lado', ps);
   await pd.evaluate(() => document.querySelector('.pg')?.scrollIntoView()); await pd.screenshot({ path: '.testshots/guild-games-boas-vindas-celular.png' }); await pd.close(); await p.bringToFront(); // a aba de trás não tira print
   const dm = await call(U.beto.tok, 'POST', '/dms', { user_id: U.hugo.id });
   await call(U.beto.tok, 'POST', `/channels/${dm.id}/messages`, { content: `${BASE}/invite/${code}` });

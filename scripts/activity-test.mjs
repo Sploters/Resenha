@@ -1,12 +1,15 @@
 // Testes do feed de atividade (Fase 1, etapas 2–4 no servidor): privacidade, tempo real, READY, feed, falhas — Steam SIMULADA, sem chave real.
+// Atividade sempre ligada (09/12/2026): o "off" antigo da conta fica no banco, mas não vale mais; não dá para esconder jogo
+// novo, e o jogo escondido antes da mudança continua fora.
 // Uso: node scripts/activity-test.mjs
 import { rmRetry } from './rmretry.mjs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import WebSocket from 'ws';
+import { DatabaseSync } from 'node:sqlite';
 const PORT = 3393, MOCK = 3394, BASE = `http://127.0.0.1:${PORT}`, DATA = '.testdata-activity', POLL = 400;
-let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
+let fails = 0, db = null; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---------- Steam simulada (jogos controláveis) ----------
@@ -53,7 +56,9 @@ try {
   // ---------- preparação ----------
   await befriend('alice', 'bob'); await befriend('alice', 'dave'); await befriend('bob', 'carol'); // carol NÃO é amiga da alice; erin não é amiga de ninguém
   for (const [n, k] of [['alice', 1], ['bob', 2], ['carol', 3], ['dave', 4], ['erin', 5]]) ok(await link(n, k) === 200, `${n} vincula a Steam ${k}`);
-  ok((await call(U.dave.tok, 'PATCH', '/integrations/steam', { visibility: 'off' })).status === 200, 'dave desliga o compartilhamento da atividade (visibility=off)');
+  // dave tinha desligado o compartilhamento antes da atividade sempre ligada: o valor antigo fica no banco, sem uso
+  db = new DatabaseSync(DATA + '/resenha.db'); db.exec('PRAGMA busy_timeout=3000');
+  db.prepare("UPDATE linked_accounts SET visibility='off' WHERE user_id=?").run(uid('dave'));
   const t0 = calls.length, tStart = Date.now();
   await waitFor(() => U.bob.ev.some(e => e.user_id === uid('alice') && e.activity), 5000);
   await sleep(1500);
@@ -63,7 +68,7 @@ try {
   ok(batch.length > 0 && batch.every(c => c.key === 'CHAVE-DE-TESTE'), 'a chave do servidor é enviada à Steam (nunca ao cliente)');
   ok(Math.max(...batch.map(c => c.ids.length)) >= 4, 'consulta em lote: um único pedido leva vários SteamIDs', Math.max(...batch.map(c => c.ids.length)));
   ok(batch.every(c => c.ids.length > 1) && batch.length <= Math.ceil((Date.now() - tStart) / POLL) + 3, 'não há consultas individuais por usuário (poucas chamadas no período)', { chamadas: batch.length });
-  ok(!batch.some(c => c.ids.includes(id(4))), 'conta com atividade desligada (dave, off) nunca é consultada na Steam');
+  ok(batch.some(c => c.ids.includes(id(4))), 'conta com o "off" antigo (dave) é consultada: a atividade fica sempre ligada');
   ok(JSON.stringify([U.alice.ready, await feed('alice')]).indexOf('CHAVE-DE-TESTE') < 0, 'a chave não aparece em nenhuma resposta ao cliente');
 
   // ---------- tempo real: quem recebe o quê ----------
@@ -74,8 +79,9 @@ try {
   ok(evOf('carol', 'alice').length === 0, 'carol (NÃO amiga da alice) não recebe nada da alice');
   ok(hasPlay('carol', 'bob', 'Dota 2') && evOf('alice', 'carol').length === 0, 'carol vê o bob (amigos), mas a alice não vê a carol (não são amigos)');
   ok(evOf('erin', 'alice').length + evOf('erin', 'bob').length + evOf('erin', 'carol').length === 0, 'erin (sem amigos) não recebe atividade de ninguém');
-  ok(NAMES.every(v => evOf(v, 'dave').length === 0), 'dave (off) não gera evento para ninguém, nem para ele mesmo');
-  const leakCheck = () => NAMES.every(v => U[v].ev.every(e => v === NAMES.find(n => uid(n) === e.user_id) || (e.user_id === uid('alice') && ['bob', 'dave'].includes(v)) || (e.user_id === uid('bob') && ['alice', 'carol'].includes(v)) || (e.user_id === uid('carol') && ['bob'].includes(v))));
+  ok(hasPlay('alice', 'dave', 'Jogo do Dave') && hasPlay('dave', 'dave', 'Jogo do Dave'), 'dave ("off" antigo, ignorado): a amiga alice e ele mesmo recebem o jogo dele');
+  ok(evOf('bob', 'dave').length + evOf('carol', 'dave').length + evOf('erin', 'dave').length === 0, 'quem não é amigo do dave não recebe nada dele');
+  const leakCheck = () => NAMES.every(v => U[v].ev.every(e => v === NAMES.find(n => uid(n) === e.user_id) || (e.user_id === uid('alice') && ['bob', 'dave'].includes(v)) || (e.user_id === uid('bob') && ['alice', 'carol'].includes(v)) || (e.user_id === uid('carol') && ['bob'].includes(v)) || (e.user_id === uid('dave') && ['alice'].includes(v))));
   if (!leakCheck()) for (const v of NAMES) for (const e of U[v].ev) console.log('   dbg', v, 'recebeu de', NAMES.find(n => uid(n) === e.user_id), e.activity?.game?.title);
   ok(leakCheck(), 'matriz de destinatários: nenhum evento chegou a quem não é amigo ou o próprio');
 
@@ -84,52 +90,53 @@ try {
   await sleep(300);
   const rd = {}; for (const n of ['alice', 'carol', 'erin']) rd[n] = await connect(n);
   const rid = (n) => rd[n].activities.map(a => a.user_id);
-  ok(rid('alice').includes(uid('alice')) && rid('alice').includes(uid('bob')) && !rid('alice').includes(uid('dave')) && !rid('alice').includes(uid('carol')), 'READY da alice: ela e o bob; sem dave (off) e sem carol (não amiga)', rid('alice').length);
+  ok(rid('alice').includes(uid('alice')) && rid('alice').includes(uid('bob')) && rid('alice').includes(uid('dave')) && !rid('alice').includes(uid('carol')), 'READY da alice: ela, o bob e o dave ("off" antigo ignorado); sem carol (não amiga)', rid('alice').length);
   ok(rid('carol').includes(uid('bob')) && rid('carol').includes(uid('carol')) && !rid('carol').includes(uid('alice')), 'READY da carol: bob e ela, nunca a alice');
   ok(!rid('erin').includes(uid('alice')) && !rid('erin').includes(uid('bob')) && !rid('erin').includes(uid('carol')), 'READY da erin: nada de ninguém');
   ok(rd.alice.activities.every(a => typeof a.game?.title === 'string' && !('key' in a)), 'READY só leva campos públicos da atividade');
 
   // ---------- feed (REST) ----------
   const fa = await feed('alice'), fc = await feed('carol'), fe = await feed('erin');
-  ok(playingOf(fa, 'bob')[0]?.game.title === 'Dota 2' && fa.friends.some(f => f.user_id === uid('dave')) && playingOf(fa, 'dave').length === 0, 'feed da alice: bob jogando Dota; dave é amigo mas não mostra jogo', fa.friends.map(f => f.playing.length));
+  ok(playingOf(fa, 'bob')[0]?.game.title === 'Dota 2' && playingOf(fa, 'dave')[0]?.game.title === 'Jogo do Dave', 'feed da alice: bob jogando Dota e dave jogando o jogo dele', fa.friends.map(f => f.playing.length));
   ok(!fc.friends.some(f => f.user_id === uid('alice')) && !fc.events.some(e => e.user_id === uid('alice')) && !fc.users.some(u => u.id === uid('alice')), 'feed da carol não contém a alice (nem amigo, nem evento, nem perfil)');
   ok(fe.friends.length === 1 && fe.friends[0].user_id === uid('erin') && fe.events.length === 0, 'feed da erin: só ela mesma (privada na Steam: sem jogo)');
-  ok(fa.events.some(e => e.user_id === uid('bob') && e.kind === 'game_start') && !fa.events.some(e => e.user_id === uid('dave')), 'eventos recentes: bob sim, dave (off) não');
+  ok(fa.events.some(e => e.user_id === uid('bob') && e.kind === 'game_start') && fa.events.some(e => e.user_id === uid('dave')), 'eventos recentes: bob e dave ("off" antigo ignorado)');
   ok((await call('', 'GET', '/activity/feed')).status === 401, 'feed exige login');
   ok(JSON.stringify(fa.users).indexOf('pass_hash') < 0 && JSON.stringify(fa.users).indexOf('salt') < 0, 'feed expõe só dados públicos de usuário');
 
-  // ---------- visibilidade da atividade (off/friends) ----------
+  // ---------- atividade sempre ligada: um app antigo que ainda manda visibility=off não muda nada ----------
   const nb = U.bob.ev.length;
-  ok((await call(U.alice.tok, 'PATCH', '/integrations/steam', { visibility: 'off' })).status === 200, 'alice desliga a atividade');
-  ok(await waitFor(() => U.bob.ev.slice(nb).some(e => e.user_id === uid('alice') && e.activity === null)), 'bob recebe o "sumiu" da alice imediatamente');
-  ok(playingOf(await feed('bob'), 'alice').length === 0, 'feed do bob não mostra mais a alice jogando');
-  ok(!(await feed('bob')).events.some(e => e.user_id === uid('alice')), 'eventos da alice somem do feed do bob');
-  ok((await feed('alice')).events.some(e => e.user_id === uid('alice')), 'a própria alice ainda vê o seu histórico');
+  const offR = await call(U.alice.tok, 'PATCH', '/integrations/steam', { visibility: 'off' });
+  ok(offR.status === 200 && offR.data.visibility === 'friends', 'app antigo manda visibility=off: responde 200 e não grava', offR.data.visibility);
   const c1 = calls.length; await sleep(1300);
-  ok(!calls.slice(c1).some(c => c.ids.includes(id(1))), 'com off, a conta da alice deixa de ser consultada');
-  const nb2 = U.bob.ev.length;
-  await call(U.alice.tok, 'PATCH', '/integrations/steam', { visibility: 'friends' });
-  ok(await waitFor(() => U.bob.ev.slice(nb2).some(e => e.user_id === uid('alice') && e.activity?.game.title === 'Counter-Strike 2')), 'reativando, a atividade volta para o bob');
+  ok(calls.slice(c1).some(c => c.ids.includes(id(1))), 'a conta da alice continua sendo consultada');
+  ok(!U.bob.ev.slice(nb).some(e => e.user_id === uid('alice') && e.activity === null) && playingOf(await feed('bob'), 'alice').length === 1, 'bob continua vendo a alice jogando');
+  ok(db.prepare('SELECT visibility v FROM linked_accounts WHERE user_id=?').get(uid('dave'))?.v === 'off', 'o "off" antigo do dave continua guardado no banco (dá para voltar atrás)');
 
   // ---------- visibilidade da conta vinculada ≠ visibilidade da atividade ----------
   await call(U.alice.tok, 'PATCH', '/integrations/steam', { link_visibility: 'off' });
   const fb = await feed('bob');
   ok(playingOf(fb, 'alice').length === 1 && (fb.friends.find(f => f.user_id === uid('alice')).linked.length === 0), 'esconder que vinculou a Steam não esconde o jogo (e o inverso é independente)');
   const fa2 = await feed('alice'); ok(fa2.friends.find(f => f.user_id === uid('alice')).linked.length === 1, 'a própria alice continua vendo a sua conta vinculada');
-  await call(U.alice.tok, 'PATCH', '/integrations/steam', { link_visibility: 'friends', visibility: 'off' });
-  const fb2 = await feed('bob');
-  ok(playingOf(fb2, 'alice').length === 0 && fb2.friends.find(f => f.user_id === uid('alice')).linked.length === 1, 'atividade off + conta visível: o amigo vê que vinculou, mas não o que joga');
-  await call(U.alice.tok, 'PATCH', '/integrations/steam', { visibility: 'friends' }); await waitFor(async () => playingOf(await feed('bob'), 'alice').length === 1);
+  await call(U.alice.tok, 'PATCH', '/integrations/steam', { link_visibility: 'friends' });
+  ok((await feed('bob')).friends.find(f => f.user_id === uid('alice')).linked.length === 1, 'mostrando de novo que vinculou: bob vê a conta');
 
-  // ---------- jogo escondido ----------
-  const nb3 = U.bob.ev.length;
-  ok((await call(U.alice.tok, 'PUT', '/activity/games/steam/730', { hidden: true })).status === 200, 'alice esconde o Counter-Strike 2');
-  ok(await waitFor(() => U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity === null)), 'o jogo escondido some para o bob na hora');
+  // ---------- jogos escondidos: não dá para esconder jogo novo; o escondido antes da mudança continua fora ----------
+  const hp = await call(U.alice.tok, 'PUT', '/activity/games/steam/730', { hidden: true });
+  ok(hp.status === 410 && /esconder/.test(hp.data?.error || ''), 'app antigo tenta esconder um jogo: recusa com aviso (410)', hp.status);
   await sleep(1300);
-  ok(!U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity), 'continua escondido nas consultas seguintes (não reaparece)');
-  ok(!(await feed('bob')).events.some(e => e.user_id === uid('alice') && e.game.id === '730'), 'e não aparece nos eventos recentes');
-  ok((await call(U.erin.tok, 'PUT', '/activity/games/steam/730', { hidden: true })).status === 200, 'conta com perfil privado também pode gerir jogos escondidos');
-  await call(U.alice.tok, 'PUT', '/activity/games/steam/730', { hidden: false });
+  ok(playingOf(await feed('bob'), 'alice')[0]?.game.title === 'Counter-Strike 2' && !db.prepare('SELECT 1 x FROM game_prefs WHERE user_id=?').get(uid('alice')), 'nada foi gravado: o bob continua vendo a alice jogando');
+  // escondido antes da mudança (gravado no banco, como os 2 de produção)
+  db.prepare('INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,?,?,1)').run(uid('alice'), 'steam', '730');
+  const nb3 = U.bob.ev.length;
+  ok(await waitFor(() => U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity === null)), 'jogo escondido antes: some para o bob na próxima consulta');
+  await sleep(1300);
+  ok(!U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity) && playingOf(await feed('bob'), 'alice').length === 0, 'e não reaparece nas consultas seguintes');
+  ok(!(await feed('bob')).events.some(e => e.user_id === uid('alice') && e.game.id === '730'), 'nem nos eventos recentes');
+  ok(JSON.stringify((await call(U.alice.tok, 'GET', '/activity/hidden')).data) === '[]', 'a lista de jogos escondidos vem vazia (não dá para mostrar de novo pela tela)');
+  ok(db.prepare('SELECT hidden h FROM game_prefs WHERE user_id=? AND game_id=?').get(uid('alice'), '730')?.h === 1, 'a escolha antiga continua guardada no banco');
+  db.prepare('DELETE FROM game_prefs WHERE user_id=?').run(uid('alice')); // o resto do teste usa o CS2 da alice
+  await waitFor(async () => playingOf(await feed('bob'), 'alice').length === 1);
 
   // ---------- troca e fim de jogo ----------
   const nb4 = U.bob.ev.length; setP(1, game(1091500, 'Cyberpunk 2077'));
@@ -176,4 +183,4 @@ try {
   ok(calls.length - c4 <= 2 && calls.length === afterKey, 'chave recusada (403): as consultas são suspensas (não insiste)', { chamadas: calls.length - c4 });
   ok((await call(U.bob.tok, 'GET', '/integrations')).data[0].account.sync_state === 'unavailable' && (await call(U.bob.tok, 'GET', '/me/settings')).status === 200, 'estado "indisponível" e o resto da Resenha segue normal');
 } catch (e) { console.log('ERRO', e); fails++; }
-finally { for (const n of NAMES) U[n].ws?.close(); srv.kill(); mock.close(); console.log(`\n${fails ? fails + ' FALHA(S)' : 'tudo ok'}`); setTimeout(() => process.exit(fails ? 1 : 0), 300); }
+finally { for (const n of NAMES) U[n].ws?.close(); try { db?.close(); } catch { /* já fechado */ } srv.kill(); mock.close(); console.log(`\n${fails ? fails + ' FALHA(S)' : 'tudo ok'}`); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

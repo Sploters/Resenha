@@ -758,7 +758,7 @@ app.get('/api/sfu/load', auth, (req, res) => { // só donos de servidor: carga d
   sfuLoad().then(d => res.json(d), e => bad(res, e.message, 500));
 });
 // ---- integrações com plataformas de jogos (Fase 1): vincular/desvincular/privacidade. A API da plataforma fica isolada em server/integrations/* ----
-const activity = createActivityService({ all, get, run, newId, dispatch, presenceOk: (viewer, owner) => privacy.presenceVisible(viewer, owner), isInvisible: (u) => getUser(u)?.status === 'invisible', inVoice: (u) => !!currentVoice(u), isOnline: (u) => conns.has(u), getAdapter, listAdapters, notifyAccount: (u, p) => dispatch([u], 'INTEGRATION_UPDATE', { platform: p, account: accountPub(accountOf(u, p)) }), clipsWeek: (v, o) => clipsWeekFor(v, o), log: console.log });
+const activity = createActivityService({ all, get, run, newId, dispatch, isInvisible: (u) => getUser(u)?.status === 'invisible', inVoice: (u) => !!currentVoice(u), isOnline: (u) => conns.has(u), getAdapter, listAdapters, notifyAccount: (u, p) => dispatch([u], 'INTEGRATION_UPDATE', { platform: p, account: accountPub(accountOf(u, p)) }), clipsWeek: (v, o) => clipsWeekFor(v, o), log: console.log });
 const games = mountGames(app, { auth, wrap, bad, db, all, get, run, newId, getAdapter, dispatch, userPub, store: discover, roomOf: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : null }); // biblioteca e wishlist: quem tem e quem quer cada jogo (server/games.js)
 // mensagem de sistema (tipo 1, como o "entrou no servidor.") num canal de texto: platina no canal escolhido (I12)
 function postSystem(cid, uid, content) {
@@ -818,7 +818,7 @@ const voiceSessions = createVoiceSessions({ db, all, get, run, newId, log: conso
   channelOf: (cid) => get('SELECT guild_id, name FROM channels WHERE id=?', cid),
   remembers: (uid) => privacy.memorySessions(uid),
   // jogos da sessão sem nomes; quem escondeu a presença de alguém fica de fora (o resumo vai para o servidor todo)
-  gamesDuring: (uids, from, to) => activity.gamesDuring(uids.filter(u => !privacy.restricted(u)), from, to) });
+  gamesDuring: (uids, from, to) => activity.gamesDuring(uids, from, to) }); // atividade sempre ligada: a privacidade da presença não tira ninguém
 // sessões de voz com 2+ pessoas (métricas e memória): chamado depois de cada entrada/saída
 const voicePeople = (cid) => (voice.has(cid) ? [...voice.get(cid).values()].filter(st => !st.bot).length : 0);
 function socialVoice(cid, joined = null) {

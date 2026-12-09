@@ -169,8 +169,7 @@ export function renderWelcome(main, gid) {
     // coluna: online e membros, desde quando e os jogos da turma
     // jogos populares (activity.js → popularGamesCard; GET /popular-games): só quem deixa todo mundo daqui ver a atividade
     const since = sinceText(gid);
-    const share = (why) => import('./nav.js').then(m => m.openSettings(why === 'privacy' ? 'privacy' : 'connections'));
-    const gamesSec = hub.pop && hub.card ? hub.card(hub.pop, { onShare: share })
+    const gamesSec = hub.pop && hub.card ? hub.card(hub.pop)
       : h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos populares')), h('p.onb-muted', hub.pop === null ? 'Não deu para carregar os jogos.' : 'Carregando…'));
     const side = h('aside.onb-side', { 'aria-label': 'Sobre o servidor' },
       h('section.onb-sec.onb-facts', h('ul',

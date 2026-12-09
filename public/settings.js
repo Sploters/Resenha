@@ -408,7 +408,8 @@ function callsCard() {
     !c.everyone && !c.friends && !c.fof && !c.servers && h('div.qinfo', 'Ninguém pode te ligar agora.'));
   draw(); return card(box);
 }
-// quem vê se você está online e o que está fazendo (jogo, música, atividade). Quem não pode ver te vê offline.
+// quem vê se você está online. Quem não pode ver te vê offline. O jogo que você está jogando não depende disto: a
+// atividade fica sempre ligada (server/activity.js); para não aparecer, o modo invisível.
 function presenceCard() {
   const p = { mode: 'everyone', allow: [], deny: [], ...(priv().presence || {}) };
   const box = h('div');
@@ -428,7 +429,7 @@ function presenceCard() {
     const drawList = () => { const f = q.value.toLowerCase(); list.replaceChildren(...people().filter(x => !f || x.u.display_name.toLowerCase().includes(f) || x.u.username?.toLowerCase().includes(f)).slice(0, 200).map(x =>
       h('label.pv-pi', h('input', { type: 'checkbox', checked: sel.has(x.id), onchange: (e) => { e.target.checked ? sel.add(x.id) : sel.delete(x.id); } }), avatar(x.u, 28, { status: false }), h('div', h('b', x.u.display_name), h('small', x.friend ? 'Amigo' : 'Membro de servidor'))))); };
     q.oninput = drawList; drawList();
-    modal(key === 'allow' ? 'Quem pode ver' : 'Esconder de', key === 'allow' ? 'Só estas pessoas veem quando você está online e o que está jogando ou ouvindo.' : 'Estas pessoas te veem offline e sem atividade, mesmo que as outras vejam.',
+    modal(key === 'allow' ? 'Quem pode ver' : 'Esconder de', key === 'allow' ? 'Só estas pessoas veem quando você está online.' : 'Estas pessoas te veem offline, mesmo que as outras vejam.',
       h('div', q, list), [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { p[key] = [...sel]; if (!(await savePrivacy({ presence: { [key]: p[key] } }))) return false; draw(); toast('Privacidade atualizada'); } }]);
   };
   const draw = () => box.replaceChildren(
@@ -437,9 +438,9 @@ function presenceCard() {
       ['friends', 'Só amigos', h('span.pv-fr', icon('users', 28))],
       ['chosen', 'Só quem eu escolher', h('span.pv-fr', icon('user', 28), h('b.pv-ok', icon('check', 14)))]], p.mode,
       async (v) => { p.mode = v; await savePrivacy({ presence: { mode: v } }); draw(); }),
-    hint(p.mode === 'everyone' ? 'Todo mundo vê quando você está online e o que você está jogando ou ouvindo (conforme a privacidade de cada atividade em Conexões).'
-      : p.mode === 'friends' ? 'Só seus amigos veem seu status e sua atividade. Para os outros você aparece offline — e continua recebendo mensagens normalmente.'
-      : 'Só as pessoas escolhidas veem seu status e sua atividade. Para todo o resto você aparece offline.'),
+    hint(p.mode === 'everyone' ? 'Todo mundo vê quando você está online.'
+      : p.mode === 'friends' ? 'Só seus amigos veem quando você está online. Para os outros você aparece offline — e continua recebendo mensagens normalmente.'
+      : 'Só as pessoas escolhidas veem quando você está online. Para todo o resto você aparece offline.'),
     p.mode === 'chosen' && h('div.pv-sub', h('b', 'Quem pode ver'), chips('allow', 'Ninguém escolhido ainda: você aparece offline para todos.')),
     h('div.pv-sub', h('b', 'Esconder de pessoas específicas'), chips('deny', 'Ninguém. Útil para colegas de trabalho, por exemplo.')));
   draw(); return card(box);
@@ -508,7 +509,7 @@ function privacyPage(reg) {
   return h('div', h('h2', 'Privacidade e segurança'),
     section('Pedidos de amizade'), card(choiceCards([['all', 'Qualquer pessoa pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-ok', icon('check', 14)))], ['none', 'Ninguém pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-no', icon('x', 14)))]], S.friendPolicy || 'all', (v) => { S.friendPolicy = v; api('PUT', '/me/settings', { friend_policy: v }).catch(e => toast(e.message, true)); })),
     section('Ligações'), callsCard(),
-    section('Quem vê seu status e sua atividade'), presenceCard(),
+    section('Quem vê seu status online'), presenceCard(),
     section('Histórico do grupo'), memoryCard(),
     section('Criptografia de ponta a ponta'), e2eeCard(reg),
     section('Suas mensagens'), card(row('Apagar minhas mensagens', 'Apaga de uma vez as mensagens que você enviou.', h('button.btn.red', { onclick: () => openMyMessages() }, 'Abrir')),

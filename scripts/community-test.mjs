@@ -105,7 +105,7 @@ try {
   // ---------- telas ----------
   await p.evaluate(() => window.__lc.openSettings('privacy')); await p.waitForSelector('#settings'); await sleep(500);
   const pv = await p.evaluate(() => ({ calls: /Ligações/i.test(document.querySelector('#settings').innerText), pres: /Quem vê seu status/i.test(document.querySelector('#settings').innerText) }));
-  ok(pv.calls && pv.pres, 'Privacidade: seções "Ligações" e "Quem vê seu status e sua atividade"', pv);
+  ok(pv.calls && pv.pres, 'Privacidade: seções "Ligações" e "Quem vê seu status online"', pv);
   // desliga "Todo mundo" nas ligações pela tela
   await p.evaluate(() => { const rows = [...document.querySelectorAll('#settings .perm')]; rows.find(r => /Todo mundo/.test(r.textContent))?.querySelector('.switch')?.click(); }); await sleep(700);
   ok((await call(a.tok, 'GET', '/me/settings')).privacy.calls.everyone === false, 'Privacidade: desligar "Todo mundo" salva na conta');

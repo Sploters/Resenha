@@ -3,7 +3,8 @@
 //   contrib = r × [2 + min(√h, 2) + 0,5 × min(dj, 6)]
 // com o limite de 4 h por dia, o mínimo de 20 min com o jogo aberto, só o que foi jogado depois de entrar no servidor
 // (inclusive no dia da entrada), r = 0,5 para os dias 8 a 30, o mínimo de 2 pessoas, o desempate e a privacidade
-// (partida invisível, jogo escondido, conta da Steam que não compartilha, quem não é membro).
+// (partida invisível, jogo escondido antes da atividade sempre ligada e quem não é membro; a conta da Steam com o "off"
+// antigo conta como as outras).
 // Uso: node scripts/jogos-turma-unit-test.mjs
 // tempo-ci: 10
 import fs from 'node:fs';
@@ -51,7 +52,8 @@ match('caio', ago(1), 'xi.exe', 'Xi', 0, { open: 30 * 60 }); match('dani', ago(1
 // Desempate: Pi e Rho com nota 6; Pi com 2 pessoas na semana, Rho com 4 pessoas só há 10+ dias
 match('eva', ago(2), 'pi.exe', 'Pi', H); match('fabi', ago(3), 'pi.exe', 'Pi', H);
 for (const [u, d] of [['ana', 10], ['beto', 11], ['caio', 12], ['dani', 13]]) match(u, ago(d), 'rho.exe', 'Rho', H);
-// Privacidade: Zeta (beto jogou invisível), Eta (caio escondeu o jogo), Nu (Steam da fabi sem compartilhar), Omicron (hugo não é membro)
+// Privacidade: Zeta (beto jogou invisível), Eta (caio escondeu o jogo antes da atividade sempre ligada: continua fora),
+// Omicron (hugo não é membro). Nu (Steam da fabi com o "off" antigo) conta como os outros → 7
 match('ana', ago(2), 'zeta.exe', 'Zeta', H); match('beto', ago(2), 'zeta.exe', 'Zeta', H, { priv: true });
 match('caio', ago(2), 'eta.exe', 'Eta', H); match('dani', ago(2), 'eta.exe', 'Eta', H);
 run("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES('caio','pc','eta.exe',1)");
@@ -83,36 +85,33 @@ ok(by('Mu')?.score === 14 && pts('Mu', 'ana')?.pts === 7 && pts('Mu', 'ana').dj 
 ok(by('Xi')?.score === 4 && by('Xi').hours === 0, 'jogo aberto sem call: conta a pessoa (20 min ou mais), sem horas', by('Xi'));
 ok(by('Pi')?.score === 6 && by('Rho')?.score === 6 && list.indexOf(by('Pi')) < list.indexOf(by('Rho')), 'nota igual: mais pessoas nos últimos 7 dias vem antes', [by('Pi'), by('Rho')]);
 ok(!by('Zeta'), 'partida jogada invisível não conta (Zeta fica com 1 pessoa)');
-ok(!by('Eta'), 'jogo escondido por quem jogou não conta (Eta fica com 1 pessoa)');
-ok(!by('Nu'), 'conta da Steam que não compartilha a atividade não conta (Nu fica com 1 pessoa)');
+ok(!by('Eta'), 'jogo escondido antes da atividade sempre ligada continua fora (Eta fica com 1 pessoa)');
+ok(by('Nu')?.players === 2 && by('Nu').score === 7, 'conta da Steam com o "off" antigo conta como as outras (Nu com 2 pessoas)', by('Nu'));
 ok(!by('Omicron'), 'quem não é membro não conta (Omicron fica com 1 pessoa)');
 ok(!by('Velho'), 'mais de 30 dias: fora');
 ok(by('Omega')?.score === 7 && near(pts('Omega', 'eva')?.h, 1) && pts('Omega', 'eva').dj === 1, 'PC e Steam vendo a mesma partida: conta o maior do dia, não a soma', pts('Omega', 'eva'));
 ok(!pts('Kapa', 'gui') && !by('Kapa'), '10 min no PC e os mesmos 10 min na Steam: não chega aos 20 min', pts('Kapa', 'gui'));
 ok(list.filter(x => /sigma/i.test(x.game.title)).length === 1 && list.find(x => /sigma/i.test(x.game.title))?.score === 7 && near(pts(list.find(x => /sigma/i.test(x.game.title)).game.title, 'eva')?.h, 1), 'mesmo appid com nomes diferentes (Steam e PC): um jogo só, com as horas de todos', list.filter(x => /sigma/i.test(x.game.title)));
 const order = list.map(x => x.game.title).filter(t => !/Omega|Sigma/.test(t));
-ok(JSON.stringify(order) === JSON.stringify(['Mu', 'Beta', 'Alfa', 'Epsilon', 'Pi', 'Rho', 'Xi', 'Gama']), 'ordem pela nota (e desempates)', order);
+ok(JSON.stringify(order) === JSON.stringify(['Mu', 'Beta', 'Alfa', 'Nu', 'Epsilon', 'Pi', 'Rho', 'Xi', 'Gama']), 'ordem pela nota (e desempates)', order);
 ok(by('Mu').hot === false && by('Alfa').hot === false, 'chama só com 3 pessoas na semana (ou jogando agora)');
 ok(A.guildGames('g1').length === 8 && A.guildGames('g1', { limit: 3 }).length === 3, 'limite da lista (8 por padrão)');
-// a Steam da fabi passa a compartilhar: Nu aparece (depois de o guardado de 10 min vencer)
-run("UPDATE linked_accounts SET visibility='friends' WHERE user_id='fabi'"); A._ggClear();
-ok(A.guildGames('g1', { limit: 30 }).find(x => x.game.title === 'Nu')?.players === 2, 'a conta voltou a compartilhar: o jogo aparece');
 // sugestões de jogos (minOpen 0, sinceJoin false): qualquer partida conta, como antes
 const sug = A.guildGames('g1', { limit: 60, minPlayers: 1, minOpen: 0, sinceJoin: false }), sg = (t) => sug.find(x => x.game.title === t);
 ok(sg('Gama')?.players === 3 && sg('Delta')?.players === 2, 'sugestões: sem o mínimo de 20 min e com o que foi jogado antes de entrar', [sg('Gama'), sg('Delta')]);
-// "Jogos populares" (popularGames): só quem deixa todo mundo do servidor ver a atividade conta e aparece
+// "Jogos populares" (popularGames): só quem passa em open (na rota: quem ainda é membro) conta e aparece
 const gl = A.guildGames('g1', { limit: 30 }), tit = (r) => r.games.map(x => x.game.title);
 const pAll = A.popularGames('g1', { limit: 30, me: 'ana' });
-ok(JSON.stringify(tit(pAll)) === JSON.stringify(gl.map(x => x.game.title)) && pAll.games.every((x, i) => x.members === gl[i].players), 'todos deixando ver: mesma lista, mesma ordem e mesmas contagens da lista do servidor', tit(pAll));
+ok(JSON.stringify(tit(pAll)) === JSON.stringify(gl.map(x => x.game.title)) && pAll.games.every((x, i) => x.members === gl[i].players), 'todos passando em open: mesma lista, mesma ordem e mesmas contagens da lista do servidor', tit(pAll));
 const sc2 = A.guildScores('g1'), rec = new Set(sc2.flatMap(x => x.people.filter(p => p.recent).map(p => p.uid)));
 ok(pAll.week.members === rec.size && pAll.week.games === sc2.filter(x => x.people.some(p => p.recent)).length && pAll.week.users.length === 3, 'resumo dos 7 dias: pessoas e jogos com partida na semana, até 3 rostos', pAll.week);
 ok(pAll.me?.shares === true && !pAll.me.why, 'quem tem partida do PC aparece na lista: sem o convite', pAll.me);
 const pNo = A.popularGames('g1', { limit: 30, open: (u) => u !== 'beto', me: 'beto' }), pg = (t) => pNo.games.find(x => x.game.title === t);
-ok(!pg('Alfa') && !pg('Mu') && !pg('Epsilon'), 'beto não deixa ver: os jogos que ele jogava com só mais 1 (Alfa, Mu, Epsilon) saem', tit(pNo));
+ok(!pg('Alfa') && !pg('Mu') && !pg('Epsilon'), 'beto fora de open: os jogos que ele jogava com só mais 1 (Alfa, Mu, Epsilon) saem', tit(pNo));
 ok(pg('Rho')?.members === 3 && pg('Beta')?.members === 2, 'beto não conta nas pessoas de cada jogo (Rho: 3, não 4)', pg('Rho'));
 ok(!pNo.week.users.includes('beto') && pNo.week.members === rec.size - 1, 'beto não conta no resumo dos 7 dias e o rosto dele não aparece', pNo.week);
 ok(!JSON.stringify({ g: pNo.games, w: pNo.week }).includes('beto'), 'beto não aparece em lugar nenhum da lista nem do resumo');
-ok(pNo.me?.shares === false && pNo.me.why === 'privacy', 'beto recebe o convite, com o motivo: privacidade', pNo.me);
+ok(pNo.me?.shares === true && !pNo.me.why, 'sem convite por privacidade: o motivo "privacy" saiu com a atividade sempre ligada', pNo.me);
 run("INSERT INTO users(id,username,pass_hash,salt,created_at) VALUES('zeca','zeca','x','x',0)"); run("INSERT INTO members(guild_id,user_id,joined_at) VALUES('g1','zeca',0)");
 ok(JSON.stringify(A.popularGames('g1', { me: 'zeca' }).me) === JSON.stringify({ shares: false, why: 'none' }), 'sem conta vinculada nem partida do PC: convite para compartilhar');
 ok(A.popularGames('g1', { me: 'gui' }).me?.shares === true, 'Steam vinculada compartilhando conta como compartilhar');
