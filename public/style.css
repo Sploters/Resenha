@@ -10,6 +10,9 @@ html, body { margin: 0; height: 100%; background: var(--bg-tert); color: var(--t
 /* clip: a página inteira não rola nem por foco/scrollIntoView. Com hidden, a barra da chamada escondida (deslocada para
    baixo do palco) fazia o body rolar 74 px e o app ficava subido, com uma faixa vazia embaixo */
 body { overflow: clip; }
+/* celular sem zoom (pedido do usuário): sem o toque duplo que amplia; a pinça sai pelo viewport (index.html) e, no Safari do
+   iPhone, que ignora user-scalable=no, pelo gesturestart (app.js). Quem tem touch-action próprio (alças, controles) fica com ele */
+* { touch-action: manipulation; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
