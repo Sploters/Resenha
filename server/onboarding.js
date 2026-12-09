@@ -18,14 +18,26 @@
 //   GET  /api/guilds/:id/onboarding            { config, me: { rules_at, done_at, answers } }
 //   PUT  /api/guilds/:id/onboarding            (Gerenciar servidor) a configuração inteira
 //   POST /api/guilds/:id/onboarding/complete   { rules: bool, answers } → dá/tira os cargos das opções escolhidas
-// Evento: GUILD_ONBOARDING_UPDATE { guild_id, onboarding: summary } para os membros quando a configuração muda.
+//   PUT  /api/guilds/:id/onboarding/welcome    (Gerenciar servidor) os blocos da página { blocks }
+// Evento: GUILD_ONBOARDING_UPDATE { guild_id, onboarding: summary } para os membros quando a configuração ou os blocos mudam.
+//
+// Blocos da página (guild_welcome.blocks em JSON; sem linha = o padrão da página, public/onboarding.js WELCOME_DEFAULT):
+//   [{ type: 'banner' | 'games' | 'podium' | 'about', w: 'full' | 'half', img?: '/files/…', text?: string }], no máximo um de cada
+//   tipo. banner: imagem só da Boas-vindas (separada do banner do servidor). about ("Texto e imagem"): imagem opcional e o
+//   texto; sem text salvo vale a apresentação da central (config.intro), então nada do texto atual se perde. Imagens: só
+//   PNG, JPG ou WebP, conferidas pelos primeiros bytes do arquivo enviado (eventart.js fileImageType). Vale o último que salvar.
+import { fileImageType } from './eventart.js';
 export const LIMITS = { intro: 1000, rules: 20, rule: 300, questions: 6, options: 12, title: 100, label: 60, desc: 100, emoji: 16, roles: 5, channels: 10, resources: 6 };
 
 export function mountOnboarding(app, d) {
-  const { auth, wrap, bad, db, all, get, run, dispatch, guildMemberIds, memberObj, refreshVoicePerms, can, P, rankOf, audit, clean, canAccessChannel, chp, CH } = d;
+  const { auth, wrap, bad, db, all, get, run, dispatch, guildMemberIds, memberObj, refreshVoicePerms, can, P, rankOf, audit, clean, canAccessChannel, chp, CH, isFileUrl, UPLOAD_DIR } = d;
   db.exec(`CREATE TABLE IF NOT EXISTS guild_onboarding(guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE, data TEXT NOT NULL, updated_at INTEGER);
   CREATE TABLE IF NOT EXISTS member_onboarding(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, rules_at INTEGER, done_at INTEGER, answers TEXT DEFAULT '{}',
-    PRIMARY KEY(guild_id, user_id), FOREIGN KEY(guild_id, user_id) REFERENCES members(guild_id, user_id) ON DELETE CASCADE);`);
+    PRIMARY KEY(guild_id, user_id), FOREIGN KEY(guild_id, user_id) REFERENCES members(guild_id, user_id) ON DELETE CASCADE);
+  CREATE TABLE IF NOT EXISTS guild_welcome(guild_id TEXT PRIMARY KEY REFERENCES guilds(id) ON DELETE CASCADE, blocks TEXT NOT NULL, updated_at INTEGER, updated_by TEXT);`);
+  const WTYPES = ['banner', 'games', 'podium', 'about'], WIMG = new Set(['image/png', 'image/jpeg', 'image/webp']);
+  const welcomeRow = (gid) => get('SELECT blocks, updated_at FROM guild_welcome WHERE guild_id=?', gid);
+  const welcomeOf = (gid) => { const r = welcomeRow(gid); try { return r ? JSON.parse(r.blocks) : null; } catch { return null; } };
   // permissões que um cargo dado pela resposta do membro não pode ter
   const DANGER = P.ADMIN | P.MANAGE_GUILD | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.KICK | P.MANAGE_ROLES | P.BAN | P.MODERATE | P.VOICE_MOD | P.VIEW_MSGLOG;
   const cache = new Map(); // guild_id -> config (ou null)
@@ -38,7 +50,11 @@ export function mountOnboarding(app, d) {
   }
   // o que vai no guildFull (todo mundo do servidor): ligado, regras obrigatórias e a versão. Desligada com configuração salva
   // também manda a versão: os cartões de recursos da página mudam sem a central ligada e o app precisa saber recarregar
-  const summary = (gid) => { const c = config(gid); return c ? { enabled: !!c.enabled, require_rules: !!(c.enabled && c.require_rules && c.rules.length), v: c.v } : null; };
+  // a versão conta a configuração e os blocos da página (trocar só os blocos também faz o app recarregar)
+  const summary = (gid) => {
+    const c = config(gid), wv = welcomeRow(gid)?.updated_at || 0; if (!c && !wv) return null;
+    return { enabled: !!c?.enabled, require_rules: !!(c?.enabled && c.require_rules && c.rules.length), v: Math.max(c?.v || 0, wv) };
+  };
   const isMember = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
   const meOf = (gid, uid) => { const r = get('SELECT rules_at, done_at, answers FROM member_onboarding WHERE guild_id=? AND user_id=?', gid, uid); let answers = {}; try { answers = JSON.parse(r?.answers || '{}') || {}; } catch { } return { rules_at: r?.rules_at || null, done_at: r?.done_at || null, answers }; };
   const exempt = (gid, uid) => get('SELECT owner_id FROM guilds WHERE id=?', gid)?.owner_id === uid || can(gid, uid, P.MANAGE_GUILD);
@@ -89,7 +105,7 @@ export function mountOnboarding(app, d) {
     // (sala de voz sem "Conectar" fica escondida da pessoa, como no app: state.js chVisible)
     const sees = (ch) => canAccessChannel(req.uid, ch) && (ch.type !== 2 || chp.chCan(ch, req.uid, CH.CONNECT));
     const resources = (cfg.resources || []).filter(r => canEdit || sees(get('SELECT * FROM channels WHERE id=?', r.channel_id)));
-    res.json({ config: { ...cfg, resources }, v: v || 0, me: meOf(gid, req.uid), can_edit: canEdit });
+    res.json({ config: { ...cfg, resources }, v: Math.max(v || 0, welcomeRow(gid)?.updated_at || 0), me: meOf(gid, req.uid), can_edit: canEdit, welcome: welcomeOf(gid) });
   }));
   app.put('/api/guilds/:id/onboarding', auth, wrap((req, res) => {
     const gid = req.params.id; if (!can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
@@ -101,6 +117,29 @@ export function mountOnboarding(app, d) {
     audit?.(gid, req.uid, 'onboarding_update', null, c.enabled ? 'ligada' : 'desligada');
     dispatch(guildMemberIds(gid), 'GUILD_ONBOARDING_UPDATE', { guild_id: gid, onboarding: summary(gid) });
     res.json({ config: c, v: now });
+  }));
+  app.put('/api/guilds/:id/onboarding/welcome', auth, wrap((req, res) => {
+    const gid = req.params.id; if (!can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
+    const list = req.body?.blocks; if (!Array.isArray(list)) return bad(res, 'Blocos inválidos');
+    // imagem que já estava salva não é conferida de novo (o arquivo pode ter sumido: a página esconde o bloco)
+    const had = new Set((welcomeOf(gid) || []).map(b => b?.img).filter(Boolean)), seen = new Set(), blocks = [];
+    for (const b of list.slice(0, 12)) {
+      const type = String(b?.type || ''); if (!WTYPES.includes(type) || seen.has(type)) continue; seen.add(type);
+      const x = { type, w: b?.w === 'half' ? 'half' : 'full' };
+      if ((type === 'banner' || type === 'about') && b?.img) {
+        const img = String(b.img);
+        if (!isFileUrl(img) || (!had.has(img) && !WIMG.has(fileImageType(UPLOAD_DIR, img)))) return bad(res, 'A imagem precisa ser PNG, JPG ou WebP');
+        x.img = img;
+      }
+      if (type === 'about' && b?.text != null) x.text = clean(String(b.text), LIMITS.intro) || '';
+      blocks.push(x);
+    }
+    run('INSERT INTO guild_welcome(guild_id, blocks, updated_at, updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET blocks=excluded.blocks, updated_at=excluded.updated_at, updated_by=excluded.updated_by',
+      gid, JSON.stringify(blocks), Date.now(), req.uid);
+    audit?.(gid, req.uid, 'welcome_update', null, blocks.map(b => b.type).join(','));
+    const onboarding = summary(gid);
+    dispatch(guildMemberIds(gid), 'GUILD_ONBOARDING_UPDATE', { guild_id: gid, onboarding });
+    res.json({ blocks, onboarding });
   }));
   app.post('/api/guilds/:id/onboarding/complete', auth, wrap((req, res) => {
     const gid = req.params.id, uid = req.uid; if (!isMember(gid, uid)) return bad(res, 'Sem permissão', 403);

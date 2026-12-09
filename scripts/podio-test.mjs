@@ -1,8 +1,8 @@
 // Pódio da turma (server/activity.js guildRanking, GET /api/guilds/:id/podium, public/podium.js): top 3 pela soma das
 // contribuições nos jogos da lista (jogo de uma pessoa só não conta); só com 3 pessoas ou mais; só quem deixa todo mundo do
-// servidor ver a atividade (quem limita sai na hora e o 4º sobe); insígnia ouro/prata/bronze ao lado do nome só naquele
-// servidor (pódio, lista de membros, cartão e perfil completo), sem mudar a cor do nome; linha "Como pontua"; ao lado do
-// cartão compacto das regras no PC e embaixo dele no celular, sem rolar para o lado.
+// servidor ver a atividade (quem limita sai na hora e o 4º sobe); sem insígnia ao lado do nome em nenhuma tela (pódio,
+// lista de membros, cartão e perfil completo); sem a linha "Como pontua"; bloco da Boas-vindas acima das regras, sem rolar
+// para o lado.
 // Uso: node scripts/podio-test.mjs   (capturas em .testshots/podio; BROWSER=caminho do Chrome/Edge)
 // tempo-ci: 40
 import puppeteer from 'puppeteer-core';
@@ -59,37 +59,25 @@ try {
     const pl = [...document.querySelectorAll('.onb-podium .pod-pl')], x = (q) => document.querySelector(q)?.getBoundingClientRect();
     return { n: pl.length, medals: pl.map(li => li.querySelector('.pmedal')?.className), names: pl.map(li => li.querySelector('.pod-nm')?.textContent),
       mid: x('.pod-pl.p2').left < x('.pod-pl.p1').left && x('.pod-pl.p1').left < x('.pod-pl.p3').left, taller: x('.pod-pl.p1 .pod-step').height > x('.pod-pl.p2 .pod-step').height,
-      how: !!document.querySelector('.onb-podium .pod-how'), inTop: !!document.querySelector('.onb-main > .onb-toprow .onb-podium-slot .onb-podium'), fullW: Math.abs(x('.onb-podium').width - x('.onb-main').width) <= 2, sub: !!document.querySelector('.onb-podium .onb-sech small'),
+      how: !!document.querySelector('.onb-podium .pod-how'), inTop: !!document.querySelector('.wb-grid > .wb-block[data-type="podium"] .onb-podium'), fullW: Math.abs(x('.onb-podium').width - x('.wb-block[data-type="podium"]').width) <= 2, sub: !!document.querySelector('.onb-podium .onb-sech small'),
       ariaFirst: document.querySelector('.onb-podium .pod-list > li')?.className };
   });
-  ok(card.n === 3 && card.names.join() === 'ana,beto,caio' && card.medals.every(m => !m) && card.fullW && !card.sub, 'Boas-vindas: pódio com ana, beto e caio na largura toda, sem as insígnias e sem o subtítulo', card);
+  ok(card.n === 3 && card.names.join() === 'ana,beto,caio' && card.medals.every(m => !m) && card.fullW && !card.sub, 'Boas-vindas: pódio com ana, beto e caio na largura toda do bloco, sem as insígnias e sem o subtítulo', card);
   ok(card.mid && card.taller && /p1/.test(card.ariaFirst), '1º no meio e mais alto; a lista segue 1, 2, 3 para o leitor de tela', card);
   ok(!card.how, 'sem a linha "Como pontua" (tirada a pedido do usuário)', card);
-  ok(card.inTop, 'o pódio fica no topo da página');
-  // lista de membros: insígnia ao lado do nome, sem mudar a cor do nome
+  ok(card.inTop, 'o pódio é um bloco da página (embaixo da capa)');
+  // sem insígnia em nenhuma tela (pedido do usuário): lista de membros, cartão de perfil e perfil completo
   await P.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(900); // a lista de membros fica ao lado dos canais
-  await P.waitForSelector(`#members .mem[data-uid="${U.ana.id}"] .pmedal`, { timeout: 6000 }).catch(() => null);
-  const ml = await P.evaluate((ids) => {
-    const row = (id) => document.querySelector(`#members .mem[data-uid="${id}"]`), col = (id) => getComputedStyle(row(id).querySelector('.mnn')).color;
-    return { ana: row(ids.ana)?.querySelector('.pmedal')?.className, beto: row(ids.beto)?.querySelector('.pmedal')?.className, caio: row(ids.caio)?.querySelector('.pmedal')?.className,
-      duda: !!row(ids.duda)?.querySelector('.pmedal'), sameColor: col(ids.ana) === col(ids.duda) && col(ids.beto) === col(ids.duda) };
-  }, { ana: U.ana.id, beto: U.beto.id, caio: U.caio.id, duda: U.duda.id, enzo: U.enzo.id });
-  ok(ml.ana === 'pmedal p1' && ml.beto === 'pmedal p2' && ml.caio === 'pmedal p3' && !ml.duda, 'lista de membros: insígnia ao lado do nome dos 3', ml);
-  ok(ml.sameColor, 'a cor do nome não muda (igual à de quem não está no pódio)', ml);
-  // cartão de perfil (clicar na pessoa da lista) e perfil completo
+  await P.waitForSelector(`#members .mem[data-uid="${U.ana.id}"]`, { timeout: 6000 }).catch(() => null);
+  const ml = await P.evaluate((ids) => ({ rows: ids.every(id => !!document.querySelector(`#members .mem[data-uid="${id}"]`)), medals: document.querySelectorAll('#members .pmedal').length }), [U.ana.id, U.beto.id, U.caio.id]);
+  ok(ml.rows && ml.medals === 0, 'lista de membros: ana, beto e caio (o pódio) sem insígnia ao lado do nome', ml);
   await P.evaluate((id) => document.querySelector(`#members .mem[data-uid="${id}"]`).click(), U.ana.id); await sleep(800);
-  ok(await P.evaluate(() => document.querySelector('.popout h3 .pmedal.p1') !== null), 'cartão de perfil: insígnia de ouro ao lado do nome');
+  ok(await P.evaluate(() => !!document.querySelector('.popout h3') && !document.querySelector('.popout .pmedal')), 'cartão de perfil (1º lugar): sem insígnia');
   await P.screenshot({ path: `${SH}/01-pc.png` });
   await P.keyboard.press('Escape'); await sleep(300);
   await P.evaluate(async (id, gid) => { const m = await window.__lc.import('usermenu.js'); await m.openUserProfile(id, gid); }, U.beto.id, g.id); await sleep(800);
-  ok(await P.evaluate(() => document.querySelector('.upbd h2 .pmedal.p2') !== null), 'perfil completo: insígnia de prata ao lado do nome');
+  ok(await P.evaluate(() => !!document.querySelector('.upbd h2') && !document.querySelector('.upbd .pmedal')), 'perfil completo (2º lugar): sem insígnia');
   await P.evaluate(() => document.querySelector('.upbd')?.remove());
-  // outro servidor: a mesma pessoa sem insígnia
-  await P.evaluate((gid) => window.__lc.go(gid), g2.id); await sleep(900);
-  ok(await P.evaluate((id) => !!document.querySelector(`#members .mem[data-uid="${id}"]`) && !document.querySelector(`#members .mem[data-uid="${id}"] .pmedal`), U.ana.id), 'em outro servidor: sem insígnia');
-  await P.evaluate((id) => document.querySelector(`#members .mem[data-uid="${id}"]`).click(), U.ana.id); await sleep(800);
-  ok(await P.evaluate(() => !!document.querySelector('.popout h3') && !document.querySelector('.popout h3 .pmedal')), 'cartão de perfil aberto em outro servidor: sem insígnia');
-  await P.keyboard.press('Escape'); await sleep(200);
 
   // atividade sempre ligada: a privacidade da presença vale só para o status online. caio mostra o status só para amigos
   // e beto esconde o status do enzo → os dois continuam no pódio
@@ -104,7 +92,7 @@ try {
   ok(hd.status === 410 && (await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'esconder um jogo não existe mais (410): o caio segue no pódio', hd.status);
   // servidor sem pódio (menos de 3 pessoas): o bloco some (sem espaço vazio)
   await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g2.id); await P.waitForSelector('.onb-hub', { timeout: 6000 }); await sleep(1200);
-  ok(await P.evaluate(() => !document.querySelector('.onb-podium') && !document.querySelector('.onb-toprow')), 'sem pódio: o bloco some (sem espaço vazio)');
+  ok(await P.evaluate(() => !document.querySelector('.onb-podium') && !document.querySelector('.wb-block[data-type="podium"]')), 'sem pódio: o bloco some (sem espaço vazio)');
 
   // com as regras aceitas: o pódio no topo e o cartão compacto das regras abaixo da apresentação (PC e celular)
   await call(U.ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, rules: ['Respeite todo mundo'], require_rules: true });

@@ -94,6 +94,12 @@ export function pageImage(html) {
   return { img, title: decodeAttr(title || '') };
 }
 const IMG_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' };
+// /files/<arquivo>/<nome> enviado -> o tipo de imagem pelos primeiros bytes do arquivo ('image/png', …) ou null (não é imagem,
+// não existe). Usado para ícone e banner do servidor (routes/guilds.js) e as imagens da Boas-vindas (onboarding.js)
+export function fileImageType(uploadDir, url) {
+  const f = path.basename(String(url || '').split('/')[2] || ''); if (!f) return null;
+  let fd; try { fd = fs.openSync(path.join(uploadDir, f), 'r'); const buf = Buffer.alloc(16); fs.readSync(fd, buf, 0, 16, 0); return sniff(buf); } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
 export const sniff = (b) => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : b.slice(0, 3).toString() === 'GIF' ? 'image/gif' : b.slice(4, 12).toString().startsWith('ftypavi') ? 'image/avif' : null;
 
 // link (página ou imagem) -> { url: '/files/<arquivo>/capa.jpg', title, source }
