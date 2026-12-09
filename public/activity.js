@@ -4,7 +4,7 @@
 import { openNight, nightDay } from './nights.js';
 import { canCallInvite, sendCallInvite, pendingInvites, acceptInvite, declineInvite } from './callinvite.js';
 import { h, icon, avatar, skeleton, thumbUrl } from './util.js';
-import { knownGame } from './gamecatalog.js';
+import { knownGame, igdbImg, twitchCover } from './gamecatalog.js';
 import { chName } from './chnames.js';
 import { styleName } from './themes.js';
 import { S, api, tryApi, toast, notify, confirmBox, guild, channelById, modal, savePrefs, menu } from './state.js';
@@ -262,16 +262,21 @@ export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
 // biblioteca da Steam, em pé; sem ela, o ícone do jogo), o nome e quantas pessoas jogaram; atrás, a capa do 1º jogo
 // esmaecida. Embaixo, o convite "Compartilhar atividade" (só para quem não aparece na lista) e o resumo dos 7 dias com
 // até 3 rostos e "+N". Contagens e rostos já vêm do servidor só com quem deixa todo mundo do servidor ver a atividade.
-const coverSrc = (x) => { const sid = steamIdOf(x) || knownGame(x.game)?.steam;
-  return (sid ? steamArt(sid) : steamArtByTitle(gameTitle(x))).then(a => a?.cover || a?.image || null, () => null); };
+// Capas em ordem de preferência: a da biblioteca da Steam > a do catálogo (IGDB e, de reserva, Twitch: jogos fora da Steam) >
+// a imagem deitada da loja da Steam. Jogo do catálogo sem Steam não busca pelo nome na Steam (achava outro jogo ou nada).
+const coverSrcs = (x) => { const kg = knownGame(x.game), sid = steamIdOf(x) || kg?.steam, cat = [igdbImg(kg?.igdb?.cover), twitchCover(kg?.twitch)].filter(Boolean);
+  if (!sid && cat.length) return Promise.resolve(cat);
+  return (sid ? steamArt(sid) : steamArtByTitle(gameTitle(x))).then(a => [a?.cover, ...cat, a?.image].filter(Boolean), () => cat); };
+// <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
+const chainImg = (srcs, attrs, onFail) => { let i = 0; const img = h('img', { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function popularGamesCard(r, { onShare } = {}) {
   const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] }, me = r?.me;
   const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
-  if (list[0]) coverSrc(list[0]).then(src => { if (src) amb.replaceChildren(h('img', { src, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', onerror: () => amb.replaceChildren() })); });
+  if (list[0]) coverSrcs(list[0]).then(s => { if (s.length) amb.replaceChildren(chainImg(s, { alt: '', decoding: 'async', referrerPolicy: 'no-referrer' }, () => amb.replaceChildren())); });
   const card = (x) => {
     const cv = h('span.pg-cover', gameIcon(x, 32)), n = pl(x.members, 'pessoa jogou', 'pessoas jogaram');
-    coverSrc(x).then(src => { if (src) cv.replaceChildren(h('img', { src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onerror: () => cv.replaceChildren(gameIcon(x, 32)) })); });
+    coverSrcs(x).then(s => { if (s.length) cv.replaceChildren(chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer' }, () => cv.replaceChildren(gameIcon(x, 32)))); });
     return h('div.pg-card', { role: 'listitem' }, h('button.pg-game', { type: 'button', title: `${gameTitle(x)} — ${n} nos últimos 30 dias`, 'aria-label': `${gameTitle(x)}, ${n}. Ver o jogo`, onclick: openGame(x) },
       cv, h('span.pg-name', titleEl(x, 'span')), h('span.pg-n', icon('user', 12), String(x.members))));
   };
