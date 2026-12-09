@@ -258,6 +258,36 @@ export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
   return h('div.gg', { role: 'list', 'aria-label': 'Jogos que a galera mais joga' }, ...head.map(btn), more, extra);
 }
 
+// "Jogos populares" da página Boas-vindas (GET /api/guilds/:id/popular-games): grade de 4 colunas com a capa (a da
+// biblioteca da Steam, em pé; sem ela, o ícone do jogo), o nome e quantas pessoas jogaram; atrás, a capa do 1º jogo
+// esmaecida. Embaixo, o convite "Compartilhar atividade" (só para quem não aparece na lista) e o resumo dos 7 dias com
+// até 3 rostos e "+N". Contagens e rostos já vêm do servidor só com quem deixa todo mundo do servidor ver a atividade.
+const coverSrc = (x) => { const sid = steamIdOf(x) || knownGame(x.game)?.steam;
+  return (sid ? steamArt(sid) : steamArtByTitle(gameTitle(x))).then(a => a?.cover || a?.image || null, () => null); };
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export function popularGamesCard(r, { onShare } = {}) {
+  const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] }, me = r?.me;
+  const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
+  if (list[0]) coverSrc(list[0]).then(src => { if (src) amb.replaceChildren(h('img', { src, alt: '', decoding: 'async', referrerPolicy: 'no-referrer', onerror: () => amb.replaceChildren() })); });
+  const card = (x) => {
+    const cv = h('span.pg-cover', gameIcon(x, 32)), n = pl(x.members, 'pessoa jogou', 'pessoas jogaram');
+    coverSrc(x).then(src => { if (src) cv.replaceChildren(h('img', { src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onerror: () => cv.replaceChildren(gameIcon(x, 32)) })); });
+    return h('div.pg-card', { role: 'listitem' }, h('button.pg-game', { type: 'button', title: `${gameTitle(x)} — ${n} nos últimos 30 dias`, 'aria-label': `${gameTitle(x)}, ${n}. Ver o jogo`, onclick: openGame(x) },
+      cv, h('span.pg-name', titleEl(x, 'span')), h('span.pg-n', icon('user', 12), String(x.members))));
+  };
+  const grid = list.length ? h('div.pg-grid', { role: 'list', 'aria-label': 'Jogos populares' }, list.map(card))
+    : h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias.');
+  const up = me && !me.shares && h('div.pg-upsell',
+    h('span.pg-up-t', h('b', 'Compartilhar minha atividade'), h('small', me.why === 'privacy' ? 'Sua privacidade esconde o que você joga de alguém daqui. Deixe todo mundo ver para os seus jogos entrarem na lista.' : 'Ligue o compartilhamento da atividade para os jogos que você joga entrarem na lista.')),
+    h('button.btn.sm.grey', { type: 'button', 'data-k': 'share', onclick: () => onShare?.(me.why) }, 'Compartilhar atividade'));
+  const more = wk.members - (wk.users || []).length;
+  const foot = wk.members > 0 && h('div.pg-foot',
+    h('span.pg-sum', h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias'),
+    h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
+  return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
+    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), grid, up, foot);
+}
+
 // "Jogam aqui" no topo da lista de membros. Normal: só os ícones dos jogos, um ao lado do outro, com setinhas para andar
 // para os lados; clicar no meio (fora de um ícone) abre a lista completa (um jogo por linha, com quantos jogaram e quantos
 // jogam agora), que fecha pelo título. Lembra o modo aberto (lc_gg_open)

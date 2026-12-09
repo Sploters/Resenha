@@ -69,6 +69,37 @@ try {
   await p.evaluate(() => document.querySelector('#members .ggp-head').click()); await new Promise(r => setTimeout(r, 300));
   ok(!(await p.$('#members .ggp-row')) && !!(await p.$('#members .ggp-head.col')) && !!(await p.$('#members .ggp-ic')), 'o título volta para a faixa de ícones');
   fs.mkdirSync('.testshots', { recursive: true }); await p.screenshot({ path: '.testshots/guild-games-members.png' });
+
+  // ---- "Jogos populares" da Boas-vindas: a duda passa a mostrar a atividade só para amigos → não conta nem aparece ----
+  ok((await call(U.duda.tok, 'PUT', '/me/settings', { privacy: { presence: { mode: 'friends' } } })).status !== 400, 'duda: atividade só para amigos');
+  const pop = await call(U.beto.tok, 'GET', `/guilds/${g.id}/popular-games`), pby = (t) => pop.games?.find(x => x.game.title === t);
+  ok(pop.games?.[0]?.game.title === 'Marvel Rivals' && pby('Marvel Rivals').members === 3, 'jogos populares: Marvel Rivals com 3 pessoas (a duda não conta)', pop.games?.map(x => [x.game.title, x.members]));
+  ok(pop.week?.members === 6 && pop.week.games === 3 && pop.week.users.length === 3 && !pop.week.users.includes(U.duda.id), 'resumo: 6 membros jogaram 3 jogos nos últimos 7 dias, 3 rostos, sem a duda', pop.week);
+  ok(!JSON.stringify(pop).includes(U.duda.id) && pop.me?.shares === true, 'o id da duda não vai na resposta; o beto (com partidas) não recebe o convite', pop.me);
+  const popD = await call(U.duda.tok, 'GET', `/guilds/${g.id}/popular-games`);
+  ok(popD.me?.shares === false && popD.me.why === 'privacy', 'a duda recebe o convite (motivo: privacidade)', popD.me);
+  ok((await call(U.hugo.tok, 'GET', `/guilds/${g.id}/popular-games`)).status === 403, 'quem não é membro não consulta os jogos populares');
+  const pgState = (X) => X.evaluate(() => {
+    const grid = document.querySelector('.pg .pg-grid'), body = document.querySelector('#onbview .cbody');
+    return { cards: document.querySelectorAll('.pg .pg-card').length, cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0,
+      first: document.querySelector('.pg .pg-card .pg-name')?.textContent || '', n: document.querySelector('.pg .pg-card .pg-n')?.textContent || '',
+      head: document.querySelector('.pg .pg-head')?.textContent || '', icon: !!document.querySelector('.pg .pg-head .pg-ic svg'), amb: !!document.querySelector('.pg .pg-amb'),
+      sum: document.querySelector('.pg .pg-sum')?.textContent || '', faces: document.querySelectorAll('.pg .pg-face').length, more: document.querySelector('.pg .pg-more')?.textContent || '',
+      up: !!document.querySelector('.pg .pg-upsell [data-k="share"]'), wide: body ? body.scrollWidth <= body.clientWidth + 1 : false };
+  });
+  await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
+  let ps = await pgState(p);
+  ok(ps.cards === 4 && ps.cols === 4 && /Marvel Rivals/.test(ps.first) && ps.n === '3', 'Boas-vindas: grade de 4 colunas; capa, nome e 3 pessoas no 1º jogo', ps);
+  ok(/Jogos populares/.test(ps.head) && ps.icon && ps.amb, 'cabeçalho com o controle e o título; arte de fundo', ps);
+  ok(/^6 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+3', 'resumo com 3 rostos e "+3"', ps);
+  ok(!ps.up, 'quem compartilha não vê o convite');
+  await p.screenshot({ path: '.testshots/guild-games-boas-vindas.png' });
+  const pd = await ctx.newPage(); await pd.setViewport({ width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+  await pd.goto(BASE); await pd.evaluate((t) => localStorage.lc_token = t, U.duda.tok); await pd.reload(); await pd.waitForSelector('#rail .rail-wrap, #app', { timeout: 8000 }).catch(() => null);
+  await pd.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await pd.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
+  ps = await pgState(pd);
+  ok(ps.up && ps.cols === 4 && ps.wide, 'celular (duda, só para amigos): convite "Compartilhar atividade", 4 colunas, sem rolar para o lado', ps);
+  await pd.evaluate(() => document.querySelector('.pg')?.scrollIntoView()); await pd.screenshot({ path: '.testshots/guild-games-boas-vindas-celular.png' }); await pd.close(); await p.bringToFront(); // a aba de trás não tira print
   const dm = await call(U.beto.tok, 'POST', '/dms', { user_id: U.hugo.id });
   await call(U.beto.tok, 'POST', `/channels/${dm.id}/messages`, { content: `${BASE}/invite/${code}` });
   await p.evaluate((cid) => window.__lc.go('@me', cid), dm.id);

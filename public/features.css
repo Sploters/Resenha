@@ -2560,7 +2560,33 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-facts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--text); }
 .onb-facts li { display: flex; align-items: center; gap: 8px; } .onb-facts li .icon { fill: var(--text-muted); flex: none; } .onb-facts b { color: var(--header); font-weight: 650; }
 .onb-facts .onb-on { margin: 0 4px; flex: none; }
-.onb-fire { margin: 10px 0 0; font-size: 13px; color: var(--text); }
+/* "Jogos populares" (activity.js → popularGamesCard): capa do 1º jogo esmaecida atrás, grade de 4 colunas, convite e resumo */
+.pg { position: relative; overflow: hidden; }
+.pg > :not(.pg-amb) { position: relative; z-index: 1; }
+.pg-amb { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.pg-amb img { width: 100%; height: 100%; object-fit: cover; filter: blur(28px) saturate(1.3); opacity: .22; transform: scale(1.25); }
+.pg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.pg-head h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--header); }
+.pg-ic { display: grid; place-items: center; } .pg-ic .icon { fill: var(--text-muted); }
+.pg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; }
+.pg-game { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.pg-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text-muted) 14%, transparent); transition: transform .15s; }
+.pg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pg-game:hover .pg-cover { transform: translateY(-2px); }
+.pg-game:focus-visible { outline: none; } .pg-game:focus-visible .pg-cover { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pg-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-name > * { overflow: hidden; text-overflow: ellipsis; }
+.pg-n { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); } .pg-n .icon { fill: var(--text-muted); }
+.pg-upsell { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--brand) 12%, var(--bg-sec)); }
+.pg-up-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pg-up-t b { font-size: 13px; font-weight: 600; } .pg-up-t small { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
+.pg-upsell .btn { flex: none; }
+.pg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text-muted); }
+.pg-sum { min-width: 0; } .pg-sum b { color: var(--text); font-weight: 600; }
+.pg-faces { display: flex; align-items: center; flex: none; }
+.pg-face { display: grid; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-sec); } .pg-face + .pg-face { margin-left: -6px; }
+.pg-more { margin-left: 6px; font-size: 11px; font-weight: 600; color: var(--text-muted); }
+@media (max-width: 380px) { .pg-upsell { flex-direction: column; align-items: stretch; } }
 .onb-side .gg { flex-wrap: wrap; }
 .onb-side .onb-muted { margin: 0 0 10px; }
 .onb-res-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 14%, transparent); } .onb-res-ic .icon { fill: var(--brand); }

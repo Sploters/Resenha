@@ -63,7 +63,7 @@ try {
   ok(/Turma/.test(s1.hero) && /Entra quem tem o convite/.test(s1.hero), 'capa: nome e quem pode entrar', s1.hero);
   ok(s1.invite, 'capa: "Convidar" para quem pode convidar');
   ok(/2\s*membros/.test(s1.facts) && /online/.test(s1.facts) && /Desde [a-zç]+ de 20\d\d/.test(s1.facts), 'coluna: online, membros e "Desde mês de ano"', s1.facts);
-  ok(/Mostrar o que eu jogo/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias) e convida a mostrar o que joga', s1.games);
+  ok(/Compartilhar atividade/.test(s1.games) && /2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias/.test(s1.games), 'servidor sem jogos: explica a regra (2 pessoas, 20 min, 30 dias) e convida a compartilhar a atividade', s1.games);
   ok(s1.res === 0, 'sem a seção "Recursos" (tirada a pedido do usuário; os cartões salvos ficam guardados)', s1.res);
   ok(s1.home, 'ícone de casa no topo de Boas-vindas');
   ok(!s1.rules && !s1.foot && !s1.opts, 'central desligada: sem regras, aceite nem perguntas', s1);
