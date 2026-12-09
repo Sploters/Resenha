@@ -454,7 +454,7 @@ export function onEvent(t, d) {
     case 'DM_CREATE': { S.dms.set(d.id, d); d.recipients.forEach(mergeUser); renderSide(); renderRail(); break; }
     case 'MEMBER_ADD': { const g = guild(d.guild_id); if (g) { g.members.set(d.member.user_id, d.member); mergeUser(d.user); renderMembers(); } break; }
     case 'MEMBER_REMOVE': { const g = guild(d.guild_id); if (g) { g.members.delete(d.user_id); renderMembers(); } break; }
-    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) renderSoftmute(); } break; }
+    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) { renderSoftmute(); if ((g.everyone_perms ?? 63) !== 63) renderMain(); /* servidor privado: ganhar/perder cargo muda o que posso no canal (QA, #135) */ } } break; }
     case 'ROLE_MEMBERS_ADD': { // "Deixar servidor privado": o cargo Membro para todos de uma vez (server/routes/guilds.js)
       const g = guild(d.guild_id); if (!g) break;
       for (const uid of d.user_ids || []) { const m = g.members.get(uid); if (m && !m.roles.includes(d.role_id)) m.roles.push(d.role_id); }

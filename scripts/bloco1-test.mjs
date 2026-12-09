@@ -84,7 +84,11 @@ try {
   ok((await api(dan.tok, 'GET', `/channels/${geral}/messages`)).length > 0, 'sem cargo: continua lendo');
   await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${dan.id}`, { roles: [pv.role_id] });
   ok(await say(dan, geral) === 200, 'ganhou Membro: escreve');
+  ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 1 }) === 200, 'moderação reduz o Membro a só escrever');
   const pv2 = await api(dono.tok, 'POST', `/guilds/${g.id}/private`);
+  ok(dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 1, 'rodar de novo (já privado) não devolve tudo ao Membro', dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0]);
+  await raw(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 63 });
+  ok(await st(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 'tudo' }) === 400 && await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 'x' }) === 400 && dbq('SELECT everyone_perms e FROM guilds WHERE id=?', g.id)[0].e === 0 && dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 63, 'permissões em texto são recusadas (não viram 0)');
   ok(pv2.role_id === pv.role_id && dbq("SELECT COUNT(*) n FROM roles WHERE guild_id=? AND name='Membro'", g.id)[0].n === 1, 'rodar de novo usa o mesmo Membro (não duplica)', pv2);
   // desfazer e "Limpar permissões do cargo" (@everyone)
   const eva = await reg('eva'); await join(eva);
