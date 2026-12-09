@@ -1,6 +1,7 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
 import { recoveryCard } from './recovery.js';
+import { INV_DEFAULT, invPickers, invDesc, invGone } from './invopts.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
 import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
@@ -131,8 +132,8 @@ const USER_GROUPS = [
   ['Ajuda', [['news', 'Novidades', 'novidades atualização changelog o que mudou versão'], ['fromdiscord', 'Vindo do Discord?', 'discord migrar migração importar onde fica equivalente nitro'], ['report', 'Relatar um problema', 'bug erro problema relatório suporte ajuda travou log diagnóstico']]],
 ];
 const NAV_ICONS = { onboarding: 'home', users: 'users', signup: 'invite', servers: 'grid', uxstats: 'sliders', health: 'bolt', storage: 'file', account: 'user', profile: 'sparkle', privacy: 'shield', connections: 'link', appearance: 'palette', accessibility: 'eye', lite: 'bolt', voice: 'mic', stream: 'screen', clips: 'clip', sounds: 'vol', soundboard: 'soundboard', notifications: 'bell', keys: 'keyboard', extras: 'star', advanced: 'sliders', news: 'news', fromdiscord: 'compass', report: 'warn', app: 'layout',
-  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite' };
-const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
+  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite', access: 'lock' };
+const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link validade expira usos limite'], ['access', 'Acesso', 'entrar como entram só por convite modo'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
 
 const SETTINGS_KINDS = ['account', 'profile', 'privacy', 'connections', 'appearance', 'accessibility', 'voice', 'stream', 'clips', 'sounds', 'soundboard', 'notifications', 'keys', 'extras', 'advanced', 'app', 'lite', 'news', 'fromdiscord', 'report', 'storage', 'uxstats', 'health', 'users', 'signup', 'servers'];
 // Celular (até 640 px): a lista de seções ocupa a tela toda; tocar numa abre a seção na tela toda, com ‹ e o nome no
@@ -172,7 +173,7 @@ export function openSettings(kind, ctx) {
     servers: () => { const box = h('div', h('h2', 'Servidores'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminServersPage())); return box; }, // todos os servidores (server/admin.js)
     signup: () => { const box = h('div', h('h2', 'Convites de cadastro'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminSignupPage())); return box; }, // cadastro por convite (server/signup.js)
     users: () => { const box = h('div', h('h2', 'Usuários'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminUsersPage())); return box; }, // gerenciamento de contas (server/admin.js)
-    overview: () => overviewPage(gid), channels: () => channelsPage(gid), roles: () => rolesPage(gid), emojis: () => emojisPage(gid), sounds_srv: () => serverSoundsPage(gid), members: () => membersPage(gid), bans: () => bansPage(gid), reputation: () => repPage(gid), audit: () => auditPage(gid), invites: () => invitesPage(gid), onboarding: () => onboardingPage(gid),
+    overview: () => overviewPage(gid), channels: () => channelsPage(gid), roles: () => rolesPage(gid), emojis: () => emojisPage(gid), sounds_srv: () => serverSoundsPage(gid), members: () => membersPage(gid), bans: () => bansPage(gid), reputation: () => repPage(gid), audit: () => auditPage(gid), invites: () => invitesPage(gid), access: () => accessPage(gid), onboarding: () => onboardingPage(gid),
   };
   const sKey = (k) => (isServer && k === 'sounds' ? 'sounds_srv' : k);
   let current;
@@ -211,7 +212,7 @@ export function openSettings(kind, ctx) {
   };
   root.append(nav, content, h('button.close', { onclick: close, title: 'Fechar (Esc)' }, icon('x', 20), h('small', 'ESC')));
   document.getElementById('layer').append(root); document.addEventListener('keydown', esc);
-  const first = isServer ? (['storage', 'onboarding'].includes(ctx?.page) ? ctx.page : 'overview') : (SETTINGS_KINDS.includes(kind) ? kind : 'account');
+  const first = isServer ? (['storage', 'onboarding', 'invites', 'access'].includes(ctx?.page) ? ctx.page : 'overview') : (SETTINGS_KINDS.includes(kind) ? kind : 'account');
   current = first; drawNav(); show(first, true);
   root._close = close;
   const unBack = backCloses(() => close('back')); whenGone(root, () => { const b = secBack; secBack = null; b?.(); unBack(); }); // voltar do navegador/celular fecha as configurações
@@ -1329,7 +1330,7 @@ function serverSoundsPage(gid) {
 function invitesPage(gid) {
   const box = h('div'), draw = async () => {
     const list = await tryApi('GET', `/guilds/${gid}/invites`) || [];
-    box.replaceChildren(...list.map(i => h('div.frow', { style: { cursor: 'default' } }, h('div.fn', h('b', `${publicOrigin()}/invite/${i.code}`), h('small', `${i.uses} uso(s) • por ${nameOf(i.creator_id, gid)}`)),
+    box.replaceChildren(...list.map(i => h('div.frow' + (invGone(i) ? '.inv-gone' : ''), { style: { cursor: 'default' } }, h('div.fn', h('b', `${publicOrigin()}/invite/${i.code}`), h('small', `${invDesc(i)} • por ${nameOf(i.creator_id, gid)}`)),
       h('button.btn.grey', { onclick: () => { navigator.clipboard?.writeText(`${publicOrigin()}/invite/${i.code}`); toast('Copiado!'); } }, 'Copiar'), h('button.btn.red', { onclick: async () => { await tryApi('DELETE', `/invites/${i.code}`); draw(); } }, 'Revogar'))));
     if (!list.length) box.append(note('Nenhum convite ativo.'));
   };
@@ -1339,7 +1340,20 @@ function invitesPage(gid) {
     toggle(g?.invite_all !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { invite_all: v })) { if (g) g.invite_all = v ? 1 : 0; toast(v ? 'Qualquer membro pode convidar' : 'Só quem tem "Criar convite" pode convidar'); } })));
   const reqs = card(row('Amigos dos membros podem pedir para entrar', 'Ligado (o padrão), este servidor aparece para os amigos dos membros em "Entrar com um convite", com o botão "Pedir para entrar". O pedido chega para um amigo que pode convidar, que aceita ou recusa. Desligado, o servidor não aparece.',
     toggle(g?.join_requests !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { join_requests: v })) { if (g) g.join_requests = v ? 1 : 0; toast(v ? 'Amigos dos membros podem pedir para entrar' : 'O servidor não aparece mais para pedidos'); } })));
-  return h('div', h('h2', 'Convites'), who, reqs, h('button.btn', { style: { marginBottom: '16px' }, onclick: async () => { await tryApi('POST', `/guilds/${gid}/invites`, { new: true }); draw(); } }, 'Criar convite'), box);
+  // convite novo com validade e limite de usos (o padrão: 7 dias, sem limite; invopts.js)
+  const st = { ...INV_DEFAULT };
+  const create = card(invPickers(st), h('button.btn', { 'data-k': 'create-invite', style: { marginTop: '12px' }, onclick: async () => { if (await tryApi('POST', `/guilds/${gid}/invites`, { new: true, ...st })) { toast('Convite criado'); draw(); } } }, 'Criar convite'));
+  return h('div', h('h2', 'Convites'), who, reqs, create, box);
+}
+// como as pessoas entram (guilds.access_mode, server/routes/guilds.js). Nesta fase só "Só por convite" (o padrão)
+function accessPage(gid) {
+  const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD), mode = g?.access_mode || 'invite';
+  const opt = (k, title, desc) => h('label.acc-opt' + (mode === k ? '.on' : ''), h('input', { type: 'radio', name: 'acc-mode', value: k, checked: mode === k, disabled: !canEdit,
+    onchange: async () => { if (await tryApi('PATCH', `/guilds/${gid}`, { access_mode: k })) { if (g) g.access_mode = k; toast('Acesso salvo'); } } }), h('span', h('b', title), h('small', desc)));
+  return h('div', h('h2', 'Acesso'), card(hint('Como as pessoas entram neste servidor.'),
+    h('div.acc-opts', { role: 'radiogroup', 'aria-label': 'Como as pessoas entram' },
+      opt('invite', 'Só por convite', 'Entra quem recebe um link de convite. Cada convite pode ter validade e limite de usos (em Convites).'))),
+  !canEdit && note('Só o dono e quem tem "Gerenciar servidor" mudam o acesso.'));
 }
 const lockedSwitch = (on, title = 'Igual ou acima do seu cargo mais alto') => h('div.switch' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': String(!!on), 'aria-disabled': 'true', title, style: { opacity: '.45', cursor: 'not-allowed' } });
 function rolesPage(gid) {

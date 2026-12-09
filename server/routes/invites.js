@@ -13,16 +13,29 @@ export function mountInvites(app, d) {
   // para uma sala de voz do servidor (o convite para a chamada também o põe no servidor).
   const canInvite = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid)
     && (can(gid, uid, P.CREATE_INVITE) || get('SELECT invite_all FROM guilds WHERE id=?', gid)?.invite_all !== 0);
+  // Validade e limite de usos, escolhidos ao criar (max_age em segundos, 0 = não expira; max_uses 0 = sem limite). O padrão é
+  // 7 dias sem limite; convites criados antes ficam sem validade e sem limite. Vencido ou esgotado, ninguém novo entra por ele
+  const AGES = [1800, 3600, 21600, 43200, 86400, 604800, 0], USES = [0, 1, 5, 10, 25, 50, 100], DEF_AGE = 604800;
+  const goneWhy = (i, now = Date.now()) => (i.expires_at && i.expires_at <= now ? 'expired' : i.max_uses > 0 && i.uses >= i.max_uses ? 'used' : null);
+  const GONE = { expired: 'Este convite expirou. Peça um novo a quem convidou você.', used: 'Este convite já foi usado o número máximo de vezes. Peça um novo a quem convidou você.' };
+  const invOut = (i) => ({ code: i.code, uses: i.uses || 0, max_uses: i.max_uses || 0, expires_at: i.expires_at || null });
   // Invites
   app.post('/api/guilds/:id/invites', auth, wrap((req, res) => {
     if (!canInvite(req.params.id, req.uid)) return bad(res, 'Sem permissão para criar convites neste servidor', 403);
-    // "Convidar pessoas" reaproveita o último convite que a pessoa criou neste servidor (como no Discord): abrir o
-    // convite várias vezes não enche o servidor de códigos. Código novo só pedindo ({ new: true }, em Configurações › Convites)
-    if (req.body?.new !== true) { const old = get('SELECT code FROM invites WHERE guild_id=? AND creator_id=? ORDER BY created_at DESC LIMIT 1', req.params.id, req.uid); if (old) return res.json({ code: old.code }); }
+    // "Convidar pessoas" reaproveita o último convite sem limite de usos que a pessoa criou neste servidor e que ainda vale
+    // (como no Discord): abrir o convite várias vezes não enche o servidor de códigos. Código novo só pedindo ({ new: true }:
+    // "Gerar novo link" no convite e "Criar convite" em Configurações › Convites)
+    if (req.body?.new !== true) {
+      const old = all('SELECT * FROM invites WHERE guild_id=? AND creator_id=? AND COALESCE(max_uses,0)=0 ORDER BY created_at DESC LIMIT 10', req.params.id, req.uid).find(i => !goneWhy(i));
+      if (old) return res.json(invOut(old));
+    }
     { const why = lim.invite(req.params.id); if (why) return bad(res, why, 409); }
-    const code = crypto.randomBytes(5).toString('base64url');
-    run('INSERT INTO invites(code,guild_id,creator_id,created_at) VALUES(?,?,?,?)', code, req.params.id, req.uid, Date.now());
-    res.json({ code });
+    const age = req.body?.max_age === undefined ? DEF_AGE : +req.body.max_age, uses = req.body?.max_uses === undefined ? 0 : +req.body.max_uses;
+    if (!AGES.includes(age)) return bad(res, 'Validade inválida');
+    if (!USES.includes(uses)) return bad(res, 'Limite de usos inválido');
+    const code = crypto.randomBytes(5).toString('base64url'), now = Date.now();
+    run('INSERT INTO invites(code,guild_id,creator_id,created_at,max_uses,expires_at) VALUES(?,?,?,?,?,?)', code, req.params.id, req.uid, now, uses, age ? now + age * 1000 : null);
+    res.json(invOut(get('SELECT * FROM invites WHERE code=?', code)));
   }));
   // limite de códigos que não existem, para ver (GET) e para entrar (POST) juntos: quem testa códigos ao acaso erra quase
   // todos; quem abre os convites do chat acerta. Sem login: 30 erros em 10 min por IP. Com login: 100 por pessoa e 100 por
@@ -46,6 +59,8 @@ export function mountInvites(app, d) {
     { const wait = tooMany(keys, now); if (wait) return limited(res, wait); }
     const i = get('SELECT i.*,g.name,g.icon,g.banner,g.accent FROM invites i JOIN guilds g ON g.id=i.guild_id WHERE code=?', req.params.code);
     if (!i) { miss(keys, now); return req.query.peek ? res.json({ gone: true }) : bad(res, 'Convite inválido ou expirado', 404); } // peek: cartão no chat (sem 404 no console)
+    // vencido ou esgotado: diz qual (quem já é membro continua vendo o cartão, com "Ir para o servidor")
+    { const why = goneWhy(i, now); if (why && !(me && isMember(i.guild_id, me))) return req.query.peek ? res.json({ gone: true, reason: why }) : bad(res, GONE[why], 410); }
     // online: conectados que não estão invisíveis (o cartão de convite mostra os dois números)
     const ms = all('SELECT u.id,u.status FROM members m JOIN users u ON u.id=m.user_id WHERE m.guild_id=?', i.guild_id);
     const online = ms.filter(u => conns.has(u.id) && u.status !== 'invisible').length;
@@ -61,17 +76,21 @@ export function mountInvites(app, d) {
     const i = get('SELECT * FROM invites WHERE code=?', req.params.code);
     if (!i) { miss(keys, now); return bad(res, 'Convite inválido ou expirado', 404); }
     if (get('SELECT 1 x FROM bans WHERE guild_id=? AND user_id=?', i.guild_id, req.uid)) return bad(res, 'Você foi banido deste servidor', 403);
-    if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', i.guild_id, req.uid)) {
+    if (!isMember(i.guild_id, req.uid)) {
+      { const why = goneWhy(i, now); if (why) return bad(res, GONE[why], 410); }
       { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
-      joinGuild(i.guild_id, req.uid);
-      run('UPDATE invites SET uses=uses+1 WHERE code=?', i.code);
+      // o uso é contado antes de entrar, numa instrução só que confere validade e limite: com várias pessoas entrando ao
+      // mesmo tempo, o último uso vai para uma só (as outras recebem "já foi usado")
+      const took = run('UPDATE invites SET uses=uses+1 WHERE code=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', i.code, Date.now()).changes;
+      if (!took) return bad(res, GONE[goneWhy(get('SELECT * FROM invites WHERE code=?', i.code) || i) || 'used'], 410);
+      try { joinGuild(i.guild_id, req.uid); } catch (e) { run('UPDATE invites SET uses=uses-1 WHERE code=? AND uses>0', i.code); throw e; }
     }
     res.json({ id: i.guild_id });
   }));
 
   app.get('/api/guilds/:id/invites', auth, wrap((req, res) => {
     if (!can(req.params.id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
-    res.json(all('SELECT code,creator_id,uses,created_at FROM invites WHERE guild_id=? ORDER BY created_at DESC', req.params.id));
+    res.json(all('SELECT code,creator_id,uses,max_uses,expires_at,created_at FROM invites WHERE guild_id=? ORDER BY created_at DESC', req.params.id));
   }));
   app.delete('/api/invites/:code', auth, wrap((req, res) => {
     const i = get('SELECT * FROM invites WHERE code=?', req.params.code);

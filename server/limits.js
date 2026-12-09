@@ -46,7 +46,7 @@ export function createLimits({ get }) {
       return null;
     },
     inCategory: (parent) => limitsInCategory(parent),
-    invite: (gid) => n('SELECT COUNT(*) n FROM invites WHERE guild_id=?', gid) >= LIMITS.invites ? `Limite de ${LIMITS.invites} convites por servidor. Apague convites antigos em Configurações do servidor › Convites.` : null,
+    invite: (gid) => n('SELECT COUNT(*) n FROM invites WHERE guild_id=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', gid, Date.now()) >= LIMITS.invites ? `Limite de ${LIMITS.invites} convites por servidor. Apague convites antigos em Configurações do servidor › Convites.` : null,
   };
   function limitsInCategory(parent) {
     return n('SELECT COUNT(*) n FROM channels WHERE parent_id=? AND type<>11', parent) >= LIMITS.perCategory ? `Limite de ${LIMITS.perCategory} canais por categoria` : null;
