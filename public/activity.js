@@ -177,18 +177,37 @@ export function gameModal(a) {
   const ext = (name, url) => h('a.btn.gm-steam', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('external', 16), name);
   const store = [...(kg?.links || []).map(l => ext(l.name, l.url)), sid && ext('Ver na Steam', `https://store.steampowered.com/app/${sid}/`)].filter(Boolean);
   const people = gamePeople(a);
+  // crédito ao IGDB quando a capa ou a arte desta janela veio de lá
+  const credit = h('p.gm-credit', { hidden: true }, 'Imagens: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
+  const fromIgdb = (e) => { if (isIgdb(e.currentTarget.currentSrc || e.currentTarget.src)) credit.hidden = false; };
   const body = h('div.gm', hero, h('div.gm-main',
     h('div.gm-head', titleEl(a, 'h2'), store.length > 0 && h('div.gm-links', store)),
     meta, critic, tags,
-    people.length ? [h('div.gm-cap', 'Amigos que jogaram'), h('div.gm-people', people)] : h('p.gm-none', 'Nenhum amigo jogou isto esta semana.')));
+    people.length ? [h('div.gm-cap', 'Amigos que jogaram'), h('div.gm-people', people)] : h('p.gm-none', 'Nenhum amigo jogou isto esta semana.'), credit));
   const m = modal('', null, body, [], { width: 'min(560px, 94vw)' });
   const md = m.el.querySelector('.modal'); md.classList.add('gamemodal'); md.querySelector('.mf')?.remove(); md.querySelector('.mh')?.remove();
   hero.append(h('button.inv-x.gm-x', { title: 'Fechar', onclick: m.close }, icon('x', 20)));
   criticScore(gameTitle(a)).then(c => { if (c && critic.isConnected) critic.replaceChildren(criticEl(c)); });
-  if (sid) steamArt(sid).then(x => {
+  // banner: arte deitada (Steam > IGDB pelo servidor ou pelo catálogo > imagem oficial do catálogo); ícone: a capa em pé
+  // (troca manual > Steam > IGDB > Twitch, coverSrcs). Sem capa nenhuma, fica o ícone (catálogo, Steam ou do programa)
+  const st = sid ? steamArt(sid).catch(() => null) : Promise.resolve(null);
+  Promise.all([st, artSrcs(a), coverSrcs(a)]).then(([x, arts, covers]) => {
+    if (!hero.isConnected && !m.el.isConnected) return;
+    const banner = [x?.image, ...arts, kg?.banner].filter((u, i, xs) => u && xs.indexOf(u) === i);
+    if (banner.length && banner[0] !== hero.querySelector('.gm-art')?.getAttribute('src')) {
+      hero.querySelector('.gm-art')?.remove();
+      hero.prepend(chainImg(banner, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
+      hero.classList.add('has-art');
+    }
+    const cv = covers.filter(u => u !== x?.image);
+    if (cv.length) {
+      const old = hero.querySelector('.gm-icon');
+      old.replaceWith(chainImg(cv, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-cover')?.replaceWith(old); hero.classList.remove('has-cover'); }, 'img.gm-icon.gm-cover'));
+      hero.classList.add('has-cover');
+    } else if (!kg?.icon && x?.icon) swapIcon(x.icon);
+  });
+  if (sid) st.then(x => {
     if (!x) return;
-    if (!kg?.icon && x.icon) swapIcon(x.icon);
-    if (x.image && !kg?.banner) { hero.prepend(h('img.gm-art', { src: x.image, alt: '', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() })); hero.classList.add('has-art'); }
     const rv = x.reviews; meta.replaceChildren(...[rv && h('span.gm-rev', icon('star', 14), `${rv.label} · ${rv.pct}%`), (x.free || x.price) && h('span', x.free ? 'Gratuito' : x.price)].filter(Boolean));
     tags.replaceChildren(...(x.tags || []).map(t => h('span.gm-tag', t)));
   });
@@ -315,7 +334,7 @@ function swapCover(x, after) {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.closest('.modal')?.querySelector('.mf .btn:last-child')?.click(); } });
 }
 // <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
-const chainImg = (srcs, attrs, onFail) => { let i = 0; const img = h('img', { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
+const chainImg = (srcs, attrs, onFail, tag = 'img') => { let i = 0; const img = h(tag, { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function popularGamesCard(r, { onShare } = {}) {
   const list = r?.games || [], wk = r?.week || { members: 0, games: 0, users: [] }, me = r?.me;
