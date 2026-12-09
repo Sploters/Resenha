@@ -378,6 +378,31 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
       .map(x => ({ platform: x.platform, game: x.game, players: x.players, week: x.week, playing: x.playing, hours: Math.round(x.hours * 10) / 10, score: x.score, hot: x.week >= 3 || x.playing >= 3 }));
   }
 
+  // "Jogos populares" da Boas-vindas: o mesmo critério e a mesma ordem da lista do servidor (guildScores), mas só com quem
+  // deixa todo mundo do servidor ver a atividade (open: privacidade da presença, como o pódio). Quem não deixa não conta em
+  // nada: nem nas pessoas de cada jogo, nem na nota, nem no resumo dos 7 dias, e o rosto nunca aparece. members: quantas
+  // pessoas jogaram (20 min ou mais nos 30 dias); week: "X pessoas jogaram Y jogos nos últimos 7 dias", com até 3 rostos.
+  // me: se quem pede entra na lista (para o convite "Compartilhar atividade"): deixa ver e tem conta vinculada compartilhando
+  // ou partida do PC nos 30 dias; why: o que falta ('privacy' ou 'none')
+  function popularGames(gid, { open = () => true, me = null, limit = 8, minPlayers = +process.env.GUILD_GAMES_MIN || 2, faces = 3 } = {}) {
+    const memo = new Map(), vis = (u) => { if (!memo.has(u)) memo.set(u, !!open(u)); return memo.get(u); };
+    const rows = guildScores(gid).map(x => {
+      const people = x.people.filter(p => vis(p.uid));
+      return { platform: x.platform, game: x.game, at: x.at, people, score: r2(people.reduce((n, p) => n + p.pts, 0)), week: people.filter(p => p.recent).length, hours: people.reduce((n, p) => n + p.h, 0) };
+    }).filter(x => x.people.length);
+    const shown = rows.filter(x => x.people.length >= minPlayers)
+      .sort((a, b) => b.score - a.score || b.week - a.week || b.hours - a.hours || b.at - a.at || String(a.game.title || '').localeCompare(String(b.game.title || ''), 'pt')).slice(0, limit);
+    const recent = new Map(); let games7 = 0;
+    for (const x of rows) { let any = false; for (const p of x.people) if (p.recent) { any = true; recent.set(p.uid, (recent.get(p.uid) || 0) + p.pts); } if (any) games7++; }
+    const users = [...recent].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([u]) => u);
+    let mine = null;
+    if (me) {
+      const seen = vis(me), has = !!get("SELECT 1 x FROM linked_accounts WHERE user_id=? AND COALESCE(visibility,'off')<>'off'", me) || !!get("SELECT 1 x FROM activities WHERE user_id=? AND platform='pc' AND created_at>?", me, now() - 30 * 864e5);
+      mine = { shares: seen && has, why: !seen ? 'privacy' : has ? null : 'none' };
+    }
+    return { games: shown.map(x => ({ platform: x.platform, game: x.game, members: x.people.length })), week: { members: users.length, games: games7, users: users.slice(0, faces) }, me: mine };
+  }
+
   // ---- a semana da galera: retrospectiva dos últimos 7 dias (você + amigos), por JOGO e não por evento ----
   // Cada jogo soma as horas de todo mundo, quantas pessoas diferentes jogaram e em que dias; entra no ranking pela nota
   //   nota = √horas + 1,5 × (pessoas − 1) + 0,5 × maior sequência de dias seguidos
@@ -502,7 +527,7 @@ export function createActivityService({ all, get, run, newId, dispatch, presence
   return {
     start() { stopped = false; setTimeout(() => tick().catch(() => { }), 3000).unref?.(); schedule(); },
     stop() { stopped = true; clearTimeout(timer); },
-    tick, poke, readyFor, feedFor, weekFor, guildGames, guildScores, guildRanking, canSee, audience, clipGame, gamesDuring, dayKey,
+    tick, poke, readyFor, feedFor, weekFor, guildGames, popularGames, guildScores, guildRanking, canSee, audience, clipGame, gamesDuring, dayKey,
     gameKeys: (g) => ggKeys(g.platform, g.game.id, g.game.title, g.game),
     _ggClear: () => ggForget(),
     onLinked() { poke(); },

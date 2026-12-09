@@ -100,6 +100,22 @@ ok(A.guildGames('g1', { limit: 30 }).find(x => x.game.title === 'Nu')?.players =
 // sugestões de jogos (minOpen 0, sinceJoin false): qualquer partida conta, como antes
 const sug = A.guildGames('g1', { limit: 60, minPlayers: 1, minOpen: 0, sinceJoin: false }), sg = (t) => sug.find(x => x.game.title === t);
 ok(sg('Gama')?.players === 3 && sg('Delta')?.players === 2, 'sugestões: sem o mínimo de 20 min e com o que foi jogado antes de entrar', [sg('Gama'), sg('Delta')]);
+// "Jogos populares" (popularGames): só quem deixa todo mundo do servidor ver a atividade conta e aparece
+const gl = A.guildGames('g1', { limit: 30 }), tit = (r) => r.games.map(x => x.game.title);
+const pAll = A.popularGames('g1', { limit: 30, me: 'ana' });
+ok(JSON.stringify(tit(pAll)) === JSON.stringify(gl.map(x => x.game.title)) && pAll.games.every((x, i) => x.members === gl[i].players), 'todos deixando ver: mesma lista, mesma ordem e mesmas contagens da lista do servidor', tit(pAll));
+const sc2 = A.guildScores('g1'), rec = new Set(sc2.flatMap(x => x.people.filter(p => p.recent).map(p => p.uid)));
+ok(pAll.week.members === rec.size && pAll.week.games === sc2.filter(x => x.people.some(p => p.recent)).length && pAll.week.users.length === 3, 'resumo dos 7 dias: pessoas e jogos com partida na semana, até 3 rostos', pAll.week);
+ok(pAll.me?.shares === true && !pAll.me.why, 'quem tem partida do PC aparece na lista: sem o convite', pAll.me);
+const pNo = A.popularGames('g1', { limit: 30, open: (u) => u !== 'beto', me: 'beto' }), pg = (t) => pNo.games.find(x => x.game.title === t);
+ok(!pg('Alfa') && !pg('Mu') && !pg('Epsilon'), 'beto não deixa ver: os jogos que ele jogava com só mais 1 (Alfa, Mu, Epsilon) saem', tit(pNo));
+ok(pg('Rho')?.members === 3 && pg('Beta')?.members === 2, 'beto não conta nas pessoas de cada jogo (Rho: 3, não 4)', pg('Rho'));
+ok(!pNo.week.users.includes('beto') && pNo.week.members === rec.size - 1, 'beto não conta no resumo dos 7 dias e o rosto dele não aparece', pNo.week);
+ok(!JSON.stringify({ g: pNo.games, w: pNo.week }).includes('beto'), 'beto não aparece em lugar nenhum da lista nem do resumo');
+ok(pNo.me?.shares === false && pNo.me.why === 'privacy', 'beto recebe o convite, com o motivo: privacidade', pNo.me);
+run("INSERT INTO users(id,username,pass_hash,salt,created_at) VALUES('zeca','zeca','x','x',0)"); run("INSERT INTO members(guild_id,user_id,joined_at) VALUES('g1','zeca',0)");
+ok(JSON.stringify(A.popularGames('g1', { me: 'zeca' }).me) === JSON.stringify({ shares: false, why: 'none' }), 'sem conta vinculada nem partida do PC: convite para compartilhar');
+ok(A.popularGames('g1', { me: 'gui' }).me?.shares === true, 'Steam vinculada compartilhando conta como compartilhar');
 // servidor sem nenhum jogo com 2 pessoas: lista vazia (a página mostra o aviso)
 run("INSERT INTO guilds(id,name,owner_id) VALUES('g2','Vazio','ana')"); run("INSERT INTO members(guild_id,user_id,joined_at) VALUES('g2','ana',0),('g2','gui',0)");
 ok(A.guildGames('g2').length === 0, 'nenhum jogo chega ao mínimo: lista vazia');

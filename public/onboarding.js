@@ -82,7 +82,7 @@ export function renderWelcome(main, gid) {
   const top = h('div#topbar', h('span.hash', icon('home', 24)), h('span', 'Boas-vindas'), h('span.topic', g?.name || ''));
   let st = fresh(gid), picks = null, accepted = false, busy = false, done = null, rulesOpen = false; // rulesOpen: o cartão compacto das regras aberto
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
-  const hub = { games: null, playing: 0, row: null, event: null, clip: null, podium: null };
+  const hub = { pop: undefined, card: null, event: null, clip: null, podium: null };
   // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
   const callBlock = () => {
     if (!g) return null;
@@ -167,17 +167,17 @@ export function renderWelcome(main, gid) {
         h('span.onb-clip-t', h('b', clip.title || 'Clipe'), h('small', user(clip.author_id).display_name + (clip.stats?.views ? ' · ' + people(clip.stats.views, 'visualização', 'visualizações') : '')))));
 
     // coluna: online e membros, desde quando e os jogos da turma
-    const since = sinceText(gid), gm = hub.games;
-    const gamesBody = gm == null ? h('p.onb-muted', 'Carregando…')
-      : gm.length && hub.row ? [hub.row(gm, { size: 32, show: gm.length > 8 ? 9 : 8 }), hub.playing > 0 && h('p.onb-fire', `🔥 ${people(hub.playing, 'jogando agora', 'jogando agora')}`)]
-        : [h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias, mostrando o que jogam.'),
-          h('button.btn.grey.sm', { type: 'button', 'data-k': 'share', onclick: () => import('./nav.js').then(m => m.openSettings('connections')) }, icon('gamepad', 16), 'Mostrar o que eu jogo')];
+    // jogos populares (activity.js → popularGamesCard; GET /popular-games): só quem deixa todo mundo daqui ver a atividade
+    const since = sinceText(gid);
+    const share = (why) => import('./nav.js').then(m => m.openSettings(why === 'privacy' ? 'privacy' : 'connections'));
+    const gamesSec = hub.pop && hub.card ? hub.card(hub.pop, { onShare: share })
+      : h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos populares')), h('p.onb-muted', hub.pop === null ? 'Não deu para carregar os jogos.' : 'Carregando…'));
     const side = h('aside.onb-side', { 'aria-label': 'Sobre o servidor' },
       h('section.onb-sec.onb-facts', h('ul',
         h('li', h('i.onb-on', { 'aria-hidden': 'true' }), h('b', String(online)), ' online'),
         h('li', icon('users', 16), h('b', String(members)), members === 1 ? ' membro' : ' membros'),
         since && h('li', icon('calendar', 16), 'Desde ' + since))),
-      h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos da turma')), gamesBody));
+      gamesSec);
 
     const finish = async () => {
       if (busy) return; busy = true; draw();
@@ -210,10 +210,11 @@ export function renderWelcome(main, gid) {
   if (!st) loadOnb(gid, true).then(r => { st = r; draw(); });
   if (!g) return;
   podiumOf(gid, { fresh: true }).then(list => { hub.podium = list; draw(); });
-  tryApi('GET', `/guilds/${gid}/games?limit=30`).then(async r => {
-    hub.row = (await import('./activity.js').catch(() => null))?.guildGamesRow || null;
-    hub.games = r?.games || []; hub.playing = r?.playing || 0; draw();
+  tryApi('GET', `/guilds/${gid}/popular-games`).then(async r => {
+    hub.card = (await import('./activity.js').catch(() => null))?.popularGamesCard || null;
+    hub.pop = r || null; draw();
   });
+
   tryApi('GET', `/guilds/${gid}/events`).then(r => {
     for (const u of r?.users || []) if (!S.users.has(u.id)) S.users.set(u.id, u);
     hub.event = (r?.events || []).find(e => e.status === 'scheduled' || e.status === 'live') || null; if (hub.event) draw();
