@@ -513,3 +513,5 @@ export function onboardingPage(gid) {
   api('GET', `/guilds/${gid}/onboarding`).then(r => { c = structuredClone(r.config); c.resources ||= []; draw(); }).catch(e => box.replaceChildren(h('h2', 'Boas-vindas'), h('p.onb-muted', e.message)));
   return box;
 }
+// Para stage.js e userbar.js usarem as regras sem importar este arquivo (o import fixo prendia o activity.js a quase todo o app: static-vers-test).
+S.rulesGate = { needsRules, rulesModal };
