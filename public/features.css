@@ -2562,9 +2562,10 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 @container (max-width: 760px) { .onb-grid { grid-template-columns: minmax(0, 1fr); } .onb-hero-in { flex-wrap: wrap; } }
 /* tela estreita (360 px): ícone, nome e "Convidar" um embaixo do outro, em vez do texto espremido ao lado do botão */
 @media (max-width: 520px) { .onb-hero-in { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; } .onb-hero-t { width: 100%; } .onb-invite { align-self: stretch; justify-content: center; } }
-.onb-facts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--text); }
-.onb-facts li { display: flex; align-items: center; gap: 8px; } .onb-facts li .icon { fill: var(--text-muted); flex: none; } .onb-facts b { color: var(--header); font-weight: 650; }
-.onb-facts .onb-on { margin: 0 4px; flex: none; }
+/* online, membros e "Desde" numa linha compacta dentro da capa, embaixo do nome (antes era um bloco na coluna lateral) */
+.onb-facts { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 13px; opacity: .9; }
+.onb-facts li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .onb-facts li .icon { fill: currentColor; flex: none; } .onb-facts b { font-weight: 650; }
+.onb-facts .onb-on { margin: 0 2px; flex: none; }
 /* "Jogos populares" (activity.js → popularGamesCard): capa do 1º jogo esmaecida atrás, grade de capas, convite e resumo */
 .pg { position: relative; overflow: hidden; }
 .pg > :not(.pg-amb) { position: relative; z-index: 1; }

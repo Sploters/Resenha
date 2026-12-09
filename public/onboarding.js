@@ -115,11 +115,17 @@ export function renderWelcome(main, gid) {
     const recs = on ? recIds.map(vis).filter(Boolean) : [];
     const members = g.members?.size || 0, online = g.members ? [...g.members.keys()].filter(u => { const s = user(u)?.status; return s && s !== 'offline' && s !== 'invisible'; }).length : 0;
 
-    // capa: banner, ícone, nome, quem pode entrar e "Convidar" (só para quem pode convidar)
+    // capa: banner, ícone, nome, quem pode entrar, "Convidar" (só para quem pode convidar) e, embaixo, numa linha compacta,
+    // online, membros e desde quando
+    const since = sinceText(gid);
+    const facts = h('ul.onb-facts', { 'aria-label': 'Sobre o servidor' },
+      h('li', h('i.onb-on', { 'aria-hidden': 'true' }), h('b', String(online)), ' online'),
+      h('li', icon('users', 14), h('b', String(members)), members === 1 ? ' membro' : ' membros'),
+      since && h('li', icon('calendar', 14), 'Desde ' + since));
     const hero = h('header.onb-hero' + (g.banner ? '.has-banner' : ''), g.banner && { style: { backgroundImage: `url("${String(imgUrl(g.banner, 960)).replace(/["\\\n]/g, encodeURIComponent)}")` } },
       h('div.onb-hero-in',
         h('div.onb-gicon', g.icon ? h('img', { src: imgUrl(g.icon, 96), alt: '' }) : g.name.split(/\s+/).map(w => w[0]).join('').slice(0, 3)),
-        h('div.onb-hero-t', h('small', 'Boas-vindas a'), h('h1', g.name), h('p.onb-join', icon('invite', 14), joinText(g))),
+        h('div.onb-hero-t', h('small', 'Boas-vindas a'), h('h1', g.name), h('p.onb-join', icon('invite', 14), joinText(g)), facts),
         canInvite(g) && h('button.btn.onb-invite', { type: 'button', 'data-k': 'invite', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')));
 
     // central ligada: apresentação, regras (com o aceite) e perguntas
@@ -168,15 +174,9 @@ export function renderWelcome(main, gid) {
 
     // coluna: online e membros, desde quando e os jogos da turma
     // jogos populares (activity.js → popularGamesCard; GET /popular-games): só quem deixa todo mundo daqui ver a atividade
-    const since = sinceText(gid);
     const gamesSec = hub.pop && hub.card ? hub.card(hub.pop)
       : h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos populares')), h('p.onb-muted', hub.pop === null ? 'Não deu para carregar os jogos.' : 'Carregando…'));
-    const side = h('aside.onb-side', { 'aria-label': 'Sobre o servidor' },
-      h('section.onb-sec.onb-facts', h('ul',
-        h('li', h('i.onb-on', { 'aria-hidden': 'true' }), h('b', String(online)), ' online'),
-        h('li', icon('users', 16), h('b', String(members)), members === 1 ? ' membro' : ' membros'),
-        since && h('li', icon('calendar', 16), 'Desde ' + since))),
-      gamesSec);
+    const side = h('aside.onb-side', { 'aria-label': 'Jogos do servidor' }, gamesSec);
 
     const finish = async () => {
       if (busy) return; busy = true; draw();
