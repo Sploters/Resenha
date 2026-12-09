@@ -33,7 +33,7 @@ try {
   played('gui', 'uno.exe', 'UNO', 1, 300); // gui abriu UNO por 5 min: não conta (mínimo de 20 min)
   played('hugo', 'palworld.exe', 'Palworld', 1); // hugo não é membro: não conta
   played('ana', 'velho.exe', 'Jogo Antigo', 40); played('beto', 'velho.exe', 'Jogo Antigo', 40); // fora dos 30 dias
-  // enzo tinha escondido ARC Raiders antes da atividade sempre ligada: fica no banco, mas não vale mais → ARC com 3
+  // enzo escondeu ARC Raiders antes da atividade sempre ligada: continua fora → ARC fica com 2 (beto, caio)
   db.prepare("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,'pc','arc-raiders.exe',1)").run(U.enzo.id);
   // enzo está jogando Palworld AGORA (app desktop): aparece em "jogando agora" e conta uma vez só
   const live = [];
@@ -43,7 +43,7 @@ try {
   const r = await call(U.beto.tok, 'GET', `/guilds/${g.id}/games`), list = r.games || [], by = (t) => list.find(x => x.game.title === t);
   ok(list[0]?.game.title === 'Marvel Rivals' && by('Marvel Rivals').players === 4, 'mais jogado primeiro (Marvel Rivals, 4 pessoas)', list.map(x => [x.game.title, x.players]));
   ok(by('Marvel Rivals').hot === true, 'muita gente na semana: chama acesa');
-  ok(by('ARC Raiders')?.players === 3 && !by('ARC Raiders').hot, 'jogo escondido antes conta como os outros (atividade sempre ligada); jogado há 20 dias: sem chama', by('ARC Raiders'));
+  ok(by('ARC Raiders')?.players === 2 && !by('ARC Raiders').hot, 'jogo escondido antes da atividade sempre ligada continua fora; jogado há 20 dias: sem chama', by('ARC Raiders'));
   ok(by('UNO')?.players === 2, 'o mesmo jogo com e sem número da Steam vira um só; 5 min abertos não contam', by('UNO'));
   ok(by('Palworld')?.players === 2 && by('Palworld').playing === 1, 'quem está jogando agora aparece em "jogando agora" e conta uma vez (e quem não é membro, não)', by('Palworld'));
   ok(!by('Jogo Antigo'), 'mais de 30 dias: fora');

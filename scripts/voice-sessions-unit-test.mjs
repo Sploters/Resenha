@@ -77,7 +77,7 @@ min(2); S.sweep(); s2 = sess('v2')[0];
 ok(s2.ended_at && s2.peak === 3, 'pico conta a dani (3 pessoas, sem o bot)', s2.peak);
 optOut.delete('dani');
 
-// ---- 4) resumo: jogos sem partida privada (o jogo escondido antes conta: atividade sempre ligada), clipes, evento e intenção; sala apagada mantém a sessão ----
+// ---- 4) resumo: jogos sem escondido nem privado, clipes, evento e intenção; sala apagada mantém a sessão ----
 run("UPDATE users SET status='invisible' WHERE id='caio'");
 const ts = T;
 run("INSERT INTO events(id,guild_id,author_id,title,channel_id,starts_at,duration_min,created_at,started_at) VALUES('ev1','g1','ana','CS sexta','v3',?,120,?,?)", ts, ts - 864e5, ts);
@@ -86,7 +86,7 @@ join('v3', 'ana'); join('v3', 'beto'); join('v3', 'caio');
 A.reportLocal('ana', { id: 'cs2', title: 'Counter-Strike 2' }); A.reportLocal('beto', { id: 'cs2', title: 'Counter-Strike 2' });
 A.reportLocal('caio', { id: 'peak', title: 'PEAK' }); // invisível: partida privada
 A.reportLocal('eva', { id: 'segredo', title: 'Jogo Secreto' }); join('v3', 'eva');
-min(20); A.reportLocal('eva', null); // eva parou; o jogo escondido (no banco) não vale mais
+min(20); A.reportLocal('eva', null); // eva parou; depois esconde o jogo
 run("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES('eva','pc','segredo',1)");
 min(1); run("INSERT INTO clips(id,guild_id,channel_id,author_id,title,url,created_at) VALUES('c1','g1','v3','ana','Clutch','/files/x.webm/a',?)", T);
 min(19); for (const u of ['ana', 'beto', 'caio']) A.reportLocal(u, null);
@@ -101,7 +101,7 @@ run("INSERT INTO channels(id,guild_id,type,name) VALUES('v6','g1',2,'Grupo de CS
 join('v6', 'ana'); join('v6', 'beto'); min(10); leave('v6', 'beto'); leave('v6', 'ana'); run("DELETE FROM channels WHERE id='v6'");
 min(2); S.sweep();
 ok(sess('v6').length === 1 && sess('v6')[0].ended_at && sess('v6')[0].channel_name === 'Grupo de CS', 'sala apagada durante a carência: sessão fechada e mantida');
-ok(sum.games?.length === 2 && sum.games[0].title === 'Counter-Strike 2' && sum.games[0].people === 2 && sum.games[0].mins === 40 && sum.games[1].title === 'Jogo Secreto' && sum.games[1].people === 1, 'jogos: CS2 (2 pessoas, 40 min) e o jogo escondido antes (atividade sempre ligada); PEAK (invisível) fica de fora', sum.games);
+ok(sum.games?.length === 1 && sum.games[0].title === 'Counter-Strike 2' && sum.games[0].people === 2 && sum.games[0].mins === 40, 'jogos: só CS2 (2 pessoas, 40 min); PEAK (invisível) e o jogo escondido ficam de fora', sum.games);
 ok(!JSON.stringify(sum).match(/ana|beto|caio|eva/), 'resumo sem nomes', sum);
 ok(sum.clips === 1 && s3.event_id === 'ev1' && s3.intent_id === 'it1', 'clipe, evento e intenção da sala associados', { clips: sum.clips, ev: s3.event_id, it: s3.intent_id });
 run("UPDATE users SET status=NULL WHERE id='caio'"); A.reportLocal('ana', null);
@@ -135,19 +135,19 @@ leave('v1', 'beto'); join('v1', 'beto'); min(5);
 ok(!mem(id6).beto, 'beto saiu e voltou: continua fora dessa sessão');
 leave('v1', 'beto'); leave('v1', 'ana'); min(2); S.sweep();
 
-// ---- 7) activity_daily: soma por dia, sem partida privada (o jogo escondido antes entra: atividade sempre ligada) ----
+// ---- 7) activity_daily: soma por dia, sem partida privada nem jogo escondido ----
 const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: process.env.TZ || 'America/Sao_Paulo' });
 const daily = (u, g) => all('SELECT * FROM activity_daily WHERE user_id=? AND game_id=?', u, g);
 let d = daily('ana', 'cs2');
 ok(d.length && d.reduce((a, r) => a + r.sessions, 0) === 2 && d.every(r => r.secs_call > 0), 'ana/CS2: 2 partidas registradas no resumo diário', d);
 ok(daily('caio', 'peak').length === 0, 'partida privada (invisível) não entra');
-ok(daily('eva', 'segredo').length === 1, 'jogo escondido depois de jogar: a partida entra');
+ok(daily('eva', 'segredo').length === 1, 'jogo escondido DEPOIS de jogar: a partida já tinha entrado (esconder vale dali em diante)');
 join('v1', 'dani'); A.reportLocal('dani', { id: 'val', title: 'VALORANT' }); min(30); A.reportLocal('dani', null);
 A.reportLocal('dani', { id: 'val', title: 'VALORANT' }); min(15); A.reportLocal('dani', null); leave('v1', 'dani');
 d = daily('dani', 'val');
 ok(d.length === 1 && d[0].sessions === 2 && d[0].secs_call === 45 * 60 && d[0].day === day(T), 'dani/VALORANT: 2 partidas no mesmo dia somam 45 min', d[0]);
 A.reportLocal('dani', { id: 'escondido', title: 'Outro' }); run("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES('dani','pc','escondido',1)"); min(5); A.reportLocal('dani', null);
-ok(daily('dani', 'escondido').length === 1, 'jogo escondido ao terminar a partida: entra como os outros (atividade sempre ligada)');
+ok(daily('dani', 'escondido').length === 0, 'jogo escondido ao terminar a partida: não entra');
 
 S.stop(); A.stop(); closeDb(); fs.rmSync(DIR, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');

@@ -3,8 +3,8 @@
 //   contrib = r × [2 + min(√h, 2) + 0,5 × min(dj, 6)]
 // com o limite de 4 h por dia, o mínimo de 20 min com o jogo aberto, só o que foi jogado depois de entrar no servidor
 // (inclusive no dia da entrada), r = 0,5 para os dias 8 a 30, o mínimo de 2 pessoas, o desempate e a privacidade
-// (partida invisível e quem não é membro; com a atividade sempre ligada, o jogo escondido antes e a conta da Steam em
-// "off" contam como os outros).
+// (partida invisível, jogo escondido antes da atividade sempre ligada e quem não é membro; a conta da Steam com o "off"
+// antigo conta como as outras).
 // Uso: node scripts/jogos-turma-unit-test.mjs
 // tempo-ci: 10
 import fs from 'node:fs';
@@ -52,8 +52,8 @@ match('caio', ago(1), 'xi.exe', 'Xi', 0, { open: 30 * 60 }); match('dani', ago(1
 // Desempate: Pi e Rho com nota 6; Pi com 2 pessoas na semana, Rho com 4 pessoas só há 10+ dias
 match('eva', ago(2), 'pi.exe', 'Pi', H); match('fabi', ago(3), 'pi.exe', 'Pi', H);
 for (const [u, d] of [['ana', 10], ['beto', 11], ['caio', 12], ['dani', 13]]) match(u, ago(d), 'rho.exe', 'Rho', H);
-// Privacidade: Zeta (beto jogou invisível), Omicron (hugo não é membro). Atividade sempre ligada: Eta (caio tinha escondido
-// o jogo) e Nu (Steam da fabi em "off") contam como os outros → 7 cada
+// Privacidade: Zeta (beto jogou invisível), Eta (caio escondeu o jogo antes da atividade sempre ligada: continua fora),
+// Omicron (hugo não é membro). Nu (Steam da fabi com o "off" antigo) conta como os outros → 7
 match('ana', ago(2), 'zeta.exe', 'Zeta', H); match('beto', ago(2), 'zeta.exe', 'Zeta', H, { priv: true });
 match('caio', ago(2), 'eta.exe', 'Eta', H); match('dani', ago(2), 'eta.exe', 'Eta', H);
 run("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES('caio','pc','eta.exe',1)");
@@ -85,7 +85,7 @@ ok(by('Mu')?.score === 14 && pts('Mu', 'ana')?.pts === 7 && pts('Mu', 'ana').dj 
 ok(by('Xi')?.score === 4 && by('Xi').hours === 0, 'jogo aberto sem call: conta a pessoa (20 min ou mais), sem horas', by('Xi'));
 ok(by('Pi')?.score === 6 && by('Rho')?.score === 6 && list.indexOf(by('Pi')) < list.indexOf(by('Rho')), 'nota igual: mais pessoas nos últimos 7 dias vem antes', [by('Pi'), by('Rho')]);
 ok(!by('Zeta'), 'partida jogada invisível não conta (Zeta fica com 1 pessoa)');
-ok(by('Eta')?.players === 2 && by('Eta').score === 7, 'jogo escondido antes (game_prefs) conta como os outros (Eta com 2 pessoas)', by('Eta'));
+ok(!by('Eta'), 'jogo escondido antes da atividade sempre ligada continua fora (Eta fica com 1 pessoa)');
 ok(by('Nu')?.players === 2 && by('Nu').score === 7, 'conta da Steam com o "off" antigo conta como as outras (Nu com 2 pessoas)', by('Nu'));
 ok(!by('Omicron'), 'quem não é membro não conta (Omicron fica com 1 pessoa)');
 ok(!by('Velho'), 'mais de 30 dias: fora');
@@ -93,7 +93,7 @@ ok(by('Omega')?.score === 7 && near(pts('Omega', 'eva')?.h, 1) && pts('Omega', '
 ok(!pts('Kapa', 'gui') && !by('Kapa'), '10 min no PC e os mesmos 10 min na Steam: não chega aos 20 min', pts('Kapa', 'gui'));
 ok(list.filter(x => /sigma/i.test(x.game.title)).length === 1 && list.find(x => /sigma/i.test(x.game.title))?.score === 7 && near(pts(list.find(x => /sigma/i.test(x.game.title)).game.title, 'eva')?.h, 1), 'mesmo appid com nomes diferentes (Steam e PC): um jogo só, com as horas de todos', list.filter(x => /sigma/i.test(x.game.title)));
 const order = list.map(x => x.game.title).filter(t => !/Omega|Sigma/.test(t));
-ok(JSON.stringify(order) === JSON.stringify(['Mu', 'Beta', 'Alfa', 'Eta', 'Nu', 'Epsilon', 'Pi', 'Rho', 'Xi', 'Gama']), 'ordem pela nota (e desempates)', order);
+ok(JSON.stringify(order) === JSON.stringify(['Mu', 'Beta', 'Alfa', 'Nu', 'Epsilon', 'Pi', 'Rho', 'Xi', 'Gama']), 'ordem pela nota (e desempates)', order);
 ok(by('Mu').hot === false && by('Alfa').hot === false, 'chama só com 3 pessoas na semana (ou jogando agora)');
 ok(A.guildGames('g1').length === 8 && A.guildGames('g1', { limit: 3 }).length === 3, 'limite da lista (8 por padrão)');
 // sugestões de jogos (minOpen 0, sinceJoin false): qualquer partida conta, como antes

@@ -1,5 +1,6 @@
 // Testes do feed de atividade (Fase 1, etapas 2–4 no servidor): privacidade, tempo real, READY, feed, falhas — Steam SIMULADA, sem chave real.
-// Atividade sempre ligada (09/12/2026): o "off" antigo da conta e os jogos escondidos antes ficam no banco, mas não valem mais.
+// Atividade sempre ligada (09/12/2026): o "off" antigo da conta fica no banco, mas não vale mais; não dá para esconder jogo
+// novo, e o jogo escondido antes da mudança continua fora.
 // Uso: node scripts/activity-test.mjs
 import { rmRetry } from './rmretry.mjs';
 import http from 'node:http';
@@ -120,15 +121,22 @@ try {
   await call(U.alice.tok, 'PATCH', '/integrations/steam', { link_visibility: 'friends' });
   ok((await feed('bob')).friends.find(f => f.user_id === uid('alice')).linked.length === 1, 'mostrando de novo que vinculou: bob vê a conta');
 
-  // ---------- jogos escondidos: a opção saiu; o que já estava escondido fica no banco, sem uso ----------
-  db.prepare('INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,?,?,1)').run(uid('alice'), 'steam', '730');
-  const nb3 = U.bob.ev.length; await sleep(1300);
-  ok(!U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity === null) && playingOf(await feed('bob'), 'alice')[0]?.game.title === 'Counter-Strike 2', 'jogo escondido antes (no banco): continua aparecendo para o bob');
-  ok((await feed('bob')).events.some(e => e.user_id === uid('alice') && e.game.id === '730'), 'e nos eventos recentes');
+  // ---------- jogos escondidos: não dá para esconder jogo novo; o escondido antes da mudança continua fora ----------
   const hp = await call(U.alice.tok, 'PUT', '/activity/games/steam/730', { hidden: true });
   ok(hp.status === 410 && /esconder/.test(hp.data?.error || ''), 'app antigo tenta esconder um jogo: recusa com aviso (410)', hp.status);
-  ok(JSON.stringify((await call(U.alice.tok, 'GET', '/activity/hidden')).data) === '[]', 'a lista de jogos escondidos vem vazia');
-  ok(db.prepare('SELECT hidden h FROM game_prefs WHERE user_id=? AND game_id=?').get(uid('alice'), '730')?.h === 1, 'o jogo escondido antes continua guardado no banco');
+  await sleep(1300);
+  ok(playingOf(await feed('bob'), 'alice')[0]?.game.title === 'Counter-Strike 2' && !db.prepare('SELECT 1 x FROM game_prefs WHERE user_id=?').get(uid('alice')), 'nada foi gravado: o bob continua vendo a alice jogando');
+  // escondido antes da mudança (gravado no banco, como os 2 de produção)
+  db.prepare('INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,?,?,1)').run(uid('alice'), 'steam', '730');
+  const nb3 = U.bob.ev.length;
+  ok(await waitFor(() => U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity === null)), 'jogo escondido antes: some para o bob na próxima consulta');
+  await sleep(1300);
+  ok(!U.bob.ev.slice(nb3).some(e => e.user_id === uid('alice') && e.activity) && playingOf(await feed('bob'), 'alice').length === 0, 'e não reaparece nas consultas seguintes');
+  ok(!(await feed('bob')).events.some(e => e.user_id === uid('alice') && e.game.id === '730'), 'nem nos eventos recentes');
+  ok(JSON.stringify((await call(U.alice.tok, 'GET', '/activity/hidden')).data) === '[]', 'a lista de jogos escondidos vem vazia (não dá para mostrar de novo pela tela)');
+  ok(db.prepare('SELECT hidden h FROM game_prefs WHERE user_id=? AND game_id=?').get(uid('alice'), '730')?.h === 1, 'a escolha antiga continua guardada no banco');
+  db.prepare('DELETE FROM game_prefs WHERE user_id=?').run(uid('alice')); // o resto do teste usa o CS2 da alice
+  await waitFor(async () => playingOf(await feed('bob'), 'alice').length === 1);
 
   // ---------- troca e fim de jogo ----------
   const nb4 = U.bob.ev.length; setP(1, game(1091500, 'Cyberpunk 2077'));

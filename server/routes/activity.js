@@ -75,8 +75,9 @@ export function mountActivity(app, d) {
       calls_any: n('SELECT COUNT(*) n FROM (SELECT 1 FROM voice_session_members WHERE user_id=? LIMIT 1)', uid),
     };
   }
-  // esconder um jogo saiu com a atividade sempre ligada (09/12/2026): o que já estava escondido fica em game_prefs, sem uso
-  // (server/activity.js, KEEP_OLD_HIDDEN). Um app antigo que ainda peça recebe o aviso e uma lista vazia
+  // esconder um jogo saiu com a atividade sempre ligada (09/12/2026): o que já estava escondido fica em game_prefs e
+  // continua fora (server/activity.js, KEEP_OLD_HIDDEN), mas não aparece mais na tela nem dá para mostrar de novo.
+  // Um app antigo que ainda peça recebe o aviso e uma lista vazia
   app.put('/api/activity/games/:platform/:gameId', auth, wrap((req, res) => bad(res, 'Não dá mais para esconder jogos: o que você joga aparece para os amigos e nos servidores.', 410)));
   app.get('/api/activity/hidden', auth, wrap((req, res) => res.json([])));
   // ícone do jogo (PNG pequeno mandado pelo app desktop): confere que é PNG de verdade, até 32 KB e 128x128; devolve o hash

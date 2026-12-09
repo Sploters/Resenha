@@ -4,10 +4,11 @@
 //   canSee(viewer, owner) = viewer === owner  OU  (conta vinculada E os dois são amigos aceitos).
 // (Exceção: "A semana da galera" soma, sem identificar, o que canSee esconde. Ver weekFor.)
 // ATIVIDADE SEMPRE LIGADA (09/12/2026): a opção de não mostrar o jogo da conta vinculada (linked_accounts.visibility =
-// 'off'), os jogos escondidos (game_prefs.hidden) e a privacidade da presença (server/privacy.js) não valem mais para a
-// atividade nem para as estatísticas: a privacidade da presença ficou só para o status online. Os valores antigos
-// continuam no banco, sem uso, para dar para voltar atrás (KEEP_OLD_HIDDEN religa só os jogos escondidos). O que ainda
-// esconde: o modo invisível. 'link_visibility' (o fato de ter a conta vinculada) segue com a regra própria.
+// 'off') e a privacidade da presença (server/privacy.js) não valem mais para a atividade nem para as estatísticas: a
+// privacidade da presença ficou só para o status online. O "off" antigo continua no banco, sem uso. Jogos escondidos: não
+// dá mais para esconder um jogo novo, mas os escondidos ANTES da mudança (game_prefs.hidden = 1) continuam fora de tudo
+// (decisão do usuário; KEEP_OLD_HIDDEN). O que ainda esconde: o modo invisível e esses jogos escondidos antes.
+// 'link_visibility' (o fato de ter a conta vinculada) segue com a regra própria.
 //
 // Plataforma 'pc' (sem conta vinculada): o app desktop detecta o jogo aberto no PC (a mesma detecção da transmissão: pasta de
 // loja/jogos, executável conhecido ou janela em tela cheia) e informa. Quem vê: amigos aceitos + quem divide um servidor com
@@ -24,8 +25,9 @@ import { PollError } from './integrations/errors.js';
 import { isLauncher } from './launchers.js';
 
 const LOCAL_STALE_MS = 90000; // o app desktop informa o jogo a cada ~20 s
-// jogos escondidos antes da atividade sempre ligada (game_prefs.hidden = 1): false = ignorados (aparecem como os outros)
-const KEEP_OLD_HIDDEN = false;
+// jogos escondidos antes da atividade sempre ligada (game_prefs.hidden = 1): true = continuam fora (ao vivo, feed,
+// semana, jogos do servidor, pódio, sessões de voz, resumo diário), como antes; false = aparecem como os outros
+const KEEP_OLD_HIDDEN = true;
 const MIN_SECS = 30, MAX_BACKOFF_MS = 15 * 60 * 1000, KEEP_DAYS = 30, KEEP_PER_USER = 200, STALE_X = 3;
 
 export function createActivityService({ all, get, run, newId, dispatch, isInvisible = () => false, inVoice = () => false, isOnline, getAdapter, listAdapters, notifyAccount = () => { }, clipsWeek = null, now = () => Date.now(), log = () => { } }) {
@@ -112,7 +114,8 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   };
   const hiddenGame = (uid, platform, gameId) => KEEP_OLD_HIDDEN && !!get('SELECT 1 x FROM game_prefs WHERE user_id=? AND platform=? AND game_id=? AND hidden=1', uid, platform, gameId);
   // resumo diário permanente por pessoa e jogo (activities some em 30 dias): segundos em call e partidas, no dia (fuso de
-  // weekFor) em que a partida terminou. Partida privada (invisível / "Ninguém") e launcher não entram.
+  // weekFor) em que a partida terminou. Partida privada (invisível / "Ninguém"), jogo escondido antes da
+  // atividade sempre ligada e launcher não entram.
   run(`CREATE TABLE IF NOT EXISTS activity_daily(day TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     platform TEXT NOT NULL, game_id TEXT NOT NULL, title TEXT, secs_call INTEGER NOT NULL DEFAULT 0, sessions INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(day, user_id, platform, game_id)) WITHOUT ROWID`);
@@ -248,8 +251,8 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   // Nota do jogo = soma das contrib; aparece com MIN_PLAYERS pessoas que contam. Desempate: mais pessoas nos últimos 7 dias,
   // mais horas, o jogado mais recentemente, o nome de A a Z. Cada pessoa vale no máximo 7 pontos por jogo: juntar gente pesa
   // mais do que jogar muito sozinho. Quem conta: membro, com 20 min ou mais com o jogo aberto na janela, e só o que jogou
-  // depois de entrar no servidor (joined_at; sair e voltar zera). Ficam de fora, como antes: partida jogada invisível e
-  // launcher (atividade sempre ligada: o "off" da conta vinculada e o jogo escondido não tiram mais ninguém).
+  // depois de entrar no servidor (joined_at; sair e voltar zera). Ficam de fora, como antes: partida jogada invisível,
+  // jogo escondido antes da atividade sempre ligada e launcher (o "off" da conta vinculada não tira mais ninguém).
   // "Jogando agora" e a chama (hot) são só selos: a partida em andamento conta como no weekFor. Guardado por 10 min.
   const GG_TTL = 10 * 60e3, ggCache = new Map();
   const GG_MIN_OPEN = 20 * 60, GG_DAY_CAP = 4 * 3600, GG_PAIR = 10 * 60, GG_WEEK = 7;
@@ -409,8 +412,8 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   //   nota = √horas + 1,5 × (pessoas − 1) + 0,5 × maior sequência de dias seguidos
   // (raiz das horas: 30 h sozinho não passa por cima de 9 h com 3 amigos). Jogo com atividade insignificante fica de fora:
   // precisa de 1 h no total, ou de 2 pessoas e 20 min. Só contam horas em call (ver o cabeçalho) e o dia só conta com horas.
-// Privacidade: partida jogada invisível CONTA nas horas, pessoas e dias, mas sem identificar: vai em `anon` (número),
-// nunca em players/played/playing.
+// Privacidade: jogos escondidos antes da atividade sempre ligada ficam de fora. Partida jogada invisível CONTA nas horas,
+// pessoas e dias, mas sem identificar: vai em `anon` (número), nunca em players/played/playing.
   const TZ = process.env.TZ || 'America/Sao_Paulo';
   const dayKey = (t) => { try { return new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }); } catch { return new Date(t).toISOString().slice(0, 10); } };
   const runOf = (flags) => { let best = 0, cur = 0; for (const f of flags) { cur = f ? cur + 1 : 0; if (cur > best) best = cur; } return best; };
@@ -483,7 +486,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
 
   // jogos de uma sessão de voz (server/sessions.js), sem nomes: para cada jogo, por quanto tempo alguém da lista jogou
   // dentro de [from, to] (o maior trecho de uma pessoa, em minutos) e quantas pessoas. Mesmas regras do cartão do servidor
-  // (guildGames): partida priv e launcher ficam de fora.
+  // (guildGames): partida priv, jogo escondido antes e launcher ficam de fora.
   function gamesDuring(uids, from, to, { limit = 5 } = {}) {
     if (!uids.length) return [];
     const shares = (uid, platform) => platform === 'pc' || !!acct(uid, platform);
