@@ -35,7 +35,7 @@ const BUF_HIGH = 250, BUF_LOW = 100; // pacotes guardados (5 s / 2 s): acima dis
 const STALL_MS = Number(process.env.MUSIC_STALL_MS || 30_000), START_MS = Number(process.env.MUSIC_START_MS || 60_000);
 // processos em grupo próprio (fora do Windows): parar mata também o que eles abriram (o yt-dlp abre o ffmpeg para HLS/DASH)
 const GROUP = process.platform !== 'win32';
-const run = (bin, args, stdio) => spawn(bin, args, { stdio, detached: GROUP });
+const run = (bin, args, stdio) => spawn(bin, args, { windowsHide: true, stdio, detached: GROUP });
 function killTree(p) {
   if (!p?.pid) return;
   if (GROUP) try { process.kill(-p.pid, 'SIGKILL'); return; } catch { } // o grupo inteiro (mesmo se o líder já saiu)
@@ -58,7 +58,7 @@ export const isMusicBot = (uid) => !!env.get('SELECT 1 x FROM users WHERE id=? A
 // ---------- binários ----------
 function probeBins() {
   return new Promise((resolve) => {
-    const check = (bin, arg) => new Promise(r => { try { const p = spawn(bin, [arg], { stdio: 'ignore', timeout: 15_000 }); p.on('error', () => r(false)); p.on('exit', c => r(c === 0)); } catch { r(false); } });
+    const check = (bin, arg) => new Promise(r => { try { const p = spawn(bin, [arg], { windowsHide: true, stdio: 'ignore', timeout: 15_000 }); p.on('error', () => r(false)); p.on('exit', c => r(c === 0)); } catch { r(false); } });
     Promise.all([check(YTDLP, '--version'), check(FFMPEG, '-version')]).then(([y, f]) => resolve(y && f));
   });
 }

@@ -6,7 +6,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/voz.js",
-    "build:vendor": "esbuild scripts/msc-entry.mjs --bundle --format=esm --minify --platform=browser --outfile=public/vendor/msc/mediasoup-client.js && esbuild node_modules/qrcode-generator/dist/qrcode.mjs --bundle --format=esm --minify --outfile=public/vendor/qr/qrcode.js \"--banner:js=/*! QR Code Generator for JavaScript — Copyright (c) 2009 Kazuhiko Arase — MIT license (https://github.com/kazuhikoarase/qrcode-generator). Gerado por npm run build:vendor. */\" && node scripts/vendor-mediabunny.mjs && node scripts/vendor-rnnoise-vad.mjs",
+    "build:vendor": "esbuild scripts/msc-entry.mjs --bundle --format=esm --minify --platform=browser --outfile=public/vendor/msc/mediasoup-client.js && esbuild node_modules/qrcode-generator/dist/qrcode.mjs --bundle --format=esm --minify --outfile=public/vendor/qr/qrcode.js \"--banner:js=/*! QR Code Generator for JavaScript — Copyright (c) 2009 Kazuhiko Arase — MIT license (https://github.com/kazuhikoarase/qrcode-generator). Gerado por npm run build:vendor. */\" && esbuild node_modules/jsqr/dist/jsQR.js --bundle --format=esm --minify --outfile=public/vendor/jsqr/jsqr.js \"--banner:js=/*! jsQR 1.4.0 — Copyright Cosmo Wolfe — Apache-2.0 license (https://github.com/cozmo/jsQR). Gerado por npm run build:vendor. */\" && node scripts/vendor-mediabunny.mjs && node scripts/vendor-rnnoise-vad.mjs",
     "check": "node scripts/check.mjs",
     "lint": "eslint .",
     "test:fast": "node scripts/run-tests.mjs --no-retry unit-test smoke-test",
@@ -19,8 +19,9 @@
   "dependencies": {
     "esbuild": "^0.28.2",
     "express": "^4.21.2",
-    "mediasoup": "^3.32.0",
-    "ws": "^8.18.0"
+    "jsqr": "1.4.0",
+    "mediasoup": "^3.34.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@sapphi-red/web-noise-suppressor": "^0.4.1",

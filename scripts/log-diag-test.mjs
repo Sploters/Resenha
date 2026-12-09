@@ -48,7 +48,7 @@ ok(recentLogs().filter(x => x.msg === 'aviso json').length === 1, 'log do logger
 // ---- diagnóstico do administrador ----
 const PORT = 3377, BASE = `http://localhost:${PORT}`, DATA = './.testdata-logdiag';
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41262', RTC_IPS: '127.0.0.1', HEALTH_SAMPLE_MS: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41262', RTC_IPS: '127.0.0.1', HEALTH_SAMPLE_MS: '1000' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let sout = ''; srv.stdout.on('data', d => { sout += d; }); srv.stderr.on('data', d => { sout += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 try {

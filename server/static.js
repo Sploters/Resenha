@@ -34,8 +34,8 @@ const bundleWorker = fileURLToPath(new URL('./bundle.mjs', import.meta.url));
 const minDone = new Map(); // fonte -> minificado
 const runMinify = (items, sync) => {
   const opts = { input: JSON.stringify(items), maxBuffer: 64 << 20, encoding: 'utf8' };
-  if (sync) { try { return JSON.parse(execFileSync(process.execPath, [minWorker], opts)); } catch { return items.map(() => null); } }
-  return new Promise((res) => { const c = execFile(process.execPath, [minWorker], opts, (err, out) => { try { res(err ? items.map(() => null) : JSON.parse(out)); } catch { res(items.map(() => null)); } }); c.stdin.end(opts.input); });
+  if (sync) { try { return JSON.parse(execFileSync(process.execPath, [minWorker], { windowsHide: true, ...opts })); } catch { return items.map(() => null); } }
+  return new Promise((res) => { const c = execFile(process.execPath, [minWorker], { windowsHide: true, ...opts }, (err, out) => { try { res(err ? items.map(() => null) : JSON.parse(out)); } catch { res(items.map(() => null)); } }); c.stdin.end(opts.input); });
 };
 const minify = (code, ext) => {
   if (minOff) return code;
@@ -218,7 +218,7 @@ export function mountStatic(app, dir) {
     const lazy = new Set(); for (const f of reach) for (const d of deps.get(f).all) if (!deps.get(f).st.includes(d)) lazy.add(d);
     const input = JSON.stringify({ root, entries: ['app.js', ...[...lazy].filter(f => f !== 'app.js').sort()], mods: [...reach].filter(f => f !== 'app.js').sort(), minify: !minOff });
     return new Promise((res) => {
-      const c = execFile(process.execPath, [bundleWorker], { maxBuffer: 256 << 20, encoding: 'utf8' }, (err, out) => {
+      const c = execFile(process.execPath, [bundleWorker], { windowsHide: true, maxBuffer: 256 << 20, encoding: 'utf8' }, (err, out) => {
         let r = null; try { r = JSON.parse(out); } catch { }
         if (err || !r || r.error) { console.warn('[static] não deu para montar os pacotes, a interface sai em módulos soltos:', r?.error || err?.message || 'sem resposta'); return res(null); }
         res(r);

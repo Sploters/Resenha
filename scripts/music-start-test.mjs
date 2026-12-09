@@ -13,7 +13,7 @@ const PORT = 3412, BASE = `http://localhost:${PORT}`, DATA = './.testdata-musics
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.rmSync(MEDIA, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
-for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)]);
+for (const [n, hz] of [['a.webm', 440], ['b.webm', 660]]) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:duration=30`, '-ac', '2', '-c:a', 'libopus', '-b:a', '64k', path.join(MEDIA, n)], { windowsHide: true });
 const media = http.createServer((req, res) => { const f = path.join(MEDIA, path.basename(decodeURIComponent(req.url))); if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': 'audio/webm' }); fs.createReadStream(f).pipe(res); });
 await new Promise(r => media.listen(0, '127.0.0.1', r));
 const M = (n) => `http://127.0.0.1:${media.address().port}/${n}`;
@@ -32,7 +32,7 @@ setTimeout(() => {
   else { const k = a[a.length - 1]; console.log(JSON.stringify(e(k, 'Faixa', true))); }
 }, 2000);
 `); fs.chmodSync(FAKE, 0o755);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41390', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, WS_URL_TOKEN: '1', PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41390', RTC_IPS: '127.0.0.1', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0', YTDLP_PATH: FAKE, HEALTH_DISK_PCT: '0', HEALTH_MEM_PCT: '0', HEALTH_CPU_PCT: '101' }, stdio: ['ignore', 'pipe', 'pipe'] });
 // saída do servidor guardada: numa falha, mostra se o SFU de voz abriu (antes o motivo sumia)
 let srvOut = ''; srv.stdout.on('data', d => { srvOut += d; }); srv.stderr.on('data', d => { srvOut += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });

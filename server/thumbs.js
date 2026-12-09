@@ -52,7 +52,7 @@ export function createThumbs(dir) {
   const pending = new Map(); // arquivo -> Promise<boolean>
   let chain = Promise.resolve();
   const run = (args, ms = 20000) => new Promise((res) => {
-    let p; try { p = spawn(FFMPEG, args, { stdio: 'ignore' }); } catch { return res(false); }
+    let p; try { p = spawn(FFMPEG, args, { windowsHide: true, stdio: 'ignore' }); } catch { return res(false); }
     const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } res(false); }, ms);
     p.on('error', () => { clearTimeout(t); res(false); }); p.on('exit', (c) => { clearTimeout(t); res(c === 0); });
   });
@@ -262,7 +262,7 @@ export function createThumbs(dir) {
   function probe(f) {
     const src = path.join(UPLOAD_DIR, path.basename(f));
     return new Promise((res) => {
-      let p, out = ''; try { p = spawn(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,color_transfer', '-of', 'json', src], { stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return res(null); }
+      let p, out = ''; try { p = spawn(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,color_transfer', '-of', 'json', src], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return res(null); }
       const t = setTimeout(() => { try { p.kill('SIGKILL'); } catch { } res(null); }, 15000);
       p.stdout.on('data', (c) => { if (out.length < 8192) out += c; });
       p.on('error', () => { clearTimeout(t); res(null); });

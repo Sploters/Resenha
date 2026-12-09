@@ -86,11 +86,27 @@ parar_espera() {
 backup_parado() {
   DB=$(cd "$HOME/resenha-data" 2>/dev/null && ls resenha.db resenha.db-wal localcord.db localcord.db-wal 2>/dev/null || true)
   [ -n "$DB" ] || return 0
-  mkdir -p "$HOME/resenha-backups"
-  T="$HOME/resenha-backups/data-$(date +%Y%m%d-%H%M%S).tgz"
+  mkdir -p "$BK"
+  T="$BK/data-$(date +%Y%m%d-%H%M%S).tgz"
   # temporário + renomear: cópia pela metade (disco cheio) não fica com cara de cópia boa
   if tar czf "$T.tmp" -C "$HOME/resenha-data" $DB && gzip -t "$T.tmp"; then mv "$T.tmp" "$T"; else rm -f "$T.tmp"; echo "AVISO: cópia do banco falhou (disco cheio?)"; fi
-  ls -1t "$HOME"/resenha-backups/data-*.tgz 2>/dev/null | tail -n +$(( ${BACKUPS_MANTER:-20} + 1 )) | xargs -r rm -f
+  ls -1t "$BK"/data-*.tgz 2>/dev/null | tail -n +$(( ${BACKUPS_MANTER:-20} + 1 )) | xargs -r rm -f
+  podar_backups
+}
+# Cópias com dados das pessoas (data-*.tgz e banco-antes-*) ficam em ~/resenha-backups/banco ($BK), a única pasta de
+# cópias que entra no container (/deploy-backups); código, imagem e config do container (que tem segredos) ficam em
+# ~/resenha-backups, fora do alcance do app. Prazo: as de mais de BACKUPS_DIAS (7) dias saem, menos a mais nova de cada
+# tipo (sempre há uma para voltar). Roda a cada deploy; com o servidor no ar, de hora em hora (server/backup.js,
+# DEPLOY_BACKUP_DIR). É o prazo do PRIVACIDADE.md para uma conta excluída. As de antes desta pasta vêm para cá (mv guarda
+# a data), para entrarem na mesma regra.
+BK="$HOME/resenha-backups/banco"
+podar_backups() {
+  mkdir -p "$BK"
+  for F in "$HOME"/resenha-backups/data-*.tgz "$HOME"/resenha-backups/banco-antes-*; do [ -f "$F" ] && mv "$F" "$BK/"; done
+  for PADRAO in 'data-*.tgz' 'banco-antes-*'; do
+    NOVA=$(ls -1t "$BK"/$PADRAO 2>/dev/null | head -n 1)
+    find "$BK" -maxdepth 1 -name "$PADRAO" -mmin +$(( ${BACKUPS_DIAS:-7} * 1440 )) 2>/dev/null | while read -r F; do [ "$F" = "$NOVA" ] || rm -f "$F"; done
+  done
 }
 trocar_container() { # $1 = hash da voz, $2 = hash do app
   # cookies do YouTube (opcional): ~/resenha-data/cookies.txt. Chave da Steam (opcional): ~/resenha-steam.env com a
@@ -133,7 +149,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   if [ "$VPN_IP" != 0 ]; then
     docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \
@@ -256,6 +272,7 @@ instalar)
   RV=$(cat "$EST/rodando-voz" 2>/dev/null || true); RA=$(cat "$EST/rodando-app" 2>/dev/null || true)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
+  podar_backups # prazo das cópias com dados (fica sempre a mais nova de cada tipo)
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
   tunel_fixo
 

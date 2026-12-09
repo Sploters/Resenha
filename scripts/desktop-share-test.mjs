@@ -12,14 +12,19 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + 
 fs.rmSync('.testdata3', { recursive: true, force: true }); fs.rmSync('.testdata2', { recursive: true, force: true }); fs.mkdirSync('.testshots', { recursive: true });
 const PORT = 3222, BASE = `http://localhost:${PORT}`;
 // malha P2P (RTC=0): o teste confere taxa e fps por conexão (peers[].pc); a transmissão pelo SFU é coberta por fase2/gameshare/screen-release
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata2', RTC: '0' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata2', RTC: '0' }, stdio: 'ignore' });
 await sleep(1500);
-const app = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { stdio: 'ignore', env: { ...process.env, ...testAppData, LC_TEST_SERVER: BASE } });
+const app = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...testAppData, LC_TEST_SERVER: BASE } });
 let edge, eb;
 const register = async (page, name) => {
   await page.waitForSelector('#auth .auth-card'); await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
   await page.evaluate((n) => { const i = document.querySelectorAll('#auth input'); i[0].value = n; i[2].value = 'Teste.senha-123'; }, name);
-  await page.click('#auth .btn'); await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
+  await page.click('#auth .btn');
+  // códigos de recuperação (public/recovery.js): no Electron o navigator.webdriver não vem ligado, então o aviso aparece
+  // antes de entrar; "Já guardei" fecha
+  await page.waitForSelector('#rail .rail-wrap, .rc-grid', { timeout: 8000 });
+  await page.evaluate(() => [...document.querySelectorAll('.modal button')].find(b => b.textContent.trim() === 'Já guardei')?.click());
+  await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
 };
 try {
   for (let i = 0; i < 40 && !eb; i++) { await sleep(500); try { eb = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null }); } catch { } }

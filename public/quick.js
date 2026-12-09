@@ -43,7 +43,7 @@ export function volumeControl(voice, uid, kind = 'mic', label) {
     onchange: () => set(num.value.trim() === '' ? 100 : +num.value), onkeydown: (e) => { e.stopPropagation(); if (e.key === 'Enter') num.blur(); } });
   const mute = h('button.vmute', { type: 'button', onclick: () => {
     const v = get();
-    if (v > 0) { (S.prefs[prevKey] ||= {})[uid] = v; set(0); } else set(S.prefs[prevKey]?.[uid] || 100);
+    if (v > 0) { (S.prefs[prevKey] ||= {})[uid] = v; set(0); } else set(S.prefs[prevKey]?.[uid] || (scr ? 100 : voice.defaultVol?.(uid) ?? 100));
   } });
   const marks = h('div.vmarks', VOL_MARKS.map(v => h('button', { type: 'button', 'data-v': v, style: { '--at': volToPos(v) }, title: v ? `${v}%` : 'Mudo', onclick: () => set(v) }, String(v))));
   const el = h('div.volctl.k-' + (scr ? 'screen' : 'mic'),

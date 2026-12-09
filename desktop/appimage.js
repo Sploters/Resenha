@@ -49,7 +49,7 @@ function relaunchAppImage({ target, args = [], pid = process.pid, env = process.
     if (rest.length === all.length) clean[k] = v; else if (rest.some(Boolean)) clean[k] = rest.join(path.delimiter);
   }
   try {
-    const p = spawn(shell, ['-c', REOPEN, 'resenha-reabrir', String(pid), target, ...args], { detached: true, stdio: 'ignore', env: clean });
+    const p = spawn(shell, ['-c', REOPEN, 'resenha-reabrir', String(pid), target, ...args], { windowsHide: true, detached: true, stdio: 'ignore', env: clean });
     p.on?.('error', (e) => log('reabrir o AppImage falhou', e.message)); p.unref?.();
     return true;
   } catch (e) { log('reabrir o AppImage falhou', e.message); return false; }

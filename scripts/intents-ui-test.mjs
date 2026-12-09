@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 const ENV = { PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DEALS: '0', INTENT_SWEEP_MS: '300' };
 let srv;
-const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } };
+const start = async () => { srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, ...ENV }, stdio: ['ignore', 'ignore', 'inherit'] }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(150); } } };
 const stop = () => new Promise(r => { if (!srv || srv.exitCode != null) return r(); srv.once('exit', r); srv.kill(); });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().catch(() => ({})));
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id, n }; };

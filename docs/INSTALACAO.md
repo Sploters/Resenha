@@ -53,7 +53,7 @@ No umbrelOS, a raiz do sistema é recriada a cada reinício: só `/home`, `/data
 
       getent group docker | grep -qw umbrel || usermod -aG docker umbrel
 
-O script envia o código, monta a imagem (`docker build`), faz **cópia do banco** em `~/resenha-backups/` e recria o
+O script envia o código, monta a imagem (`docker build`), faz **cópia do banco** em `~/resenha-backups/banco/` e recria o
 container `resenha` com a pasta `~/resenha-data`, as portas da voz e da transmissão nativa, `TLS_SAN` e `RTC_ANNOUNCED_IP`
 com o IP da VPN. Arquivos opcionais no servidor que ele usa:
 - `~/resenha-data/cookies.txt`: cookies do YouTube para o bot de música (`YTDLP_COOKIES`).
@@ -127,4 +127,5 @@ Tudo fica na pasta de dados (`DATA_DIR`; Docker: `/data`, no Umbrel `~/resenha-d
   `discover.json` (ver [DESCOBRIR.md](DESCOBRIR.md)); `desktop/` guarda o instalador baixado do GitHub.
 
 O `deploy/umbrel.sh` guarda uma cópia do banco (`resenha.db*`, sem os anexos) em
-`~/resenha-backups/data-<data>-<hora>.tgz` antes de cada troca de container. Os anexos (`uploads/`) ficam só na pasta de dados.
+`~/resenha-backups/banco/data-<data>-<hora>.tgz` antes de cada troca de container (prazo de 7 dias, menos a mais nova; ver
+[ADMINISTRACAO.md](ADMINISTRACAO.md)). Os anexos (`uploads/`) ficam só na pasta de dados.

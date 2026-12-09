@@ -242,10 +242,11 @@ function showGameCard(anchor, uid) {
   gameCard.style.top = Math.max(8, Math.min(r.top - 12, innerHeight - ch - 8)) + 'px';
   gameCardTick = setInterval(() => { if (!gameCard?.isConnected) return hideGameCard(); time.textContent = elapsed(a.since); }, 1000);
 }
-// jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite), como no Discord: os primeiros
+// jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite), na ordem da nota do servidor
+// (server/activity.js, guildScores: pessoas, horas em call e dias juntos, mais peso para a última semana): os primeiros
 // ícones à vista (com a chama quando o jogo está bombando na semana) e "+N" com o resto; passar o mouse mostra o nome e
 // quantos jogaram, clicar abre o jogo. list: GET /api/guilds/:id/games (ou o convite)
-const ggTip = (x) => `${x.game.title} — ${x.players} ${x.players === 1 ? 'pessoa jogou' : 'pessoas jogaram'} nos últimos 30 dias` + (x.playing ? ` · ${x.playing} jogando agora` : '');
+const ggTip = (x) => `${x.game.title} — ${x.players} ${x.players === 1 ? 'pessoa jogou' : 'pessoas jogaram'} 20 min ou mais nos últimos 30 dias` + (x.playing ? ` · ${x.playing} jogando agora` : '');
 export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
   if (!list?.length) return null;
   const btn = (x) => { const b = h('button.gg-game', { type: 'button', title: ggTip(x), 'aria-label': ggTip(x), onclick: openGame(x) }, gameIcon(x, size), x.hot && h('span.gg-hot', { title: 'Muita gente jogando nesta semana' }, icon('fire', 10)));

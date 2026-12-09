@@ -142,7 +142,8 @@ await call(g3, 'PUT', '/me/settings', { friend_policy: 'none' });
 ok((await call(tb, 'POST', '/relationships', { username: 'carol' + sfx })).status === 403, 'privacidade: ninguém pode enviar pedido');
 ok((await call(tb, 'PATCH', `/guilds/${g.id}`, { owner_id: rb.user.id })).status === 403, 'só o dono transfere o servidor');
 ok((await call(ta, 'PATCH', `/guilds/${g.id}`, { owner_id: rb.user.id })).status === 200, 'dono transfere o servidor');
-ok((await call(g3, 'POST', '/me/delete', { password: 'Teste.senha-123' })).status === 200, 'excluir a própria conta');
+ok((await call(g3, 'POST', '/me/delete', { password: 'Teste.senha-123' })).status === 400, 'excluir sem digitar o nome de usuário: recusa');
+ok((await call(g3, 'POST', '/me/delete', { password: 'Teste.senha-123', username: 'carol' + sfx })).status === 200, 'excluir a própria conta (senha + nome de usuário)');
 ok((await call('', 'POST', '/login', { username: 'carol' + sfx, password: 'Teste.senha-123' })).status === 401, 'conta excluída não entra mais');
 
 // upload

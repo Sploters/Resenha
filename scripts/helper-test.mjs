@@ -26,7 +26,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const until = async (f, ms = 2000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await sleep(20); } return !!f(); };
 
 const procs = [];
-const spawnFn = (cmd, args, o) => { const p = spawn(cmd, args, { ...o, env }); procs.push({ args, p }); return p; };
+const spawnFn = (cmd, args, o) => { const p = spawn(cmd, args, { windowsHide: true, ...o, env }); procs.push({ args, p }); return p; };
 const { createHelper } = require('../desktop/helper.js');
 
 try {
@@ -80,14 +80,14 @@ try {
 
   // ---------- versão sem --serve ----------
   const old = [];
-  const h2 = createHelper({ exe: process.execPath, retryMs: 50, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(2)'], o); old.push(p); return p; } });
+  const h2 = createHelper({ exe: process.execPath, retryMs: 50, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(2)'], { windowsHide: true, ...o }); old.push(p); return p; } });
   await h2.call('windows').then(() => ok(false, 'sem --serve: rejeita'), () => ok(true, 'sem --serve: rejeita (quem chama usa o jeito antigo)'));
   await h2.keep('front', { hwnd: '1' }); await sleep(400);
   await h2.call('windows').catch(() => { });
   ok(old.length === 1, `sem --serve: não fica reabrindo (${old.length} tentativa)`);
   // cai logo ao abrir (outro motivo): desiste depois de 3
   const crash = [];
-  const h3 = createHelper({ exe: process.execPath, retryMs: 30, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(1)'], o); crash.push(p); return p; } });
+  const h3 = createHelper({ exe: process.execPath, retryMs: 30, spawnFn: (c, a, o) => { const p = spawn(process.execPath, ['-e', 'process.exit(1)'], { windowsHide: true, ...o }); crash.push(p); return p; } });
   await h3.keep('front', { hwnd: '1' }); await sleep(800);
   ok(crash.length === 3, `caindo logo ao abrir: desiste depois de ${crash.length} tentativas`);
   h3.stop();
@@ -109,7 +109,7 @@ try {
   ok(!fw.covered, 'parado: descoberta');
   h4.stop();
   // programa aberto indisponível → --front como antes
-  const h5 = createHelper({ exe: process.execPath, spawnFn: (c, a, o) => spawn(process.execPath, ['-e', 'process.exit(2)'], o) });
+  const h5 = createHelper({ exe: process.execPath, spawnFn: (c, a, o) => spawn(process.execPath, ['-e', 'process.exit(2)'], { windowsHide: true, ...o }) });
   procs.length = 0;
   const fw2 = createFrontWatch({ exe, helper: h5, hwnd: '1234', ms: 200, spawnFn, onChange: () => { } });
   fw2.start();

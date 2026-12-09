@@ -10,7 +10,7 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', HEALTH_DISK_PCT: '0' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', HEALTH_DISK_PCT: '0' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().catch(() => ({})));
@@ -27,7 +27,7 @@ try {
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; localStorage.lc_seen_changelog = '9999'; }, eu.tok);
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap'); await sleep(1200);
-  ok(await p.evaluate(() => document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 2 && !document.querySelector('#rail .rail-games')), 'barra: um botão principal e a busca, sem botão de Jogos');
+  ok(await p.evaluate(() => document.querySelectorAll('#rail > .rail-wrap.rail-fly').length === 1 && !document.querySelector('#rail .rail-games')), 'barra: só o botão principal (Resenha), sem botão de Jogos nem lupa');
   // anúncio publicado com o app aberto: chega pelo evento
   const ad = await call(ana.tok, 'POST', '/lfg/posts', { game: 'valorant', mode: 'Competitivo', slots: 2, rank_min: '', rank_max: '', roles: [] });
   ok(!!ad.id, 'ana publica um anúncio', ad);

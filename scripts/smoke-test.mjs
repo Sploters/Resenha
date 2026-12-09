@@ -16,7 +16,7 @@ const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && x
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
 const PORT = await freePort(), RTC = await freePort(), BASE = `http://127.0.0.1:${PORT}`;
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'resenha-smoke-'));
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_IPS: '127.0.0.1', CSP: '' }, stdio: ['ignore', 'ignore', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_IPS: '127.0.0.1', CSP: '' }, stdio: ['ignore', 'ignore', 'pipe'] });
 let err = ''; srv.stderr.on('data', (d) => { err += d; });
 const end = (code) => { srv.kill(); rmRetry(DATA); process.exit(code); };
 for (let i = 0; ; i++) {

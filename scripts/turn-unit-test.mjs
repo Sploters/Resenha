@@ -7,7 +7,7 @@ const { turnCredential, iceServers } = await import('../server/turn.js');
 
 const c = turnCredential('segredo-teste', 'u123', 1_700_000_000_000, 48);
 ok(c.username === `${1_700_000_000 + 48 * 3600}:u123`, 'usuário = expira (s) + id', c.username);
-const ref = execFileSync('sh', ['-c', `printf %s '${c.username}' | openssl dgst -sha1 -hmac 'segredo-teste' -binary | base64`]).toString().trim();
+const ref = execFileSync('sh', ['-c', `printf %s '${c.username}' | openssl dgst -sha1 -hmac 'segredo-teste' -binary | base64`], { windowsHide: true }).toString().trim();
 ok(c.credential === ref, 'senha igual à do coturn (HMAC-SHA1 em base64)', { nossa: c.credential, openssl: ref });
 
 delete process.env.TURN_URL; delete process.env.TURN_SECRET;

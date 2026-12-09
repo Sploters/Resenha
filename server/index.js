@@ -37,6 +37,8 @@ import { mountMediaFavs } from './mediafavs.js';
 import { mountImporter } from './importer.js';
 import { mountGifs } from './gifs.js';
 import { mountQrLogin } from './qrlogin.js';
+import { mountAssetLinks } from './assetlinks.js';
+import { mountOAuth } from './oauth.js';
 import { mountHandoff } from './handoff.js';
 import { createWsTickets, legacyTokenUntil } from './wsticket.js';
 import { mountPerf } from './perf.js';
@@ -74,6 +76,7 @@ import { createWatch } from './watch.js';
 import { searchTracks as musicSearch, musicAvailable, listPlaylist as musicPlaylist } from './music.js';
 import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll } from './music.js';
 import { mountAuth } from './routes/auth.js';
+import { mountRecovery } from './recovery.js';
 import { createSignup, mountSignup } from './signup.js';
 import { createSiteUrl, mountSiteUrl } from './siteurl.js';
 import { mountAccount } from './routes/account.js';
@@ -559,7 +562,7 @@ function unlinkIfUnused(url) {
   const like = '%' + fname.replace(/[%_\\]/g, '\\$&') + '%', used = (sql) => get(sql + " LIKE ? ESCAPE '\\'", like);
   const usedOpt = (sql) => { try { return used(sql); } catch { return true; } }; // tabela de um módulo que pode não existir ainda: na dúvida, não apaga
   if (fname && !used('SELECT 1 x FROM messages WHERE attachments') && !used('SELECT 1 x FROM users WHERE avatar') && !used('SELECT 1 x FROM users WHERE banner') && !used('SELECT 1 x FROM users WHERE settings')
-    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM media_favs WHERE url')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
+    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM media_favs WHERE url') && !usedOpt('SELECT 1 x FROM forum_posts WHERE attachments')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
 }
 // administrador da instalação (LC_ADMIN = nome de usuário; sem isso, a conta mais antiga): recebe os relatórios de problema
 const reportAdmin = () => (process.env.LC_ADMIN && get('SELECT id FROM users WHERE username=?', process.env.LC_ADMIN)) || get('SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1');
@@ -615,10 +618,14 @@ const core = {
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
-const { ipLimited, waitRes } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
+const { ipLimited, waitRes, pickAvatar } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
 mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountAssetLinks(app, { dataDir: DATA_DIR }); // App Link verificado do app Android: /.well-known/assetlinks.json (server/assetlinks.js)
+mountRecovery(app, { ...core, banned, ipLimited, waitRes }); // códigos de recuperação da conta (server/recovery.js)
+// entrar com Discord e Google; vincular nas configurações (server/oauth.js)
+const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
 const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1', WS_TOKEN_UNTIL = legacyTokenUntil(DATA_DIR);
@@ -818,7 +825,7 @@ function socialVoice(cid, joined = null) {
 }
 mountVoiceSessions(app, { ...core, voiceSessions, activity, discover }); // "Desde a última vez" e apagar sessões (server/routes/sessions.js)
 const { accountPub, accountOf, resolveLocalGame, saveGameIcon, localNames } = mountActivity(app, { ...core, activity, games, achievements, discover }); // integrações, Ativo agora e jogo no PC (server/routes/activity.js)
-app.get('/api/server-info', (req, res) => res.json({ name: 'Resenha', registration: signup.mode() !== 'closed' || signup.firstAccount(), registration_mode: signup.firstAccount() ? 'open' : signup.mode(), public_url: site.publicUrl() || null, default_avatars: DEFAULT_AVATARS, max_upload: MAX_UPLOAD, limits: LIMITS }));
+app.get('/api/server-info', (req, res) => res.json({ name: 'Resenha', registration: signup.mode() !== 'closed' || signup.firstAccount(), registration_mode: signup.firstAccount() ? 'open' : signup.mode(), public_url: site.publicUrl() || null, oauth: oauth.available(), default_avatars: DEFAULT_AVATARS, max_upload: MAX_UPLOAD, limits: LIMITS }));
 mountDesktopUpdate(app, DATA_DIR); // atualizações do app desktop pelo servidor (repositório pode ser privado)
 // política de privacidade e de segurança desta instalação (o dono pode editar os arquivos na raiz do projeto)
 for (const [route, file] of [['/privacidade', 'PRIVACIDADE.md'], ['/seguranca', 'SECURITY.md']])
@@ -1584,7 +1591,7 @@ function loadTls() {
     for (const bin of bins) {
       if (bin !== 'openssl' && !fs.existsSync(bin)) continue;
       try {
-        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { stdio: 'ignore' });
+        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { windowsHide: true, stdio: 'ignore' });
         console.log('  Certificado HTTPS autoassinado gerado em', DATA_DIR);
         done = true; break;
       } catch { /* tenta o próximo */ }

@@ -46,12 +46,11 @@ import { onUiVersion } from './uiupdate.js';
 import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite } from './rail.js';
-import { GS, renderGS } from './gsearch.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
 import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
-import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl } from './chat.js';
+import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl, showUnreadOnReturn } from './chat.js';
 import { onImported, updateClipEmbeds } from './msgcards.js';
 import { seenLoss, noticeFriendLosses, refreshInboxRequests } from './inbox.js';
 import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js';
@@ -89,9 +88,12 @@ export async function bootFromSnapshot() {
 // link /invite/<código> aberto sem estar logado (boot); room: ?sala=<id> do "Chamar no WhatsApp", aberta depois de entrar
 let pendingRoom = null;
 // conta criada com um convite que já põe num servidor (public/auth.js guarda o id): o app abre direto nele, na sala de voz
-// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor
-function signupRoom() {
+// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor.
+// open=false: só esquece o pedido (chegou por um link /invite/, que já abre o servidor dele); se ficasse guardado, puxava
+// a pessoa para o servidor do cadastro na próxima reconexão
+function signupRoom(open = true) {
   let gid = null; try { gid = sessionStorage.getItem('lc_after_signup'); sessionStorage.removeItem('lc_after_signup'); } catch { return; }
+  if (!open) return;
   const g = gid && guild(gid); if (!g) return;
   const n = new Map(); for (const v of S.voice.values()) if (v?.channel_id && !v.bot) n.set(v.channel_id, (n.get(v.channel_id) || 0) + 1);
   const room = (g.channels || []).filter(c => c.type === 2 && n.get(c.id)).sort((a, b) => n.get(b.id) - n.get(a.id))[0];
@@ -148,7 +150,11 @@ function bootReady() {
   }
   return true;
 }
+// tela de entrar que já vem no #auth do index.html (só sem conta logada): os estilos dela (html.preauth) saem quando a de
+// verdade monta no lugar (auth.js) ou quando o app abre (chegou logado pelo endereço antigo, public/official.js)
+const dropPreAuth = () => document.documentElement.classList.remove('preauth', 'preauth-reg', 'preauth-inv', 'preauth-conv');
 function releaseBoot() {
+  dropPreAuth();
   const boot = document.getElementById('boot');
   // sai de uma vez: um fade deixava as barras do esqueleto por cima do texto de verdade (crítico, rodada 5)
   const done = () => { boot?.remove(); document.documentElement.classList.remove('boot'); };
@@ -161,6 +167,15 @@ function releaseBoot() {
 // =============== Autenticação ===============
 // tela de entrar / criar conta (public/auth.js); o celular que abriu /qr/<código> aprova o login de outro aparelho
 const qrCode = qrCodeInUrl();
+// QR de login que chega com a página já aberta: lido pelo leitor do celular (public/qrscan.js) ou link /qr/<código> aberto
+// no app Android (public/pwa.js). Logado: a confirmação abre aqui, sem recarregar (não derruba a chamada); sem conta
+// ainda, abre /qr/<código> (entra e aprova, como o link aberto no navegador)
+export function qrFromLink(code) {
+  if (!/^[\w-]{20,64}$/.test(String(code || '')) || code === qrCode) return;
+  if (!S.token || !S.me) return location.replace('/qr/' + code);
+  approveQr(code, S.me).then(ok => { if (ok) toast('Pronto! O outro aparelho entrou na sua conta.'); });
+}
+addEventListener('lc-qr', (e) => qrFromLink(e.detail));
 export function showAuth(mode = 'login') {
   document.getElementById('boot')?.remove(); document.documentElement.classList.remove('boot');
   $('#app').classList.add('hidden');
@@ -169,7 +184,8 @@ export function showAuth(mode = 'login') {
   clearSnap();
   // o campo em que a pessoa apertou Enter/Ir sai da tela focado: sem o blur, o WebKit não dispara o focusout e o celular
   // ficava sem as abas de baixo, achando que o teclado continuava aberto (mobile.js)
-  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } });
+  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } })
+    .finally(dropPreAuth); // o auth.js vem sob demanda: os estilos da casca só saem com a tela de verdade já montada
 }
 export function logout() {
   api('POST', '/logout').catch(() => { });
@@ -378,7 +394,7 @@ export function onEvent(t, d) {
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
-      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
       else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
@@ -481,6 +497,7 @@ export function onEvent(t, d) {
       if (d.bot?.kind === 'music' && !prevVs?.bot) voice?.applyVolume(d.user_id); // áudio do bot chegou antes do estado: aplica o volume da música
       if (S.view.kind === 'home') { setTimeout(renderActiveNow); setTimeout(refreshFeedView); }
       if ((before || null) !== (d.channel_id || null) && $('#members')) renderMembers(); // ícone "em chamada" na lista de membros
+      if ((before || null) !== (d.channel_id || null)) document.dispatchEvent(new CustomEvent('rs-voice-moved', { detail: { from: before || null, to: d.channel_id || null } })); // "Em call agora" das Boas-vindas (onboarding.js)
       if (d.user_id === S.me.id && d.channel_id !== before) resetPresenceSounds(); // saí ou troquei de sala: sons pendentes da sala antiga não tocam mais
       if (d.user_id === S.me.id && !d.channel_id) musicOnState({ active: false });
       // resposta atrasada à própria saída (a página já entrou de novo na mesma sala): não tira da entrada nova
@@ -672,7 +689,6 @@ function onSettingsSync(d) {
 }
 function prefsChanged() {
   applyTheme(); renderRail(); renderSide(); renderMembers();
-  if (S.searchOpen && !GS.q) renderGS();
 }
 S.onPrefsMerged = prefsChanged; // a resposta do envio trouxe mudanças de outro aparelho
 // modo foco ligado/desligado (e o fim do horário escolhido): atualiza o selo na barra do perfil
@@ -753,4 +769,10 @@ function onRepCase(d) {
   const g = guild(d.guild_id); if (!g) return;
   toast(`${nameOf(d.user_id, d.guild_id)} foi limitado(a) em ${g.name}: ${d.flaggers} pessoas marcaram as mensagens. Menu do servidor → Reputação para analisar.`);
 }
-window.addEventListener('focus', () => S.view.cid && !vcChatHidden(channelById(S.view.cid)) && ack(S.view.cid));
+// voltou para a janela com a conversa aberta: o que chegou enquanto isso ganha a linha "Novas" e a tarja antes do ack (antes
+// marcava como lido direto, e a pessoa não via onde começavam as novas)
+window.addEventListener('focus', () => {
+  const cid = S.view.cid; if (!cid || vcChatHidden(channelById(cid))) return;
+  const un = S.unread[cid]; if (un?.first_id && !unreadHeld(cid) && $('#msgs')) showUnreadOnReturn(cid, un);
+  ack(cid);
+});

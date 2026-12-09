@@ -13,7 +13,7 @@ const electron = require('../desktop/node_modules/electron');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const DIR = './.testmedia-watch-desktop'; fs.mkdirSync(DIR, { recursive: true });
 const V = path.join(DIR, 'v.webm');
-if (!fs.existsSync(V)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=60', '-c:v', 'libvpx', '-b:v', '200k', '-deadline', 'realtime', V]);
+if (!fs.existsSync(V)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=60', '-c:v', 'libvpx', '-b:v', '200k', '-deadline', 'realtime', V], { windowsHide: true });
 const page = (extra = '') => `<!doctype html><title>Simulado</title><body style="margin:0;background:#000"><video src="/v.webm" style="width:100%;height:100vh" muted playsinline></video>${extra}</body>`;
 const NF_API = `<script>window.__seekCalls=0;window.netflix={appContext:{state:{playerApp:{getAPI:()=>({videoPlayer:{getAllPlayerSessionIds:()=>['watch-1'],getVideoPlayerBySessionId:()=>({seek:(ms)=>{window.__seekCalls++;document.querySelector('video').currentTime=ms/1000}})}})}}}};</script>`;
 const srv = http.createServer((req, res) => {
@@ -31,7 +31,7 @@ const RES = path.resolve('.testdata-watch-desktop.result.json'), LOG = path.reso
 fs.rmSync(RES, { force: true });
 const logFd = fs.openSync(LOG, 'w');
 const exitInfo = await new Promise((resolve) => {
-  const p = spawn(electron, [...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : []), 'scripts/watch-desktop-app', '--user-data-dir=' + path.resolve('.testdata-watch-desktop')], { env: { ...process.env, MOCK, RESULT_FILE: RES, RESENHA_WATCH_TEST_HOSTS: '127.0.0.1', ELECTRON_ENABLE_LOGGING: '0' }, stdio: ['ignore', logFd, logFd], detached: process.platform !== 'win32' });
+  const p = spawn(electron, [...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : []), 'scripts/watch-desktop-app', '--user-data-dir=' + path.resolve('.testdata-watch-desktop')], { windowsHide: true, env: { ...process.env, MOCK, RESULT_FILE: RES, RESENHA_WATCH_TEST_HOSTS: '127.0.0.1', ELECTRON_ENABLE_LOGGING: '0' }, stdio: ['ignore', logFd, logFd], detached: process.platform !== 'win32' });
   const killAll = () => { try { process.platform !== 'win32' ? process.kill(-p.pid, 'SIGKILL') : p.kill('SIGKILL'); } catch { } };
   const t = setTimeout(() => { killAll(); resolve({ timeout: true }); }, 90_000);
   p.on('exit', (code, sig) => { clearTimeout(t); setTimeout(killAll, 200); resolve({ code, sig }); });

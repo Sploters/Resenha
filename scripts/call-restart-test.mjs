@@ -13,7 +13,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA);
 let srv;
 const up = async () => {
-  srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41210', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
+  srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41210', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
   for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(50); } }
   throw new Error('servidor não subiu');
 };

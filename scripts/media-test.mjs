@@ -12,11 +12,11 @@ const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ?
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(DATA + '/tmp', { recursive: true });
-const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a]);
+const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { windowsHide: true });
 ff('-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=30', '-f', 'lavfi', '-i', 'sine', '-t', '40', '-c:v', 'libx264', '-c:a', 'aac', DATA + '/tmp/deitado.mp4');
 ff('-f', 'lavfi', '-i', 'testsrc=size=240x426:rate=30', '-t', '3', '-c:v', 'libx264', DATA + '/tmp/empe.mov');
 
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const up = (tok, file, name, type) => fetch(BASE + '/api/upload?name=' + encodeURIComponent(name), { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': type }, body: fs.readFileSync(file) }).then(r => r.json());

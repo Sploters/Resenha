@@ -14,7 +14,7 @@ for (const env of ['', 'production']) {
   console.log(`NODE_ENV=${env || '(nenhum)'}`);
   const PORT = 3423, DATA = './.testdata-errleak';
   rmRetry(DATA);
-  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, NODE_ENV: env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
+  const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, NODE_ENV: env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
   try {
     for (let i = 0; i < 300; i++) { try { await fetch(`http://localhost:${PORT}/api/server-info`); break; } catch { await sleep(100); } }
     const req = (p, method = 'GET', headers = {}, body = null) => new Promise((res) => {

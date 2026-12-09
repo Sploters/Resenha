@@ -508,6 +508,11 @@ export const stripClipLinks = (s) => String(s || '').replace(CLIP_G, '').replace
 export const clipLink = (id) => `${publicOrigin()}/#/clip/${id}`;
 // link direto do vídeo com o nome atual do clipe no fim (o servidor acha o arquivo pela primeira parte; o nome é o do download)
 export const clipVideoLink = (c) => publicOrigin() + c.url.replace(/\/[^/]*$/, '/') + encodeURIComponent(String(c.title || 'clipe').replace(/[\\/:*?"<>|#%]+/g, '_').slice(0, 80) + (c.url.includes('.mp4') ? '.mp4' : '.webm'));
+export const clipFileName = (c) => String(c.title || 'clipe').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + (c.url.includes('.mp4') ? '.mp4' : '.webm');
+// baixar um arquivo do servidor do mesmo jeito da Galeria e dos Clipes: link com download (o servidor manda como anexo com
+// ?download=1), posto na página e clicado. No app de PC o Electron salva; no app Android o clique num link com download
+// abre no navegador do celular (public/pwa.js), que baixa
+export function downloadUrl(href, name) { const a = h('a', { href, download: name || '' }); document.body.append(a); a.click(); a.remove(); }
 export const inviteText = (s) => String(s || '').replace(INVITE_G, '📨 Convite de servidor').replace(CALL_G, '📞 Convite para a chamada').replace(JOIN_G, '🚪 Pedido para entrar no servidor');
 export const isImageUrl = (u) => /^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i.test(u);
 // mensagem só de emojis (até 27) mostra grande. Sem expressão com repetição dentro de repetição: a anterior,
@@ -560,7 +565,8 @@ export function fitVideoModal(md, stage, v) {
   addEventListener('resize', fit); whenGone(md, () => removeEventListener('resize', fit));
   fit(); return fit;
 }
-export function fsVideo(attrs = {}, cls = '') {
+// opts.dl = { href, name }: botão "Baixar" na barra do vídeo (vídeos e clipes do chat)
+export function fsVideo(attrs = {}, cls = '', opts = {}) {
   const v = h('video', { playsInline: true, disablePictureInPicture: true, preload: 'metadata', ...attrs }); // só a duração e o 1º quadro até dar play
   v.setAttribute('controlslist', 'nofullscreen noremoteplayback');
   v.volume = vPref.get('vol', 1); v.muted = !!attrs.muted || vPref.get('muted', false);
@@ -594,7 +600,8 @@ export function fsVideo(attrs = {}, cls = '') {
   const volume = h('div.vc-vol', mute, volSlot);
   const speed = h('button.vc-btn.vc-speed', { type: 'button', title: 'Velocidade', onclick: (e) => { e.stopPropagation(); const i = SPEEDS.indexOf(v.playbackRate); v.playbackRate = SPEEDS[(i + 1) % SPEEDS.length]; } }, '1×');
   const fs = btn('.fsvbtn', 'Tela cheia (F)', toggleFs, 'expand');
-  const bar = h('div.vc-bar', { onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, track, h('div.vc-row', play, time, h('div.vc-sp'), speed, volume, fs));
+  const dl = opts.dl && btn('.vc-dl', 'Baixar', () => downloadUrl(opts.dl.href, opts.dl.name), 'dl');
+  const bar = h('div.vc-bar', { onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, track, h('div.vc-row', play, time, h('div.vc-sp'), speed, volume, dl, fs));
   const flash = h('div.vc-flash'), big = h('div.vc-big', icon('play', 34));
   box.append(flash, big, bar);
 
@@ -734,4 +741,13 @@ export function skeleton(kind = 'rows', n = 6) {
 export const screenSkeleton = (title) => h('div.sk-screen', h('div#topbar', h('span', title)), h('div.sk-screen-body', skeleton('cards', 6)));
 
 // espera a pessoa parar de digitar (filtros de listas grandes): roda fn só depois de ms sem novas chamadas
+// rola SÓ a caixa até o elemento ('center', 'start' ou 'nearest'). O scrollIntoView rola também todos os pais que podem rolar,
+// inclusive os de overflow escondido (#content, #app, a página): com algo sobrando abaixo do chat, o app inteiro subia
+export function scrollInBox(box, el, block = 'center') {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - b.top, view = box.clientHeight;
+  const d = block === 'start' ? top : block === 'center' ? top - (view - r.height) / 2
+    : top < 0 ? top : r.bottom - b.top > view ? Math.min(top, r.bottom - b.top - view) : 0;
+  if (d) box.scrollTop += d;
+}
 export function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

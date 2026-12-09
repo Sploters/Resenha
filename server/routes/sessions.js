@@ -275,7 +275,7 @@ export function mountVoiceSessions(app, d) {
   app.get('/api/guilds/:id/suggestions', auth, async (req, res) => { try {
     const gid = String(req.params.id); if (!isMember(gid, req.uid)) return bad(res, 'Servidor não encontrado', 404);
     if (!discover?.suggest || !activity?.guildGames) return res.json({ items: [], seeds: [] });
-    const played = activity.guildGames(gid, { days: 30, limit: 60, minPlayers: 1 });
+    const played = activity.guildGames(gid, { days: 30, limit: 60, minPlayers: 1, minOpen: 0, sinceJoin: false });
     const sid = (x) => (x.platform === 'steam' ? x.game.id : x.game.steam) || null;
     let seeds = played.filter(sid).map(x => ({ appid: String(sid(x)), title: x.game.title, weight: x.players * 2 + x.week + x.playing * 2 + Math.min(10, x.hours / 5) })).slice(0, 5);
     const members = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id), inM = members.length ? `(${members.map(() => '?').join(',')})` : "('')";

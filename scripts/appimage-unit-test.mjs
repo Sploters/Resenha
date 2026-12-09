@@ -58,7 +58,7 @@ if (process.platform === 'linux') {
   // reabrir de verdade: o "AppImage" só abre depois que o processo do app fechou
   const out = path.join(dir, 'reaberto.txt'), fakeApp = path.join(dir, 'Fake.AppImage');
   fs.writeFileSync(fakeApp, `#!/bin/sh\necho "$*" > "${out}"\n`, { mode: 0o755 });
-  const appProc = spawn('sleep', ['1.5']); const t0 = Date.now(); let closed = 0; appProc.on('exit', () => { closed = Date.now(); });
+  const appProc = spawn('sleep', ['1.5'], { windowsHide: true }); const t0 = Date.now(); let closed = 0; appProc.on('exit', () => { closed = Date.now(); });
   relaunchAppImage({ target: fakeApp, args: ['--hidden', 'a b'], pid: appProc.pid, log });
   await new Promise(r => setTimeout(r, 700));
   ok(!fs.existsSync(out), 'reabrir: não abre enquanto o app não fechou');
@@ -70,7 +70,7 @@ if (process.platform === 'linux') {
     fs.writeFileSync(probe, `#!/bin/sh
 r=; for n in 3 12; do [ -e /proc/$$/fd/$n ] && r="$r $n"; done; echo "herdados:$r" > "${out2}"
 `, { mode: 0o755 });
-    spawn('/bin/bash', ['-c', REOPEN, 'x', '1', probe], { stdio: ['ignore', 'ignore', 'ignore', ...Array(10).fill('pipe')] });
+    spawn('/bin/bash', ['-c', REOPEN, 'x', '1', probe], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', ...Array(10).fill('pipe')] });
     for (let i = 0; i < 50 && !fs.existsSync(out2); i++) await new Promise(r => setTimeout(r, 100));
     ok(fs.existsSync(out2) && fs.readFileSync(out2, 'utf8').trim() === 'herdados:', 'reabrir: o app reaberto não herda arquivos abertos do app antigo', fs.existsSync(out2) && fs.readFileSync(out2, 'utf8'));
   }
@@ -80,7 +80,7 @@ r=; for n in 3 12; do [ -e /proc/$$/fd/$n ] && r="$r $n"; done; echo "herdados:$
   const restrict = rd('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') === '1' || rd('/proc/sys/kernel/unprivileged_userns_clone') === '0';
   const opt = path.join(dir, 'opt'); fs.mkdirSync(opt);
   for (const d of [mnt, opt]) { fs.writeFileSync(path.join(d, 'resenha'), LAUNCHER.replace(/\r/g, ''), { mode: 0o755 }); fs.writeFileSync(path.join(d, 'resenha-bin'), '#!/bin/sh\necho "$*"\n', { mode: 0o755 }); }
-  const run = (d, env) => execFileSync(path.join(d, 'resenha'), ['--x'], { env: { PATH: process.env.PATH, ...env } }).toString().trim();
+  const run = (d, env) => execFileSync(path.join(d, 'resenha'), ['--x'], { windowsHide: true, env: { PATH: process.env.PATH, ...env } }).toString().trim();
   ok(run(mnt, { APPIMAGE: A, APPDIR: mnt }) === (restrict ? '--no-sandbox --x' : '--x'), `AppImage: ${restrict ? 'sistema barra, abre com --no-sandbox' : 'sistema não barra, sandbox ligada'}`);
   ok(run(opt, { APPIMAGE: A, APPDIR: mnt }) === '--x', '.deb aberto de um AppImage: sandbox ligada (sem --no-sandbox)');
   ok(run(opt, {}) === '--x', '.deb: sandbox ligada');

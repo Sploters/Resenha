@@ -24,12 +24,12 @@ const WAV = path.join(DIR, 'fala.wav');
   hd.writeUInt32LE(rate, 24); hd.writeUInt32LE(rate * 2, 28); hd.writeUInt16LE(2, 32); hd.writeUInt16LE(16, 34); hd.write('data', 36); hd.writeUInt32LE(n * 2, 40);
   fs.writeFileSync(WAV, Buffer.concat([hd, Buffer.from(pcm.buffer)]));
 }
-const voz = spawn(process.execPath, ['server/voz.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41410', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const voz = spawn(process.execPath, ['server/voz.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41410', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; voz.stdout.on('data', (c) => { log += c; }); voz.stderr.on('data', (c) => { log += c; });
 process.on('exit', () => { try { voz.kill('SIGKILL'); } catch { } });
 const BASE = `http://localhost:${PORT}`;
 const up = () => fetch(BASE + '/api/server-info').then(r => r.ok, () => false);
-const appPid = () => { try { return +execFileSync('pgrep', ['-P', String(voz.pid), '-f', 'server/index.js']).toString().trim().split('\n')[0] || 0; } catch { return 0; } };
+const appPid = () => { try { return +execFileSync('pgrep', ['-P', String(voz.pid), '-f', 'server/index.js'], { windowsHide: true }).toString().trim().split('\n')[0] || 0; } catch { return 0; } };
 if (!await until(up, 30000)) { console.log('servidor não subiu\n' + log); process.exit(1); }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await api('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await api(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };

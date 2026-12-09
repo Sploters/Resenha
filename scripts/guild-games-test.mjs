@@ -1,5 +1,5 @@
-// Jogos que a galera do servidor mais joga (como o cartão do servidor no Discord): ranking por quantas pessoas jogaram
-// nos últimos 30 dias, quem joga agora conta, chama na semana movimentada, privacidade (PC desligado, jogo escondido),
+// Jogos que a galera do servidor mais joga (como o cartão do servidor no Discord): ranking pela nota de 30 dias (conta da
+// nota em scripts/jogos-turma-unit-test.mjs), abrir e fechar não conta (gui, 5 min), quem joga agora conta, chama na semana movimentada, privacidade (PC desligado, jogo escondido),
 // mínimo de 2 pessoas, só para membros; aparece no convite e no cabeçalho do servidor. Uso: node scripts/guild-games-test.mjs
 import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
@@ -19,18 +19,23 @@ try {
   const g = await call(U.ana.tok, 'POST', '/guilds', { name: 'Teamwork' }), code = (await call(U.ana.tok, 'POST', `/guilds/${g.id}/invites`, {})).code;
   for (const n of NAMES.slice(1, 7)) await call(U[n].tok, 'POST', '/invites/' + code); // hugo fica de fora
   const db = new DatabaseSync('./.testdata-guildgames/resenha.db'), day = 864e5; let k = 0;
+  db.prepare('UPDATE members SET joined_at=? WHERE guild_id=?').run(Date.now() - 60 * day, g.id); // entraram há 60 dias: o que jogaram conta
   const ins = db.prepare('INSERT INTO activities(id,user_id,platform,kind,game_id,title,data,created_at) VALUES(?,?,?,?,?,?,?,?)');
-  const played = (n, gameId, title, daysAgo, secs = 3600, extra = {}) => { const t = Date.now() - daysAgo * day; ins.run('t' + (++k), U[n].id, 'pc', 'game_start', gameId, title, JSON.stringify(extra), t); ins.run('t' + (++k), U[n].id, 'pc', 'game_stop', gameId, title, JSON.stringify({ seconds: secs, ...extra }), t + secs * 1000); };
+  const daily = db.prepare(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions) VALUES(?,?,'pc',?,?,?,1)
+    ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call`);
+  const dayOf = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const played = (n, gameId, title, daysAgo, secs = 3600, extra = {}) => { const t = Date.now() - daysAgo * day; ins.run('t' + (++k), U[n].id, 'pc', 'game_start', gameId, title, JSON.stringify(extra), t); ins.run('t' + (++k), U[n].id, 'pc', 'game_stop', gameId, title, JSON.stringify({ seconds: secs, open: secs, ...extra }), t + secs * 1000); daily.run(dayOf(t + secs * 1000), U[n].id, gameId, title, secs); };
   // Marvel Rivals: 4 pessoas nesta semana (chama); ARC Raiders: 3 pessoas, mas há 20 dias; UNO: 2; Palworld: só 1 (não aparece)
   for (const n of ['ana', 'beto', 'caio', 'duda']) played(n, 'marvelrivals.exe', 'Marvel Rivals', 2);
   for (const n of ['beto', 'caio', 'enzo']) played(n, 'arc-raiders.exe', 'ARC Raiders', 20, 7200);
-  played('ana', 'uno.exe', 'UNO', 5); played('fabi', 'uno.exe', 'UNO', 6, 600, { steam: '470220' }); // mesmo jogo, um com appid: junta
-  played('gui', 'palworld.exe', 'Palworld', 1);
+  played('ana', 'uno.exe', 'UNO', 5); played('fabi', 'uno.exe', 'UNO', 6, 1500, { steam: '470220' }); // mesmo jogo, um com appid: junta
+  played('gui', 'palworld.exe', 'Palworld', 1); played('enzo', 'palworld.exe', 'Palworld', 3);
+  played('gui', 'uno.exe', 'UNO', 1, 300); // gui abriu UNO por 5 min: não conta (mínimo de 20 min)
   played('hugo', 'palworld.exe', 'Palworld', 1); // hugo não é membro: não conta
   played('ana', 'velho.exe', 'Jogo Antigo', 40); played('beto', 'velho.exe', 'Jogo Antigo', 40); // fora dos 30 dias
   // privacidade: enzo escondeu ARC Raiders → ARC fica com 2 (beto, caio)
   db.prepare("INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,'pc','arc-raiders.exe',1)").run(U.enzo.id);
-  // gui e enzo estão jogando Palworld AGORA (app desktop): Palworld passa a ter 2 + gui = gui conta uma vez
+  // enzo está jogando Palworld AGORA (app desktop): aparece em "jogando agora" e conta uma vez só
   const live = [];
   for (const n of ['enzo']) { const ws = new WebSocket(BASE.replace('http', 'ws') + '/gateway?token=' + U[n].tok); live.push(ws); await new Promise(r => ws.on('message', (raw) => { if (JSON.parse(raw).t === 'READY') r(); })); ws.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game: { id: 'palworld.exe', title: 'Palworld' } } })); }
   await sleep(2000); // o aviso do jogo aberto chega pelo gateway; a lista fica guardada no servidor, então não dá para consultar antes
@@ -39,8 +44,8 @@ try {
   ok(list[0]?.game.title === 'Marvel Rivals' && by('Marvel Rivals').players === 4, 'mais jogado primeiro (Marvel Rivals, 4 pessoas)', list.map(x => [x.game.title, x.players]));
   ok(by('Marvel Rivals').hot === true, 'muita gente na semana: chama acesa');
   ok(by('ARC Raiders')?.players === 2 && !by('ARC Raiders').hot, 'jogo escondido por quem jogou não conta; jogado há 20 dias: sem chama', by('ARC Raiders'));
-  ok(by('UNO')?.players === 2, 'o mesmo jogo com e sem número da Steam vira um só', by('UNO'));
-  ok(by('Palworld')?.players === 2 && by('Palworld').playing === 1, 'quem está jogando agora conta (e quem não é membro, não)', by('Palworld'));
+  ok(by('UNO')?.players === 2, 'o mesmo jogo com e sem número da Steam vira um só; 5 min abertos não contam', by('UNO'));
+  ok(by('Palworld')?.players === 2 && by('Palworld').playing === 1, 'quem está jogando agora aparece em "jogando agora" e conta uma vez (e quem não é membro, não)', by('Palworld'));
   ok(!by('Jogo Antigo'), 'mais de 30 dias: fora');
   ok((await call(U.hugo.tok, 'GET', `/guilds/${g.id}/games`)).status === 403, 'quem não é membro não consulta');
   const inv = await call('', 'GET', '/invites/' + code);
@@ -55,7 +60,7 @@ try {
   // normal: faixa só com os ícones (setas quando não cabem); clicar no meio abre a lista; o título volta para a faixa
   ok(await p.waitForSelector('#members .ggp .ggp-ic', { timeout: 6000 }).then(() => true, () => false), 'a lista de membros mostra "Jogam aqui" (faixa de ícones)');
   const titles = await p.$$eval('#members .ggp-ic', els => els.map(e => e.getAttribute('title')));
-  ok(titles[0]?.startsWith('Marvel Rivals — 4 pessoas jogaram'), 'passar o mouse diz o nome e quantos jogaram', titles[0]);
+  ok(titles[0]?.startsWith('Marvel Rivals — 4 pessoas jogaram 20 min ou mais'), 'passar o mouse diz o nome e quantos jogaram', titles[0]);
   ok(await p.$('#members .ggp-ic .gg-hot') !== null, 'chama no jogo movimentado');
   await p.waitForSelector('#members .ggp-bar.fits', { timeout: 5000 }).catch(() => null); // a tela mede depois de desenhar
   ok((await p.$$('#members .ggp-ic')).length === 4 && !!(await p.$('#members .ggp-bar.fits')), 'com 4 jogos, todos à vista (sem setas)');

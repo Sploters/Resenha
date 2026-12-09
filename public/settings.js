@@ -1,5 +1,7 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
+import { recoveryCard } from './recovery.js';
+import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
 import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
@@ -190,7 +192,10 @@ export function openSettings(kind, ctx) {
     // o campo de busca é o mesmo elemento, mas mudá-lo de lugar no DOM tira o foco: sem isto só a 1ª letra entrava
     const typing = document.activeElement === search, caret = search.selectionStart;
     queueMicrotask(() => { if (typing && search.isConnected && document.activeElement !== search) { search.focus(); search.setSelectionRange(caret, caret); } });
-    nav.replaceChildren(h('div.ninner', meCard, search, ...groups.flatMap(([title, items]) => {
+    // celular/toque: o leitor de QR para entrar no PC fica logo abaixo do perfil (public/qrscan.js; a câmera só liga no toque)
+    const qrBtn = !isServer && S.me && (phone || touch) && (!q || /qr|pc|computador|entrar|login|c[aâ]mera|celular/i.test(q)) && h('button.nqr', { type: 'button', onclick: () => import('./qrscan.js').then(m => m.scanLoginQr()) },
+      icon('qrcode', 22), h('span', h('b', 'Entrar no PC com QR Code'), h('small', 'Leia o QR da tela de login do computador')));
+    nav.replaceChildren(h('div.ninner', meCard, qrBtn, search, ...groups.flatMap(([title, items]) => {
       const list = items.filter(([k, l, kw]) => !q || (l + ' ' + kw).toLowerCase().includes(q));
       return list.length ? [h('h6', title), ...list.map(([k, l]) => h('div.ni' + (k === current ? '.active' : ''), { 'data-k': k, onclick: () => show(k) }, icon(NAV_ICONS[sKey(k) === 'sounds_srv' ? 'soundboard' : k] || 'dot', 18), h('span.nl', l), k === 'lite' && liteOn() && h('span.nlite', { title: 'O modo leve está ligado neste computador' }, 'Ativo')))] : [];
     }), !isServer && h('div', { style: { height: '1px', background: 'var(--divider)', margin: '10px 8px' } }),
@@ -211,13 +216,24 @@ export function openSettings(kind, ctx) {
 // ============================ Conta ============================
 function accountPage(close) {
   const me = S.me;
+  // Entrar com Discord / Google (public/oauth.js); conta criada por eles e sem senha: "Criar senha" no lugar de "Alterar"
+  const pwSlot = h('div', passwordForm());
+  const idSec = section('Entrar com Discord ou Google'), idCard = card(note('Entre com um clique, sem digitar a senha. Do Discord e do Google guardamos só o ID da conta, nunca o e-mail.'), identitiesCard((d) => {
+    idSec.hidden = idCard.hidden = !d.providers.length && !d.identities.length;
+    if (!d.has_password && !pwSlot.querySelector('.oa-newpw')) pwSlot.replaceChildren(createPasswordForm(() => pwSlot.replaceChildren(passwordForm())));
+  }));
+  idSec.hidden = idCard.hidden = true;
   return h('div', h('h2', 'Minha conta'),
     card(h('div.accrow', avatar(me, 80), h('div', h('div.big', me.display_name), h('div.mut', '@' + me.username))),
       vrow('Nome de usuário', '@' + me.username, h('button.btn.grey', { onclick: usernameDialog }, 'Alterar')),
       vrow('Nome de exibição', me.display_name, h('button.btn.grey', { onclick: async () => { const n = await promptBox('Nome de exibição', 'Como você aparece para os outros', me.display_name, 'Salvar'); if (n) { await tryApi('PATCH', '/me', { display_name: n }); toast('Nome atualizado'); } } }, 'Editar'))),
-    section('Senha'), card(passwordForm()),
-    section('Remoção da conta'), card(note('Excluir apaga seu perfil, suas mensagens, seus servidores (como dono) e remove você de todos os outros. Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
+    idSec, idCard, section('Senha'), card(pwSlot),
+    section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
+    section('Remoção da conta'), card(note('Excluir apaga de vez seu perfil, suas mensagens e seus arquivos. Servidores que você criou passam para o membro mais antigo (ou são apagados, se só você estiver neles). Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
 }
+// prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas; as de cada atualização do
+// servidor saem com 7 dias, menos a mais recente: deploy/servidor.sh podar_backups); o mesmo no PRIVACIDADE.md
+const BACKUP_NOTE = 'As cópias de segurança do servidor ainda guardam esses dados por até 7 dias; depois somem sozinhas (só a cópia mais recente de uma atualização do servidor fica até sair outra).';
 function passwordForm() {
   const o = h('input', { type: 'password', name: 'current-password', autocomplete: 'current-password' }), n = h('input', { type: 'password', name: 'new-password', autocomplete: 'new-password' }), n2 = h('input', { type: 'password', name: 'new-password-confirm', autocomplete: 'new-password' });
   // dentro de um form com o usuário (escondido): o gerenciador de senhas preenche aqui, e não na busca das configurações
@@ -228,13 +244,23 @@ function passwordForm() {
 }
 function usernameDialog() {
   const u = h('input', { name: 'username', autocomplete: 'off', value: S.me.username, maxLength: 32 }), p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), h('label.f', 'Senha atual', p)),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { if (await tryApi('POST', '/me/username', { username: u.value, password: p.value })) toast('Nome de usuário alterado'); else return false; } }]);
+  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), noPassword() ? ownerNote() : h('label.f', 'Senha atual', p)),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/username', { username: u.value, ...b })) toast('Nome de usuário alterado'); else return false; } }]);
 }
+// confirmação forte: o aviso do que some, digitar o nome de usuário e a senha (sem senha: confirmar pelo Discord/Google)
 function deleteDialog(close) {
   const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Excluir conta', 'Digite sua senha para confirmar. Esta ação é permanente.', h('label.f', 'Senha', p),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta', cls: 'red', fn: async () => { if (await tryApi('POST', '/me/delete', { password: p.value })) { localStorage.removeItem('lc_token'); location.reload(); } else return false; } }]);
+  const un = h('input', { name: 'confirm-username', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 32 });
+  modal('Excluir conta', 'Não dá para desfazer.', h('div.del-acc',
+    h('p', 'Isto apaga de vez: seu perfil e sua foto, todas as suas mensagens (em servidores e DMs, sem deixar aviso), seus arquivos e anexos, suas reações, os vínculos com Discord e Google, as conversas que você importou do Discord (com as falas dos outros) e as sessões em todos os aparelhos. Servidores que você criou passam para o membro mais antigo; se só você estiver neles, são apagados.'),
+    h('p', BACKUP_NOTE),
+    h('label.f', `Digite seu nome de usuário (${S.me.username}) para confirmar`, un),
+    noPassword() ? ownerNote() : h('label.f', 'Senha', p)),
+  [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta para sempre', cls: 'red', fn: async () => {
+    if (un.value.trim().toLowerCase() !== String(S.me.username).toLowerCase()) { toast('Digite o seu nome de usuário para confirmar.', true); return false; }
+    const b = await ownerBody(p); if (!b) return false;
+    if (await tryApi('POST', '/me/delete', { ...b, username: un.value.trim() })) { localStorage.removeItem('lc_token'); location.reload(); } else return false;
+  } }]);
 }
 
 // ============================ Perfil ============================
@@ -1092,7 +1118,7 @@ function keysPage() {
       cur !== def && h('button.ibtn.key-def', { type: 'button', title: `Voltar ao padrão (${comboLabel(def)})`, 'aria-label': 'Voltar ao padrão', onclick: () => { set(k, def); draw(); } }, icon('refresh', 16)),
       cur && h('button.ibtn.key-rm', { type: 'button', title: 'Remover atalho', 'aria-label': 'Remover atalho', onclick: () => { set(k, ''); draw(); toast('Atalho removido'); } }, icon('x', 16)));
   };
-  const rows = [['Ctrl + K', 'Busca rápida'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha'], ['Alt + clique na mensagem', 'Marcar como não lida a partir dela']];
+  const rows = [['Ctrl + K', 'Buscar pessoas, conversas e mensagens'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha'], ['Alt + clique na mensagem', 'Marcar como não lida a partir dela']];
   const draw = () => {
     const changed = KEY_ROWS.some(k => hotkey(k) !== KEY_DEFAULTS[k]), any = KEY_ROWS.some(k => hotkey(k));
     const sbN = Object.keys(S.prefs.sbKeys || {}).length;
@@ -1169,7 +1195,7 @@ function advancedPage(ctx) {
   const importBtn = h('button.btn.grey', { onclick: () => { const i = h('input', { type: 'file', accept: '.json', onchange: async () => { try { Object.assign(S.prefs, JSON.parse(await i.files[0].text())); save(); applyTheme(); toast('Configurações importadas'); } catch { toast('Arquivo inválido', true); } } }); i.click(); } }, 'Importar configurações');
   const resetBtn = h('button.btn.red', { onclick: async () => { if (await confirmBox('Redefinir configurações', 'Volta tudo ao padrão (tema, voz, sons, atalhos…).', 'Redefinir')) { const keep = { inputId: S.prefs.inputId, outputId: S.prefs.outputId, videoId: S.prefs.videoId }; for (const k of Object.keys(S.prefs)) delete S.prefs[k]; localStorage.removeItem('lc_prefs'); S.prefs.inputId = keep.inputId; save(); location.reload(); } } }, 'Redefinir tudo');
   const dsk = h('div'); if (desktop) desktop.getSettings().then(s => dsk.replaceChildren(
-    row('Aceleração de hardware', 'Usa a GPU para desenhar a interface. Reinicia o app.', toggle(s.hardwareAcceleration !== false, v => { desktop.setSettings({ hardwareAcceleration: v }); toast('Reinicie o app para aplicar'); })),
+    row('Aceleração de hardware', 'Usa a GPU para desenhar a interface. Desligue se a janela piscar (por exemplo, com o Wallpaper Engine aberto no Windows 11). Reinicia o app.', toggle(s.hardwareAcceleration !== false, v => { desktop.setSettings({ hardwareAcceleration: v }); toast('Reinicie o app para aplicar'); })),
     row('Limpar cache do app', 'Libera espaço; as configurações e a conta permanecem.', h('button.btn.grey', { onclick: async () => { await desktop.clearCache(); toast('Cache limpo'); } }, 'Limpar')),
     row('Reiniciar o aplicativo', null, h('button.btn.grey', { onclick: () => desktop.relaunch() }, 'Reiniciar'))));
   return h('div', h('h2', 'Avançado'),
