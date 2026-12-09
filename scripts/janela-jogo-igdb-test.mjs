@@ -22,11 +22,12 @@ try {
   const tok = (await (await fetch(BASE + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ana', password: 'Teste.senha-123' }) })).json()).token;
   const P = await browser.newPage(); P.setDefaultTimeout(15000); await P.setViewport({ width: 1100, height: 800, deviceScaleFactor: 1 });
   P.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
-  let igdbDown = false;
+  let igdbDown = false, riotDown = false;
   await P.setRequestInterception(true);
   P.on('request', (q) => {
     const u = new URL(q.url());
     if (u.host === 'images.igdb.com') return igdbDown ? q.respond({ status: 404, body: '' }) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
+    if (u.host === 'ddragon.leagueoflegends.com') return riotDown ? q.respond({ status: 404, body: '' }) : q.respond({ status: 200, contentType: 'image/png', body: PNG });
     if (u.host === 'static-cdn.jtvnw.net' || u.host === 'cdn.steam.test') return q.respond({ status: 200, contentType: 'image/png', body: PNG });
     if (u.pathname === '/api/game-art' && /Roblox/.test(u.searchParams.get('titles') || '')) return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ Roblox: { cover: 'https://cdn.steam.test/roblox-manual.jpg', manual: true } }) }); // capa trocada à mão pelo admin
     if (u.pathname === '/api/steam-art') { const ids = (u.searchParams.get('ids') || '').split(',').filter(Boolean); return q.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.fromEntries(ids.filter(i => STEAM[i]).map(i => [i, STEAM[i]]))) }); }
@@ -41,7 +42,7 @@ try {
     await P.waitForSelector('.gamemodal .gm-hero'); await sleep(1200);
     return P.evaluate(() => { const q = (s) => document.querySelector('.gamemodal ' + s);
       return { art: q('.gm-art')?.getAttribute('src') || '', cover: q('.gm-icon.gm-cover')?.getAttribute('src') || '', icon: !!q('.gm-icon'), hasArt: !!q('.gm-hero.has-art'),
-        hasCover: !!q('.gm-hero.has-cover'), credit: !!q('.gm-credit') && !q('.gm-credit').hidden, coverBox: (() => { const r = q('.gm-icon')?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : null; })() }; });
+        hasCover: !!q('.gm-hero.has-cover'), credit: !!q('.gm-credit') && !q('.gm-credit').hidden, creditT: q('.gm-credit')?.hidden ? '' : q('.gm-credit')?.textContent || '', coverBox: (() => { const r = q('.gm-icon')?.getBoundingClientRect(); return r ? [Math.round(r.width), Math.round(r.height)] : null; })() }; });
   };
   // jogo fora da Steam do catálogo (VALORANT): capa e arte do IGDB, crédito
   const v = await open({ game: { title: 'VALORANT' }, platform: 'pc', since: Date.now() });
@@ -54,13 +55,26 @@ try {
   ok(d.art === STEAM[2344520].image && d.cover === STEAM[2344520].cover, 'Diablo IV: Steam primeiro (banner e capa da Steam)', d);
   ok(!d.credit, 'Diablo IV: sem crédito ao IGDB (nada veio de lá)');
   await P.screenshot({ path: OUT + '/02-diablo-steam.png' });
-  // IGDB fora do ar: a capa passa para a da Twitch; o banner volta para a imagem oficial do catálogo
-  igdbDown = true;
+  // LoL: a arte escolhida à mão no catálogo (splash oficial da Jinx, Riot) vem antes da automática do IGDB, com o crédito dos dois
+  const JINX = 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Jinx_0.jpg';
+  const l = await open({ game: { title: 'League of Legends' }, platform: 'pc', since: Date.now() });
+  ok(l.art === JINX && l.hasArt && /\/coc99o\.jpg$/.test(l.cover), 'LoL: banner com a arte escolhida (Jinx, Riot) e capa do IGDB', l);
+  ok(l.creditT === 'Imagens: IGDB.com · Riot Games', 'LoL: crédito "Imagens: IGDB.com · Riot Games"', l.creditT);
+  await P.screenshot({ path: OUT + '/04-lol.png' });
+  // IGDB fora do ar: a capa passa para a da Twitch; o banner continua o escolhido, com o crédito só da Riot
+  // página nova a cada caso: a imagem que a página já baixou não passaria de novo pela interceptação
+  const fresh = async () => { await P.setCacheEnabled(false); await P.reload(); await P.waitForSelector('#rail .rail-wrap'); };
+  igdbDown = true; await fresh();
   const t = await open({ game: { title: 'League of Legends' }, platform: 'pc', since: Date.now() });
   ok(/static-cdn\.jtvnw\.net\/ttv-boxart\/21779-600x800\.jpg$/.test(t.cover), 'LoL sem IGDB: capa da Twitch de reserva', t);
-  ok(/cmsassets\.rgpub\.io/.test(t.art) || !t.hasArt, 'LoL sem IGDB: banner da imagem oficial do catálogo (ou sem banner)', t.art);
-  ok(!t.credit, 'LoL sem IGDB: sem crédito');
+  ok(t.art === JINX && t.hasArt, 'LoL sem IGDB: banner com a arte escolhida', t.art);
+  ok(t.creditT === 'Imagens: Riot Games', 'LoL sem IGDB: crédito só da Riot', t.creditT);
   igdbDown = false;
+  // arte da Riot fora do ar: o banner volta para a arte do IGDB, com o crédito só do IGDB
+  riotDown = true; await fresh();
+  const rd = await open({ game: { title: 'League of Legends' }, platform: 'pc', since: Date.now() });
+  ok(/t_1080p\/ar6di\.jpg$/.test(rd.art) && rd.hasArt && rd.creditT === 'Imagens: IGDB.com', 'LoL sem a arte da Riot: banner do IGDB e crédito só do IGDB', rd);
+  riotDown = false;
   // jogo desconhecido: nada muda (ícone de controle, sem banner, sem crédito)
   const u = await open({ game: { title: 'Jogo Desconhecido Qualquer' }, platform: 'pc', since: Date.now() });
   ok(u.icon && !u.hasCover && !u.hasArt && !u.credit, 'jogo desconhecido: fica o ícone, sem banner nem crédito', u);
