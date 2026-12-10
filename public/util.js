@@ -267,6 +267,9 @@ const I = {
 // emoji escolhido para um som do soundboard; sem escolha (ou o 🔊 que era colocado sozinho antes) mostra o ícone de alto-falante
 export const soundEmoji = (e) => (e && e !== '🔊' ? e : icon('vol', 18));
 soundEmoji.raw = (e) => (e && e !== '🔊' ? e : '');
+// logo do Resenha (docs/marca/Resenha-Rounded.png; gerada por scripts/logo.ps1): botão Resenha da barra lateral (rail.js) e
+// prévias do ícone do app (settings.js)
+export const logoImg = (size) => { const i = h('img.rs-logo', { src: '/icons/logo-96.png', alt: '', width: size, height: size, loading: 'eager' }); i.setAttribute('draggable', 'false'); return i; };
 export const icon = (name, size) => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', I[name]?.vb || '0 0 24 24'); s.setAttribute('class', 'icon'); // vb: ícone desenhado noutra grade (ex.: 32×32)

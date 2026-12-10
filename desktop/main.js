@@ -455,8 +455,24 @@ const liveWin = () => (win && !win.isDestroyed() ? win : null); // janela já fe
 function showWin() { const w = liveWin(); if (!w) return; w.show(); w.focus(); }
 
 // ---------- bandeja / badge / atalhos ----------
+// Ícone novo (logo nova, #199): o Windows guarda o ícone do Resenha.exe num cache, e a barra de tarefas mostra o do atalho
+// (mesmo AppUserModelId) a partir desse cache. Depois da atualização que trocou o ícone ele ficava em branco até o cache
+// renovar. Uma vez por troca de ícone (ICON_REV), pede ao Windows para renovar (ie4uinit -show, sem janela), logo na
+// primeira abertura depois da atualização.
+const ICON_REV = 2;
+function refreshIconCache() {
+  if (process.platform !== 'win32' || cfg.iconRev === ICON_REV) return;
+  cfg.iconRev = ICON_REV; saveCfg();
+  try {
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ie4uinit.exe');
+    if (fs.existsSync(exe)) require('node:child_process').spawn(exe, ['-show'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    log('ícone: cache do Windows renovado');
+  } catch (e) { log('ícone: não renovou o cache', e.message); }
+}
+
 function buildTray() {
-  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', 'tray.png')));
+  // bandeja: no Windows o .ico (16 a 64 px, ele escolhe pela escala da tela); no Linux o PNG de 24 px (o @2x entra sozinho)
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', process.platform === 'win32' ? 'tray.ico' : 'tray-24.png')));
   tray.setToolTip('Resenha');
   const send = (k) => liveWin()?.webContents.send('hotkey', k);
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -1142,7 +1158,7 @@ app.whenReady().then(() => {
   // salvo: a tela de escolha (connect.html)
   if (srv.migratable(cfg.server)) migrateOld().catch((e) => { log('servidor: migração falhou', e.message); return false; }).finally(loadServer);
   else loadServer();
-  setTimeout(() => { buildTray(); registerHotkeys(); }, 0);
+  setTimeout(() => { buildTray(); registerHotkeys(); refreshIconCache(); }, 0);
   // testes que não tratam da atualização (LC_TEST_NO_UPDATE, só com LC_TEST_APPDATA): sem baixar o instalador do GitHub à toa
   if (!(process.env.LC_TEST_APPDATA && process.env.LC_TEST_NO_UPDATE)) { setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 3600e3); }
   setTimeout(detectGpu, 5000);

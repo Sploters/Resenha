@@ -7,7 +7,9 @@
 # - Android: ic_launcher (Resenha.png), ic_launcher_round (Resenha-Rounded.png), ícone adaptável (fundo #FFE400 e, na frente,
 #   só a boca: o quadrado de 720 px ocupa os 72 dp do meio dos 108 dp, então a boca cai na zona segura), splash.png (a boca no
 #   meio, sobre o amarelo) e ic_aviso.png (silhueta branca da boca, ícone pequeno dos avisos)
-# - desktop: desktop/build/icon.png, icon.ico (16 a 256) e tray.png a partir de Resenha-Rounded.png; splash.bmp do portátil
+# - desktop: desktop/build/icon.png e icon.ico (16 a 256) a partir de Resenha-Rounded.png; splash.bmp do portátil; bandeja:
+#   tray.ico (16 a 64) e tray-16/24/32.png com @2x a partir de Resenha-Rounded-White.png
+# - botão Resenha da barra lateral do site (public/rail.js) e prévias do ícone (public/settings.js): public/icons/logo-96.png
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.IO; using System.Drawing; using System.Drawing.Imaging; using System.Drawing.Drawing2D;
@@ -63,8 +65,9 @@ public static class Logo {
       using (var ep = new EncoderParameters(1)) { ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L); b.Save(p, enc, ep); }
     }
   }
-  public static void Ico(Bitmap src, string p) {
-    int[] s = { 16, 20, 24, 32, 40, 48, 64, 128, 256 }; var imgs = new byte[s.Length][];
+  public static void Ico(Bitmap src, string p) { Ico(src, p, new int[] { 16, 20, 24, 32, 40, 48, 64, 128, 256 }); }
+  public static void Ico(Bitmap src, string p, int[] s) {
+    var imgs = new byte[s.Length][];
     for (int i = 0; i < s.Length; i++) using (var b = Scale(src, s[i])) using (var ms = new MemoryStream()) { b.Save(ms, ImageFormat.Png); imgs[i] = ms.ToArray(); }
     using (var w = new BinaryWriter(File.Create(p))) {
       w.Write((short)0); w.Write((short)1); w.Write((short)s.Length); int off = 6 + 16 * s.Length;
@@ -92,6 +95,7 @@ function Out-Png($b, $p) { [Logo]::Png($b, $p); $b.Dispose() }
 $ic = Join-Path $root 'public\icons'
 foreach ($s in 192, 512) { Out-Png ([Logo]::Scale($quad, $s)) "$ic\icon-$s.png"; Out-Png ([Logo]::Scale($quad, $s)) "$ic\icon-maskable-$s.png" }
 Out-Png ([Logo]::Scale($quad, 180)) "$ic\apple-touch-icon.png"
+Out-Png ([Logo]::Scale($round, 96)) "$ic\logo-96.png"
 foreach ($s in 32, 48) { Out-Png ([Logo]::Scale($round, $s)) "$ic\favicon-$s.png" }
 Out-Png ([Logo]::Aviso($sil, $silCx, 96)) "$ic\badge-96.png"
 [Logo]::Og($boca, $bocaCx, (Join-Path $root 'public\og-resenha.jpg'))
@@ -113,8 +117,12 @@ foreach ($f in Get-ChildItem -Path $res -Recurse -Filter 'splash.png') {
 # desktop
 $db = Join-Path $root 'desktop\build'
 Out-Png ([Logo]::Scale($round, 512)) "$db\icon.png"
-Out-Png ([Logo]::Scale($round, 32)) "$db\tray.png"
 [Logo]::Ico($round, "$db\icon.ico")
 [Logo]::Bmp($round, "$db\splash.bmp")
+# bandeja (desktop/main.js buildTray): .ico no Windows (ele escolhe o tamanho pela escala da tela) e PNG com @2x no Linux
+$roundWhite = [Logo]::Load("$m\Resenha-Rounded-White.png")
+[Logo]::Ico($roundWhite, "$db\tray.ico", [int[]](16, 20, 24, 32, 40, 48, 64))
+foreach ($s in 16, 24, 32) { Out-Png ([Logo]::Scale($roundWhite, $s)) "$db\tray-$s.png"; Out-Png ([Logo]::Scale($roundWhite, 2 * $s)) "$db\tray-$s@2x.png" }
+$roundWhite.Dispose()
 $quad.Dispose(); $round.Dispose(); $white.Dispose(); $boca.Dispose(); $sil.Dispose()
 Write-Output "ícones gerados (boca: $bocaCx; silhueta: $silCx)"

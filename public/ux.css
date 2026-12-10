@@ -1685,3 +1685,8 @@ h3.sec[hidden], .card2[hidden] { display: none !important; }
 .qs-tip { margin: 8px -12px 0; padding: 10px 16px; background: var(--bg-sec); color: var(--text-muted); font-size: 12px; }
 .qs-tip kbd { font-size: 11px; padding: 0 5px; margin: 0 2px; }
 @media (max-width: 520px) { .backdrop.qs-bd { padding-top: 12px; } .qs-hint { max-width: 38%; } }
+/* logo nova (#199) no lugar do balão antigo: botão Resenha da barra lateral e prévias do ícone do app nos avisos */
+.rs-logo { display: block; flex: none; border-radius: 50%; pointer-events: none; user-select: none; }
+.np-ic.logo { background: none; }
+.nb-ic.logo { background: var(--bg-pri); }
+#rail .rail-wrap .rail-item.rail-logo, #rail .rail-wrap.active .rail-item.rail-logo, #rail .rail-wrap .rail-item.rail-logo:hover { background: transparent; box-shadow: none; }
