@@ -1,6 +1,7 @@
 // Início: Amigos e o painel Ativo agora.
-import { h, icon, avatar, debounce } from './util.js';
-import { S, api, tryApi } from './state.js';
+import { h, icon, avatar, debounce, publicOrigin } from './util.js';
+import { S, api, tryApi, canInvite, toast, desktop } from './state.js';
+import { waUrl } from './whatsapp.js';
 import { inviteFrom, acceptInvite, declineInvite } from './callinvite.js';
 import { styleName } from './themes.js';
 import { STATUS_TXT } from './card.js';
@@ -27,13 +28,35 @@ function myNameChip() {
   const b = h('button.nf-copy', { type: 'button', onclick: () => { (navigator.clipboard?.writeText(S.me.username) || Promise.reject()).then(() => { b.textContent = 'Copiado'; b.classList.add('ok'); setTimeout(() => { b.textContent = 'Copiar'; b.classList.remove('ok'); }, 1600); }, () => { }); } }, 'Copiar');
   return h('span.nf-chip', h('span.nf-at', '@' + S.me.username), b);
 }
-// ninguém na lista ainda (nem pedido): um convite só, com os dois caminhos (procurar o amigo ou passar o seu nome)
+// "Chame a turma": o link de convite do primeiro servidor em que a pessoa pode convidar (o servidor reaproveita o convite
+// que ainda vale, como em "Convidar pessoas"); sem servidor, o endereço do Resenha com o nome de usuário para adicionar
+async function turmaLink() {
+  const origin = publicOrigin().replace(/\/+$/, ''), g = [...S.guilds.values()].find(x => canInvite(x));
+  if (!g) return { link: origin, text: `Bora pro Resenha? Cria sua conta e me adiciona: @${S.me.username} · ${origin}` };
+  const r = await api('POST', `/guilds/${g.id}/invites`, {}), link = `${origin}/invite/${encodeURIComponent(r.code)}`;
+  return { link, text: `Bora pro Resenha? Entra no ${g.name} por aqui e me adiciona (@${S.me.username}): ${link}` };
+}
+async function turmaWhatsApp() {
+  const tab = desktop ? null : window.open('', '_blank'); // aberta já no clique: depois da rede o bloqueador de janelas barra
+  try {
+    const url = waUrl((await turmaLink()).text);
+    if (tab) { try { tab.opener = null; } catch { /* outra origem */ } tab.location.href = url; } else window.open(url, '_blank');
+  } catch (e) { tab?.close(); toast(e.message, true); }
+}
+async function turmaCopy() {
+  try { await navigator.clipboard.writeText((await turmaLink()).link); toast('Link de convite copiado: mande para a sua turma'); } catch (e) { toast(e?.message || 'Não deu para copiar o link', true); }
+}
+// ninguém na lista ainda (nem pedido): um convite só, com os caminhos (chamar a turma pelo WhatsApp ou pelo link, procurar o
+// amigo ou passar o seu nome)
 function noFriends(add) {
   return h('div.nofriends',
     h('div.nf-art', icon('users', 34)),
     h('h2', 'Adicione seus amigos'),
-    h('p', 'No Resenha você adiciona alguém pelo nome de usuário. Procure o nome do seu amigo ou mande o seu para ele.'),
-    h('button.btn.nf-add', { type: 'button', onclick: add }, icon('plus', 16), 'Adicionar amigo'),
+    h('p', 'Chame a turma pelo WhatsApp ou mande o link de convite. Também dá para procurar o nome de usuário do seu amigo ou mandar o seu para ele.'),
+    h('div.nf-share',
+      h('button.btn.nf-add.nf-wa', { type: 'button', onclick: turmaWhatsApp }, icon('whatsapp', 16), 'Chamar no WhatsApp'),
+      h('button.btn.grey.nf-add.nf-link', { type: 'button', onclick: turmaCopy }, icon('link', 16), 'Copiar link de convite')),
+    h('button.btn.grey.nf-add', { type: 'button', onclick: add }, icon('plus', 16), 'Adicionar pelo nome'),
     h('div.nf-mine', h('span', 'Seu nome de usuário'), myNameChip()));
 }
 const friendCol = (() => { try { return JSON.parse(localStorage.getItem('lc_fcol') || '{}'); } catch { return {}; } })();
