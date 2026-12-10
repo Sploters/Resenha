@@ -98,6 +98,10 @@ Out-Png ([Logo]::Scale($quad, 180)) "$ic\apple-touch-icon.png"
 Out-Png ([Logo]::Scale($round, 96)) "$ic\logo-96.png"
 foreach ($s in 32, 48) { Out-Png ([Logo]::Scale($round, $s)) "$ic\favicon-$s.png" }
 Out-Png ([Logo]::Aviso($sil, $silCx, 96)) "$ic\badge-96.png"
+# botão Resenha da barra lateral (public/rail.js): a logo quadrada sem o amarelo; branca no normal e no hover (silhueta de
+# Resenha-White.png) e preta com o detalhe branco quando selecionado, sobre o fundo #FFE400 (a branca some no amarelo)
+Out-Png ([Logo]::Scale($sil, 96)) "$ic\rail-branca-96.png"
+Out-Png ([Logo]::Scale($boca, 96)) "$ic\rail-preta-96.png"
 [Logo]::Og($boca, $bocaCx, (Join-Path $root 'public\og-resenha.jpg'))
 # Android
 $res = Join-Path $root 'mobile\android\app\src\main\res'
