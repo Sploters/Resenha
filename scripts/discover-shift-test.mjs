@@ -72,7 +72,7 @@ try {
     // o molde fica fora do que procura cartões e de leitores de tela
     ok(await p.evaluate(() => [...document.querySelectorAll('.dmold')].every(m => m.inert && m.getAttribute('aria-hidden') === 'true' && getComputedStyle(m).visibility === 'hidden' && !m.querySelector('.dcard'))), 'molde invisível, inerte e sem .dcard');
     // as outras abas e o "Ver tudo" continuam como eram (grade)
-    const tab = async (n) => { await p.evaluate((x) => [...document.querySelectorAll('#discoverview .dtab')].find(t => t.textContent.includes(x)).click(), n); await settle(p); };
+    const tab = async (n) => { await (async (n) => { await p.evaluate((x) => { const b = [...document.querySelectorAll('#discoverview .dtab')].find(t => t.textContent.includes(x)); if (b && !b.classList.contains('dtab-more')) { b.click(); return; } document.querySelector('.gtabs .dtab-more')?.click(); }, n); await sleep(300); await p.evaluate((x) => [...document.querySelectorAll('.menu .it')].find(t => t.textContent.trim() === x)?.click(), n); })(n); await settle(p); };
     await tab('Notícias'); ok(await p.evaluate(() => document.querySelectorAll('#discoverview .dgrid .dcard').length === 12 && !document.querySelector('.dmold')), 'aba Notícias: grade de 12, sem molde'); await shot(p, '3-noticias');
     await tab('Torneios'); ok(await p.evaluate(() => document.querySelectorAll('#discoverview .dgrid .dcard').length > 0), 'aba Torneios: grade'); await shot(p, '4-torneios');
     await tab('Para você');

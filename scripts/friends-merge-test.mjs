@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const PORT = 3237, BASE = `http://localhost:${PORT}`, SHOTS = process.env.SHOTS || '.testshots';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
-fs.rmSync('.testdata-fm', { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true });
+fs.rmSync('.testdata-fm', { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); fs.mkdirSync(SHOTS, { recursive: true });
 const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-fm' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (c || x === undefined ? '' : ' ' + JSON.stringify(x))); if (!c) fails++; };
@@ -79,11 +79,11 @@ try {
   await P.evaluate(() => [...document.querySelectorAll('#home .mtab')].find(b => /Jogar/.test(b.textContent)).click()); await sleep(1200);
   s = await P.evaluate(() => ({ kind: window.__lc.S.view.kind, dmList: !!document.querySelector('#side-list.dmlist'), on: document.querySelector('#topbar .mtab.on')?.textContent.trim(),
     sub: [...document.querySelectorAll('#lfgview .gtabs .dtab')].map(x => x.textContent).join(), meActive: !!document.querySelector('#rail .rail-msgs.active') }));
-  ok(s.kind === 'lfg' && s.dmList && s.on === 'Jogar' && s.sub === 'Procurar jogadores,Radar' && s.meActive, 'Jogar abre Procurar jogadores (com Radar ao lado); a lista ao lado continua com as conversas', s);
+  ok(s.kind === 'lfg' && s.dmList && s.on === 'Jogar' && s.sub === 'Procurar jogadores,Mais' && s.meActive, 'Jogar abre Procurar jogadores (com o Mais ao lado: Radar, Conquistas, Torneios); a lista ao lado continua com as conversas', s);
   await P.screenshot({ path: `${SHOTS}/fm-03-jogos.png` });
   await P.evaluate(() => [...document.querySelectorAll('#topbar .mtab')].find(e => /Descobrir/.test(e.textContent)).click()); await sleep(1200);
   s = await P.evaluate(() => ({ kind: window.__lc.S.view.kind, sub: [...document.querySelectorAll('#discoverview .gtabs .dtab')].map(x => x.textContent).join() }));
-  ok(s.kind === 'discover' && s.sub === 'Para você,Conquistas,Notícias,Torneios', 'Descobrir: Para você, Conquistas, Notícias e Torneios', s);
+  ok(s.kind === 'discover' && s.sub === 'Para você,Notícias,Mais', 'Descobrir: Para você, Notícias e Mais', s);
   await P.evaluate(() => [...document.querySelectorAll('#discoverview .gtabs .dtab')].find(e => /Notícias/.test(e.textContent)).click()); await sleep(800);
   ok(await P.evaluate(() => window.__lc.S.view.kind === 'discover' && /Notícias/.test(document.querySelector('#discoverview .dtab.on')?.textContent)), 'aba Notícias abre o Descobrir já em Notícias');
   await P.evaluate(() => [...document.querySelectorAll('#topbar .mtab')].find(e => /Amigos/.test(e.textContent)).click()); await sleep(800);
@@ -91,5 +91,5 @@ try {
   await P.evaluate(() => [...document.querySelectorAll('#home .mtab')].find(e => /Descobrir/.test(e.textContent)).click()); await sleep(1000);
   ok(await P.evaluate(() => /Notícias/.test(document.querySelector('#discoverview .dtab.on')?.textContent || '')), 'Descobrir lembra a última área aberta (Notícias)');
 } catch (e) { console.log('  FAIL', e.stack); fails++; }
-await browser.close(); srv.kill(); fs.rmSync('.testdata-fm', { recursive: true, force: true });
+await browser.close(); srv.kill(); fs.rmSync('.testdata-fm', { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);

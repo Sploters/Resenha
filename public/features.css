@@ -1736,7 +1736,8 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 .gtabs .dtab .icon { fill: currentColor; flex: none; }
 .gtitle { font-weight: 600; color: var(--header); }
 #lfgview #topbar, #discoverview #topbar { overflow-x: auto; scrollbar-width: none; }
-@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .gtitle { display: none; } .gtabs .dtab span { display: none; } .gtabs .dtab.on span { display: inline; } }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .gtitle { display: none; } .gtabs .dtab span { display: none; } .gtabs .dtab.on span, .gtabs .dtab-more span { display: inline; } }
+.gtabs .dtab-more > .icon:last-child { opacity: .7; margin-left: -2px; }
 /* Estatísticas de uso (painel do administrador, uxstats.js). Cores dos gráficos: azul e laranja, validadas para
    daltonismo nos dois temas (série 1 e 2); o texto usa sempre as cores de texto, nunca a da série */
 .uxstats { --ux-s1: #3987e5; --ux-s2: #d95926; --ux-track: var(--bg-tert); }
