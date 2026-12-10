@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS users(
   bio TEXT DEFAULT '', status TEXT DEFAULT 'online', custom_status TEXT DEFAULT '', created_at INTEGER);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS login_devices(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER, last_used INTEGER);
+CREATE TABLE IF NOT EXISTS recovery_codes(hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER, used_at INTEGER);
 CREATE TABLE IF NOT EXISTS guilds(id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT, owner_id TEXT NOT NULL, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS roles(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, name TEXT, color TEXT, perms INTEGER DEFAULT 0, position INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS members(guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, nickname TEXT, joined_at INTEGER, PRIMARY KEY(guild_id,user_id));
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS channels(id TEXT PRIMARY KEY, guild_id TEXT REFERENCE
 CREATE TABLE IF NOT EXISTS dm_participants(channel_id TEXT REFERENCES channels(id) ON DELETE CASCADE, user_id TEXT REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY(channel_id,user_id));
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE, author_id TEXT NOT NULL, content TEXT, created_at INTEGER, edited_at INTEGER, reply_to TEXT, attachments TEXT DEFAULT '[]', pinned INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_msg_channel ON messages(channel_id, id);
+CREATE INDEX IF NOT EXISTS idx_recovery_user ON recovery_codes(user_id);
 CREATE INDEX IF NOT EXISTS idx_msg_created ON messages(created_at); -- "Do grupo" (GIFs recentes) e buscas por data sem varrer a tabela toda
 CREATE TABLE IF NOT EXISTS reactions(message_id TEXT REFERENCES messages(id) ON DELETE CASCADE, user_id TEXT, emoji TEXT, PRIMARY KEY(message_id,user_id,emoji));
 CREATE TABLE IF NOT EXISTS invites(code TEXT PRIMARY KEY, guild_id TEXT REFERENCES guilds(id) ON DELETE CASCADE, creator_id TEXT, uses INTEGER DEFAULT 0, created_at INTEGER);
@@ -119,6 +121,14 @@ addCol('guilds', 'banner', 'TEXT');
 addCol('guilds', 'description', "TEXT DEFAULT ''");
 addCol('guilds', 'accent', 'TEXT');
 addCol('guilds', 'invite_all', 'INTEGER DEFAULT 1');
+addCol('guilds', 'everyone_perms', 'INTEGER DEFAULT 63'); // o que o @everyone faz nos canais (bits CH de server/chperms.js; 63 = tudo, o de sempre)
+addCol('roles', 'ch_allow', 'INTEGER DEFAULT 0'); // o que o cargo devolve nos canais quando o @everyone não tem (servidor privado); 64 = ver os canais
+addCol('guilds', 'everyone_view', 'INTEGER DEFAULT 1'); // 0 = servidor privado: quem não tem cargo com "Ver os canais" não vê nada (server/index.js canView)
+addCol('invites', 'max_uses', 'INTEGER DEFAULT 0'); // limite de usos do convite (0 = sem limite; os convites de antes ficam sem limite)
+addCol('invites', 'expires_at', 'INTEGER'); // validade do convite (vazio = não expira; os convites de antes ficam sem validade)
+addCol('guilds', 'access_mode', "TEXT DEFAULT 'invite'"); // como as pessoas entram (Config. do servidor › Acesso): 'invite' (só por convite, o padrão) ou 'apply' (pedir para entrar) ou 'public' (na busca de servidores, entrada direta)
+addCol('guilds', 'apply_questions', "TEXT DEFAULT '[]'"); // "Pedir para entrar": até 5 perguntas (JSON), respondidas no formulário
+addCol('invites', 'skip_apply', 'INTEGER DEFAULT 0'); // convite de quem tem Expulsar que pula o pedido (entra direto)
 addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
 addCol('messages', 'type', 'INTEGER DEFAULT 0');
 addCol('messages', 'fwd', 'TEXT'); // encaminhada: de onde veio (JSON: canal, servidor, mensagem, data, rótulo)
@@ -272,5 +282,25 @@ CREATE INDEX IF NOT EXISTS idx_radar_notes ON radar_notes(scout_id, created_at);
 CREATE TABLE IF NOT EXISTS radar_cache(k TEXT PRIMARY KEY, body TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS join_requests(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, from_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, to_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL, answered_at INTEGER);
 CREATE INDEX IF NOT EXISTS idx_join_requests_from ON join_requests(from_id, created_at);
+CREATE TABLE IF NOT EXISTS applications(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, state TEXT NOT NULL, answers TEXT, invite_code TEXT, dm_id TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT);
+CREATE INDEX IF NOT EXISTS idx_applications_guild ON applications(guild_id, state, created_at);
+CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_pending ON applications(guild_id, user_id) WHERE state='pending';
+CREATE TABLE IF NOT EXISTS public_joins(guild_id TEXT NOT NULL, user_id TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_public_joins_g ON public_joins(guild_id, at);
+CREATE INDEX IF NOT EXISTS idx_public_joins_u ON public_joins(user_id, at);
+CREATE TABLE IF NOT EXISTS guild_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, reason TEXT NOT NULL, created_at INTEGER NOT NULL, resolved_at INTEGER, resolved_by TEXT);
+CREATE INDEX IF NOT EXISTS idx_guild_reports ON guild_reports(resolved_at, created_at);
+CREATE TABLE IF NOT EXISTS notices(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT, created_at INTEGER NOT NULL, seen_at INTEGER);
+CREATE INDEX IF NOT EXISTS idx_notices_user ON notices(user_id, seen_at);
 CREATE TABLE IF NOT EXISTS radar_peaks(puuid TEXT NOT NULL, queue TEXT NOT NULL, tier TEXT, rank TEXT, lp INTEGER, score INTEGER, seen_at INTEGER, first_seen INTEGER, PRIMARY KEY(puuid, queue));`);
+// F2: o pedido antigo "amigos de membros" (I14) saiu. Os pendentes viram 'expired' (não são migrados: não têm respostas e iam
+// para um amigo, não para quem revisa) e quem pediu nos últimos 7 dias recebe um aviso de que o servidor mudou a forma de entrada
+{
+  const old = db.prepare("SELECT j.id, j.from_id, j.guild_id, j.created_at, g.name, g.icon FROM join_requests j LEFT JOIN guilds g ON g.id=j.guild_id WHERE j.state='pending'").all();
+  for (const r of old) {
+    db.prepare("UPDATE join_requests SET state='expired' WHERE id=?").run(r.id);
+    if (r.name && Date.now() - r.created_at < 7 * 864e5) db.prepare('INSERT INTO notices(user_id,kind,data,created_at) VALUES(?,?,?,?)').run(r.from_id, 'join_mode_changed', JSON.stringify({ guild: { id: r.guild_id, name: r.name, icon: r.icon || null } }), Date.now());
+  }
+}
 db.exec('PRAGMA optimize'); // o SQLite atualiza as estatísticas que usa para escolher os índices

@@ -24,6 +24,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- QR de login (public/auth.js): o link https://resenha.io/qr/<código> abre no app, que mostra a confirmação
+                 "Entrar como X no PC?" (public/pwa.js qrLinks). A página /qr/ no Chrome do Android tem "Abrir no app
+                 Resenha" (intent com o pacote). autoVerify: o link abre direto no app quando o servidor publicar o
+                 /.well-known/assetlinks.json com a chave de um APK assinado (o de teste, de debug, não tem chave fixa). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="resenha.io" android:pathPrefix="/qr/" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -50,6 +61,8 @@
     <!-- chamada de voz e vídeo: o app pede na hora em que a página pede (o Android mostra "Permitir") -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- saída de áudio no fone Bluetooth até o Android 11 (SaidaAudioPlugin.java); do 12 em diante não precisa -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- chamada em segundo plano (CallService): serviço do microfone, notificação, CPU e Wi-Fi acordados durante a chamada -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -58,6 +71,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- na primeira chamada, o pedido do Android para deixar o Resenha sem restrição de bateria (MainActivity.askBattery):
+         sem isso alguns celulares congelam o app com a tela bloqueada mesmo com a notificação da chamada -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

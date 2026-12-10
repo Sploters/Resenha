@@ -40,7 +40,10 @@ export function go(gid, cid) {
 const chNameKey = () => ['chCaps', 'chDashes', 'chNoEmoji', 'chNamesVoice', 'chNameWords'].map(k => S.prefs[k]).join('|');
 let lastChNames = chNameKey();
 document.addEventListener('settings-closed', () => { if (!ready || chNameKey() === lastChNames) return; lastChNames = chNameKey(); renderSide(); if (S.view.cid) renderMain(); });
-window.addEventListener('hashchange', () => { hidePreview(); if (ready) { S.staggerNext = true; S.inVT = true; viewTransition(() => { applyRoute(); S.inVT = false; }); S.inVT = false; if (voice) updatePip(pipCtx); } }); // troca de tela com as duas versões sobrepostas (motion.js)
+// quem tem alterações não salvas na tela segura a troca (onboarding.js: blocos da Boas-vindas); devolve true para segurar
+let leaveGuard = null;
+export function setLeaveGuard(fn) { leaveGuard = fn; }
+window.addEventListener('hashchange', (e) => { if (leaveGuard?.(e)) return; hidePreview(); if (ready) { S.staggerNext = true; S.inVT = true; viewTransition(() => { applyRoute(); S.inVT = false; }); S.inVT = false; if (voice) updatePip(pipCtx); } }); // troca de tela com as duas versões sobrepostas (motion.js)
 let routeBack = '#/@me'; // última tela "de verdade" (o link de clipe abre por cima dela)
 // link do próprio Resenha no chat (canal, mensagem, clipe: endereço/#/…): abre aqui, não numa aba nova
 document.addEventListener('click', (e) => {
@@ -59,6 +62,9 @@ export function applyRoute(first) {
   const dropNav = () => { if (!mobile?.ownsNav()) $('#app').classList.remove('nav-open'); }; // celular: quem abre e fecha a lista é o mobile.js
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
   const clipId = /^#\/clip\/(\d+)/.exec(location.hash)?.[1];
+  // link de modelo do Resenha (#/modelo/<código>, public/templates.js): abre a prévia por cima da tela de antes
+  const tplCode = /^#\/modelo\/([A-Za-z0-9]{12})$/.exec(location.hash)?.[1];
+  if (tplCode) { history.replaceState(history.state, '', routeBack); import('./templates.js').then(m => m.openTemplate(tplCode)); if (!first && S.view.gid) return; }
   // o estado da entrada fica (no celular ele diz que a entrada é de uma tela empilhada, backclose.js)
   if (clipId) { history.replaceState(history.state, '', routeBack); clipsMod.call('openClip', clipId); if (!first && S.view.gid) return; }
   // link de mensagem (#/servidor/canal/mensagem, "Copiar link da mensagem"): abre o canal e rola até ela
@@ -122,7 +128,7 @@ export function buildShell() {
     const a = e.target.closest?.('.msg .body a[href]'); if (!a || !S.prefs.confirmLinks) return;
     e.preventDefault(); confirmBox('Abrir link externo?', a.href, 'Abrir').then(ok => ok && window.open(a.href, '_blank', 'noopener'));
   });
-  $('#app').replaceChildren(railEl = h('div#rail'), h('div#side'), h('div#gsearch.hidden', { role: 'search', 'aria-label': 'Buscar em tudo' }), h('div#main', { role: 'main' }));
+  $('#app').replaceChildren(railEl = h('div#rail'), h('div#side'), h('div#main', { role: 'main' }));
   $('#app').addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && $('#composer')) { e.preventDefault(); if (!$('#dropzone')) $('#chat').append(h('div#dropzone', 'Solte para anexar')); } });
   $('#app').addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('#dropzone')?.remove(); });
   railSortable(railEl);

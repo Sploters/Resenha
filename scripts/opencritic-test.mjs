@@ -33,7 +33,7 @@ rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 let srv = null;
 async function start(extra) {
   srv?.kill(); if (srv) await sleep(500);
-  srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DISCOVER_OFF: '1', OPENCRITIC_API: `http://127.0.0.1:${MOCK}`, ...extra }, stdio: 'ignore' });
+  srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', GAMES_SYNC: '0', DISCOVER_OFF: '1', OPENCRITIC_API: `http://127.0.0.1:${MOCK}`, ...extra }, stdio: 'ignore' });
   for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(200); } }
 }
 const call = (tok, p) => fetch(BASE + '/api' + p, { headers: { authorization: 'Bearer ' + tok } }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));

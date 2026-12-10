@@ -13,8 +13,8 @@ fs.rmSync(DIR, { recursive: true, force: true }); fs.cpSync(SRC, DIR, { recursiv
 const meta = JSON.parse(fs.readFileSync(DIR + '/load.json', 'utf8'));
 const { DatabaseSync } = await import('node:sqlite').catch(() => ({}));
 const sql = `UPDATE users SET name_style='{"font":"script","effect":"rainbow","c1":"#ffffff","c2":"#ffffff"}' WHERE rowid % 2 = 0; UPDATE users SET name_style='{"font":"default","effect":"shimmer","c1":"#ff8800","c2":"#ffffff"}' WHERE rowid % 2 = 1;`;
-if (DatabaseSync) { const db = new DatabaseSync(DIR + '/resenha.db'); db.exec(sql); db.close(); } else execFileSync('sqlite3', [DIR + '/resenha.db', sql]);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
+if (DatabaseSync) { const db = new DatabaseSync(DIR + '/resenha.db'); db.exec(sql); db.close(); } else execFileSync('sqlite3', [DIR + '/resenha.db', sql], { windowsHide: true });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DIR, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
 const R = { label: process.argv[2] || 'atual' };

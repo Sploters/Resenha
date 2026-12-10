@@ -37,6 +37,8 @@ import { mountMediaFavs } from './mediafavs.js';
 import { mountImporter } from './importer.js';
 import { mountGifs } from './gifs.js';
 import { mountQrLogin } from './qrlogin.js';
+import { mountAssetLinks } from './assetlinks.js';
+import { mountOAuth } from './oauth.js';
 import { mountHandoff } from './handoff.js';
 import { createWsTickets, legacyTokenUntil } from './wsticket.js';
 import { mountPerf } from './perf.js';
@@ -67,6 +69,7 @@ import { knownGame, WRAPPER_EXE } from '../public/gamecatalog.js';
 import { mountGames } from './games.js';
 import { mountAchievements } from './achievements.js';
 import { mountEvents } from './events.js';
+import { createGameArt, mountGameArt } from './gameart.js';
 import { createChPerms, CH } from './chperms.js';
 import { createVoiceRooms, MAX_WHISPER } from './voicerooms.js';
 import { createLimits, LIMITS } from './limits.js';
@@ -74,12 +77,15 @@ import { createWatch } from './watch.js';
 import { searchTracks as musicSearch, musicAvailable, listPlaylist as musicPlaylist } from './music.js';
 import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll } from './music.js';
 import { mountAuth } from './routes/auth.js';
+import { mountRecovery } from './recovery.js';
 import { createSignup, mountSignup } from './signup.js';
 import { createSiteUrl, mountSiteUrl } from './siteurl.js';
 import { mountAccount } from './routes/account.js';
 import { mountGuilds } from './routes/guilds.js';
 import { mountChannels } from './routes/channels.js';
 import { mountDiscordImport } from './discordimport.js';
+import { mountTemplates } from './templates.js';
+import { mountHighlights } from './highlights.js';
 import { mountInvites } from './routes/invites.js';
 import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
@@ -243,7 +249,25 @@ function dispatch(userIds, type, d) {
   }
 }
 const guildMemberIds = (gid) => all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
-const channelAudience = (ch) => ch.guild_id ? guildMemberIds(ch.guild_id)
+// Servidor privado (server/routes/guilds.js "Deixar servidor privado"): com guilds.everyone_view = 0, só vê os canais (lê as
+// mensagens, recebe as novas, posts do fórum, documentos) quem é dono, administrador, gerencia canais ou tem um cargo com
+// "Ver os canais" (roles.ch_allow & CH_VIEW). O resto continua membro, mas não vê nada até ganhar um cargo.
+const CH_VIEW = 64;
+const viewAll = (gid) => get('SELECT everyone_view v FROM guilds WHERE id=?', gid)?.v !== 0;
+function canView(gid, uid) {
+  if (viewAll(gid)) return true;
+  if (memberPerms(gid, uid) & (P.ADMIN | P.MANAGE_CHANNELS)) return true;
+  return !!get('SELECT 1 x FROM member_roles mr JOIN roles r ON r.id=mr.role_id WHERE mr.guild_id=? AND mr.user_id=? AND (r.ch_allow & ?)<>0', gid, uid, CH_VIEW);
+}
+// quem recebe o conteúdo dos canais do servidor (todos os membros, ou só quem vê, no servidor privado)
+// servidores privados em que a pessoa é membro mas ainda não vê os canais: ficam fora da busca e da caixa de entrada
+const blindGuilds = (uid) => all('SELECT m.guild_id g FROM members m JOIN guilds gg ON gg.id=m.guild_id WHERE m.user_id=? AND gg.everyone_view=0', uid).map(r => r.g).filter(g => !canView(g, uid));
+function viewerIds(gid) {
+  if (viewAll(gid)) return guildMemberIds(gid);
+  return all(`SELECT m.user_id FROM members m WHERE m.guild_id=? AND (m.user_id=(SELECT owner_id FROM guilds WHERE id=?) OR EXISTS (SELECT 1 FROM member_roles mr JOIN roles r ON r.id=mr.role_id
+    WHERE mr.guild_id=m.guild_id AND mr.user_id=m.user_id AND ((r.ch_allow & ?)<>0 OR (r.perms & ?)<>0)))`, gid, gid, CH_VIEW, P.ADMIN | P.MANAGE_CHANNELS).map(r => r.user_id);
+}
+const channelAudience = (ch) => ch.guild_id ? viewerIds(ch.guild_id)
   : all('SELECT user_id FROM dm_participants WHERE channel_id=?', ch.id).map(r => r.user_id);
 
 function memberPerms(gid, uid) {
@@ -350,6 +374,11 @@ function guildFull(gid, { users = true } = {}) {
 
 let eventsSvc = null; // server/events.js (montado mais abaixo)
 let onbSvc = null; // server/onboarding.js (montado mais abaixo)
+// regras obrigatórias ainda não aceitas (server/onboarding.js): 403 com code 'rules' e o servidor; o app abre as regras com
+// o aceite. Valem para mensagem, "digitando", reação, enquete, fórum, evento, sala de voz e DM para quem a pessoa só
+// conhece pelo servidor (onbSvc.dmBlocked)
+const rulesBlock = (gid, uid, res, what = 'participar') => { if (!gid || !onbSvc?.mustAccept(gid, uid)) return false; res.status(403).json({ error: `Aceite as regras do servidor para ${what}`, code: 'rules', guild_id: gid }); return true; };
+const dmRules = (uid, other) => onbSvc?.dmBlocked(uid, other) || null;
 // vídeo do chat: largura e altura da capa (a miniatura <arquivo>.thumb.jpg) vão junto do anexo, só na resposta (o banco
 // não muda), para o chat reservar o espaço antes da capa chegar. Sem isso o <video> nascia com 300x150 e crescia quando a
 // capa chegava, empurrando o chat (CLS 0,62 no Lighthouse mobile de 2026-12-05). Lido do começo do JPEG, guardado em
@@ -399,7 +428,7 @@ function pollObj(p) {
 }
 function canAccessChannel(uid, ch) {
   if (!ch) return false;
-  if (ch.guild_id) return !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid);
+  if (ch.guild_id) return !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && canView(ch.guild_id, uid);
   return !!get('SELECT 1 x FROM dm_participants WHERE channel_id=? AND user_id=?', ch.id, uid);
 }
 // last_message: prévia e ordem da lista de Mensagens (só o começo do texto)
@@ -498,6 +527,11 @@ const wrapA = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).c
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const lim = createLimits({ get }); // limites de conta e de servidor (server/limits.js)
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
+// servidor privado sem cargo (#135): quem não vê os canais também não recebe o que sai deles (clipes, eventos, arquivos,
+// wishlist, sessões…). Fica antes das rotas: vale para todos os métodos dessas páginas
+const PRIV_PATHS = ['events', 'event-art', 'wishlist', 'clips', 'clip-week', 'bora', 'games', 'popular-games', 'podium', 'pearls', 'retro', 'suggestions', 'msglog', 'highlights'].map(p => '/api/guilds/:id/' + p);
+app.use(PRIV_PATHS, auth, (req, res, next) => (canView(req.params.id, req.uid) ? next() : bad(res, 'Sem permissão', 403)));
+app.use('/api/media', auth, (req, res, next) => (!req.query.guild || canView(String(req.query.guild), req.uid) ? next() : bad(res, 'Conversa não encontrada', 404)));
 // compressão da API, tempo de cada rota (lentas em <dados>/slow.log) e velocidade real de quem usa (server/perf.js)
 mountPerf(app, { auth, wrap, bad, dataDir: DATA_DIR, isAdmin: (uid) => reportAdmin()?.id === uid, notifyAdmin: (text) => { const a = reportAdmin(); if (a) dispatch([a.id], 'ADMIN_ALERT', { text }); } });
 // métricas sociais (server/social.js): encontros, retornos e convites; mesma regra de privacidade da telemetria
@@ -550,7 +584,11 @@ function joinGuild(gid, uid) {
 }
 const channelFor = (req, res) => {
   const ch = get('SELECT * FROM channels WHERE id=?', req.params.id);
-  if (!canAccessChannel(req.uid, ch)) { bad(res, 'Canal não encontrado', 404); return null; }
+  if (!canAccessChannel(req.uid, ch)) {
+    // quem pediu para entrar e espera a resposta não vê nada do servidor ("Pedir para entrar", server/routes/invites.js)
+    if (ch?.guild_id && get("SELECT 1 x FROM applications WHERE guild_id=? AND user_id=? AND state='pending'", ch.guild_id, req.uid)) { bad(res, 'Seu pedido para entrar ainda não foi aprovado', 403); return null; }
+    bad(res, 'Canal não encontrado', 404); return null;
+  }
   return ch;
 };
 // apaga o arquivo do disco se nada mais usa (mensagens, perfis, emojis, sons, servidores, clipes)
@@ -559,7 +597,7 @@ function unlinkIfUnused(url) {
   const like = '%' + fname.replace(/[%_\\]/g, '\\$&') + '%', used = (sql) => get(sql + " LIKE ? ESCAPE '\\'", like);
   const usedOpt = (sql) => { try { return used(sql); } catch { return true; } }; // tabela de um módulo que pode não existir ainda: na dúvida, não apaga
   if (fname && !used('SELECT 1 x FROM messages WHERE attachments') && !used('SELECT 1 x FROM users WHERE avatar') && !used('SELECT 1 x FROM users WHERE banner') && !used('SELECT 1 x FROM users WHERE settings')
-    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM media_favs WHERE url')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
+    && !used('SELECT 1 x FROM emojis WHERE url') && !used('SELECT 1 x FROM sounds WHERE url') && !used('SELECT 1 x FROM guilds WHERE icon') && !used('SELECT 1 x FROM guilds WHERE banner') && !used('SELECT 1 x FROM clips WHERE url') && !usedOpt('SELECT 1 x FROM events WHERE banner') && !usedOpt('SELECT 1 x FROM game_art WHERE cover') && !usedOpt('SELECT 1 x FROM game_art WHERE art') && !usedOpt('SELECT 1 x FROM media_favs WHERE url') && !usedOpt('SELECT 1 x FROM forum_posts WHERE attachments')) { fs.unlink(path.join(UPLOAD_DIR, fname), () => { }); thumbs.remove(fname); }
 }
 // administrador da instalação (LC_ADMIN = nome de usuário; sem isso, a conta mais antiga): recebe os relatórios de problema
 const reportAdmin = () => (process.env.LC_ADMIN && get('SELECT id FROM users WHERE username=?', process.env.LC_ADMIN)) || get('SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1');
@@ -605,20 +643,24 @@ const allowMove = (uid, cid) => { movePass.set(uid, { cid, until: Date.now() + 3
 // modo lento por canal (server/slowmode.js): quem modera não tem limite
 const slow = createSlowMode({ get, exempt: (gid, uid) => can(gid, uid, P.ADMIN | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.MODERATE) });
 const core = {
-  slow,
+  slow, rulesBlock, dmRules,
   allowMove,
   msglog, vrooms,
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
   dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, ignoredJson, userPub, pubUser, messageObj, audit, timedOut, rateOk,
   conns, voice, leaveVoice, currentVoice, isFileUrl, cssColor, privacy, statusFor, platformsFor, social, sessions, reputation,
-  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR,
+  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR, canView, viewerIds, viewAll, blindGuilds, CH_VIEW,
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
-const { ipLimited, waitRes } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
+const { ipLimited, waitRes, pickAvatar } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
 mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountAssetLinks(app, { dataDir: DATA_DIR }); // App Link verificado do app Android: /.well-known/assetlinks.json (server/assetlinks.js)
+mountRecovery(app, { ...core, banned, ipLimited, waitRes }); // códigos de recuperação da conta (server/recovery.js)
+// entrar com Discord e Google; vincular nas configurações (server/oauth.js)
+const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
 const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1', WS_TOKEN_UNTIL = legacyTokenUntil(DATA_DIR);
@@ -628,11 +670,13 @@ const { deleteAccount } = mountAccount(app, { ...core, cleanPos, cleanNameStyle,
 mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, modStopStream, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
 mountChannels(app, { ...core, get forum() { return forum; }, get intents() { return intents; } }); // canais e permissões (server/routes/channels.js)
 mountDiscordImport(app, core); // estrutura de um servidor do Discord por link de modelo (server/discordimport.js)
+mountTemplates(app, { ...core, guildFull }); // modelos do Resenha: link com a estrutura do servidor (server/templates.js)
+mountHighlights(app, { ...core, guildMemberIds: viewerIds }); // destaques na Boas-vindas (server/highlights.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)
 const prefsOfUser = (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}') || {}; } catch { return {}; } };
 const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl() });
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
-const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
+const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)
 const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
 // ---------- Procurar jogadores (server/lfg.js) ----------
@@ -662,7 +706,7 @@ mountPolls(app, { ...core, pollObj }); // enquetes (server/routes/polls.js)
 const clips = mountClips(app, { ...core, get activity() { return activity; } }); // galeria de clipes (server/routes/clips.js)
 const { dropClipsOfMessage, clipKeys, migrateOldClips, clipsWeekFor } = clips;
 mountMessageActions(app, core); // fixar, spoiler, reações e lido (server/routes/messages.js)
-const { postDm } = mountDms(app, { ...core, dmChannelObj }); // conversas diretas e relatório de problema (server/routes/dms.js)
+const { postDm, ensureDm } = mountDms(app, { ...core, dmChannelObj }); // conversas diretas e relatório de problema (server/routes/dms.js)
 const { friendLossesFor } = mountUsers(app, { ...core, guildCached, userJson, PUB_COLS, get activity() { return activity; } }); // amizades, bloqueios e perfis (server/routes/users.js)
 mountTranslate(app, core); // tradução (server/routes/translate.js)
 const { finalizeUpload } = mountUpload(app, { ...core, MAX_UPLOAD, get thumbs() { return thumbs; } }); // envio de arquivo inteiro (server/routes/files.js)
@@ -677,14 +721,17 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
-const forum = mountForum(app, { slow, auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
-mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
+eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, can, P, userPub, clean, messageObj, timedOut, canView, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run, db, newId, can, canView, P, dispatch, guildMemberIds: viewerIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
+mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds: viewerIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
 mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channelAudience, canAccessChannel, can, P, userPub, clean, audit }); // histórico do Discord
 mountMyMessages(app, { auth, wrap, bad, all, get, run, db, dispatch, channelAudience, unlinkIfUnused, dropClipsOfMessage, clean });
 mountStorage(app, { auth, wrap, bad, all, get, run, can, P, dispatch, channelAudience, messageObj, unlinkIfUnused, db, uploadDir: UPLOAD_DIR,
   isAdmin: (uid) => reportAdmin()?.id === uid, removeDerived: (f) => thumbs.remove(f) });
+
+// capas de jogos fora da Steam pelo IGDB, com cache e troca manual pelo administrador (server/gameart.js)
+mountGameArt(app, { auth, wrap: wrapA, bad, isAdmin: (uid) => reportAdmin()?.id === uid, svc: createGameArt({ db, get, run, uploadDir: UPLOAD_DIR }) });
 
 mountFiles(app, { ...core, thumbs, clipKeys }); // /files e miniaturas de vídeo (server/routes/files.js)
 
@@ -747,7 +794,7 @@ app.get('/api/sfu/load', auth, (req, res) => { // só donos de servidor: carga d
   sfuLoad().then(d => res.json(d), e => bad(res, e.message, 500));
 });
 // ---- integrações com plataformas de jogos (Fase 1): vincular/desvincular/privacidade. A API da plataforma fica isolada em server/integrations/* ----
-const activity = createActivityService({ all, get, run, newId, dispatch, presenceOk: (viewer, owner) => privacy.presenceVisible(viewer, owner), isInvisible: (u) => getUser(u)?.status === 'invisible', inVoice: (u) => !!currentVoice(u), isOnline: (u) => conns.has(u), getAdapter, listAdapters, notifyAccount: (u, p) => dispatch([u], 'INTEGRATION_UPDATE', { platform: p, account: accountPub(accountOf(u, p)) }), clipsWeek: (v, o) => clipsWeekFor(v, o), log: console.log });
+const activity = createActivityService({ all, get, run, newId, dispatch, isInvisible: (u) => getUser(u)?.status === 'invisible', inVoice: (u) => !!currentVoice(u), isOnline: (u) => conns.has(u), getAdapter, listAdapters, notifyAccount: (u, p) => dispatch([u], 'INTEGRATION_UPDATE', { platform: p, account: accountPub(accountOf(u, p)) }), clipsWeek: (v, o) => clipsWeekFor(v, o), log: console.log });
 const games = mountGames(app, { auth, wrap, bad, db, all, get, run, newId, getAdapter, dispatch, userPub, store: discover, roomOf: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : null }); // biblioteca e wishlist: quem tem e quem quer cada jogo (server/games.js)
 // mensagem de sistema (tipo 1, como o "entrou no servidor.") num canal de texto: platina no canal escolhido (I12)
 function postSystem(cid, uid, content) {
@@ -762,7 +809,7 @@ mountAdmin(app, { ...core, isAdmin: (uid) => reportAdmin()?.id === uid, banned, 
 // central de boas-vindas do servidor (server/onboarding.js)
 onbSvc = mountOnboarding(app, { ...core, memberObj });
 // "Bora?": chamar a turma do servidor (server/bora.js)
-mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, userPub, clean, can, P, prefsOf: prefsOfUser, push,
+mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, canView, userPub, clean, can, P, prefsOf: prefsOfUser, push,
   voiceChannelOf: (uid) => currentVoice(uid), canConnect: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid); return !!ch && !timedOut(ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT); } });
 // sino na sala de voz: "me avise quando tiver gente" / "quando Fulano entrar numa call" (server/voicewatch.js)
 const voiceSee = (uid, ch) => !!ch?.guild_id && !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT);
@@ -807,7 +854,7 @@ const voiceSessions = createVoiceSessions({ db, all, get, run, newId, log: conso
   channelOf: (cid) => get('SELECT guild_id, name FROM channels WHERE id=?', cid),
   remembers: (uid) => privacy.memorySessions(uid),
   // jogos da sessão sem nomes; quem escondeu a presença de alguém fica de fora (o resumo vai para o servidor todo)
-  gamesDuring: (uids, from, to) => activity.gamesDuring(uids.filter(u => !privacy.restricted(u)), from, to) });
+  gamesDuring: (uids, from, to) => activity.gamesDuring(uids, from, to) }); // atividade sempre ligada: a privacidade da presença não tira ninguém
 // sessões de voz com 2+ pessoas (métricas e memória): chamado depois de cada entrada/saída
 const voicePeople = (cid) => (voice.has(cid) ? [...voice.get(cid).values()].filter(st => !st.bot).length : 0);
 function socialVoice(cid, joined = null) {
@@ -818,7 +865,7 @@ function socialVoice(cid, joined = null) {
 }
 mountVoiceSessions(app, { ...core, voiceSessions, activity, discover }); // "Desde a última vez" e apagar sessões (server/routes/sessions.js)
 const { accountPub, accountOf, resolveLocalGame, saveGameIcon, localNames } = mountActivity(app, { ...core, activity, games, achievements, discover }); // integrações, Ativo agora e jogo no PC (server/routes/activity.js)
-app.get('/api/server-info', (req, res) => res.json({ name: 'Resenha', registration: signup.mode() !== 'closed' || signup.firstAccount(), registration_mode: signup.firstAccount() ? 'open' : signup.mode(), public_url: site.publicUrl() || null, default_avatars: DEFAULT_AVATARS, max_upload: MAX_UPLOAD, limits: LIMITS }));
+app.get('/api/server-info', (req, res) => res.json({ name: 'Resenha', registration: signup.mode() !== 'closed' || signup.firstAccount(), registration_mode: signup.firstAccount() ? 'open' : signup.mode(), public_url: site.publicUrl() || null, oauth: oauth.available(), default_avatars: DEFAULT_AVATARS, max_upload: MAX_UPLOAD, limits: LIMITS }));
 mountDesktopUpdate(app, DATA_DIR); // atualizações do app desktop pelo servidor (repositório pode ser privado)
 // política de privacidade e de segurança desta instalação (o dono pode editar os arquivos na raiz do projeto)
 for (const [route, file] of [['/privacidade', 'PRIVACIDADE.md'], ['/seguranca', 'SECURITY.md']])
@@ -872,7 +919,7 @@ function buildReadyRaw(uid, extra) {
   const small = gcs.filter(c => !big.has(c.obj.id)).map(c => c.obj.id), bigIds = [...new Set([...big.values()].flatMap(ms => ms.map(m => m.user_id)))];
   const users = all(`SELECT ${PUB_COLS} FROM users WHERE id IN (SELECT m.user_id FROM members m WHERE m.guild_id IN (SELECT value FROM json_each(?))) OR id IN (SELECT value FROM json_each(?))`, JSON.stringify(small), JSON.stringify(bigIds));
   const dms = all('SELECT c.* FROM channels c JOIN dm_participants p ON p.channel_id=c.id WHERE p.user_id=? AND c.type=1', uid).map(dmChannelObj);
-  const chIds = [...guilds.flatMap(g => g.channels.filter(c => [0, 2, 5, 16].includes(c.type)).map(c => c.id)), ...dms.map(d => d.id)];
+  const chIds = [...guilds.filter(g => canView(g.id, uid)).flatMap(g => g.channels.filter(c => [0, 2, 5, 16].includes(c.type)).map(c => c.id)), ...dms.map(d => d.id)]; // servidor privado sem cargo: nada não lido
   const dmVoice = [];
   for (const d of dms) for (const [uid, s] of voice.get(d.id) || []) dmVoice.push(vsObj(d.id, uid, s));
   // não lidas de todos os canais numa consulta só (antes: 2 consultas por canal)
@@ -1234,6 +1281,7 @@ wss.on('connection', (ws) => {
           if (!ch.guild_id) { dispatch(channelAudience(ch).filter(x => x !== uid), 'TYPING', { channel_id: ch.id, user_id: uid }); break; }
           // canal de servidor: "digitando…" só aparece no chat e na prévia dos canais desse servidor, então vai só para
           // quem está olhando o servidor (VIEW) e para app antigo; antes ia para todos os membros (500 pessoas = 500 envios)
+          if (onbSvc?.mustAccept(ch.guild_id, uid)) break; // regras obrigatórias ainda não aceitas: sem "digitando…"
           const to = [];
           for (const w of viewers.get(ch.guild_id) || []) if (w.uid !== uid) to.push(w);
           if (legacyConns.size) { const mem = new Set(guildMemberIds(ch.guild_id)); for (const w of legacyConns) if (w.uid !== uid && mem.has(w.uid)) to.push(w); }
@@ -1245,6 +1293,8 @@ wss.on('connection', (ws) => {
           if (!ch || (ch.type !== 2 && ch.type !== 1) || !canAccessChannel(uid, ch)) return;
           if (timedOut(ch.guild_id, uid)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, reason: 'Você está de castigo neste servidor' });
           const pass = movePass.get(uid), moved = pass?.cid === ch.id && pass.until > Date.now(); if (pass?.cid === ch.id) movePass.delete(uid);
+          // regras obrigatórias ainda não aceitas: não entra na sala (o app mostra as regras com o aceite e entra depois)
+          if (ch.guild_id && !moved && onbSvc?.mustAccept(ch.guild_id, uid)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, guild_id: ch.guild_id, code: 'rules', reason: 'Aceite as regras do servidor para entrar nas salas de voz' });
           if (!chp.chCan(ch, uid, CH.CONNECT) && currentVoice(uid) !== ch.id && !moved) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, code: 'no_connect', reason: 'Você não tem permissão para entrar nesta sala de voz' });
           { const why = vrooms.checkJoin(ch, uid, voice.get(ch.id), { password: typeof d.password === 'string' ? d.password : undefined, moved }); if (why) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, ...why }); } // sala cheia ou com senha
           { const min = desktopMin(); if (min && ws.app && olderVer(ws.app, min)) return send(ws, 'VOICE_DENIED', { channel_id: ch.id, code: 'outdated', min, reason: `Seu app está na versão ${ws.app}. Para entrar nas calls, atualize para a ${min} ou mais nova.` }); }
@@ -1584,7 +1634,7 @@ function loadTls() {
     for (const bin of bins) {
       if (bin !== 'openssl' && !fs.existsSync(bin)) continue;
       try {
-        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { stdio: 'ignore' });
+        execFileSync(bin, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyP, '-out', certP, '-days', '3650', '-subj', '/CN=Resenha', '-addext', `subjectAltName=${san}`], { windowsHide: true, stdio: 'ignore' });
         console.log('  Certificado HTTPS autoassinado gerado em', DATA_DIR);
         done = true; break;
       } catch { /* tenta o próximo */ }

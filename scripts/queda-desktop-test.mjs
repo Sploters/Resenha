@@ -42,7 +42,7 @@ let run = 0;
 async function openApp(server, { probeUrl = 'http://127.0.0.1:3471', env: more = {} } = {}) {
   run++; const appdata = `${process.cwd()}/${DIR}/app${run}`, port = 9340 + run;
   const env = { ...process.env, XDG_CONFIG_HOME: appdata, APPDATA: appdata, LC_TEST_APPDATA: appdata, LC_TEST_SERVER: server, LC_TEST_OFFICIAL_PROBE: probeUrl, LC_TEST_NO_UPDATE: '1', ...more };
-  const proc = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${appdata}/ud`], { stdio: 'ignore', env });
+  const proc = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${appdata}/ud`], { windowsHide: true, stdio: 'ignore', env });
   let browser; for (let i = 0; i < 40 && !browser; i++) { await sleep(500); try { browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null }); } catch { } }
   const close = async () => { try { await browser?.disconnect(); } catch { } proc.kill(); await sleep(800); };
   return { browser, close };

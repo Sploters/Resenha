@@ -29,7 +29,7 @@ const mock = http.createServer((q, r) => {
 }).listen(MOCK);
 rmRetry(DATA); fs.mkdirSync(DATA, { recursive: true });
 fs.writeFileSync(DATA + '/discover.json', JSON.stringify({ steamApi: M + '/sapi', steamAssets: M + '/', news: [], epic: false, tournaments: false }));
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41099', RTC_IPS: '127.0.0.1', GAMES_SYNC: '0', DEALS: '0', EVENTS_TICK_MS: '700', EVENT_ART_PRIVATE: '1' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41099', RTC_IPS: '127.0.0.1', GAMES_SYNC: '0', DEALS: '0', EVENTS_TICK_MS: '700', EVENT_ART_PRIVATE: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined })
   .then(async r => { const j = await r.json().catch(() => ({})); return Array.isArray(j) ? j : { status: r.status, ...j }; });

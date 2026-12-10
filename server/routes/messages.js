@@ -10,7 +10,7 @@ import { uxFirst } from '../ux.js';
 import { linksOf } from '../media.js';
 
 export function mountMessages(app, d) {
-  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
+  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog, canView, viewAll, blindGuilds } = d;
   // Messages
   app.get('/api/channels/:id/messages', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
@@ -52,14 +52,22 @@ export function mountMessages(app, d) {
     const p = parseSearch(q), where = ['m.type = 0'], args = [];
     const gid = scope.guild || null;
     if (gid) {
-      if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid)) return null;
+      if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) || !canView(gid, uid)) return null; // servidor privado sem cargo: nada
       where.push('c.guild_id = ?'); args.push(gid);
     } else if (scope.channel) {
       if (!get('SELECT 1 x FROM dm_participants WHERE channel_id=? AND user_id=?', scope.channel, uid)) return null;
       where.push('m.channel_id = ?'); args.push(scope.channel);
     } else if (scope.all) {
       where.push('(m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?) OR c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?))'); args.push(uid, uid);
+      const blind = blindGuilds(uid); // servidores privados onde ainda não vê os canais
+      if (blind.length) { where.push('(c.guild_id IS NULL OR c.guild_id NOT IN (SELECT value FROM json_each(?)))'); args.push(JSON.stringify(blind)); }
     } else { where.push('m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?)'); args.push(uid); }
+    // sala de voz sem "Conectar" fica escondida da pessoa (public/state.js chVisible): o chat dela também fica fora da busca
+    if (gid || scope.all) {
+      const hidden = all(`SELECT * FROM channels WHERE type=2 AND guild_id ${gid ? '= ?' : 'IN (SELECT guild_id FROM members WHERE user_id=?)'}`, gid || uid)
+        .filter(ch => !chp.chCan(ch, uid, CH.CONNECT)).map(ch => ch.id);
+      if (hidden.length) { where.push('m.channel_id NOT IN (SELECT value FROM json_each(?))'); args.push(JSON.stringify(hidden)); }
+    }
     const fts = p.terms.map(t => t.replace(/[^\p{L}\p{N}_.-]+/gu, ' ').trim()).filter(Boolean).flatMap(t => t.split(/\s+/)).map(t => `"${t}"*`).join(' ');
     if (fts) { where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)'); args.push(fts); }
     else if (p.terms.length) return null; // só pontuação
@@ -73,14 +81,15 @@ export function mountMessages(app, d) {
     return { where: where.join(' AND '), args, fts };
   }
   const searchScope = (req) => (req.query.guild ? { guild: String(req.query.guild) } : req.query.channel ? { channel: String(req.query.channel) } : req.query.all ? { all: true } : {});
-  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca)
+  // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca); 50 por vez, offset para as
+  // próximas ("Ver as N mensagens" da busca na coluna das conversas, public/gsearch.js)
   app.get('/api/search', auth, wrap((req, res) => {
     const q = clean(req.query.q, 200); if (!q) return res.json([]);
     const w = searchWhere(req.uid, q, searchScope(req)); if (!w) return res.json([]);
-    const sort = String(req.query.sort || 'new');
+    const sort = String(req.query.sort || 'new'), off = Math.max(0, Math.min(5000, parseInt(req.query.offset, 10) || 0));
     const rows = sort === 'relevant' && w.fts
-      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50`, ...w.args, w.fts)
-      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50`, ...w.args);
+      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50 OFFSET ?`, ...w.args, w.fts, off)
+      : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50 OFFSET ?`, ...w.args, off);
     res.json(rows.map(messageObj));
   }));
   // busca em tudo, agrupada: um item por servidor (quantas mensagens, em quantos canais) e um por conversa
@@ -99,7 +108,8 @@ export function mountMessages(app, d) {
     const before = req.query.before ? String(req.query.before) : '99999999999999999999';
     const rows = all(`SELECT m.*, mm.kind, c.guild_id, c.name channel_name FROM mentions mm JOIN messages m ON m.id=mm.message_id JOIN channels c ON c.id=m.channel_id
     WHERE mm.user_id=? AND m.id<? AND m.author_id NOT IN (SELECT value FROM json_each(?)) AND (c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?) OR c.id IN (SELECT channel_id FROM dm_participants WHERE user_id=?))
-    ORDER BY m.id DESC LIMIT 30`, req.uid, before, ignoredJson(req.uid), req.uid, req.uid); // quem a pessoa ignorou não aparece na Caixa de entrada
+    AND (c.guild_id IS NULL OR c.guild_id NOT IN (SELECT value FROM json_each(?)))
+    ORDER BY m.id DESC LIMIT 30`, req.uid, before, ignoredJson(req.uid), req.uid, req.uid, JSON.stringify(blindGuilds(req.uid))); // servidor privado sem cargo: fora // quem a pessoa ignorou não aparece na Caixa de entrada
     res.json(rows.map(r => {
       const rs = get('SELECT last_id FROM read_states WHERE user_id=? AND channel_id=?', req.uid, r.channel_id);
       return { ...messageObj(r), guild_id: r.guild_id, channel_name: r.channel_name, kind: r.kind, unread: !rs || rs.last_id < r.id };
@@ -131,7 +141,9 @@ export function mountMessages(app, d) {
         for (const r of all('SELECT user_id FROM member_roles WHERE guild_id=? AND role_id=?', ch.guild_id, rid)) ids.add(r.user_id);
       }
     }
-    return { everyone: false, ids: [...ids] };
+    // servidor privado: quem ainda não vê os canais não é marcado (nem caixa de entrada nem aviso)
+    const sees = ch.guild_id && !viewAll(ch.guild_id) ? (id) => canView(ch.guild_id, id) : null;
+    return { everyone: false, ids: sees ? [...ids].filter(sees) : [...ids] };
   }
   function saveMentions(m, ch, mn) { // grava quem deve ver esta mensagem na caixa de entrada (uma transação: 5.000 linhas levam ms, não segundos)
     db.exec('BEGIN');
@@ -147,7 +159,9 @@ export function mountMessages(app, d) {
     if (ch.type === 4 || ch.type === 15 || ch.type === 17) return bad(res, 'Canal não aceita mensagens');
     if (!d.forum.canReply(ch, req.uid)) return bad(res, 'Este post está trancado: só a moderação comenta', 403);
     if (timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
-    if (d.onb?.mustAccept(ch.guild_id, req.uid)) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagens', code: 'rules' }); // server/onboarding.js
+    if (d.rulesBlock(ch.guild_id, req.uid, res, 'mandar mensagens')) return; // server/onboarding.js
+    // DM para quem a pessoa só conhece por um servidor cujas regras ela ainda não aceitou (server/onboarding.js dmBlocked)
+    if (ch.type === 1) { const gid = d.dmRules(req.uid, get('SELECT user_id FROM dm_participants WHERE channel_id=? AND user_id<>?', ch.id, req.uid)?.user_id); if (gid) return res.status(403).json({ error: 'Aceite as regras do servidor para mandar mensagem a quem você conheceu lá', code: 'rules', guild_id: gid }); }
     if (!chp.chCan(ch, req.uid, CH.SEND)) return bad(res, 'Você não tem permissão para enviar mensagens neste canal', 403);
     // agendada esperando o modo lento: confere antes do limite de velocidade, senão cada tentativa gastaria o limite da
     // pessoa (com várias na fila, as outras dela e até o que ela digita falhavam com "rápido demais")
@@ -339,6 +353,7 @@ export function mountMessageActions(app, d) {
     if (!m) return bad(res, 'Mensagem não encontrada', 404);
     const emoji = clean(req.params.emoji, 64);
     if (add && timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
+    if (add && d.rulesBlock(ch.guild_id, req.uid, res, 'reagir')) return; // tirar a própria reação continua valendo
     // sem permissão de reagir: ainda pode somar a uma reação que já existe (como no Discord), não criar uma nova
     if (add && !chp.chCan(ch, req.uid, CH.REACT) && !get('SELECT 1 x FROM reactions WHERE message_id=? AND emoji=?', m.id, emoji)) return bad(res, 'Você não tem permissão para reagir neste canal', 403);
     if (add) run('INSERT OR IGNORE INTO reactions VALUES(?,?,?)', m.id, req.uid, emoji);

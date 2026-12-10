@@ -9,7 +9,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice } from './state.js';
+import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -46,12 +46,11 @@ import { onUiVersion } from './uiupdate.js';
 import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite } from './rail.js';
-import { GS, renderGS } from './gsearch.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
 import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
-import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl } from './chat.js';
+import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl, showUnreadOnReturn } from './chat.js';
 import { onImported, updateClipEmbeds } from './msgcards.js';
 import { seenLoss, noticeFriendLosses, refreshInboxRequests } from './inbox.js';
 import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js';
@@ -88,6 +87,18 @@ export async function bootFromSnapshot() {
 }
 // link /invite/<código> aberto sem estar logado (boot); room: ?sala=<id> do "Chamar no WhatsApp", aberta depois de entrar
 let pendingRoom = null;
+// conta criada com um convite que já põe num servidor (public/auth.js guarda o id): o app abre direto nele, na sala de voz
+// com mais gente (a pessoa só aperta Entrar para ouvir a turma); sem ninguém em sala, abre o servidor.
+// open=false: só esquece o pedido (chegou por um link /invite/, que já abre o servidor dele); se ficasse guardado, puxava
+// a pessoa para o servidor do cadastro na próxima reconexão
+function signupRoom(open = true) {
+  let gid = null; try { gid = sessionStorage.getItem('lc_after_signup'); sessionStorage.removeItem('lc_after_signup'); } catch { return; }
+  if (!open) return;
+  const g = gid && guild(gid); if (!g) return;
+  const n = new Map(); for (const v of S.voice.values()) if (v?.channel_id && !v.bot) n.set(v.channel_id, (n.get(v.channel_id) || 0) + 1);
+  const room = (g.channels || []).filter(c => c.type === 2 && n.get(c.id)).sort((a, b) => n.get(b.id) - n.get(a.id))[0];
+  setTimeout(() => { go(gid, room?.id); if (room) toast(`A turma está em ${room.name}. Clique em Entrar para falar.`); }, 150);
+}
 export const setPendingInvite = (code, room) => { pendingInvite = code; pendingRoom = /^\d{1,24}$/.test(room || '') ? room : null; };
 export const $ = (s) => document.querySelector(s);
 export const gwSend = (t, d) => ws?.readyState === 1 && ws.send(JSON.stringify({ t, d }));
@@ -139,7 +150,11 @@ function bootReady() {
   }
   return true;
 }
+// tela de entrar que já vem no #auth do index.html (só sem conta logada): os estilos dela (html.preauth) saem quando a de
+// verdade monta no lugar (auth.js) ou quando o app abre (chegou logado pelo endereço antigo, public/official.js)
+const dropPreAuth = () => document.documentElement.classList.remove('preauth', 'preauth-reg', 'preauth-inv', 'preauth-conv');
 function releaseBoot() {
+  dropPreAuth();
   const boot = document.getElementById('boot');
   // sai de uma vez: um fade deixava as barras do esqueleto por cima do texto de verdade (crítico, rodada 5)
   const done = () => { boot?.remove(); document.documentElement.classList.remove('boot'); };
@@ -152,6 +167,15 @@ function releaseBoot() {
 // =============== Autenticação ===============
 // tela de entrar / criar conta (public/auth.js); o celular que abriu /qr/<código> aprova o login de outro aparelho
 const qrCode = qrCodeInUrl();
+// QR de login que chega com a página já aberta: lido pelo leitor do celular (public/qrscan.js) ou link /qr/<código> aberto
+// no app Android (public/pwa.js). Logado: a confirmação abre aqui, sem recarregar (não derruba a chamada); sem conta
+// ainda, abre /qr/<código> (entra e aprova, como o link aberto no navegador)
+export function qrFromLink(code) {
+  if (!/^[\w-]{20,64}$/.test(String(code || '')) || code === qrCode) return;
+  if (!S.token || !S.me) return location.replace('/qr/' + code);
+  approveQr(code, S.me).then(ok => { if (ok) toast('Pronto! O outro aparelho entrou na sua conta.'); });
+}
+addEventListener('lc-qr', (e) => qrFromLink(e.detail));
 export function showAuth(mode = 'login') {
   document.getElementById('boot')?.remove(); document.documentElement.classList.remove('boot');
   $('#app').classList.add('hidden');
@@ -160,7 +184,8 @@ export function showAuth(mode = 'login') {
   clearSnap();
   // o campo em que a pessoa apertou Enter/Ir sai da tela focado: sem o blur, o WebKit não dispara o focusout e o celular
   // ficava sem as abas de baixo, achando que o teclado continuava aberto (mobile.js)
-  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } });
+  renderAuth(a, mode, { invited: !!pendingInvite, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } })
+    .finally(dropPreAuth); // o auth.js vem sob demanda: os estilos da casca só saem com a tela de verdade já montada
 }
 export function logout() {
   api('POST', '/logout').catch(() => { });
@@ -245,11 +270,18 @@ export async function connect() {
 }
 
 // a rede voltou (troca de Wi-Fi, cabo, VPN): tenta reconectar na hora, sem esperar a vez da próxima tentativa
-addEventListener('online', () => { if (S.token && ws && ws.readyState > 1) { clearTimeout(connect.t); connect(); } else probeNow('sem resposta depois de a rede trocar'); });
+addEventListener('online', () => { if (parked) return; /* BG6: fechada de propósito com o app escondido; abre ao voltar */ if (S.token && ws && ws.readyState > 1) { clearTimeout(connect.t); connect(); } else probeNow('sem resposta depois de a rede trocar'); });
 
 // lista inteira de um servidor grande chegou: redesenha o que mostra membros (nomes, cores, lista)
 document.addEventListener('join-btn-changed', () => { if (channelById(S.view.cid)?.type === 2 || channelById(S.view.cid)?.type === 1) renderMain(); });
 document.addEventListener('members-loaded', (e) => { if (S.view.gid !== e.detail) return; renderMembers(); renderSide(); if (S.view.cid) renderMessages(true); });
+// servidor privado (#135): @everyone sem tudo nos canais ou sem ver os canais; ganhar/perder cargo muda a tela. Quem
+// estava sem ver nada (canal nenhum aberto) e passou a ver volta para o servidor, que abre o primeiro canal
+const privOn = (g) => !!g && ((g.everyone_perms ?? 63) !== 63 || g.everyone_view === 0);
+function privRedraw(g) {
+  if (!g || S.view.gid !== g.id) return;
+  if (S.view.kind === 'guild' && !S.view.cid && canViewGuild(g)) go(g.id); else renderMain();
+}
 function ingestGuild(g) {
   const old = S.guilds.get(g.id);
   g.members = new Map(g.members.map(m => [m.user_id, m]));
@@ -271,6 +303,7 @@ export function onEvent(t, d) {
       const fromSnap = !!d.__snap, afterSnap = !fromSnap && snapBoot && !live;
       const wasReady = ready && !afterSnap; // conexão nova depois de uma que caiu (não a primeira abertura)
       if (d.now) S.clockOff = d.now - Date.now(); // relógio do servidor - o deste aparelho (cronômetro da chamada vem com a hora do servidor)
+      if (!fromSnap && !wasReady) import('./apply.js').then(m => m.checkNotices()); // avisos que chegaram com o app fechado
       if (!fromSnap) keepLoginDevice(d.user.username); // código do aparelho para o login (public/state.js)
       S.me = d.user; S.users.set(d.user.id, d.user); S.ice = d.ice; S.unread = d.unread; S.mentions = {}; S.devices = []; S.desktopMin = d.desktop_min || null;
       if (!fromSnap) onUiVersion(d.ui); // interface nova no servidor desde que esta página abriu? (public/uiupdate.js)
@@ -369,7 +402,8 @@ export function onEvent(t, d) {
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
-      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
       if (wasReady) for (const cid of [...S.messages.keys()]) if (cid !== S.view.cid) { S.messages.delete(cid); S.loaded.delete(cid); }
@@ -395,7 +429,9 @@ export function onEvent(t, d) {
     }
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
-    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); break;
+    case 'HIGHLIGHTS_UPDATE': (S.hl ||= new Map()).set(d.guild_id, new Set(d.ids || [])); document.dispatchEvent(new CustomEvent('rs-highlights', { detail: d })); break; // destaques na Boas-vindas (onboarding.js, msgactions.js)
+    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); if (('everyone_perms' in d || 'everyone_view' in d) && S.view.gid === d.id) privRedraw(S.guilds.get(d.id)); /* @everyone mudou: o compositor confere de novo */ document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
+    case 'GUILD_ONBOARDING_ME': import('./onboarding.js').then(m => m.onMeUpdate(d)); break; // liberado sem aceite pela moderação
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
       const g = S.guilds.get(d.id);
@@ -426,8 +462,13 @@ export function onEvent(t, d) {
     case 'DM_CREATE': { S.dms.set(d.id, d); d.recipients.forEach(mergeUser); renderSide(); renderRail(); break; }
     case 'MEMBER_ADD': { const g = guild(d.guild_id); if (g) { g.members.set(d.member.user_id, d.member); mergeUser(d.user); renderMembers(); } break; }
     case 'MEMBER_REMOVE': { const g = guild(d.guild_id); if (g) { g.members.delete(d.user_id); renderMembers(); } break; }
-    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) renderSoftmute(); } break; }
-    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); } break; }
+    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) { renderSoftmute(); if (privOn(g)) privRedraw(g); /* servidor privado: ganhar/perder cargo muda o que posso no canal (QA, #135) */ } } break; }
+    case 'ROLE_MEMBERS_ADD': { // "Deixar servidor privado": o cargo Membro para todos de uma vez (server/routes/guilds.js)
+      const g = guild(d.guild_id); if (!g) break;
+      for (const uid of d.user_ids || []) { const m = g.members.get(uid); if (m && !m.roles.includes(d.role_id)) m.roles.push(d.role_id); }
+      renderMembers(); renderSide(); if (S.view.gid === d.guild_id) renderMain(); break;
+    }
+    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); if (privOn(g) && S.view.gid === g.id) { renderSide(); privRedraw(g); } } break; } // servidor privado: o ch_allow do cargo muda o que a pessoa faz nos canais
     case 'CHANNEL_PERMS': { // ajustes de permissão de um canal/categoria (server/chperms.js)
       const g = guild(d.guild_id); if (!g) break;
       (g.channel_perms ||= {})[d.channel_id] = d.overwrites || [];
@@ -471,6 +512,7 @@ export function onEvent(t, d) {
       if (d.bot?.kind === 'music' && !prevVs?.bot) voice?.applyVolume(d.user_id); // áudio do bot chegou antes do estado: aplica o volume da música
       if (S.view.kind === 'home') { setTimeout(renderActiveNow); setTimeout(refreshFeedView); }
       if ((before || null) !== (d.channel_id || null) && $('#members')) renderMembers(); // ícone "em chamada" na lista de membros
+      if ((before || null) !== (d.channel_id || null)) document.dispatchEvent(new CustomEvent('rs-voice-moved', { detail: { from: before || null, to: d.channel_id || null } })); // "Em call agora" das Boas-vindas (onboarding.js)
       if (d.user_id === S.me.id && d.channel_id !== before) resetPresenceSounds(); // saí ou troquei de sala: sons pendentes da sala antiga não tocam mais
       if (d.user_id === S.me.id && !d.channel_id) musicOnState({ active: false });
       // resposta atrasada à própria saída (a página já entrou de novo na mesma sala): não tira da entrada nova
@@ -512,7 +554,9 @@ export function onEvent(t, d) {
       if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); filesMod.ifLoaded('onFilesClip', t, d); } break;
     case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': case 'PERF_HOST_ASK': case 'PERF_HOST': onRemoteEvent(t, d); break;
     case 'CALL_INVITE_UPDATE': onCallInviteUpdate(d); break;
-    case 'JOIN_REQUEST_UPDATE': import('./joinreq.js').then(m => m.onJoinRequestUpdate(d)); break;
+    case 'APPLICATIONS_COUNT': import('./apply.js').then(m => m.onAppCount(d)); break; // pedidos para entrar esperando (quem revisa)
+    case 'APPLICATION_UPDATE': import('./apply.js').then(m => m.onAppUpdate(d)); break; // um pedido meu mudou
+    case 'NOTICE': import('./apply.js').then(m => m.onNotice(d)); break; // aviso: resultado do pedido, pedido antigo expirado
     case 'READY_CHECK': case 'READY_CHECK_ERR': onReadyCheck(t, d); break; // "Todo mundo pronto?" (public/readycheck.js)
     case 'ROOM_LOBBY_ERR': toast(d.code === 'full' ? 'O lobby está cheio.' : 'Precisa de pelo menos 2 pessoas para sortear times.', true); break;
     case 'ROOM_STATE': if (d.channel_id === voice?.channelId) { if (d.code && !(S.room?.cid === d.channel_id && S.room.code)) codeSet(d.code); if (!d.code) codeReset(); if (!d.rpg) rpgMod.ifLoaded('rpgReset'); if (d.rpg && !(S.room?.cid === d.channel_id && S.room.rpg)) S.focus = 'rpg'; const prevSpot = S.room?.cid === d.channel_id ? S.room.spot : null, prevLobby = S.room?.cid === d.channel_id ? S.room.lobby : null; S.room = { cid: d.channel_id, wb: d.wb, code: !!d.code, spot: d.spot || null, spotBy: d.spot_by || null, lobby: d.lobby || null, rpg: !!d.rpg }; if (JSON.stringify(prevLobby) !== JSON.stringify(d.lobby || null)) lobbyChanged(prevLobby, d.lobby || null); boardState(d.boards);
@@ -537,7 +581,7 @@ export function onEvent(t, d) {
       else if (d.action === 'stop_stream' && voice?.channelId === d.channel_id) { if (voice.screen) voice.toggleScreen(); toast(`${by} encerrou a sua transmissão de tela`, true); }
       break;
     }
-    case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
+    case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else if (d.code === 'rules') import('./onboarding.js').then(m => m.rulesModal(d.guild_id, () => joinVoice(d.channel_id))); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
     case 'VOICE_TEAM_SET': case 'VOICE_TEAM_ERR': onTeamEvent(t, d); break; // times da sala (public/voicerooms.js)
     case 'VOICE_WHISPER': case 'VOICE_WHISPER_OK': case 'VOICE_WHISPER_ERR': case 'VOICE_HAND_LOWERED': onWhisperEvent(t, d); break; // sussurro e pedir a vez (public/voicerooms.js)
     case 'VOICE_PEER_LEFT': voice.onPeerLeft(d); break;
@@ -662,7 +706,6 @@ function onSettingsSync(d) {
 }
 function prefsChanged() {
   applyTheme(); renderRail(); renderSide(); renderMembers();
-  if (S.searchOpen && !GS.q) renderGS();
 }
 S.onPrefsMerged = prefsChanged; // a resposta do envio trouxe mudanças de outro aparelho
 // modo foco ligado/desligado (e o fim do horário escolhido): atualiza o selo na barra do perfil
@@ -697,6 +740,35 @@ addEventListener('pagehide', (e) => {
   bfcacheClosed = true;
 });
 addEventListener('pageshow', (e) => { if (!e.persisted || !bfcacheClosed) return; bfcacheClosed = false; if (S.token) connect(); });
+// Celular (app Android e navegador do celular), fora de chamada (BG6): com o app escondido, a conexão fica aberta até 5 min
+// (voltar nesse tempo é na hora, nada a refazer) e depois fecha sem aviso, como no bfcache acima: menos bateria e dados, e
+// os outros te veem fora em vez de "online" num celular no bolso. Ao voltar, abre outra na hora (o READY novo traz o que
+// mudou), sem recarregar a tela. O Android congela o app escondido e o timer pode não rodar: escondido por 5 min ou mais
+// também reconecta direto, sem esperar o ping da conexão velha falhar. Em chamada nada muda (o serviço da chamada segura
+// tudo, mobile/ CallService); no computador também não (a aba escondida segue recebendo e avisando).
+export const PARK_MS = 5 * 60e3;
+const parkMs = () => window.__lcParkMs || PARK_MS; // testes: scripts/segundo-plano-janela-test.mjs
+let parkT = 0, parkHiddenAt = 0, parked = false;
+const parkable = () => devKind() === 'mobile' && !voice?.channelId;
+function park() {
+  parkT = 0;
+  if (!document.hidden || !parkable() || !ws || ws.readyState > 1) return;
+  clearTimeout(connect.t); clearTimeout(connect.open);
+  const cur = ws; cur.onclose = cur.onmessage = null; try { cur.close(1000, 'segundo plano'); } catch { }
+  parked = true;
+}
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(parkT); parkT = 0;
+  if (document.hidden) { parkHiddenAt = Date.now(); parkT = setTimeout(park, parkMs()); return; }
+  const long = parkHiddenAt && Date.now() - parkHiddenAt >= parkMs(); parkHiddenAt = 0;
+  if (!S.token) return;
+  if (parked) { parked = false; connect(); return; }
+  if (long && parkable() && ws && ws.readyState <= 1) { // congelado: a conexão velha quase certamente já caiu no servidor
+    clearTimeout(connect.t); clearTimeout(connect.open);
+    const cur = ws; cur.onclose = cur.onmessage = null; try { cur.close(1000, 'segundo plano'); } catch { }
+    connect();
+  }
+});
 // ---- reputação: limite de envio aplicado pela comunidade ----
 const softmuteUntil = (gid) => { const t = gid && member(gid, S.me.id)?.softmute_until; return t && t > Date.now() ? t : 0; };
 export function renderSoftmute() {
@@ -714,4 +786,10 @@ function onRepCase(d) {
   const g = guild(d.guild_id); if (!g) return;
   toast(`${nameOf(d.user_id, d.guild_id)} foi limitado(a) em ${g.name}: ${d.flaggers} pessoas marcaram as mensagens. Menu do servidor → Reputação para analisar.`);
 }
-window.addEventListener('focus', () => S.view.cid && !vcChatHidden(channelById(S.view.cid)) && ack(S.view.cid));
+// voltou para a janela com a conversa aberta: o que chegou enquanto isso ganha a linha "Novas" e a tarja antes do ack (antes
+// marcava como lido direto, e a pessoa não via onde começavam as novas)
+window.addEventListener('focus', () => {
+  const cid = S.view.cid; if (!cid || vcChatHidden(channelById(cid))) return;
+  const un = S.unread[cid]; if (un?.first_id && !unreadHeld(cid) && $('#msgs')) showUnreadOnReturn(cid, un);
+  ack(cid);
+});

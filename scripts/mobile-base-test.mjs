@@ -45,7 +45,7 @@ try {
   const on = nav.tabs.find(t => t.on);
   ok(on && on.bg !== 'rgba(0, 0, 0, 0)' && nav.tabs.filter(t => !t.on).every(t => t.bg === 'rgba(0, 0, 0, 0)'), '1) pílula só na aba ativa', nav.tabs.map(t => t.bg));
   // 2) folha do canal
-  const c = await p.evaluate(() => { const el = [...document.querySelectorAll('#side .ch:not(.dmrow)')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.top > 0 && r.bottom < innerHeight; }); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const c = await p.evaluate(() => { const el = [...document.querySelectorAll('#side .ch:not(.dmrow):not(.onb-row)')].find(e => { const r = e.getBoundingClientRect(); return r.width && r.top > 0 && r.bottom < innerHeight; }); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   ok(!!c, '2) canal à vista na lista', c);
   if (c) {
     await p.touchscreen.touchStart(c.x, c.y); await sleep(700); await p.touchscreen.touchEnd(); await sleep(600);

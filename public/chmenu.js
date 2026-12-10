@@ -96,6 +96,7 @@ export function channelMenu(e, g, c) {
         ? { label: 'Reativar canal', hint: muteHint(S.prefs.notifyCfg?.channels?.[c.id]), fn: () => { delete S.prefs.notifyCfg.channels[c.id]; savePrefs(); renderSide(); } }
         : { label: 'Silenciar canal', sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { ((S.prefs.notifyCfg ||= {}).channels ||= {})[c.id] = muteValue(m); savePrefs(); renderSide(); } })) }),
     can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Editar categoria' : 'Editar canal', hint: c.type === 4 ? 'Nome, cor, ícone, canais' + (can(g.id, PERM.MANAGE_ROLES) ? ' e permissões' : '') : can(g.id, PERM.MANAGE_ROLES) ? 'Nome, descrição e permissões' : null, fn: () => channelSettings(g, c) },
+    can(g.id, PERM.MANAGE_CHANNELS) && (c.type === 0 || c.type === 5) && { label: c.type === 0 ? 'Transformar em canal de anúncios' : 'Transformar em canal de texto', hint: c.type === 0 ? 'Só a moderação escreve' : 'Todos voltam a escrever', fn: () => convertChannel(c) },
     can(g.id, PERM.MANAGE_CHANNELS) && c.type !== 4 && { label: 'Duplicar canal', hint: 'Mesma categoria, tópico e permissões', fn: () => duplicateChannel(g, c) },
     can(g.id, PERM.MANAGE_CHANNELS) && can(g.id, PERM.MANAGE_ROLES) && c.type === 4 && g.channels.some(k => k.parent_id === c.id && k.perm_sync === 0) && { label: 'Sincronizar canais com a categoria', hint: 'Os canais com permissões próprias voltam a seguir a categoria', fn: () => syncChildren(g, c) },
     canInvite(g) && { label: 'Convidar pessoas', fn: () => inviteModal(g) },
@@ -105,6 +106,14 @@ export function channelMenu(e, g, c) {
     can(g.id, PERM.MANAGE_CHANNELS) && '-',
     can(g.id, PERM.MANAGE_CHANNELS) && { label: c.type === 4 ? 'Excluir categoria' : 'Excluir canal', hint: c.type === 4 ? 'Os canais dela ficam sem categoria' : null, danger: true, fn: async () => { if (await confirmBox(`Excluir ${c.name}`, 'Isto não pode ser desfeito.', 'Excluir')) tryApi('DELETE', `/channels/${c.id}`); } },
   ]);
+}
+// texto <-> anúncios (o servidor só aceita entre esses dois): as mensagens ficam; muda quem escreve por padrão
+async function convertChannel(c) {
+  const toAnn = c.type === 0, nm = '#' + chName(c);
+  const ok = await confirmBox(toAnn ? `Transformar ${nm} em anúncios` : `Transformar ${nm} em canal de texto`,
+    toAnn ? 'Só quem gerencia mensagens vai poder escrever e anexar aqui; os outros leem e reagem. As mensagens que já estão no canal ficam. Para liberar um cargo, use as permissões do canal. Dá para desfazer pelo mesmo menu.'
+      : 'Todos os membros voltam a poder escrever aqui (se as permissões do canal deixarem). As mensagens ficam.', toAnn ? 'Transformar em anúncios' : 'Transformar em texto');
+  if (ok && await tryApi('PATCH', `/channels/${c.id}`, { type: toAnn ? 5 : 0 })) toast(toAnn ? `${nm} agora é um canal de anúncios` : `${nm} agora é um canal de texto`);
 }
 async function duplicateChannel(g, c) {
   const n = await promptBox(`Duplicar ${c.type === 2 ? c.name : '#' + chName(c)}`, 'Nome do canal novo', c.name, 'Duplicar'); if (n == null) return;

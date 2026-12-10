@@ -12,9 +12,9 @@ const testAppData = { XDG_CONFIG_HOME: process.cwd() + '/.testdata3/appdata', AP
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 fs.rmSync('.testdata3', { recursive: true, force: true }); fs.rmSync('.testdata2', { recursive: true, force: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT: 3222, HTTPS: '0', DATA_DIR: './.testdata2' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: 3222, HTTPS: '0', DATA_DIR: './.testdata2' }, stdio: 'ignore' });
 await sleep(1500);
-const app = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { stdio: 'ignore', env: { ...process.env, ...testAppData } });
+const app = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...testAppData } });
 let browser;
 try {
   for (let i = 0; i < 40 && !browser; i++) { await sleep(500); try { browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9333', defaultViewport: null }); } catch { } }
@@ -37,7 +37,11 @@ try {
   ok(st.closeToTray === true && st.server === 'http://localhost:3222', 'configurações persistidas');
   // registra um usuário e confere a página "Aplicativo" nas configurações
   await app2.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
-  await sleep(200); await app2.$$('#auth input'); await app2.bringToFront(); await app2.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'desk'; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; }); await app2.click('#auth .btn');
+  await sleep(200); await app2.$$('#auth input'); await app2.bringToFront(); await app2.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'desk'; i[2].value = 'Teste.senha-123'; }); await app2.click('#auth .btn');
+  // códigos de recuperação (public/recovery.js): no Electron o navigator.webdriver não vem ligado, então o aviso aparece
+  // antes de entrar; "Já guardei" fecha
+  await app2.waitForSelector('#rail .rail-wrap, .rc-grid', { timeout: 8000 });
+  await app2.evaluate(() => [...document.querySelectorAll('.modal button')].find(b => b.textContent.trim() === 'Já guardei')?.click());
   await app2.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
   await app2.evaluate(() => window.__lc.openSettings('app')); await sleep(800);
   await app2.screenshot({ path: '.testshots/11-desktop-app-settings.png' });

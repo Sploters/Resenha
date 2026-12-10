@@ -32,7 +32,7 @@ export const S = {
   view: { kind: 'home', gid: null, cid: null, tab: 'online' },
   collapsed: new Set(JSON.parse(localStorage.getItem('lc_collapsed') || '[]')),
   lastChannel: JSON.parse(localStorage.getItem('lc_last') || '{}'),
-  prefs: Object.assign({ volume: 100, echo: true, agc: false, noiseMode: 'rnnoise', gate: false, gateDb: -45, vadGate: true, vadSens: 50, fanFilter: true, fanStrength: 50, inputVolume: 100, inputMode: 'vad', pttKey: 'KeyV',
+  prefs: Object.assign({ volume: 100, echo: true, agc: true, noiseMode: 'rnnoise', gate: false, gateDb: -45, vadGate: true, vadSens: 50, fanFilter: true, fanStrength: 50, inputVolume: 100, inputMode: 'vad', pttKey: 'KeyV',
     zoom: 100, compact: false, desktopNotif: true, sounds: true, callSounds: true, inputId: '', outputId: '', videoId: '', theme: 'dark', accent: '', reduceMotion: false,
     screen: { res: 1080, fps: 30, audio: true, hint: 'motion' },
     soundVolume: 80, fontFamily: 'default', msgGap: 17, radius: 8, hour12: false, highContrast: false, saturation: 100, underlineLinks: false, embedLinks: true, awayPause: true, roleColors: true,
@@ -285,7 +285,8 @@ async function request(method, path, body) {
   if (!r.ok) { const e = new Error(data.error || 'Erro ' + r.status); e.status = r.status; e.data = data; throw e; }
   return data;
 }
-export const tryApi = async (...a) => { try { return await api(...a); } catch (e) { toast(e.message, true); return null; } };
+// recusado por regras obrigatórias ainda não aceitas (code 'rules', server/index.js rulesBlock): abre as regras com o aceite
+export const tryApi = async (...a) => { try { return await api(...a); } catch (e) { toast(e.message, true); if (e?.data?.code === 'rules' && e.data.guild_id) S.rulesGate?.rulesModal(e.data.guild_id); return null; } };
 
 // ---------- consultas ----------
 // bot de música: não é uma pessoa nem membro do servidor; o estado de voz dele traz { kind, n, name }
@@ -377,17 +378,29 @@ export function chPerms(ch) {
   const g = ch && guild(ch.guild_id); if (!g) return CH_ALL;
   if (can(g.id, PERM.ADMIN) || can(g.id, PERM.MANAGE_CHANNELS)) return CH_ALL;
   // anúncios (5) e documento (17): por padrão só quem gerencia mensagens escreve
-  const base = (ch.type === 5 || ch.type === 17) && !can(g.id, PERM.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL;
+  const mine = new Set(g.members.get(S.me.id)?.roles || []);
+  // servidor privado: o que o @everyone tem no servidor (everyone_perms) mais o que os cargos devolvem (ch_allow)
+  let gb = (g.everyone_perms ?? CH_ALL) & CH_ALL;
+  if (gb !== CH_ALL) for (const r of g.roles || []) if (mine.has(r.id)) gb |= (r.ch_allow | 0) & CH_ALL;
+  const base = ((ch.type === 5 || ch.type === 17) && !can(g.id, PERM.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL) & gb;
   const ows = g.channel_perms?.[permSource(g, ch)?.id] || []; if (!ows.length) return base;
   let p = base; const ev = ows.find(o => o.target === 'everyone'); if (ev) p = (p & ~ev.deny) | ev.allow;
-  const mine = new Set(g.members.get(S.me.id)?.roles || []); let a = 0, d = 0;
+  let a = 0, d = 0;
   for (const o of ows) if (mine.has(o.target)) { a |= o.allow; d |= o.deny; }
   return ((p & ~d) | a) & CH_ALL;
 }
 export const chCan = (ch, bit) => (chPerms(ch) & bit) !== 0;
 // sala de voz em que a pessoa não pode entrar nem aparece para ela; só fica visível enquanto ela está lá dentro (movida por
 // alguém com cargo) e some de novo quando ela sai. Quem gerencia canais vê todas.
-export const chVisible = (ch) => !ch || ch.type !== 2 || chCan(ch, CH.CONNECT) || S.voice.get(S.me?.id)?.channel_id === ch.id;
+export const chVisible = (ch) => !ch || ((!ch.guild_id || canViewGuild(guild(ch.guild_id))) && (ch.type !== 2 || chCan(ch, CH.CONNECT) || S.voice.get(S.me?.id)?.channel_id === ch.id));
+// servidor privado sem leitura (everyone_view 0, "Deixar servidor privado"): só vê os canais quem tem um cargo com "Ver os canais"
+// (ch_allow & CH_VIEW), o dono e quem gerencia canais (espelho de canView em server/index.js)
+export const CH_VIEW = 64;
+export function canViewGuild(g) {
+  if (!g || g.everyone_view !== 0 || can(g.id, PERM.ADMIN) || can(g.id, PERM.MANAGE_CHANNELS)) return true;
+  const mine = g.members.get(S.me.id)?.roles || [];
+  return (g.roles || []).some(r => mine.includes(r.id) && (r.ch_allow & CH_VIEW));
+}
 // tipos de canal (ideia "Kinds of Channels", Stoat #1027): texto, anúncios e galeria têm conversa; documento é uma página
 export const CH_KINDS = { 0: ['hash', 'Texto'], 2: ['voice', 'Voz'], 5: ['megaphone', 'Anúncios'], 15: ['forum', 'Fórum'], 16: ['image', 'Galeria'], 17: ['doc', 'Documento'] };
 export const isChatCh = (c) => !!c && (c.type === 0 || c.type === 5 || c.type === 16);
@@ -452,21 +465,35 @@ export function promptBox(title, label, value = '', okLabel = 'Salvar') {
 // havia menu/emoji aberto quando o Esc foi apertado? (lido antes de closeFloating fechar; aí o Esc é só do menu)
 let escFloat = false;
 addEventListener('keydown', (e) => { if (e.key === 'Escape') escFloat = !!layer()?.querySelector('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)'); }, true); // .pinned: painel que abriu uma janela por cima (ex.: soundboard → atalho de um som) e fica até ela fechar
+// fecha só os menus abertos por cima de um painel flutuante (keepFloat: soundboard, mídia favorita), deixando o painel; true se fechou
+function closeMenusOnly(esc = false) {
+  const ms = [...(layer()?.querySelectorAll('.menu:not(.leaving):not(.sbvolmenu)') || [])], pane = layer()?.querySelector('.popout:not(.static):not(.leaving)');
+  if (!ms.length || !pane || (esc && !escFloat)) return false;
+  ms.forEach(m => { m.__unBack?.(); leave(m, 120); }); return true;
+}
 export function closeFloating() { layer().querySelectorAll('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)').forEach(e => { e.__unBack?.(); leave(e, e.classList.contains('menu') ? 120 : 160); }); } // voltam para onde foram abertos (folha do celular: sai do histórico na hora, sheet.js)
-document.addEventListener('mousedown', (e) => { if (!e.target.closest('.menu,.popout:not(.static):not(.pinned),.emoji-picker,[data-keepfloat]')) closeFloating(); }, true); // prévias (.static) não seguram menus abertos; [data-keepfloat]: botão que abre o próprio painel ao passar o mouse (o clique nele decide)
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFloating(); }); // o visualizador de imagens trata o próprio Esc
+document.addEventListener('mousedown', (e) => {
+  if (!e.target.closest('.menu,.popout:not(.static):not(.pinned),.emoji-picker,[data-keepfloat]')) closeFloating();
+  else if (!e.target.closest('.menu')) closeMenusOnly(); // clique no painel, fora do menu aberto por cima dele: fecha só o menu
+}, true); // prévias (.static) não seguram menus abertos; [data-keepfloat]: botão que abre o próprio painel ao passar o mouse (o clique nele decide)
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !closeMenusOnly(true)) closeFloating(); }); // menu por cima de um painel: o Esc fecha só o menu; o visualizador de imagens trata o próprio Esc
 // (sem fechar no blur: o menu continua aberto ao dar alt+tab)
 
 const EDGE = 12; // margem de segurança: menu nunca encosta nem sai da borda da janela
-function place(el, x, y) {
+// flip: sem espaço à direita ou embaixo do clique, o menu abre para a esquerda ou para cima do ponto (como no Discord), em
+// vez de ser empurrado contra a borda por cima do ponto do clique
+function place(el, x, y, { flip = false } = {}) {
   el.style.maxHeight = `calc(100vh - ${EDGE * 2}px)`; el.style.maxWidth = `calc(100vw - ${EDGE * 2}px)`; el.style.overflowY = 'auto'; // menu maior que a tela rola por dentro
   layer().append(el);
   // tamanho de layout, não o da tela: a animação de entrada começa encolhida (scale), e com getBoundingClientRect o menu
   // parecia menor do que é — um menu comprido aberto embaixo passava da borda (no celular, "Apagar mensagem" sumia)
   const r = { width: el.offsetWidth, height: el.offsetHeight };
+  const ox = x, oy = y;
+  if (flip && x + r.width > innerWidth - EDGE && x - r.width >= EDGE) x -= r.width;
+  if (flip && y + r.height > innerHeight - EDGE && y - r.height >= EDGE) y -= r.height;
   el.style.left = Math.max(EDGE, Math.min(x, innerWidth - r.width - EDGE)) + 'px';
   el.style.top = Math.max(EDGE, Math.min(y, innerHeight - r.height - EDGE)) + 'px';
-  originAt(el, x, y); // cresce a partir do clique
+  originAt(el, ox, oy); // cresce a partir do clique
 }
 export const menuHooks = []; // telemetria (public/ux.js): menu aberto / fechado sem escolher nada
 // opts.keepFloat: menu aberto de dentro de um painel flutuante (ex.: mídia favorita) que deve continuar aberto
@@ -483,7 +510,7 @@ export function menu(e, items, opts = {}) {
     const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : ''), i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', i.label), h('small', i.hint)) : i.icon ? h('span.mlab', i.label) : i.label, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')), i.sub && h('span', { style: { marginLeft: 'auto', opacity: .7 } }, '›'));
     const closeDeeper = () => layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); });
     if (i.sub) {
-      const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
+      const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); if (root.style.zIndex) sub.style.zIndex = root.style.zIndex; place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
       // tela estreita (celular): não há espaço para abrir ao lado e o submenu cobria o menu cortando itens (radar V14).
       // Lá, tocar troca o menu pelo submenu, com "‹ voltar" no topo para o menu de antes
       const narrow = () => isPhone();
@@ -500,7 +527,11 @@ export function menu(e, items, opts = {}) {
   const root = build(items, 0);
   if (opts.cls) root.classList.add(...opts.cls.split(' ')); // opts.cls: visual próprio (ex.: 'gmenu', o menu do servidor)
   if (opts.width) root.style.width = Math.round(opts.width) + 'px'; // opts.width: mesma largura de quem abriu
-  place(root, e.clientX, e.clientY);
+  // menu aberto de dentro de um painel que fica acima da camada dos menus (soundboard, busca rápida de sons, .dsub): o menu
+  // vai para cima dele. Antes ficava atrás do painel e só aparecia o pedaço que sobrava para fora, embaixo
+  const host = e.target?.closest?.('.popout'), hz = host ? parseInt(getComputedStyle(host).zIndex, 10) || 0 : 0;
+  if (hz >= 95) root.style.zIndex = String(hz + 1);
+  place(root, e.clientX, e.clientY, { flip: !!opts.flip });
   if (sheetMode()) asSheet(root, () => { root.__unBack?.(); leave(root, 120); }); // celular: folha inferior (sheet.js)
   if (menuHooks.length) { menuHooks.forEach(f => { try { f('open', e); } catch { } }); whenGone(root, () => { if (!picked) menuHooks.forEach(f => { try { f('abandoned', e); } catch { } }); }); }
   return root; // quem abriu pode saber quando o menu fechou (ex.: a seta do nome do servidor, side.js)

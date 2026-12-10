@@ -5,7 +5,7 @@ import fs from 'node:fs';
 const PORT = 3224, BASE = `http://localhost:${PORT}`, SHOTS = '.testshots';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 fs.rmSync('.testdata-lite', { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-lite' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-lite' }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -16,7 +16,7 @@ try {
   await page.goto(BASE); await page.waitForSelector('#auth .auth-card');
   await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await sleep(200);
-  const ins = await page.$$('#auth input'); await ins[0].type('leve'); await ins[2].type('Teste.senha-123'); await ins[3].type('Teste.senha-123');
+  const ins = await page.$$('#auth input'); await ins[0].type('leve'); await ins[2].type('Teste.senha-123');
   await page.click('#auth .btn'); await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 }); await sleep(800);
   const P = () => page.evaluate(() => { const p = window.__lc.S.prefs; return { animations: p.animations, animMode: p.animMode, noiseMode: p.noiseMode, clipsOn: p.clipsOn, screen: p.screen, lightMode: p.lightMode }; });
   const before = await P();

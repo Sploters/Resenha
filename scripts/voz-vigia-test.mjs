@@ -9,11 +9,11 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await Promise.resolve().then(fn).catch(() => false)) return true; await sleep(200); } return false; };
 const PORT = 3364, DIR = path.resolve('.testdata-vozvigia');
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
-const voz = spawn(process.execPath, ['server/voz.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41420', RTC_IPS: '127.0.0.1', VOZ_APP_HANG_MS: '6000' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const voz = spawn(process.execPath, ['server/voz.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: '41420', RTC_IPS: '127.0.0.1', VOZ_APP_HANG_MS: '6000' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = ''; voz.stdout.on('data', (c) => { log += c; }); voz.stderr.on('data', (c) => { log += c; });
 process.on('exit', () => { try { voz.kill('SIGKILL'); } catch { } });
 const up = () => fetch(`http://localhost:${PORT}/api/server-info`, { signal: AbortSignal.timeout(1500) }).then(r => r.ok, () => false);
-const appPid = () => { try { return +execFileSync('pgrep', ['-P', String(voz.pid), '-f', 'server/index.js']).toString().trim().split('\n')[0] || 0; } catch { return 0; } };
+const appPid = () => { try { return +execFileSync('pgrep', ['-P', String(voz.pid), '-f', 'server/index.js'], { windowsHide: true }).toString().trim().split('\n')[0] || 0; } catch { return 0; } };
 const gone = (pid) => { try { process.kill(pid, 0); return false; } catch { return true; } };
 try {
   ok(await until(up, 30000), 'servidor subiu');

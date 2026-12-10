@@ -40,7 +40,7 @@ const fake = http.createServer((req, res) => {
 await new Promise(r => fake.listen(FPORT, '127.0.0.1', r));
 
 fs.rmSync('.testdata-radar', { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-radar', RIOT_API_KEY: KEY,
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-radar', RIOT_API_KEY: KEY,
   RIOT_API_HOST: `http://127.0.0.1:${FPORT}/{host}`, DDRAGON_BASE: `http://127.0.0.1:${FPORT}/dd`, RIOT_RATE: '200:1', RADAR_MATCHES: '12' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => { const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch { } return Array.isArray(j) ? Object.assign(j, { status: r.status, raw: t }) : { status: r.status, raw: t, ...j }; });

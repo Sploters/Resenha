@@ -52,6 +52,10 @@ export async function gifPicker(anchor, onPick) {
   let view = 'home', cat = '', q = '', page = 1, more = false, busy = false, seq = 0, items = [], group = null;
   const input = h('input', { placeholder: hasProv ? 'Pesquisar GIFs' : 'Pesquisar nos favoritos e do grupo', oninput: () => { clearTimeout(input._t); input._t = setTimeout(() => { q = input.value.trim(); load(true); }, 350); } });
   const tabs = h('div.gtabs'), grid = h('div.ggrid'), foot = h('div.gfoot'), home = h('div.ghome');
+  // sem serviço de GIFs no servidor (falta a chave) ou com erro dele: aviso claro na tela inicial, em vez de ficar em branco
+  const OFF = 'A busca de GIFs está desligada neste servidor: falta a chave do serviço de GIFs. Avise quem administra o Resenha.';
+  const notice = h('div.gnotice', { role: 'status', hidden: hasProv }, icon('info', 16), h('span', hasProv ? '' : OFF + ' Enquanto isso, dá para usar os favoritos e os GIFs do grupo.'));
+  const warn = (t) => { notice.lastChild.textContent = t; notice.hidden = false; };
   const cols = [h('div.gcol'), h('div.gcol')];
   grid.append(...cols);
   const TITLES = { trend: 'GIFs em alta', favs: 'Favoritos', group: 'Do grupo' };
@@ -82,11 +86,12 @@ export async function gifPicker(anchor, onPick) {
       tile('Do grupo', group?.[0]?.url, () => open('group'), 'users')].filter(Boolean);
     const cats = () => hasProv ? (coverCache?.data?.cats || []).map(c => tile(capital(c.q), c.preview, () => open('cat', c.q))) : [];
     const paint = () => { if (my === seq && view === 'home' && !q) tiles.replaceChildren(...base(), ...cats()); };
-    home.replaceChildren(tiles); paint();
+    home.replaceChildren(notice, tiles); paint();
     const jobs = [];
     if (!group) jobs.push(api('GET', '/gifs/group').then(r => { group = r.gifs; }, () => { group = []; }));
     if (hasProv && !(coverCache?.src === src && Date.now() - coverCache.t < 30 * 60000))
-      jobs.push(api('GET', `/gifs/categories?src=${src}`).then(d => { coverCache = { src, t: Date.now(), data: d }; }, () => { }));
+      jobs.push(api('GET', `/gifs/categories?src=${src}`).then(d => { if (d?.error && !d.trending) warn('Não deu para carregar os GIFs agora (o serviço de GIFs não respondeu). Tente de novo daqui a pouco.'); else coverCache = { src, t: Date.now(), data: d }; },
+        (e) => warn('Não deu para carregar os GIFs agora: ' + (e?.message || 'erro no servidor') + '. Tente de novo daqui a pouco.')));
     for (const j of jobs) j.then(paint);
   }
   const add = (list) => { for (const g of list) { const c = cols[0].offsetHeight <= cols[1].offsetHeight ? cols[0] : cols[1]; c.append(card(g)); } };
@@ -109,16 +114,16 @@ export async function gifPicker(anchor, onPick) {
       }
       if (my !== seq) return;
       items.push(...list); add(list);
-      if (!items.length) empty(q ? 'Nada encontrado' : view === 'favs' ? h('span', 'Nenhum favorito ainda. Clique na ', icon('star', 14), ' de um GIF para guardar aqui.') : view === 'group' ? 'Ninguém mandou GIF por aqui ainda.' : 'Nada por aqui');
+      if (!items.length) empty(q ? (!hasProv && view !== 'favs' && view !== 'group' ? OFF + ' A busca olhou só os favoritos e os GIFs do grupo, e não achou nada.' : 'Nada encontrado') : view === 'favs' ? h('span', 'Nenhum favorito ainda. Clique na ', icon('star', 14), ' de um GIF para guardar aqui.') : view === 'group' ? 'Ninguém mandou GIF por aqui ainda.' : 'Nada por aqui');
     } catch (e) { if (my === seq) empty(e.message); }
     finally { if (my === seq) busy = false; }
   }
   grid.addEventListener('scroll', () => { if (more && !busy && grid.scrollTop + grid.clientHeight > grid.scrollHeight - 300) { page++; load(false); } });
   // rodapé: crédito do serviço que respondeu e, com mais de um, a troca de fonte; se o escolhido falhou, o aviso
   function credit(r) {
-    if (!hasProv) return foot.replaceChildren(h('span', 'Busca de GIFs desligada no servidor (falta a chave do serviço de GIFs).'));
+    if (!hasProv) return foot.replaceChildren(h('span', 'Busca de GIFs desligada no servidor (falta a chave do serviço de GIFs)'));
     const used = r?.source || src;
-    foot.replaceChildren(h('span', 'GIFs por ', h('b', labelOf(used))),
+    foot.replaceChildren(h('span.gpowered', 'Powered by ', h('b', labelOf(used))), // crédito pedido pela KLIPY e pelo GIPHY: o do serviço que respondeu
       r?.fallback && h('span.gwarn', { title: r.reason || '' }, ` · ${labelOf(r.fallback)} fora do ar agora`),
       provs.length > 1 && h('span.gsrc', provs.map(p => h('button' + (p.name === src ? '.on' : ''), { type: 'button', title: `Buscar na ${p.label}`, onclick: (e) => {
         e.stopPropagation(); if (p.name === src) return; src = p.name; S.prefs.gifSource = src; savePrefs(); if (q || view !== 'favs' && view !== 'group') load(true); else credit(); } }, p.label))));

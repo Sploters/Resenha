@@ -16,9 +16,9 @@ const PORT = +(process.env.PORT || 3439), RTC = process.env.RTC_PORT || '41439',
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 // GIF animado de teste (~1 MB): 6 s de quadros coloridos em 480x240
 const GIFF = path.join(DIR, 'teste.gif'), TINY = path.join(DIR, 'mini.gif');
-execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=480x240:r=12:d=6', '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', GIFF]);
-execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=8x8:r=1:d=1', TINY]);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
+execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=480x240:r=12:d=6', '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', GIFF], { windowsHide: true });
+execFileSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=8x8:r=1:d=1', TINY], { windowsHide: true });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 if (!await until(() => fetch(BASE + '/api/server-info').then(() => true, () => false), 30000)) { console.log('servidor não subiu'); process.exit(1); }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());

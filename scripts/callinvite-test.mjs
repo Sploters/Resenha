@@ -48,7 +48,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 // ---------- 2) servidor real + navegador ----------
 fs.rmSync('.testdata7', { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata7' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata7' }, stdio: 'ignore' });
 // o servidor morre junto com o teste, mesmo se ele cair no meio (antes ficava de pé na porta e as rodadas seguintes falavam
 // com ele, com os dados da rodada anterior: "Waiting for selector #rail .rail-wrap")
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });

@@ -36,7 +36,7 @@ try {
   // a barra como cada um vê: [categoria|null, [nomes dos canais]]
   const side = (p) => p.evaluate(() => {
     const out = [['-', []]];
-    for (const el of document.querySelectorAll('#side-list > .ch, #side-list > div > .ch, #side-list .catblk > .cat, #side-list .catblk > div > .ch, #side-list .catblk > .ch')) {
+    for (const el of document.querySelectorAll('#side-list > .ch:not(.onb-row), #side-list > div > .ch, #side-list .catblk > .cat, #side-list .catblk > div > .ch, #side-list .catblk > .ch')) { // a linha "Boas-vindas" (todo servidor) não é canal
       if (el.classList.contains('cat')) out.push([el.textContent.trim(), []]); else out[out.length - 1][1].push(el.querySelector('.name').textContent);
     }
     return out.filter(([n, k]) => n !== '-' || k.length);

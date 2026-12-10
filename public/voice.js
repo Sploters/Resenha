@@ -73,6 +73,7 @@ export const NATIVE_SENT_MS = 6000, NATIVE_LIVE_MAX_MS = 25000, NATIVE_UDP_TRIES
 // reinício automático do programa nativo (nativeRestart): até 3 tentativas em 30 s, 1 s depois da falha
 // "quem fala" pelo nível dos pacotes (watch): limiar, folga e idade máxima do último pacote
 const SSRC_LOUD = .015, SSRC_HOLD_MS = 400, SSRC_FRESH_MS = 250;
+export const MUSIC_VOL_PADRAO = 10; // volume do bot de música (%) para quem nunca ajustou
 export const FSE_TICK = 3000, FSE_CONFIRM_TICKS = 2, FSE_FROZEN_TICKS = 4; // aviso de tela cheia exclusiva: a cada 3 s; 2 leituras com as duas evidências; 12 s sem quadro = "congelada"
 export const GOV_TICK = 2000, GOV_BAD = 3, GOV_VIEWERS_MS = 10e3, GOV_TRIAL_READS = 5; // controle da transmissão (govTick): leitura a cada 2 s, 6 s ruins para descer
 // codificador real da transmissão pelo Chromium (encWatchStart): leitura a cada 2 s; 15 leituras (30 s) com a placa enviando
@@ -1934,11 +1935,14 @@ export class Voice {
   // volume por usuário (0–1000%); 100% apaga o valor salvo
   // bot de música: um volume só para todos ("Música", "Música 2"… são usuários diferentes; com outro bot já tocando em outra
   // sala, o da sua sala era outro id e voltava a 100%). isMusicBot vem do app (estado de voz com bot.kind 'music').
-  volOf(uid) { return this.volumes[uid] ?? (this.isMusicBot?.(uid) ? this.prefs.musicVolume : undefined) ?? 100; }
+  // Quem nunca mexeu ouve o bot a MUSIC_VOL_PADRAO (a 100% ele chegava alto demais); o ajuste fica sempre salvo, até o
+  // 100%, para não voltar ao padrão.
+  volOf(uid) { return this.volumes[uid] ?? (this.isMusicBot?.(uid) ? this.prefs.musicVolume ?? MUSIC_VOL_PADRAO : undefined) ?? 100; }
+  defaultVol(uid) { return this.isMusicBot?.(uid) ? MUSIC_VOL_PADRAO : 100; } // tirar o mudo sem volume anterior volta a este
   setVolume(uid, v) {
     if (this.isMusicBot?.(uid)) {
       delete this.volumes[uid];
-      if (v === 100) delete this.prefs.musicVolume; else this.prefs.musicVolume = v;
+      this.prefs.musicVolume = v;
       for (const id of this.peers.keys()) if (this.isMusicBot(id)) this.applyVolume(id);
       return;
     }

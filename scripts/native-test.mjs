@@ -9,10 +9,10 @@ const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Applic
 const H = +(process.env.H || 720), FPS = +(process.env.FPS || 120), SECS = +(process.env.SECS || 12);
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-execFileSync('cargo', ['build', '--release', '--quiet'], { cwd: 'native/lc-stream', stdio: 'inherit' });
+execFileSync('cargo', ['build', '--release', '--quiet'], { windowsHide: true, cwd: 'native/lc-stream', stdio: 'inherit' });
 const BIN = 'native/lc-stream/target/release/lc-stream';
 fs.rmSync('.testdata13', { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata13', RTC_PORT: '41000', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41001-41005' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata13', RTC_PORT: '41000', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41001-41005' }, stdio: ['ignore', 'pipe', 'inherit'] });
 let srvOut = ''; srv.stdout.on('data', d => (srvOut += d));
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().then(j => ({ status: r.status, ...j })));
@@ -49,11 +49,11 @@ try {
   // fonte: ffmpeg (H.264 baseline com AUD) -> programa de teste -> RTP
   // sem a chave: o servidor descarta (SRTP), nada chega
   const parts = code.split(' '), nokey = parts.slice(0, 5).join(' ');
-  const bad = spawn(BIN, ['--code', nokey, '--secs', '3', '--fps', String(FPS), '--height', String(H)], { stdio: 'ignore' });
+  const bad = spawn(BIN, ['--code', nokey, '--secs', '3', '--fps', String(FPS), '--height', String(H)], { windowsHide: true, stdio: 'ignore' });
   await new Promise(r => bad.on('exit', r));
   ok(await A.evaluate(() => !(+document.querySelector('.ntbig b')?.textContent > 0)), 'RTP sem criptografia (sem a chave) é descartado pelo servidor');
   // a fonte (ffmpeg testsrc, no lugar da captura + placa) roda dentro do programa no Linux
-  tx = spawn(BIN, ['--code', code, '--secs', String(SECS), '--fps', String(FPS), '--height', String(H), '--kbps', H >= 1080 ? '16000' : '8000'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  tx = spawn(BIN, ['--code', code, '--secs', String(SECS), '--fps', String(FPS), '--height', String(H), '--kbps', H >= 1080 ? '16000' : '8000'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let txOut = '', txErr = ''; tx.stdout.on('data', d => (txOut += d)); tx.stderr.on('data', d => (txErr += d));
   await A.waitForFunction(() => +document.querySelector('.ntbig b')?.textContent > 0, { timeout: 15000 }).catch(() => { });
   if (process.env.SHOTS) { await sleep(3000); await A.screenshot({ path: `${OUT}/01-medindo.png` }); }

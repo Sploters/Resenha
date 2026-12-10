@@ -29,7 +29,7 @@ for (const [n, url] of files) {
   const raw = `${CACHE}/${n}.f32`; if (fs.existsSync(raw)) continue;
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
   fs.writeFileSync(`${CACHE}/${n}.wav`, Buffer.from(await r.arrayBuffer()));
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${CACHE}/${n}.wav`, '-ac', '1', '-ar', String(SR), '-f', 'f32le', raw]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${CACHE}/${n}.wav`, '-ac', '1', '-ar', String(SR), '-f', 'f32le', raw], { windowsHide: true });
 }
 const load = (n) => { const b = fs.readFileSync(`${CACHE}/${n}.f32`); return new Float32Array(b.buffer, b.byteOffset, b.length / 4).slice(); };
 

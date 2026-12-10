@@ -7,6 +7,7 @@
 // Na ordem da barra (S.prefs.guildOrder) a pasta entra como 'f:<id>', junto com os ids dos servidores soltos.
 import { h, icon, imgUrl } from './util.js';
 import { S, savePrefs, menu, promptBox, confirmBox, toast } from './state.js';
+import { ack } from './unread.js';
 
 export const COLORS = ['#5865f2', '#3ba55c', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#99aab5'];
 const COLOR_NAMES = ['Azul', 'Verde', 'Amarelo', 'Vermelho', 'Rosa', 'Roxo', 'Turquesa', 'Cinza'];
@@ -175,8 +176,17 @@ async function removeFolder(f) {
   for (const k of items) { if (k.startsWith('f:') && folder(k.slice(2))) folder(k.slice(2)).parent = up ? up.id : null; if (up) up.items.push(k); else S.prefs.guildOrder = [...(S.prefs.guildOrder || []), k.startsWith('g:') ? k.slice(2) : k]; }
   save();
 }
+// "Marcar pasta como lida": todos os canais de todos os servidores dela, subpastas incluídas (como o "Marcar tudo como
+// lido" do servidor, rail.js). Só os canais com algo não lido ou menção mandam o "lido" ao servidor
+export function markFolderRead(f) {
+  let n = 0;
+  for (const g of guildsIn(f)) for (const c of g.channels) if (S.unread[c.id] || S.mentions[c.id]) { ack(c.id, true); n++; }
+  toast(n ? `Pasta ${f.name} marcada como lida` : 'Nada não lido nesta pasta');
+}
 export function folderMenu(e, f) {
   return menu(e, [
+    { icon: 'check', label: 'Marcar pasta como lida', fn: () => markFolderRead(f) },
+    '-',
     { icon: 'edit', label: 'Renomear', fn: () => renameFolder(f) },
     { icon: 'palette', label: 'Cor', sub: COLORS.map((c, i) => ({ label: COLOR_NAMES[i], checked: f.color === c, fn: () => { f.color = c; save(); } })) },
     { icon: 'plus', label: 'Nova subpasta', fn: () => createFolder(f) },

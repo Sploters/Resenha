@@ -5,6 +5,9 @@
 import { h, icon, avatar, loadPublicOrigin } from './util.js';
 import { api, modal, loginDevice } from './state.js';
 import { isPhone } from './phone.js';
+import { nativeApp } from './pwa.js';
+import { showRecoveryCodes, recoverDialog } from './recovery.js';
+import { oauthButtons, resumeOAuth } from './oauth.js';
 
 const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 // celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
@@ -38,7 +41,7 @@ function qrPanel(onToken) {
   const col = h('div.auth-qr', box, title, sub);
   let code = null, pollKey = null, timer = null, dead = false;
   const stop = () => { clearTimeout(timer); timer = null; };
-  const idle = () => { title.textContent = 'Entrar com QR Code'; sub.replaceChildren('Leia com a ', h('b', 'câmera do celular'), ' em que você já entrou no Resenha para entrar na hora.'); };
+  const idle = () => { title.textContent = 'Entrar com QR Code'; sub.replaceChildren('No celular em que você já entrou no Resenha, abra o app na aba ', h('b', 'Você › Entrar no PC com QR Code'), ' (ou use a câmera do celular) e leia este código.'); };
   const expired = () => {
     stop(); box.className = 'auth-qrbox off';
     box.replaceChildren(h('button.auth-qrnew', { onclick: () => start() }, icon('refresh', 22), h('span', 'Gerar outro QR Code')));
@@ -77,21 +80,43 @@ function qrPanel(onToken) {
 }
 
 // "Esqueceu sua senha?": sem e-mail de recuperação (o servidor é de vocês), então diz o que dá para fazer de verdade
-function forgotHelp() {
-  modal('Esqueceu sua senha?', null, h('div.auth-forgot',
-    h('p', 'O Resenha roda no servidor de vocês, então não há e-mail de recuperação. Dá para voltar de dois jeitos:'),
+function forgotHelp(username, onToken) {
+  const m = modal('Esqueceu sua senha?', null, h('div.auth-forgot',
+    h('p', 'O Resenha roda no servidor de vocês, então não há e-mail de recuperação. Dá para voltar de três jeitos:'),
     h('ol',
+      h('li', h('b', 'Use um código de recuperação'), ' (os que você guardou ao criar a conta) e escolha uma senha nova. ',
+        h('button.btn.green.rc-use', { type: 'button', onclick: () => { m.close(); recoverDialog(username, onToken); } }, 'Usar um código')),
       h('li', h('b', 'Entre com o QR Code'), ' (botão "Entrar com o celular"), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
       h('li', h('b', 'Peça ao administrador do servidor'), ' para redefinir sua senha. Ele roda no servidor: ', h('code', 'node scripts/reset-password.mjs <usuário> <senha nova>'), '.'))),
   [{ label: 'Entendi' }]);
 }
 
+// tela de entrar que já vem no index.html (#auth com data-pre, à vista antes do JavaScript): o cartão, o formulário e o
+// título ficam no lugar, sem sair da página, e ganham o resto em volta. Um título novo (ou o mesmo tirado e posto de
+// volta) contava como o "maior conteúdo" de novo uns 5 s depois no 4G, mesmo com a tela à vista desde o início
+function takePre(root) {
+  if (!root.hasAttribute('data-pre')) return null;
+  root.removeAttribute('data-pre');
+  const card = root.querySelector(':scope > .pa-card'), form = card?.querySelector(':scope > .pa-form'), title = form?.querySelector(':scope > h1');
+  return title ? { card, form, title } : null;
+}
 // mode: 'login' | 'register'; o: { invited, onToken(token) }
 export function renderAuth(root, mode, o) {
+  const pre = takePre(root);
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
   const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
-  const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true' });
-  const dn = h('input', { maxLength: 32, autocomplete: 'nickname' }), p2 = h('input', { type: 'password', autocomplete: 'new-password', required: true });
+  // aria-label: o rótulo em volta também tem o olho, e o leitor de tela lia "Senha Mostrar senha". autocapitalize e
+  // autocorrect: com a senha à mostra (o olho), o teclado do celular não põe maiúscula nem corrige
+  const p = h('input', { type: 'password', autocomplete: login ? 'current-password' : 'new-password', required: true, 'aria-required': 'true', 'aria-label': 'Senha', autocapitalize: 'none' });
+  p.spellcheck = false; p.setAttribute('autocorrect', 'off'); // atributo: a propriedade autocorrect do Chrome é sim/não, e 'off' virava ligada
+  const dn = h('input', { maxLength: 32, autocomplete: 'nickname' });
+  // olho de mostrar a senha, no lugar do "Confirmar senha" (um campo a mais no cadastro; auditoria de UX, item 7)
+  const eye = h('button.auth-eye', { type: 'button', 'aria-label': 'Mostrar senha', 'aria-pressed': 'false', title: 'Mostrar senha', onclick: () => {
+    const show = p.type === 'password'; p.type = show ? 'text' : 'password';
+    eye.title = show ? 'Esconder senha' : 'Mostrar senha'; eye.setAttribute('aria-label', eye.title); eye.setAttribute('aria-pressed', String(show));
+    eye.replaceChildren(icon(show ? 'eyeoff' : 'eye', 20)); p.focus();
+  } }, icon('eye', 20));
+  const pw = h('div.auth-pw', p, eye);
   // código de convite (server/signup.js): o campo aparece quando o servidor só aceita conta com convite, ou quando a
   // pessoa chegou por um link /convite/<código> (já preenchido)
   const code = h('input.auth-code', { maxLength: 32, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', value: o.signupCode || '', placeholder: 'Ex.: K7QF2M9XPA' });
@@ -114,38 +139,61 @@ export function renderAuth(root, mode, o) {
     if (!u.value.trim()) { err.textContent = 'Digite seu nome de usuário'; return u.focus(); }
     if (!p.value) { err.textContent = 'Digite a senha'; return p.focus(); }
     if (!login && p.value.length < 8) { err.textContent = 'Senha muito curta (mínimo 8 caracteres)'; return p.focus(); }
-    if (!login && p.value !== p2.value) { err.textContent = 'As senhas não coincidem'; return p2.focus(); }
     if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; return code.focus(); }
     go.disabled = true;
-    try { const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) }); o.onToken(r.token); }
+    try {
+      const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) });
+      // convite com servidor: o app abre direto nele, na sala onde a turma está (public/gateway.js, signupRoom)
+      if (!login && r.guild_id) try { sessionStorage.setItem('lc_after_signup', r.guild_id); } catch { /* sem armazenamento: abre no início */ }
+      // conta nova: os códigos de recuperação aparecem uma vez, antes de entrar (public/recovery.js). Testes automáticos
+      // não ganham a janela no meio (como o tour do celular, mobile.js), a não ser que peçam (scripts/recuperacao-ui-test.mjs)
+      if (!login && r.recovery_codes?.length && (!navigator.webdriver || window.__forceRecovery)) await showRecoveryCodes(r.recovery_codes, u.value.trim());
+      o.onToken(r.token);
+    }
     catch (x) { err.textContent = x.message; go.disabled = false; }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
-  const form = h('form.auth-form', { onsubmit: submit, novalidate: true },
-    h('h1', login ? 'Entrar no Resenha' : 'Criar uma conta'),
+  // Entrar com Discord / Google (public/oauth.js): só os que o servidor ligou; no cadastro leva o código de convite digitado
+  const oa = h('div.oa-slot');
+  if (!o.qrPending) oauthButtons(o, () => code.value.trim()).then((b) => b && oa.isConnected && oa.replaceChildren(b), () => { });
+  if (mode === 'login' && !renderAuth.resumed) { renderAuth.resumed = true; resumeOAuth(o).catch(() => { }); } // voltou do provedor (/?oauth=…)
+  const title = login ? 'Entrar no Resenha' : 'Criar uma conta';
+  const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.'),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
+    o.qrPending && openInApp(),
     req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
-    req('Senha', p, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
-    !login && req('Confirmar senha', p2),
+    req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
-    err, go,
+    err, go, oa,
     // QR Code: um botão discreto que troca o cartão pela tela do QR (antes ele ocupava meia tela até para quem nem tem conta)
     login && !o.qrPending && h('button.btn.block.auth-qrbtn', { type: 'button', onclick: () => showQr() }, icon('qrcode', 18), 'Entrar com o celular (QR Code)'),
     // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
     login ? h('div.auth-new', h('span', 'Primeira vez no Resenha?'), h('button.btn.block.grey.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
-      : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar')));
-  const card = h('div.auth-card', form);
+      : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar'))];
+  const brand = h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha'));
+  let form, card;
+  if (pre) {
+    // a tela do index.html: o título fica onde está; o esqueleto em volta dá lugar aos campos de verdade
+    ({ form, card } = pre); pre.title.textContent = title;
+    form.className = 'auth-form'; form.noValidate = true; form.addEventListener('submit', submit);
+    for (const c of [...form.children]) if (c !== pre.title) c.remove();
+    pre.title.after(...kids.filter(Boolean));
+    card.className = 'auth-card'; card.style.animation = 'none'; // já estava à vista: sem a animação de entrada
+    for (const c of [...root.children]) if (c !== card) c.remove();
+    card.before(brand);
+  } else {
+    form = h('form.auth-form', { onsubmit: submit, novalidate: true }, h('h1', title), ...kids);
+    card = h('div.auth-card', form);
+    root.replaceChildren(brand, card);
+  }
   const showQr = () => card.replaceChildren(h('div.auth-qrview',
     h('button.btn.link.auth-back', { type: 'button', onclick: () => renderAuth(root, 'login', o) }, icon('chevl', 18), 'Voltar'),
     qrPanel(o.onToken)));
-  root.replaceChildren(
-    h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha')),
-    card);
   // tecla Enter do teclado do celular: "Seguinte" nos campos do meio e "Ir" no último (que envia)
-  const fields = () => [u, !login && dn, p, !login && p2, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
+  const fields = () => [u, !login && dn, p, !login && !codeBox.classList.contains('hidden') && code].filter(Boolean);
   const hints = () => fields().forEach((f, i, a) => f.setAttribute('enterkeyhint', i === a.length - 1 ? 'go' : 'next'));
   hints();
   form.addEventListener('keydown', (e) => {
@@ -176,14 +224,28 @@ export function renderAuth(root, mode, o) {
 }
 
 // ---------- aprovar no celular: /qr/<código> ----------
+// QR lido por outro leitor no Android: o link abre no navegador. "Abrir no app Resenha" leva o mesmo /qr/<código> para o
+// app (intent com o pacote; o app declara os links /qr/ em mobile/android/.../AndroidManifest.xml). Sem o app (ou com um
+// APK antigo), o Chrome volta para este endereço com ?sem-app=1 e a pessoa entra por aqui mesmo.
+const APP_PKG = 'io.resenha.app';
+function openInApp() {
+  const code = qrCodeInUrl();
+  if (!code || nativeApp() || !/Android/i.test(navigator.userAgent)) return null;
+  if (new URLSearchParams(location.search).has('sem-app')) return h('p.sub.auth-noapp', 'O app Resenha não está instalado neste celular (ou está desatualizado). Entre por aqui mesmo.');
+  const back = `${location.origin}/qr/${code}?sem-app=1`;
+  const href = `intent://${location.host}/qr/${code}#Intent;scheme=https;package=${APP_PKG};S.browser_fallback_url=${encodeURIComponent(back)};end`;
+  return h('a.btn.block.auth-openapp', { href }, icon('phone', 18), 'Abrir no app Resenha');
+}
 export const qrCodeInUrl = () => { const m = /^\/qr\/([\w-]{20,64})\/?$/.exec(location.pathname); return m ? m[1] : null; };
 export async function approveQr(code, me) {
-  history.replaceState(null, '', '/' + location.hash); // o endereço volta ao normal (recarregar não repete o pedido)
+  if (qrCodeInUrl()) history.replaceState(null, '', '/' + location.hash); // o endereço volta ao normal (recarregar não repete o pedido)
   let info;
   try { info = await api('POST', `/qr-login/${encodeURIComponent(code)}/scan`); }
   catch (e) { return modal('Entrar com QR Code', null, h('p', e.message), [{ label: 'Ok' }]); }
   return new Promise((res) => {
-    modal('Entrar em outro aparelho?', null, h('div.qr-approve',
+    // "no PC" quando quem pediu é um computador (Windows, macOS, Linux; server/qrlogin.js device)
+    const where = / no (Windows|macOS|Linux)$/.test(info.agent || '') ? 'no PC' : 'no outro aparelho';
+    modal(`Entrar como ${me.display_name} ${where}?`, null, h('div.qr-approve',
       h('div.qra-who', avatar(me, 48, { status: false }), h('div', h('b', me.display_name), h('small', me.username))),
       h('div.qra-dev', icon('screen', 20), h('div', h('b', info.agent), h('small', 'pediu para entrar na sua conta agora'))),
       h('p.qra-warn', icon('lock', 16), 'Só confirme se foi você que abriu a tela de login nesse aparelho. Quem entrar terá acesso total à sua conta.')),

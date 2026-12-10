@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const PORT = 3424, TPORT = 3425, DATA = './.testdata-upginv', MARK = 'marca-' + Math.random().toString(36).slice(2);
 rmRetry(DATA);
 let out = '';
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), TUNNEL_PORT: String(TPORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1', RTC_PORT: '41424', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), TUNNEL_PORT: String(TPORT), HTTPS: '0', DATA_DIR: DATA, EXIT_WITH_PARENT: '1', RTC_PORT: '41424', RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 srv.stdout.on('data', (c) => { out += c; }); srv.stderr.on('data', (c) => { out += c; });
 let exited = false; srv.on('exit', () => { exited = true; });
 const alive = (port) => fetch(`http://localhost:${port}/api/server-info`).then((r) => r.ok, () => false);

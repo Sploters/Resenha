@@ -6,7 +6,7 @@ import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-try { execFileSync('which', ['turnserver'], { stdio: 'ignore' }); } catch { console.log('  (sem turnserver: teste pulado; apt install coturn)'); process.exit(0); }
+try { execFileSync('which', ['turnserver'], { windowsHide: true, stdio: 'ignore' }); } catch { console.log('  (sem turnserver: teste pulado; apt install coturn)'); process.exit(0); }
 const PORT = 3393, BASE = `http://localhost:${PORT}`, DATA = './.testdata-turnvoice', TPORT = 34780, SECRET = 'segredo-do-teste';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
@@ -15,9 +15,9 @@ rmRetry(DATA);
 const procs = [];
 process.on('exit', () => { for (const p of procs) try { p.kill('SIGKILL'); } catch { } });
 // coturn como no docs/TURN.md: só repassa para o IP do SFU (aqui 127.0.0.1); allow-loopback-peers só porque é tudo local
-const turn = (secret) => { const p = spawn('turnserver', ['-n', '--listening-ip=127.0.0.1', '--relay-ip=127.0.0.1', `--listening-port=${TPORT}`, '--use-auth-secret', `--static-auth-secret=${secret}`, '--realm=resenha', '--fingerprint', '--no-cli', '--no-tls', '--no-dtls', '--allow-loopback-peers', '--denied-peer-ip=0.0.0.0-255.255.255.255', '--allowed-peer-ip=127.0.0.1', '--min-port=49160', '--max-port=49200', '--log-file=stdout'], { stdio: 'ignore' }); procs.push(p); return p; };
+const turn = (secret) => { const p = spawn('turnserver', ['-n', '--listening-ip=127.0.0.1', '--relay-ip=127.0.0.1', `--listening-port=${TPORT}`, '--use-auth-secret', `--static-auth-secret=${secret}`, '--realm=resenha', '--fingerprint', '--no-cli', '--no-tls', '--no-dtls', '--allow-loopback-peers', '--denied-peer-ip=0.0.0.0-255.255.255.255', '--allowed-peer-ip=127.0.0.1', '--min-port=49160', '--max-port=49200', '--log-file=stdout'], { windowsHide: true, stdio: 'ignore' }); procs.push(p); return p; };
 let tp = turn(SECRET);
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41393', RTC_IPS: '127.0.0.1', TURN_URL: `turn:127.0.0.1:${TPORT}?transport=udp,turn:127.0.0.1:${TPORT}?transport=tcp`, TURN_SECRET: SECRET }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41393', RTC_IPS: '127.0.0.1', TURN_URL: `turn:127.0.0.1:${TPORT}?transport=udp,turn:127.0.0.1:${TPORT}?transport=tcp`, TURN_SECRET: SECRET }, stdio: 'ignore' });
 procs.push(srv);
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());

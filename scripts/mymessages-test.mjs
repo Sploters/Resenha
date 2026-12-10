@@ -29,7 +29,7 @@ const mock = http.createServer((req, res) => {
   if (/^\/v1\/gifs\//.test(u.pathname)) { hits.push('giphy'); return res.end(JSON.stringify({ data: Array.from({ length: 3 }, (_, i) => ({ id: 'g' + i, title: 'giphy ' + i, images: { downsized_medium: { url: gif('g', i), width: 100, height: 80 }, fixed_width: { url: gif('g', i), width: 100, height: 80 } } })), pagination: { total_count: 3, offset: 0, count: 3 } })); }
   res.statusCode = 404; res.end('{}');
 }).listen(MOCK);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', KLIPY_API_KEY: 'k', KLIPY_API_BASE: `http://127.0.0.1:${MOCK}`, GIPHY_API_KEY: 'g', GIPHY_API_BASE: `http://127.0.0.1:${MOCK}` }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', KLIPY_API_KEY: 'k', KLIPY_API_BASE: `http://127.0.0.1:${MOCK}`, GIPHY_API_KEY: 'g', GIPHY_API_BASE: `http://127.0.0.1:${MOCK}` }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => { const j = await r.json().catch(() => ({})); return Array.isArray(j) ? Object.assign(j, { status: r.status }) : { status: r.status, ...j }; });
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };

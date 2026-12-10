@@ -54,6 +54,8 @@ hash_voz() {
   H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
   # o endereço oficial também é variável do container: passar a ter (ou mudar de) domínio troca o container
   D=$(dominio_oficial); [ -n "$D" ] && H=$(echo "$H oficial=$D" | sha1sum | cut -c1-40)
+  # chaves do IGDB (~/resenha-igdb.env, capas de jogos): também só valem com o container novo
+  [ -f "$HOME/resenha-igdb.env" ] && H=$(echo "$H igdb=$(sha1sum < "$HOME/resenha-igdb.env")" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o resto do servidor (o app reinicia sozinho dentro do container)
@@ -86,11 +88,27 @@ parar_espera() {
 backup_parado() {
   DB=$(cd "$HOME/resenha-data" 2>/dev/null && ls resenha.db resenha.db-wal localcord.db localcord.db-wal 2>/dev/null || true)
   [ -n "$DB" ] || return 0
-  mkdir -p "$HOME/resenha-backups"
-  T="$HOME/resenha-backups/data-$(date +%Y%m%d-%H%M%S).tgz"
+  mkdir -p "$BK"
+  T="$BK/data-$(date +%Y%m%d-%H%M%S).tgz"
   # temporário + renomear: cópia pela metade (disco cheio) não fica com cara de cópia boa
   if tar czf "$T.tmp" -C "$HOME/resenha-data" $DB && gzip -t "$T.tmp"; then mv "$T.tmp" "$T"; else rm -f "$T.tmp"; echo "AVISO: cópia do banco falhou (disco cheio?)"; fi
-  ls -1t "$HOME"/resenha-backups/data-*.tgz 2>/dev/null | tail -n +$(( ${BACKUPS_MANTER:-20} + 1 )) | xargs -r rm -f
+  ls -1t "$BK"/data-*.tgz 2>/dev/null | tail -n +$(( ${BACKUPS_MANTER:-20} + 1 )) | xargs -r rm -f
+  podar_backups
+}
+# Cópias com dados das pessoas (data-*.tgz e banco-antes-*) ficam em ~/resenha-backups/banco ($BK), a única pasta de
+# cópias que entra no container (/deploy-backups); código, imagem e config do container (que tem segredos) ficam em
+# ~/resenha-backups, fora do alcance do app. Prazo: as de mais de BACKUPS_DIAS (7) dias saem, menos a mais nova de cada
+# tipo (sempre há uma para voltar). Roda a cada deploy; com o servidor no ar, de hora em hora (server/backup.js,
+# DEPLOY_BACKUP_DIR). É o prazo do PRIVACIDADE.md para uma conta excluída. As de antes desta pasta vêm para cá (mv guarda
+# a data), para entrarem na mesma regra.
+BK="$HOME/resenha-backups/banco"
+podar_backups() {
+  mkdir -p "$BK"
+  for F in "$HOME"/resenha-backups/data-*.tgz "$HOME"/resenha-backups/banco-antes-*; do [ -f "$F" ] && mv "$F" "$BK/"; done
+  for PADRAO in 'data-*.tgz' 'banco-antes-*'; do
+    NOVA=$(ls -1t "$BK"/$PADRAO 2>/dev/null | head -n 1)
+    find "$BK" -maxdepth 1 -name "$PADRAO" -mmin +$(( ${BACKUPS_DIAS:-7} * 1440 )) 2>/dev/null | while read -r F; do [ "$F" = "$NOVA" ] || rm -f "$F"; done
+  done
 }
 trocar_container() { # $1 = hash da voz, $2 = hash do app
   # cookies do YouTube (opcional): ~/resenha-data/cookies.txt. Chave da Steam (opcional): ~/resenha-steam.env com a
@@ -99,6 +117,9 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   COOKIES=; [ -f "$HOME/resenha-data/cookies.txt" ] && COOKIES='-e YTDLP_COOKIES=/data/cookies.txt'
   STEAM=; [ -f "$HOME/resenha-steam.env" ] && STEAM="--env-file $HOME/resenha-steam.env"
   VOZ=; [ -f "$HOME/resenha-voz.env" ] && VOZ="--env-file $HOME/resenha-voz.env" # TURN etc. (docs/TURN.md)
+  # capas de jogos fora da Steam (server/gameart.js): ~/resenha-igdb.env com TWITCH_CLIENT_ID=… e TWITCH_CLIENT_SECRET=… do app
+  # criado em dev.twitch.tv/console (a mesma chave vale para o IGDB). Fora do repositório; chmod 600
+  IGDB=; [ -f "$HOME/resenha-igdb.env" ] && IGDB="--env-file $HOME/resenha-igdb.env"
   # porta interna do túnel: só na rede resenha-tunel (sem -p, não fica aberta no servidor nem na VPN)
   TUN=; if [ "$TUNEL" != 0 ]; then TUN="-e TUNNEL_PORT=$TUNEL_PORTA"; docker network inspect resenha-tunel >/dev/null 2>&1 || docker network create resenha-tunel >/dev/null; fi
   PUB=; D=$(dominio_oficial); [ -n "$D" ] && PUB="-e PUBLIC_URL=https://$D" && echo "Endereço oficial dos links: https://$D"
@@ -133,7 +154,7 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
     $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
     -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $TUN $PUB resenha >/dev/null
+    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha >/dev/null
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   if [ "$VPN_IP" != 0 ]; then
     docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \
@@ -256,6 +277,7 @@ instalar)
   RV=$(cat "$EST/rodando-voz" 2>/dev/null || true); RA=$(cat "$EST/rodando-app" 2>/dev/null || true)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
+  podar_backups # prazo das cópias com dados (fica sempre a mais nova de cada tipo)
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
   tunel_fixo
 

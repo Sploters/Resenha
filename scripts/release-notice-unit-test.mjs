@@ -55,7 +55,7 @@ exit 0
 fs.writeFileSync(path.join(tmp, 'aviso.sh'), script);
 function runNotice(extra) {
   const log = path.join(tmp, 'gh.log'); fs.rmSync(log, { force: true });
-  const r = spawnSync(BASH, ['-e', path.join(tmp, 'aviso.sh').replace(/\\/g, '/')], {
+  const r = spawnSync(BASH, ['-e', path.join(tmp, 'aviso.sh').replace(/\\/g, '/')], { windowsHide: true,
     cwd: tmp, encoding: 'utf8',
     env: { ...process.env, ...ENV, ...extra, GH_TOKEN: 'falso', RUNNER_TEMP: tmp.replace(/\\/g, '/'), GH_LOG: log.replace(/\\/g, '/'), PATH: bin + path.delimiter + process.env.PATH },
   });

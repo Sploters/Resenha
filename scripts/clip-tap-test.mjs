@@ -5,6 +5,7 @@
 // vídeo na tela segue normal com o worker no meio e depois que ele sai; sem RTCRtpScriptTransform, volta ao MediaRecorder.
 // O caminho H.264 (transmissão pelo programa nativo) está em scripts/native-clip-test.mjs.
 // Uso: node scripts/clip-tap-test.mjs
+import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -17,12 +18,12 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux6
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-tap-'));
-const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f]).toString());
-const decodeErrors = (f) => { try { return execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); } catch (e) { return String(e.stderr || e.message).trim() || 'falhou'; } };
-const countFrames = (f) => +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', f]).toString().trim();
+const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f], { windowsHide: true }).toString());
+const decodeErrors = (f) => { try { return execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); } catch (e) { return String(e.stderr || e.message).trim() || 'falhou'; } };
+const countFrames = (f) => +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', f], { windowsHide: true }).toString().trim();
 
 fs.rmSync('.testdata-tap', { recursive: true, force: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-tap', RTC_PORT: '41030', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-tap', RTC_PORT: '41030', RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
@@ -73,7 +74,10 @@ try {
   ok(i1?.mode === 'tap' && i1.limiter === 'quadros recebidos', 'quem assiste grava os quadros como chegam (sem MediaRecorder no vídeo)', i1);
   const codec = await B.evaluate((uid) => [...window.__lc.voice.sfu.consumers.values()].find(x => x.uid === uid && x.source === 'screen')?.c.rtpParameters.codecs[0].mimeType, a.id);
   ok(/vp8|h264/i.test(codec || ''), 'transmissão pelo Chromium chega em VP8 ou H.264', codec);
-  ok(await decoded(B, a.id) >= 20, 'o vídeo na tela continua decodificando com o worker no meio (~30 fps)');
+  // até 3 janelas de 2 s: logo depois de o worker entrar, a máquina do GitHub às vezes ainda está no pico de CPU e a 1ª
+  // janela dá menos de 20 (passava na 2ª tentativa do teste inteiro). O que importa é o vídeo não travar
+  let dec = 0; for (let i = 0; i < 3 && dec < 20; i++) dec = Math.max(dec, await decoded(B, a.id));
+  ok(dec >= 20, 'o vídeo na tela continua decodificando com o worker no meio (~30 fps)', dec);
   await sleep(9000);
   const saved = await B.evaluate(async (key, cid) => {
     const m = await window.__lc.import('clips.js'), L = await window.__lc.import('cliplocal.js');
@@ -96,7 +100,7 @@ try {
   const nf = saved.b64 ? countFrames(cf) : 0;
   ok(nf / dur > 22, 'na taxa da transmissão (~30 fps)', Math.round(nf / dur));
   ok(saved.b64 && !decodeErrors(cf), 'o ffmpeg decodifica o clipe inteiro sem erro', saved.b64 ? decodeErrors(cf).slice(0, 200) : '');
-  const ap = saved.b64 && JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts_time', '-read_intervals', '%+#1', '-of', 'json', cf]).toString()).packets[0];
+  const ap = saved.b64 && JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts_time', '-read_intervals', '%+#1', '-of', 'json', cf], { windowsHide: true }).toString()).packets[0];
   ok(ap && +ap.pts_time < 0.1, 'áudio começa junto com o vídeo', ap);
   const bytes = saved.b64 ? new Uint8Array(Buffer.from(saved.b64, 'base64')) : new Uint8Array(0), kt = keyframeTimes(bytes);
   ok(kt[0] === 0, 'o clipe começa num quadro-chave', kt);
@@ -140,6 +144,6 @@ try {
   await B.evaluate(() => { window.RTCRtpScriptTransform = window.__RST; });
 } catch (e) { console.log('  EXCEÇÃO', e.stack || e.message); fails++; }
 await browser.close(); srv.kill();
-fs.rmSync('.testdata-tap', { recursive: true, force: true }); fs.rmSync(TMP, { recursive: true, force: true });
+rmRetry('.testdata-tap'); fs.rmSync(TMP, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

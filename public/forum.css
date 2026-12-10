@@ -151,3 +151,32 @@ h1.fo-title { font-size: 22px; margin: 6px 0 4px; }
 .fo-form .fo-in-title { font-size: 17px; }
 .fo-form label.f, .fo-form div.f.flab { margin-bottom: 6px; }
 .fo-form [hidden] { display: none !important; }
+
+/* lista ou galeria (botões ao lado da ordem) */
+.fo-layout { display: inline-flex; gap: 2px; margin-left: auto; background: var(--bg-tert); border-radius: 999px; padding: 2px; }
+.fo-lay { width: 32px; height: 28px; border: 0; border-radius: 999px; background: none; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
+.fo-lay:hover { color: var(--header); }
+.fo-lay.on { background: var(--bg-sec); color: var(--header); box-shadow: inset 0 0 0 1px var(--fo-line); }
+/* galeria: grade de cartões com a capa em cima */
+.fo-feed.fo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; align-items: start; }
+.fo-feed.fo-gallery > :not(.fo-gcard) { grid-column: 1 / -1; }
+.fo-gcard { display: flex; flex-direction: column; cursor: pointer; overflow: hidden; transition: border-color .12s; min-width: 0; }
+.fo-gcard:hover { border-color: color-mix(in srgb, var(--text-muted) 55%, transparent); }
+.fo-gcard:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.fo-gcard.pinned { border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+.fo-gimg { position: relative; aspect-ratio: 16 / 10; background: var(--bg-tert); display: grid; place-items: center; overflow: hidden; }
+.fo-gimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fo-gini { font-size: 40px; font-weight: 800; color: var(--text-muted); opacity: .6; }
+.fo-gflag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); border-radius: 999px; padding: 3px 6px; }
+.fo-gbody { padding: 8px 10px 6px; min-width: 0; }
+.fo-gbody .fo-title { font-size: 15px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fo-gfoot { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
+.fo-gfoot .fo-vote { flex-direction: row; width: auto; padding: 0 6px 0 0; background: none; gap: 2px; }
+.fo-gfoot .fo-up { width: 28px; height: 28px; }
+.fo-gfoot .fo-act { height: 26px; padding: 0 6px; font-size: 12.5px; }
+@media (max-width: 640px) { .fo-feed.fo-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .fo-gbody .fo-title { font-size: 14px; } }
+/* posts antigos */
+.fo-oldbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 8px; background: var(--bg-sec); border: 1px solid var(--fo-line); color: var(--text-muted); font-size: 13.5px; }
+.fo-oldbar span { flex: 1; min-width: 180px; }
+.fo-oldbtn { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+.fo-feed.fo-gallery > .fo-oldbtn, .fo-feed.fo-gallery > .fo-more { justify-self: center; }

@@ -30,7 +30,7 @@ async function fakeStun(shift) {
   await new Promise(res => s.bind(0, LAN, res)); s.unref(); return s.address().port;
 }
 const stunServer = await fakeStun(0), stunBrowser = await fakeStun(1);
-const srv = spawn(process.execPath, ['server/voz.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41396', RTC_IPS: '127.0.0.1', RTC_PUNCH: '1', RTC_PUNCH_PRIVATE: '1', RTC_PUNCH_STUN: `${LAN}:${stunServer}`, EXIT_WITH_PARENT: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/voz.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41396', RTC_IPS: '127.0.0.1', RTC_PUNCH: '1', RTC_PUNCH_PRIVATE: '1', RTC_PUNCH_STUN: `${LAN}:${stunServer}`, EXIT_WITH_PARENT: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = ''; srv.stdout.on('data', d => { out += d; }); srv.stderr.on('data', d => { out += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }

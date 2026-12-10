@@ -4,7 +4,7 @@
 import { openNight, nightDay } from './nights.js';
 import { canCallInvite, sendCallInvite, pendingInvites, acceptInvite, declineInvite } from './callinvite.js';
 import { h, icon, avatar, skeleton, thumbUrl } from './util.js';
-import { knownGame } from './gamecatalog.js';
+import { knownGame, igdbImg, twitchCover } from './gamecatalog.js';
 import { chName } from './chnames.js';
 import { styleName } from './themes.js';
 import { S, api, tryApi, toast, notify, confirmBox, guild, channelById, modal, savePrefs, menu } from './state.js';
@@ -15,7 +15,7 @@ import { gamesBlock } from './games.js';
 import { stagger } from './motion.js';
 import { intentSection } from './intents.js';
 import { liveIn, boraCard, openBoraModal } from './bora.js';
-import { toggle, section } from './ui.js';
+import { toggle } from './ui.js';
 
 import { openPosts, lfgMini, ensureLfgPosts } from './lfg.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
@@ -177,18 +177,54 @@ export function gameModal(a) {
   const ext = (name, url) => h('a.btn.gm-steam', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('external', 16), name);
   const store = [...(kg?.links || []).map(l => ext(l.name, l.url)), sid && ext('Ver na Steam', `https://store.steampowered.com/app/${sid}/`)].filter(Boolean);
   const people = gamePeople(a);
+  // crédito de quem fez as imagens desta janela: o IGDB quando a capa ou a arte veio de lá; e o dono da arte escolhida à mão
+  // no catálogo (bannerBy, public/gamecatalog.js) quando ela está no banner
+  const credit = h('p.gm-credit', { hidden: true }), by = new Set();
+  const byOf = (src) => isIgdb(src) ? 'igdb' : kg?.bannerBy && src === kg.banner ? 'cat' : null;
+  const mark = (src) => {
+    const k = byOf(src); if (!k || by.has(k)) return; by.add(k);
+    const who = [by.has('igdb') && h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'), by.has('cat') && kg.bannerBy].filter(Boolean);
+    credit.replaceChildren('Imagens: ', ...who.flatMap((w, i) => i ? [' · ', w] : [w])); credit.hidden = false;
+  };
+  const fromIgdb = (e) => mark(e.currentTarget.currentSrc || e.currentTarget.src);
   const body = h('div.gm', hero, h('div.gm-main',
     h('div.gm-head', titleEl(a, 'h2'), store.length > 0 && h('div.gm-links', store)),
     meta, critic, tags,
-    people.length ? [h('div.gm-cap', 'Amigos que jogaram'), h('div.gm-people', people)] : h('p.gm-none', 'Nenhum amigo jogou isto esta semana.')));
+    people.length ? [h('div.gm-cap', 'Amigos que jogaram'), h('div.gm-people', people)] : h('p.gm-none', 'Nenhum amigo jogou isto esta semana.'), credit));
   const m = modal('', null, body, [], { width: 'min(560px, 94vw)' });
   const md = m.el.querySelector('.modal'); md.classList.add('gamemodal'); md.querySelector('.mf')?.remove(); md.querySelector('.mh')?.remove();
   hero.append(h('button.inv-x.gm-x', { title: 'Fechar', onclick: m.close }, icon('x', 20)));
   criticScore(gameTitle(a)).then(c => { if (c && critic.isConnected) critic.replaceChildren(criticEl(c)); });
-  if (sid) steamArt(sid).then(x => {
+  // banner: arte deitada (Steam > IGDB pelo servidor ou pelo catálogo > imagem oficial do catálogo); ícone: a capa em pé
+  // (troca manual > Steam > IGDB > Twitch, coverSrcs). Sem capa nenhuma, fica o ícone (catálogo, Steam ou do programa)
+  const st = sid ? steamArt(sid).catch(() => null) : Promise.resolve(null);
+  Promise.all([st, artSrcs(a), coverSrcs(a)]).then(([x, arts, covers]) => {
+    if (!hero.isConnected && !m.el.isConnected) return;
+    // arte escolhida à mão no catálogo (bannerFirst) vem antes da Steam e da automática do IGDB
+    const banner = (kg?.bannerFirst ? [kg.banner, x?.image, ...arts] : [x?.image, ...arts, kg?.banner]).filter((u, i, xs) => u && xs.indexOf(u) === i);
+    if (banner.length && banner[0] !== hero.querySelector('.gm-art')?.getAttribute('src')) {
+      hero.querySelector('.gm-art')?.remove();
+      hero.prepend(chainImg(banner, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
+      hero.classList.add('has-art');
+    } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito (IGDB ou o dono da arte)
+      const art = hero.querySelector('.gm-art'), src = art && (art.currentSrc || art.src);
+      if (src && byOf(src)) { if (art.complete && art.naturalWidth) mark(src); else art.addEventListener('load', () => mark(src), { once: true }); }
+      // ainda carregando e não abrir depois (ex.: a arte da Riot fora do ar): segue para as próximas da lista (a do IGDB)
+      if (art && !(art.complete && art.naturalWidth) && banner.length > 1) art.addEventListener('error', () => {
+        if (!hero.isConnected && !m.el.isConnected) return;
+        hero.prepend(chainImg(banner.slice(1), { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
+        hero.classList.add('has-art');
+      }, { once: true });
+    }
+    const cv = covers.filter(u => u !== x?.image);
+    if (cv.length) {
+      const old = hero.querySelector('.gm-icon');
+      old.replaceWith(chainImg(cv, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-cover')?.replaceWith(old); hero.classList.remove('has-cover'); }, 'img.gm-icon.gm-cover'));
+      hero.classList.add('has-cover');
+    } else if (!kg?.icon && x?.icon) swapIcon(x.icon);
+  });
+  if (sid) st.then(x => {
     if (!x) return;
-    if (!kg?.icon && x.icon) swapIcon(x.icon);
-    if (x.image && !kg?.banner) { hero.prepend(h('img.gm-art', { src: x.image, alt: '', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() })); hero.classList.add('has-art'); }
     const rv = x.reviews; meta.replaceChildren(...[rv && h('span.gm-rev', icon('star', 14), `${rv.label} · ${rv.pct}%`), (x.free || x.price) && h('span', x.free ? 'Gratuito' : x.price)].filter(Boolean));
     tags.replaceChildren(...(x.tags || []).map(t => h('span.gm-tag', t)));
   });
@@ -242,10 +278,11 @@ function showGameCard(anchor, uid) {
   gameCard.style.top = Math.max(8, Math.min(r.top - 12, innerHeight - ch - 8)) + 'px';
   gameCardTick = setInterval(() => { if (!gameCard?.isConnected) return hideGameCard(); time.textContent = elapsed(a.since); }, 1000);
 }
-// jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite), como no Discord: os primeiros
+// jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite), na ordem da nota do servidor
+// (server/activity.js, guildScores: pessoas, horas em call e dias juntos, mais peso para a última semana): os primeiros
 // ícones à vista (com a chama quando o jogo está bombando na semana) e "+N" com o resto; passar o mouse mostra o nome e
 // quantos jogaram, clicar abre o jogo. list: GET /api/guilds/:id/games (ou o convite)
-const ggTip = (x) => `${x.game.title} — ${x.players} ${x.players === 1 ? 'pessoa jogou' : 'pessoas jogaram'} nos últimos 30 dias` + (x.playing ? ` · ${x.playing} jogando agora` : '');
+const ggTip = (x) => `${x.game.title} — ${x.players} ${x.players === 1 ? 'pessoa jogou' : 'pessoas jogaram'} 20 min ou mais nos últimos 30 dias` + (x.playing ? ` · ${x.playing} jogando agora` : '');
 export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
   if (!list?.length) return null;
   const btn = (x) => { const b = h('button.gg-game', { type: 'button', title: ggTip(x), 'aria-label': ggTip(x), onclick: openGame(x) }, gameIcon(x, size), x.hot && h('span.gg-hot', { title: 'Muita gente jogando nesta semana' }, icon('fire', 10)));
@@ -255,6 +292,100 @@ export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
     onclick: (e) => { e.stopPropagation(); const box = e.currentTarget.nextElementSibling; box.hidden = !box.hidden; } }, gameIcon(rest[0], size), h('span.gg-n', '+' + rest.length));
   const extra = rest.length > 0 && h('div.gg-extra', { hidden: true }, rest.map(x => h('button.gg-row', { type: 'button', title: ggTip(x), onclick: openGame(x) }, gameIcon(x, 20), titleEl(x, 'span'), h('small', String(x.players)))));
   return h('div.gg', { role: 'list', 'aria-label': 'Jogos que a galera mais joga' }, ...head.map(btn), more, extra);
+}
+
+// "Jogos populares" da página Boas-vindas (GET /api/guilds/:id/popular-games): grade de 4 colunas com a capa (a da
+// biblioteca da Steam, em pé; sem ela, o ícone do jogo), o nome e quantas pessoas jogaram; atrás, a capa do 1º jogo
+// esmaecida. Embaixo, o convite "Compartilhar atividade" (só para quem não aparece na lista) e o resumo dos 7 dias com
+// até 3 rostos e "+N". Contagens e rostos já vêm do servidor só com quem deixa todo mundo do servidor ver a atividade.
+// capa e arte guardadas pelo servidor (server/gameart.js: busca no IGDB com cache, ou a troca manual do administrador), em
+// lote. steam=true: jogo da Steam, o servidor só devolve a troca manual (não busca no IGDB)
+const gart = new Map(); let gartQ = [], gartTimer = 0;
+const igdbFiles = new Set(); // imagens do servidor que vieram do IGDB (para o crédito)
+function gameArt(title, steam = false) {
+  const t = String(title || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim(); if (t.length < 2 || t.length > 80 || t.includes('|')) return Promise.resolve(null);
+  const k = (steam ? 's:' : 't:') + t, c = gart.get(k); if (c) return c;
+  const p = new Promise(res => gartQ.push({ k, t, steam, res })); gart.set(k, p);
+  clearTimeout(gartTimer); gartTimer = setTimeout(async () => {
+    const q = gartQ; gartQ = [];
+    for (let i = 0; i < q.length; i += 10) {
+      const part = q.slice(i, i + 10), qs = new URLSearchParams({ titles: part.filter(x => !x.steam).map(x => x.t).join('|'), steam: part.filter(x => x.steam).map(x => x.t).join('|') });
+      const r = await api('GET', '/game-art?' + qs).catch(() => null); // sem aviso: só fica sem a capa
+      for (const x of part) {
+        const g = r?.[x.t] || null; if (!r) gart.delete(x.k); // sem resposta: tenta de novo na próxima vez
+        if (g?.igdb && g.cover) igdbFiles.add(g.cover); if (g?.art) igdbFiles.add(g.art);
+        x.res(g);
+      }
+    }
+  }, 40);
+  return p;
+}
+const forgetGameArt = (t) => { for (const k of [...gart.keys()]) if (k.slice(2) === t) gart.delete(k); };
+// Capas em ordem de preferência: troca manual do administrador > biblioteca da Steam > IGDB pelo servidor > catálogo (IGDB e,
+// de reserva, Twitch) > imagem deitada da loja da Steam. Jogo do catálogo sem Steam não busca pelo nome na Steam (achava
+// outro jogo ou nada)
+const coverSrcs = (x) => {
+  const kg = knownGame(x.game), sid = steamIdOf(x) || kg?.steam, t = gameTitle(x), cat = [igdbImg(kg?.igdb?.cover), twitchCover(kg?.twitch)].filter(Boolean);
+  const steam = sid ? steamArt(sid) : cat.length ? null : steamArtByTitle(t);
+  return Promise.all([gameArt(t, !!sid), Promise.resolve(steam).catch(() => null)])
+    .then(([g, a]) => [g?.manual && g.cover, a?.cover, g?.cover, ...cat, a?.image].filter((s, i, xs) => s && xs.indexOf(s) === i));
+};
+// arte deitada (1920×1080) para o destaque: a do servidor (IGDB) > a do catálogo
+const artSrcs = (x) => { const kg = knownGame(x.game), sid = steamIdOf(x) || kg?.steam;
+  return gameArt(gameTitle(x), !!sid).then(g => [g?.art, kg?.igdb?.art && igdbImg(kg.igdb.art, '1080p')].filter(Boolean)); };
+const isIgdb = (src) => { try { const u = new URL(src, location.href); return u.host === 'images.igdb.com' || igdbFiles.has(u.pathname + u.search) || igdbFiles.has(u.pathname); } catch { return false; } };
+// troca manual da capa (administrador da instalação): link do jogo no IGDB ou de uma imagem; ou volta ao automático
+function swapCover(x, after) {
+  const t = gameTitle(x), inp = h('input', { maxLength: 300, placeholder: 'https://www.igdb.com/games/… ou link de uma imagem', 'aria-label': 'Link do jogo no IGDB ou de uma imagem' });
+  const done = () => { forgetGameArt(t); after?.(); };
+  const send = async () => {
+    const v = inp.value.trim(); if (!v) { toast('Cole o link do jogo no IGDB ou de uma imagem', true); return false; }
+    const r = await api('PUT', '/game-art', /igdb\.com\/games\/|^\d+$/i.test(v) ? { title: t, igdb: v } : { title: t, image: v }).catch(e => ({ error: e?.message }));
+    if (!r?.cover) { toast(r?.error || 'Não deu para trocar a capa', true); return false; }
+    toast('Capa trocada'); done();
+  };
+  modal('Trocar a capa de ' + t, 'Vale para todos os servidores. Cole o link do jogo no IGDB (igdb.com/games/…) ou o link de uma imagem.', h('label.f', 'Link', inp), [
+    { label: 'Cancelar', cls: 'link' },
+    { label: 'Voltar ao automático', cls: 'grey', fn: async () => { await tryApi('DELETE', '/game-art?' + new URLSearchParams({ title: t })); toast('A capa volta a ser a automática'); done(); } },
+    { label: 'Salvar', fn: send }]);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.closest('.modal')?.querySelector('.mf .btn:last-child')?.click(); } });
+}
+// <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
+const chainImg = (srcs, attrs, onFail, tag = 'img') => { let i = 0; const img = h(tag, { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
+const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// texto numa linha só: diminui a fonte até caber (até 11 px); se ainda não couber, o CSS corta com "…" e o title tem o texto todo
+function fitLine(el) {
+  if (typeof ResizeObserver !== 'function') return el;
+  const ro = new ResizeObserver(() => {
+    if (!el.isConnected) { ro.disconnect(); return; }
+    el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize) || 12;
+    while (el.scrollWidth > el.clientWidth + 1 && f > 11) { f = Math.max(11, f - .5); el.style.fontSize = f + 'px'; }
+  });
+  ro.observe(el); return el;
+}
+export function popularGamesCard(r) {
+  const list = (r?.games || []).slice(0, 6), wk = r?.week || { members: 0, games: 0, users: [] };
+  const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
+  // crédito ao IGDB (pedido pelos termos de uso), visível só quando alguma capa da lista veio de lá
+  const credit = h('small.pg-credit', { hidden: true }, 'Capas: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
+  const fromIgdb = (e) => { if (isIgdb(e.currentTarget.currentSrc || e.currentTarget.src)) credit.hidden = false; };
+  if (list[0]) coverSrcs(list[0]).then(s => { if (s.length) amb.replaceChildren(chainImg(s, { alt: '', decoding: 'async', referrerPolicy: 'no-referrer' }, () => amb.replaceChildren())); });
+  const card = (x) => {
+    const cv = h('span.pg-cover', gameIcon(x, 32)), n = pl(x.members, 'pessoa jogou', 'pessoas jogaram');
+    const load = () => coverSrcs(x).then(s => { if (s.length) cv.replaceChildren(chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => cv.replaceChildren(gameIcon(x, 32)))); });
+    load();
+    return h('div.pg-card', { role: 'listitem' }, h('button.pg-game', { type: 'button', title: `${gameTitle(x)} — ${n} nos últimos 30 dias`, 'aria-label': `${gameTitle(x)}, ${n}. Ver o jogo`, onclick: openGame(x) },
+      cv, h('span.pg-name', titleEl(x, 'span')), h('span.pg-n', icon('user', 12), String(x.members))),
+      S.uxAdmin && h('button.pg-swap', { type: 'button', title: 'Trocar a capa', 'aria-label': `Trocar a capa de ${gameTitle(x)}`, onclick: () => swapCover(x, load) }, icon('edit', 14)));
+  };
+  const grid = list.length ? h('div.pg-grid', { role: 'list', 'aria-label': 'Jogos populares' }, list.map(card))
+    : h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias.');
+  const more = wk.members - (wk.users || []).length;
+  const foot = wk.members > 0 && h('div.pg-foot',
+    fitLine(h('span.pg-sum', { title: `${pl(wk.members, 'membro', 'membros')} ${wk.members === 1 ? 'jogou' : 'jogaram'} ${pl(wk.games, 'jogo', 'jogos')} nos últimos 7 dias` }, h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias')),
+    h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
+  return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
+    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), grid, foot, credit);
 }
 
 // "Jogam aqui" no topo da lista de membros. Normal: só os ícones dos jogos, um ao lado do outro, com setinhas para andar
@@ -1030,9 +1161,8 @@ export function activityPanel(box) {
     const stage = anStage(), start = startSection(stage, draw);
     // sem amigos, o vazio vira o guia (mesmo com outras seções); com amigos, só quando o painel inteiro está vazio
     if (!now.length && (!friends.length || (!forMe.length && !srv.length && !recent.length && !back))) { const e = emptyNow(stage, usageStats()); if (e) now.push(e); }
-    // você também está jogando: linha discreta (dá para esconder o jogo daqui)
-    if (mine) now.push(h('div.an-me', gameIcon(mine, 18), h('span', 'Você está jogando ', h('b', mine.game.title)),
-      h('button.btn.link.sm', { title: 'Este jogo nunca aparece como atividade', onclick: async () => { if (await tryApi('PUT', `/activity/games/${mine.platform}/${encodeURIComponent(mine.game.id)}`, { hidden: true })) toast('Jogo escondido. Você pode reexibi-lo em Contas vinculadas.'); } }, 'Esconder jogo')));
+    // você também está jogando: linha discreta
+    if (mine) now.push(h('div.an-me', gameIcon(mine, 18), h('span', 'Você está jogando ', h('b', mine.game.title))));
     // cada pedaço do painel vira uma seção que recolhe, muda de lugar (arrastando) e pode ser ocultada (S.prefs.anLay)
     const bora = boraSection(), ints = intentSection(), cta = playCta(), lfg = lfgSection();
     const parts = {
@@ -1082,10 +1212,9 @@ const pill = (tone, text) => h('span.lk-pill.' + tone, h('i'), text);
 const feats = (list) => h('ul.lk-feats', list.filter(Boolean).map(([ic, t]) => h('li', icon(ic, 16), h('span', t))));
 export function connectionsPage(reg) {
   const box = h('div.lk-steamslot', h('div.lk-card', skeleton('rows', 2)));
-  const hiddenBox = h('div');
   const draw = async () => {
-    let ints, hidden = [];
-    try { [ints, hidden] = await Promise.all([api('GET', '/integrations'), api('GET', '/activity/hidden')]); S.integrations = ints; }
+    let ints;
+    try { ints = await api('GET', '/integrations'); S.integrations = ints; }
     catch (e) { return box.replaceChildren(h('div.lk-card', h('p.lk-err', icon('warn', 16), 'Não foi possível carregar: ' + e.message))); }
     box.replaceChildren(...ints.map(i => {
       const a = i.account;
@@ -1103,18 +1232,15 @@ export function connectionsPage(reg) {
           h('div.lk-acct', h('b', a.display_name || 'Conta vinculada'), h('small', SYNC[a.sync_state] || '')),
           a.profile_url && h('a.btn.grey.sm.lk-open', { href: a.profile_url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil', icon('external', 14))),
         h('div.lk-opts',
-          h('div.lk-opt', h('span', h('b', 'Mostrar aos amigos o que estou jogando'), h('small', 'Só amigos, ao vivo e no feed. Desligado, nada é consultado.')), toggle(a.visibility === 'friends', (on) => patch({ visibility: on ? 'friends' : 'off' }))),
           h('div.lk-opt', h('span', h('b', 'Mostrar aos amigos que vinculei esta conta'), h('small', 'Aparece no seu perfil para os amigos.')), toggle(a.link_visibility === 'friends', (on) => patch({ link_visibility: on ? 'friends' : 'off' })))),
         h('div.lk-foot', h('button.btn.link.lk-unlink', { onclick: async () => { if (await confirmBox('Desvincular ' + i.name, 'Para de consultar e apaga o histórico desta conta.', 'Desvincular')) { await tryApi('DELETE', `/integrations/${i.id}`); draw(); } } }, 'Desvincular')));
     }));
-    hiddenBox.replaceChildren(...(hidden.length ? [section('Jogos escondidos'), h('div.card2.lk-hidden', h('p.hintline', 'Nunca aparecem como atividade, nem do PC nem da Steam.'),
-      ...hidden.map(g => h('div.lk-hrow', h('span', icon('eyeoff', 16), g.title || 'Jogo ' + g.game_id), h('button.btn.grey.sm', { onclick: async () => { await tryApi('PUT', `/activity/games/${g.platform}/${g.game_id}`, { hidden: false }); draw(); } }, 'Mostrar de novo'))))] : []));
   };
   S.refreshConnections = draw; reg?.(() => { S.refreshConnections = null; });
   draw();
   return h('div.lk-page', h('h2', 'Contas vinculadas'),
-    h('p.lk-lead', 'Mostre aos amigos o que você está jogando e traga sua biblioteca da Steam. Você escolhe quem vê cada coisa.'),
-    h('div.lk-grid', pcActivityBlock(), box), hiddenBox, gamesBlock());
+    h('p.lk-lead', 'Mostre aos amigos o que você está jogando e traga sua biblioteca da Steam.'),
+    h('div.lk-grid', pcActivityBlock(), box), gamesBlock());
 }
 // jogo aberto no PC (app desktop detecta, como na transmissão): quem pode ver
 // 'off' era "Ninguém" até 24/11/2026: agora só os amigos veem (o valor guardado continua 'off'; server/activity.js)

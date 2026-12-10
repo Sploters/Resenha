@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createClipStats } from '../clipstats.js';
+import { createClipStats, weeklyRanking, minViewsFor } from '../clipstats.js';
 import { trimWebm, keyframeTimes } from '../../public/webm.js';
 
 export function mountClips(app, d) {
@@ -118,6 +118,18 @@ export function mountClips(app, d) {
     || all('SELECT DISTINCT channel_id FROM clip_shares WHERE clip_id=?', c.id).some(r => canAccessChannel(uid, get('SELECT * FROM channels WHERE id=?', r.channel_id)));
   const clipFor = (req, res) => { const c = get('SELECT * FROM clips WHERE id=?', req.params.id); if (!c || !clipAccess(req.uid, c)) { bad(res, 'Clipe não encontrado', 404); return null; } return c; };
   app.get('/api/clips/:id', auth, wrap((req, res) => { const c = clipFor(req, res); if (c) res.json(clipObj(c, req.uid)); })); // um clipe (popup do "Ativo agora")
+  // clipe da semana de UM servidor (página "Boas-vindas"): o 1º do mesmo ranking dos "Clipes da semana", só com os clipes
+  // dos últimos 7 dias deste servidor que a pessoa pode ver. Semana sem clipe com visualizações suficientes: null (o bloco some)
+  app.get('/api/guilds/:id/clip-week', auth, wrap((req, res) => {
+    const gid = req.params.id;
+    if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, req.uid)) return bad(res, 'Sem permissão', 403);
+    const rows = all('SELECT * FROM clips WHERE guild_id=? AND created_at>? ORDER BY created_at DESC LIMIT 200', gid, Date.now() - 7 * 864e5).filter(c => clipAccess(req.uid, c));
+    if (!rows.length) return res.json({ clip: null });
+    const m = clipStats.metrics(rows.map(c => c.id)), minV = minViewsFor(get('SELECT COUNT(*) n FROM members WHERE guild_id=?', gid).n);
+    const top = weeklyRanking(rows.map(c => ({ id: c.id, ...m.get(c.id), created_at: c.created_at, min_views: minV, baseline: 0 })), { top: 1 }).top[0];
+    const c = top && rows.find(x => x.id === top.id);
+    res.json({ clip: c ? clipObj(c, req.uid) : null });
+  }));
   app.patch('/api/clips/:id', auth, wrap((req, res) => {
     const c = clipFor(req, res); if (!c) return;
     if (!canEditClip(c, req.uid)) return bad(res, 'Sem permissão', 403);

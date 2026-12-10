@@ -2,9 +2,15 @@
 // auditoria, jogos do servidor e cargos (com a hierarquia: só se mexe em quem/no que está abaixo).
 // activity chega por getter (d.activity): é criado mais abaixo no index.js, então só é lido na hora da requisição
 import { sfuModerate } from '../sfuapi.js';
+import { fileImageType } from '../eventart.js';
 
 export function mountGuilds(app, d) {
+  const ACCESS_MODES = ['invite', 'apply', 'public']; // Config. do servidor › Acesso: "Só por convite" (o padrão) e "Pedir para entrar"
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
+  const CH_ALL = chp.CH_ALL; // tudo nos canais (server/chperms.js)
+  const CH_VIEW = d.CH_VIEW || 64, ROLE_CH = CH_ALL | CH_VIEW; // "Ver os canais" do cargo (servidor privado, server/index.js canView)
+  // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
+  const isImageFile = (url) => !!fileImageType(d.UPLOAD_DIR, url);
   function createGuild(owner, name) {
     const gid = newId(), now = Date.now();
     run('INSERT INTO guilds(id,name,owner_id,created_at) VALUES(?,?,?,?)', gid, name, owner, now);
@@ -34,14 +40,26 @@ export function mountGuilds(app, d) {
       run('UPDATE guilds SET owner_id=? WHERE id=?', String(req.body.owner_id), g.id);
     }
     const b = req.body, file = (v, old) => v === undefined ? old : (isFileUrl(v) ? v : null);
+    // como as pessoas entram (Config. do servidor › Acesso): 'invite' (o padrão) ou 'apply', com até 5 perguntas
+    if (b.access_mode !== undefined && !ACCESS_MODES.includes(b.access_mode)) return bad(res, 'Modo de acesso inválido');
+    let qs;
+    if (b.apply_questions !== undefined) {
+      if (!Array.isArray(b.apply_questions) || b.apply_questions.length > 5) return bad(res, 'Até 5 perguntas');
+      qs = b.apply_questions.map(q => String(q ?? '').trim()).filter(Boolean);
+      if (qs.some(q => q.length > 200)) return bad(res, 'Cada pergunta pode ter até 200 caracteres');
+    }
+    // ícone e banner novos: só imagem de verdade (pelos primeiros bytes do arquivo enviado). Um .txt (ou texto com nome .png)
+    // virava capa quebrada na lateral e na Boas-vindas
+    for (const k of ['icon', 'banner']) if (b[k] && isFileUrl(b[k]) && b[k] !== g[k] && !isImageFile(b[k])) return bad(res, 'O ícone e o banner precisam ser uma imagem (PNG, JPG, WebP, GIF ou AVIF)');
     run('UPDATE guilds SET name=?,icon=?,banner=?,description=?,accent=? WHERE id=?', clean(b.name, 100) || g.name, file(b.icon, g.icon), file(b.banner, g.banner),
       b.description !== undefined ? clean(b.description, 300) : g.description, b.accent !== undefined ? cssColor(b.accent) ?? g.accent : g.accent, g.id);
     if (b.invite_all !== undefined) run('UPDATE guilds SET invite_all=? WHERE id=?', b.invite_all ? 1 : 0, g.id); // membros sem cargo podem convidar
     if (b.rivalries !== undefined) run('UPDATE guilds SET rivalries=? WHERE id=?', b.rivalries ? 1 : 0, g.id); // Rivalidades do grupo (I9)
-    if (b.join_requests !== undefined) run('UPDATE guilds SET join_requests=? WHERE id=?', b.join_requests ? 1 : 0, g.id); // amigos de membros podem pedir para entrar (I14)
+    if (b.access_mode !== undefined && b.access_mode !== g.access_mode) { run('UPDATE guilds SET access_mode=? WHERE id=?', b.access_mode, g.id); audit(g.id, req.uid, 'access_mode', null, b.access_mode); }
+    if (qs) run('UPDATE guilds SET apply_questions=? WHERE id=?', JSON.stringify(qs), g.id);
     const n = get('SELECT * FROM guilds WHERE id=?', g.id);
     audit(g.id, req.uid, req.body.owner_id !== undefined ? 'guild_transfer' : 'guild_update', req.body.owner_id !== undefined ? String(req.body.owner_id) : null, n.name);
-    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, join_requests: n.join_requests, rivalries: n.rivalries });
+    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, apply_questions: n.apply_questions, rivalries: n.rivalries, access_mode: n.access_mode, everyone_perms: n.everyone_perms, everyone_view: n.everyone_view });
     res.json({});
   }));
   app.delete('/api/guilds/:id', auth, wrap((req, res) => {
@@ -96,7 +114,32 @@ export function mountGuilds(app, d) {
   // jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite; server/activity.js → guildGames)
   app.get('/api/guilds/:id/games', auth, wrap((req, res) => {
     if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', req.params.id, req.uid)) return bad(res, 'Sem permissão', 403);
-    res.json({ games: d.activity.guildGames(req.params.id) });
+    // ?limit: a página "Boas-vindas" pede mais (mostra 8 e "+N"); playing: quantos jogam agora, somando os jogos da lista
+    const games = d.activity.guildGames(req.params.id, { limit: Math.max(1, Math.min(30, Math.round(+req.query.limit) || 8)) });
+    res.json({ games, playing: games.reduce((n, x) => n + (x.playing || 0), 0) });
+  }));
+  // "Jogos populares" da página Boas-vindas (server/activity.js → popularGames): só quem ainda é membro conta e aparece
+  // (decidido a cada pedido: quem sai some na hora); me: se quem pede aparece na lista
+  app.get('/api/guilds/:id/popular-games', auth, wrap((req, res) => {
+    const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
+    if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
+    const mem = new Set(ids);
+    res.json(d.activity.popularGames(gid, { open: (u) => mem.has(u), me: req.uid, limit: 6 })); // até 6: 2 linhas de 3 na Boas-vindas
+  }));
+  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): lista dos 5 primeiros que ainda são membros (quem
+  // sai some na hora; o de baixo sobe), com o tempo de jogo, o último jogo e os jogos do mais jogado para o menos; me: a
+  // linha de quem pede, quando está no ranking fora dos 5. A atividade é sempre visível: a privacidade da presença vale só
+  // para o status online. Com menos de 3 pessoas, vazio: o bloco some
+  app.get('/api/guilds/:id/podium', auth, wrap((req, res) => {
+    const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
+    if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
+    const mem = new Set(ids);
+    const list = d.activity.guildRanking(gid).filter(p => mem.has(p.uid));
+    if (list.length < 3) return res.json({ podium: [], me: null, min: 3 });
+    const row = (p, i) => ({ user_id: p.uid, place: i + 1, pts: p.pts, play: p.play || 0, last: p.lastGame ? { platform: p.lastGame.platform, game: p.lastGame.game } : null,
+      games: (p.games || []).map(x => ({ platform: x.platform, game: x.game, play: x.play })) });
+    const mi = list.findIndex(p => p.uid === req.uid);
+    res.json({ podium: list.slice(0, 5).map(row), me: mi >= 5 ? row(list[mi], mi) : null, min: 3 });
   }));
   app.get('/api/guilds/:id/audit', auth, wrap((req, res) => {
     if (!can(req.params.id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
@@ -211,11 +254,74 @@ export function mountGuilds(app, d) {
     if (!r || !can(r.guild_id, req.uid, P.MANAGE_ROLES)) return bad(res, 'Sem permissão', 403);
     if (r.position >= rankOf(r.guild_id, req.uid)) return bad(res, ROLE_ABOVE, 403);
     if (req.body.perms !== undefined && ((Number(req.body.perms) | 0) ^ r.perms) & ~memberPerms(r.guild_id, req.uid)) return bad(res, 'Você não pode dar ou tirar uma permissão que não tem', 403);
-    run('UPDATE roles SET name=?,color=?,perms=? WHERE id=?', clean(req.body.name, 50) || r.name, clean(req.body.color, 9) || r.color, req.body.perms !== undefined ? Number(req.body.perms) | 0 : r.perms, r.id);
+    // ch_allow: o que o cargo devolve nos canais quando o @everyone não tem (servidor privado). Nunca passa do que todo
+    // membro teria num servidor aberto, então basta poder gerenciar este cargo
+    if (req.body.ch_allow !== undefined && !Number.isInteger(req.body.ch_allow)) return bad(res, 'Permissões nos canais inválidas');
+    const chAllow = req.body.ch_allow !== undefined ? req.body.ch_allow & ROLE_CH : (r.ch_allow | 0);
+    run('UPDATE roles SET name=?,color=?,perms=?,ch_allow=? WHERE id=?', clean(req.body.name, 50) || r.name, clean(req.body.color, 9) || r.color, req.body.perms !== undefined ? Number(req.body.perms) | 0 : r.perms, chAllow, r.id);
     dispatch(guildMemberIds(r.guild_id), 'ROLE_UPDATE', { guild_id: r.guild_id, role: get('SELECT * FROM roles WHERE id=?', r.id) });
     audit(r.guild_id, req.uid, 'role_update', r.id, get('SELECT name FROM roles WHERE id=?', r.id).name);
     refreshVoicePerms(r.guild_id); // virar administrador / gerenciar canais libera Falar e Vídeo
     res.json({});
+  }));
+  // ---------- @everyone e servidor privado ----------
+  // @everyone: o que todo membro faz nos canais (everyone_perms, bits CH) e se convida sem cargo (invite_all). Nos canais
+  // precisa de Gerenciar cargos; o convite, de Gerenciar servidor (como na Visão geral). perms 0 + invite false = "Limpar
+  // permissões do cargo"
+  const everyoneEvent = (gid) => { const g = get('SELECT id,everyone_perms,everyone_view,invite_all FROM guilds WHERE id=?', gid); dispatch(guildMemberIds(gid), 'GUILD_UPDATE', g); refreshVoicePerms(gid); };
+  app.patch('/api/guilds/:id/everyone', auth, wrap((req, res) => {
+    const gid = req.params.id, g = get('SELECT * FROM guilds WHERE id=?', gid), b = req.body || {};
+    if (!g || !can(gid, req.uid, P.MANAGE_ROLES)) return bad(res, 'Sem permissão', 403);
+    if (b.invite !== undefined && !can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Só quem gerencia o servidor muda quem pode convidar', 403);
+    if (b.perms !== undefined && !Number.isInteger(b.perms)) return bad(res, 'Permissões inválidas'); // texto não vira 0 (limparia tudo)
+    const perms = b.perms !== undefined ? (Number(b.perms) | 0) & CH_ALL : g.everyone_perms ?? CH_ALL;
+    const inv = b.invite !== undefined ? (b.invite ? 1 : 0) : g.invite_all;
+    const view = b.view !== undefined ? (b.view ? 1 : 0) : (g.everyone_view ?? 1); // "Ver os canais": 0 = sem cargo não vê nada
+    run('UPDATE guilds SET everyone_perms=?, invite_all=?, everyone_view=? WHERE id=?', perms, inv, view, gid);
+    audit(gid, req.uid, 'role_update', 'everyone', '@everyone' + (perms === 0 && !inv ? ' · permissões limpas' : ''));
+    everyoneEvent(gid);
+    res.json({ everyone_perms: perms, invite_all: inv, everyone_view: view });
+  }));
+  // "Deixar servidor privado": tira tudo do @everyone (canais e convite), passa para o cargo Membro (cria; ou usa um "Membro"
+  // abaixo de quem pede) e dá Membro a todos que já estão. Os "permitir" do @everyone nos canais vão para o Membro. Quem
+  // entrar depois só lê os canais de texto até ganhar um cargo. Desfaz em Cargos › @everyone (ligar de novo).
+  app.post('/api/guilds/:id/private', auth, wrap((req, res) => {
+    const gid = req.params.id, g = get('SELECT * FROM guilds WHERE id=?', gid);
+    if (!g || !can(gid, req.uid, P.MANAGE_ROLES) || !can(gid, req.uid, P.MANAGE_GUILD)) return bad(res, 'Precisa de Gerenciar servidor e Gerenciar cargos', 403);
+    const mine = rankOf(gid, req.uid), old = (g.everyone_perms ?? CH_ALL) & CH_ALL;
+    let role = get("SELECT * FROM roles WHERE guild_id=? AND lower(name)='membro' AND position<? ORDER BY position DESC LIMIT 1", gid, mine);
+    if (!role) { const why = lim.role(gid); if (why) return bad(res, why, 409); }
+    // @everyone já zerado e sem ver os canais (rodou antes): o Membro que existe fica como a moderação deixou (QA, #135:
+    // voltava para tudo); Membro novo nesse caso ganha tudo nos canais (senão ele não devolveria nada). Membro sempre vê
+    const already = old === 0 && g.everyone_view === 0;
+    const give = (old || CH_ALL) | CH_VIEW, invPerm = g.invite_all !== 0 ? P.CREATE_INVITE : 0;
+    let moved = 0, added = 0;
+    tx(() => {
+      if (role) { if (!already) run('UPDATE roles SET ch_allow=ch_allow|?, perms=perms|? WHERE id=?', give, invPerm, role.id); }
+      else {
+        const id = newId();
+        run('UPDATE roles SET position=position+1 WHERE guild_id=?', gid);
+        run('INSERT INTO roles(id,guild_id,name,color,perms,position,ch_allow) VALUES(?,?,?,?,?,?,?)', id, gid, 'Membro', '#99aab5', invPerm, 1, give);
+        role = { id };
+      }
+      for (const o of all("SELECT cp.channel_id, cp.allow, cp.deny FROM channel_perms cp JOIN channels c ON c.id=cp.channel_id WHERE c.guild_id=? AND cp.target='everyone' AND cp.allow<>0", gid)) {
+        const m = get('SELECT allow, deny FROM channel_perms WHERE channel_id=? AND target=?', o.channel_id, role.id) || { allow: 0, deny: 0 };
+        run('INSERT OR REPLACE INTO channel_perms VALUES(?,?,?,?)', o.channel_id, role.id, m.allow | o.allow, m.deny & ~o.allow);
+        if (o.deny) run("UPDATE channel_perms SET allow=0 WHERE channel_id=? AND target='everyone'", o.channel_id);
+        else run("DELETE FROM channel_perms WHERE channel_id=? AND target='everyone'", o.channel_id);
+        moved++;
+      }
+      run('UPDATE guilds SET everyone_perms=0, invite_all=0, everyone_view=0 WHERE id=?', gid); // nem ver os canais (pedido do CMO, #135)
+      added = run('INSERT OR IGNORE INTO member_roles(guild_id,user_id,role_id) SELECT guild_id, user_id, ? FROM members WHERE guild_id=?', role.id, gid).changes;
+    });
+    const ids = guildMemberIds(gid);
+    for (const r of all('SELECT * FROM roles WHERE guild_id=?', gid)) dispatch(ids, 'ROLE_UPDATE', { guild_id: gid, role: r });
+    dispatch(ids, 'ROLE_MEMBERS_ADD', { guild_id: gid, role_id: role.id, user_ids: all('SELECT user_id FROM member_roles WHERE guild_id=? AND role_id=?', gid, role.id).map(r => r.user_id) });
+    for (const r of all("SELECT DISTINCT channel_id FROM channel_perms cp JOIN channels c ON c.id=cp.channel_id WHERE c.guild_id=? AND (cp.target=? OR cp.target='everyone')", gid, role.id))
+      dispatch(ids, 'CHANNEL_PERMS', { guild_id: gid, channel_id: r.channel_id, overwrites: chp.overwrites(r.channel_id), perm_sync: get('SELECT perm_sync FROM channels WHERE id=?', r.channel_id)?.perm_sync ?? 1 });
+    audit(gid, req.uid, 'guild_private', role.id, `servidor privado · Membro para ${added} ${added === 1 ? 'pessoa' : 'pessoas'}`);
+    everyoneEvent(gid);
+    res.json({ role_id: role.id, members: added, channels: moved });
   }));
   // reordenar: ids do mais alto para o mais baixo (todos os cargos do servidor). Os cargos do seu nível para cima não mudam de lugar.
   app.put('/api/guilds/:id/roles/order', auth, wrap((req, res) => {

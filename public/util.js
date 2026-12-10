@@ -148,12 +148,16 @@ const I = {
   caret: 'M7 10l5 5 5-5z',
   reply: 'M10 8.26V4.46a.5.5 0 0 0-.82-.38L2.2 9.8a.5.5 0 0 0 0 .77l6.98 5.72a.5.5 0 0 0 .82-.38v-3.86c6 0 9.39 1.73 11.5 5.67.15.27.5-.1.5-.25C22 11.62 17.5 8.26 10 8.26Z',
   edit: 'm16.3 3.3 4.4 4.4-12 12-5.1.7.7-5.1ZM18 1.6l4.4 4.4-1.7 1.7-4.4-4.4Z',
+  drag: 'M9 4.4a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm6 0a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm-6 6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm6 0a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm-6 6a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Zm6 0a1.6 1.6 0 1 1 0 3.2 1.6 1.6 0 0 1 0-3.2Z',
+  chevup: 'M6.3 15.7 12 10l5.7 5.7 1.4-1.4L12 7.2l-7.1 7.1Z',
   trash: 'M5 7h14l-1.2 13a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8ZM9 3h6l1 1h4v2H4V4h4Z',
   code: 'M8.7 16.3 4.4 12l4.3-4.3-1.4-1.4L1.6 12l5.7 5.7 1.4-1.4Zm6.6 0 4.3-4.3-4.3-4.3 1.4-1.4 5.7 5.7-5.7 5.7-1.4-1.4Z',
   smile: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-4 7.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm6 0a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0ZM12 18a6 6 0 0 1-5.2-3h10.4A6 6 0 0 1 12 18Z',
   sidebar: 'M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm1 2v12h4V6Zm6 0v12h10V6Z',
   // soundboard (desenho enviado pelo usuário): corneta preenchida + raios em traço
   soundboard: { fill: 'M11.31,12.69C12.67,14.05 13.51,15.52 13.84,16.74C14.19,18.01 13.89,18.56 13.73,18.73C13.56,18.89 13.01,19.19 11.74,18.84C10.52,18.51 9.05,17.67 7.69,16.31C6.33,14.95 5.49,13.48 5.16,12.26C4.81,10.99 5.11,10.44 5.27,10.27C5.44,10.11 5.99,9.81 7.26,10.16C8.48,10.49 9.95,11.33 11.31,12.69ZM12.72,11.28C9.61,8.16 5.64,7.08 3.86,8.86C3.31,9.4 3.04,10.14 3,11.01C3,11.01 3,11 3,11C3,11 1.84,19.92 1.84,19.92C1.67,21.22 2.78,22.33 4.08,22.16C4.08,22.16 13,21 13,21C13,21 12.99,21 12.99,21C13.86,20.96 14.6,20.69 15.14,20.14C16.92,18.36 15.84,14.39 12.72,11.28Z', stroke: 'M9 6L8 3M13 6L14 2M16 8L20 4M18 11L22 10M18 15L21 16' },
+  // home: Tabler Icons, "home" filled (licença MIT, https://tabler.io/icons), sem o miolo da porta: casa com a porta vazada em arco
+  home: 'M12.707 2.293l9 9c.63 .63 .184 1.707 -.707 1.707h-1v6a3 3 0 0 1 -3 3h-1v-7a3 3 0 0 0 -2.824 -2.995l-.176 -.005h-2a3 3 0 0 0 -3 3v7h-1a3 3 0 0 1 -3 -3v-6h-1c-.89 0 -1.337 -1.077 -.707 -1.707l9 -9a1 1 0 0 1 1.414 0Z',
   sparkle: 'M11 2l1.9 5.6L18.5 9.5l-5.6 1.9L11 17l-1.9-5.6L3.5 9.5l5.6-1.9ZM18.5 14l.95 2.55L22 17.5l-2.55.95L18.5 21l-.95-2.55L15 17.5l2.55-.95Z',
   star: 'M12 2l3 6.3 6.9.9-5 4.8 1.3 6.9-6.2-3.3-6.2 3.3 1.3-6.9-5-4.8 6.9-.9Z',
   heart: 'M12 21.35 10.55 20.03C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35Z',
@@ -257,6 +261,7 @@ const I = {
   dot: 'M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z',
   devphone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm0 2v14h10V4Zm3.5 15h3v1.5h-3Z',
   tv: 'M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm0 14H3V5h18ZM10 7.5v7l5.5-3.5Z',
+  bt: 'M17.7 7.7 12 2h-1v7.6L6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l4.6-4.6V22h1l5.7-5.7-4.3-4.3ZM13 5.8l1.9 1.9L13 9.6Zm1.9 10.5L13 18.2v-3.8Z', // Bluetooth (saída de áudio da chamada, saidaaudio.js)
   live: { parts: ['M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z', 'M7.05 7.05 5.64 5.64a9 9 0 0 0 0 12.72l1.41-1.41a7 7 0 0 1 0-9.9ZM16.95 7.05l1.41-1.41a9 9 0 0 1 0 12.72l-1.41-1.41a7 7 0 0 0 0-9.9Z'] },
 };
 // emoji escolhido para um som do soundboard; sem escolha (ou o 🔊 que era colocado sozinho antes) mostra o ícone de alto-falante
@@ -332,19 +337,24 @@ export function imgSrcset(url, w, hgt) {
 // é redesenhada a toda hora e a capa piscaria).
 const bgShown = new Map(); let bgIO = null;
 const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, encodeURIComponent)}")`;
-export function lazyBg(el, url, size = 480) {
-  if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); return el; }
-  if (typeof IntersectionObserver !== 'function') { el.style.backgroundImage = cssUrl(imgUrl(url, size)); return el; }
+// onSrc(src): avisa a URL que foi para o fundo (banneranim.js prepara o quadro parado do GIF com ela)
+export function lazyBg(el, url, size = 480, onSrc = null) {
+  // a chave pela imagem: a lateral é redesenhada com morph(), que reaproveitava a capa do servidor anterior (mesma tag, mesma
+  // posição) e só copiava os atributos — o elemento novo, o observado, nunca entrava na página e a capa ficava só no fundo
+  // azul ao trocar para um servidor ainda não visto (com F5 aparecia). Com a chave, outra imagem = outro elemento
+  if (!el.getAttribute('data-key')) el.setAttribute('data-key', 'bg:' + url);
+  if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); onSrc?.(bgShown.get(url)); return el; }
+  if (typeof IntersectionObserver !== 'function') { const s = imgUrl(url, size); el.style.backgroundImage = cssUrl(s); onSrc?.(s); return el; }
   bgIO ||= new IntersectionObserver((es) => {
     for (const e of es) {
       const t = e.target; if (!t.isConnected) { bgIO.unobserve(t); continue; }
       if (!e.isIntersecting) continue;
       bgIO.unobserve(t);
       const max = +t.dataset.bgs || 480, src = imgUrl(t.dataset.bg, Math.min(max, Math.ceil(e.boundingClientRect.width) || max));
-      bgShown.set(t.dataset.bg, src); t.style.backgroundImage = cssUrl(src);
+      bgShown.set(t.dataset.bg, src); t.style.backgroundImage = cssUrl(src); t.__bgSrc?.(src);
     }
   }, { rootMargin: '100px' });
-  el.dataset.bg = url; el.dataset.bgs = size; bgIO.observe(el); return el;
+  el.dataset.bg = url; el.dataset.bgs = size; if (onSrc) el.__bgSrc = onSrc; bgIO.observe(el); return el;
 }
 // foto no tamanho de verdade (com o zoom do enquadramento); sem foto, a inicial do nome
 // nome do status no passar do mouse (a forma da bolinha já diferencia sem depender da cor)
@@ -508,6 +518,11 @@ export const stripClipLinks = (s) => String(s || '').replace(CLIP_G, '').replace
 export const clipLink = (id) => `${publicOrigin()}/#/clip/${id}`;
 // link direto do vídeo com o nome atual do clipe no fim (o servidor acha o arquivo pela primeira parte; o nome é o do download)
 export const clipVideoLink = (c) => publicOrigin() + c.url.replace(/\/[^/]*$/, '/') + encodeURIComponent(String(c.title || 'clipe').replace(/[\\/:*?"<>|#%]+/g, '_').slice(0, 80) + (c.url.includes('.mp4') ? '.mp4' : '.webm'));
+export const clipFileName = (c) => String(c.title || 'clipe').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + (c.url.includes('.mp4') ? '.mp4' : '.webm');
+// baixar um arquivo do servidor do mesmo jeito da Galeria e dos Clipes: link com download (o servidor manda como anexo com
+// ?download=1), posto na página e clicado. No app de PC o Electron salva; no app Android o clique num link com download
+// abre no navegador do celular (public/pwa.js), que baixa
+export function downloadUrl(href, name) { const a = h('a', { href, download: name || '' }); document.body.append(a); a.click(); a.remove(); }
 export const inviteText = (s) => String(s || '').replace(INVITE_G, '📨 Convite de servidor').replace(CALL_G, '📞 Convite para a chamada').replace(JOIN_G, '🚪 Pedido para entrar no servidor');
 export const isImageUrl = (u) => /^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif)(\?\S*)?$/i.test(u);
 // mensagem só de emojis (até 27) mostra grande. Sem expressão com repetição dentro de repetição: a anterior,
@@ -560,7 +575,8 @@ export function fitVideoModal(md, stage, v) {
   addEventListener('resize', fit); whenGone(md, () => removeEventListener('resize', fit));
   fit(); return fit;
 }
-export function fsVideo(attrs = {}, cls = '') {
+// opts.dl = { href, name }: botão "Baixar" na barra do vídeo (vídeos e clipes do chat)
+export function fsVideo(attrs = {}, cls = '', opts = {}) {
   const v = h('video', { playsInline: true, disablePictureInPicture: true, preload: 'metadata', ...attrs }); // só a duração e o 1º quadro até dar play
   v.setAttribute('controlslist', 'nofullscreen noremoteplayback');
   v.volume = vPref.get('vol', 1); v.muted = !!attrs.muted || vPref.get('muted', false);
@@ -594,7 +610,8 @@ export function fsVideo(attrs = {}, cls = '') {
   const volume = h('div.vc-vol', mute, volSlot);
   const speed = h('button.vc-btn.vc-speed', { type: 'button', title: 'Velocidade', onclick: (e) => { e.stopPropagation(); const i = SPEEDS.indexOf(v.playbackRate); v.playbackRate = SPEEDS[(i + 1) % SPEEDS.length]; } }, '1×');
   const fs = btn('.fsvbtn', 'Tela cheia (F)', toggleFs, 'expand');
-  const bar = h('div.vc-bar', { onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, track, h('div.vc-row', play, time, h('div.vc-sp'), speed, volume, fs));
+  const dl = opts.dl && btn('.vc-dl', 'Baixar', () => downloadUrl(opts.dl.href, opts.dl.name), 'dl');
+  const bar = h('div.vc-bar', { onclick: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, track, h('div.vc-row', play, time, h('div.vc-sp'), speed, volume, dl, fs));
   const flash = h('div.vc-flash'), big = h('div.vc-big', icon('play', 34));
   box.append(flash, big, bar);
 
@@ -734,4 +751,13 @@ export function skeleton(kind = 'rows', n = 6) {
 export const screenSkeleton = (title) => h('div.sk-screen', h('div#topbar', h('span', title)), h('div.sk-screen-body', skeleton('cards', 6)));
 
 // espera a pessoa parar de digitar (filtros de listas grandes): roda fn só depois de ms sem novas chamadas
+// rola SÓ a caixa até o elemento ('center', 'start' ou 'nearest'). O scrollIntoView rola também todos os pais que podem rolar,
+// inclusive os de overflow escondido (#content, #app, a página): com algo sobrando abaixo do chat, o app inteiro subia
+export function scrollInBox(box, el, block = 'center') {
+  if (!box || !el) return;
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect(), top = r.top - b.top, view = box.clientHeight;
+  const d = block === 'start' ? top : block === 'center' ? top - (view - r.height) / 2
+    : top < 0 ? top : r.bottom - b.top > view ? Math.min(top, r.bottom - b.top - view) : 0;
+  if (d) box.scrollTop += d;
+}
 export function debounce(fn, ms = 150) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

@@ -39,7 +39,7 @@ try {
   for (const t of ['primeira', 'segunda (agrupada)']) { await call(ana.tok, 'POST', `/channels/${ch.t}/messages`, { content: t }); await sleep(40); }
   // 3) segurar canal e categoria (na lista; o servidor abre com a conversa por cima: o voltar mostra a lista)
   if (!(await p.evaluate(() => document.getElementById('app').classList.contains('nav-open')))) { await p.evaluate(() => history.back()); await sleep(900); }
-  const c3 = await center(p, '#side .ch:not(.dmrow)');
+  const c3 = await center(p, '#side .ch:not(.dmrow):not(.onb-row)');
   ok(!!c3, '3) lista de canais à vista', c3);
   if (c3) {
     const before = await p.evaluate(() => location.hash);

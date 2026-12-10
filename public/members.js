@@ -7,6 +7,8 @@ import { activityOf, playingLine, gameIcon, titleEl, guildGamesPanel } from './a
 import { guildGames } from './rail.js';
 import { $, deferRender } from './gateway.js';
 import { profile, userMenu } from './usermenu.js';
+import { appBadge } from './apply.js';
+// o pódio da turma mudou (chegou ou alguém saiu dele): as insígnias da lista acompanham
 // ---------- lista de membros ----------
 // lista de membros: seu cartão fixo no topo (cargo + posição na hierarquia), busca, grupos recolhíveis (salvos por servidor)
 const memCol = JSON.parse(localStorage.getItem('lc_memcol') || '{}'); // { gid: { grupo: true (recolhido) | false (aberto) } }
@@ -93,6 +95,8 @@ export function renderMembers() {
   }
   const top = box.querySelector('.mem-top') || h('div.mem-top');
   if (top.firstChild?.lastChild !== box._q) top.replaceChildren(h('label.mem-search', icon('search', 14), box._q));
+  // pedidos para entrar esperando resposta (dono, Gerenciar servidor e Expulsar): o aviso abre a revisão (public/apply.js)
+  { const ab = appBadge(g, () => renderMembers()), old = top.querySelector(':scope > .mem-apps'); if (ab && old) old.replaceWith(ab); else if (ab) top.firstChild.after(ab); else old?.remove(); }
   // "Jogam aqui": jogos que a galera do servidor mais joga, logo abaixo da busca (fora da lista virtual)
   const gg = !q && guildGamesPanel(guildGames(g, () => renderMembers()), () => renderMembers());
   const oldGg = top.querySelector(':scope > .ggp');

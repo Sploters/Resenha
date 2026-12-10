@@ -1,5 +1,5 @@
 // Ajustes de layout pedidos nas críticas (servidor real + navegador):
-// - Buscar em tudo é um painel próprio: fica aberto ao trocar de servidor e de canal, com a lista de canais à vista
+// - Busca no topo da coluna das conversas: abrir um resultado de servidor mostra o canal e a busca continua na coluna
 // - Canais favoritos: canais de servidores diferentes juntos, em grupos seus, com a estrela na barra dos servidores
 // - Lista oculta + microfone desligado: ícone de microfone riscado no avatar (clicável), não uma bolinha
 // - Modo leve → Consumo: pico de processador/memória desde que o app abriu (app desktop simulado)
@@ -13,7 +13,7 @@ const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Applic
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 let browser;
@@ -39,22 +39,18 @@ try {
   await P.goto(BASE); await P.waitForSelector('#rail .rail-wrap');
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g1.id, c1.id); await sleep(500);
 
-  // ---- busca em painel próprio ----
-  await P.evaluate(() => document.querySelector('#rail [data-fly="gs"]').click()); await sleep(300);
-  await P.type('#gs-q', 'Thalia'); await sleep(1200);
-  const s1 = await P.evaluate(() => ({ gs: !document.querySelector('#gsearch').classList.contains('hidden'), groups: document.querySelectorAll('#gsearch .gs-group').length, side: [...document.querySelectorAll('#side-list .ch .name')].map(x => x.textContent) }));
-  ok(s1.gs && s1.groups === 2 && s1.side.includes('resumos'), 'busca aberta e a lista de canais continua à vista ao lado', s1);
-  await P.evaluate((gid) => [...document.querySelectorAll('#rail .rail-wrap')].find(w => w.dataset.tip === 'Artes').querySelector('.rail-item').click(), g2.id); await sleep(600);
-  const s2 = await P.evaluate(() => ({ gs: !document.querySelector('#gsearch').classList.contains('hidden'), q: document.querySelector('#gs-q')?.value, groups: document.querySelectorAll('#gsearch .gs-group').length, side: [...document.querySelectorAll('#side-list .ch .name')].map(x => x.textContent) }));
-  ok(s2.gs && s2.q === 'Thalia' && s2.groups === 2 && s2.side.includes('personagens'), 'trocar de servidor não fecha a busca nem perde o resultado', s2);
-  // abre um resultado: vai para a mensagem e a busca continua aberta (comparar)
-  await P.evaluate(() => [...document.querySelectorAll('#gsearch .gs-group')].find(b => b.textContent.includes('Campanha')).click()); await sleep(900);
-  await P.evaluate(() => document.querySelector('#gsearch .gs-msg').click()); await sleep(1200);
-  const s3 = await P.evaluate((cid) => ({ gs: !document.querySelector('#gsearch').classList.contains('hidden'), view: window.__lc.S.view.cid === cid }), c1.id);
-  ok(s3.gs && s3.view, 'abrir um resultado leva ao canal e a busca segue aberta', s3);
+  // ---- busca no topo da coluna das conversas (Ctrl+Shift+F) ----
+  await P.keyboard.down('Control'); await P.keyboard.down('Shift'); await P.keyboard.press('F'); await P.keyboard.up('Shift'); await P.keyboard.up('Control'); await sleep(600);
+  await P.keyboard.type('Thalia'); await sleep(1300);
+  const s1 = await P.evaluate(() => ({ home: window.__lc.S.view.gid === '@me', msgs: [...document.querySelectorAll('#side-list .gs-msg .gs-mh small')].map(x => x.textContent.split(' · ').slice(0, 2).join(' · ')) }));
+  ok(s1.home && s1.msgs.length === 2 && s1.msgs.some(w => /Campanha/.test(w)) && s1.msgs.some(w => /Artes/.test(w)), 'Ctrl+Shift+F: busca na coluna acha as mensagens dos dois servidores', s1);
+  // abre um resultado: vai para a mensagem e a busca continua na coluna (comparar)
+  await P.evaluate(() => [...document.querySelectorAll('#side-list .gs-msg')].find(b => b.textContent.includes('Campanha')).click()); await sleep(1200);
+  const s3 = await P.evaluate((cid) => ({ gs: !!document.querySelector('#side-list.gs-on'), q: document.querySelector('#dm-q')?.value, view: window.__lc.S.view.cid === cid }), c1.id);
+  ok(s3.gs && s3.q === 'Thalia' && s3.view, 'abrir um resultado leva ao canal e a busca segue na coluna', s3);
   await P.screenshot({ path: '.testshots/search-side.png' });
-  await P.evaluate(() => document.querySelector('#gsearch .gs-head .sh-btn').click()); await sleep(200);
-  ok(await P.evaluate(() => document.querySelector('#gsearch').classList.contains('hidden')), 'o X fecha o painel de busca');
+  await P.evaluate(() => document.querySelector('#side-head .gs-x').click()); await sleep(300);
+  ok(await P.evaluate(() => !document.querySelector('#side-list.gs-on') && !!document.querySelector('#side-list.srv-list')), 'o X limpa a busca e a coluna volta para os canais do servidor');
 
   // ---- favoritos ----
   const fav = async (gid, cid) => { await P.evaluate((gid, cid) => window.__lc.go(gid, cid), gid, cid); await sleep(400);

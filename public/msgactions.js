@@ -3,7 +3,7 @@ import { pearlMenuItem } from './nights.js';
 import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
 import { favMenuItems } from './mediafavs.js';
 import { lazy } from './lazy.js';
-import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin } from './util.js';
+import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin, scrollInBox } from './util.js';
 import { S, api, tryApi, user, channelById, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
@@ -56,6 +56,19 @@ function forwardModal(m) {
       if (ok) toast(ok === 1 ? 'Mensagem encaminhada' : `Encaminhada para ${ok} lugares`);
     } }]);
 }
+// destaque na Boas-vindas (moderação, server/highlights.js): 24 h, 3 dias ou 7 dias; S.hl guarda os destacados por servidor
+const HL = [[24, '24 horas'], [72, '3 dias'], [168, '7 dias']];
+function highlightItem(m, gid) {
+  // quem está em destaque chega pela Boas-vindas ou pelo aviso do servidor; sem isso ainda, busca agora. O submenu é montado
+  // ao abrir (getter), então a resposta já vale nele
+  if (!S.hl?.has(gid)) api('GET', `/guilds/${gid}/highlights`).then(r => (S.hl ||= new Map()).set(gid, new Set((r.featured || []).map(x => x.id))), () => { });
+  const put = (hours, label) => tryApi('PUT', `/channels/${m.channel_id}/messages/${m.id}/highlight`, { hours }).then(r => { if (r) toast(`Mensagem em destaque na Boas-vindas por ${label}`); });
+  return { label: 'Destaque na Boas-vindas', get sub() {
+    const on = !!S.hl?.get(gid)?.has(m.id);
+    return [...HL.map(([hours, label]) => ({ label: (on ? 'Mudar para ' : 'Por ') + label, fn: () => put(hours, label) })),
+      on && '-', on && { label: 'Tirar o destaque', danger: true, fn: () => tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}/highlight`).then(r => { if (r) toast('Destaque tirado'); }) }].filter(Boolean);
+  } };
+}
 export function msgMenu(e, m) {
   const ch = channelById(m.channel_id), gid = ch.guild_id, mine = m.author_id === S.me.id, mod = gid && can(gid, PERM.MANAGE_MESSAGES) || (!gid && false);
   // em grupos, com divisória entre eles (radar V22: eram 18 itens soltos): reagir | responder | copiar | guardar para
@@ -78,6 +91,7 @@ export function msgMenu(e, m) {
       isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) }],
     [m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
       (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
+      mod && m.type !== 1 && highlightItem(m, gid),
       ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
       m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => importerMod.call('undoImportModal', ch) }],
     // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)
@@ -139,7 +153,7 @@ export function quickReply(ch, dir) {
   if (n >= list.length) { S.replyTo = null; renderReplyBar(); return; }
   const m = list[Math.max(0, n)]; setReply(m);
   const el = document.querySelector(`#msgs [data-mid="${m.id}"]`);
-  if (el) { el.classList.add('qr-target'); el.scrollIntoView({ block: 'nearest' }); }
+  if (el) { el.classList.add('qr-target'); scrollInBox($('#msgs'), el, 'nearest'); } // só a lista rola (util.js scrollInBox)
 }
 // duplo clique numa mensagem: a sua abre a edição, a dos outros vira resposta (links, mídia, botões e reações ficam de fora)
 export function msgDblClick(e, m) {
@@ -154,11 +168,17 @@ export async function jumpTo(mid) {
   let el = document.querySelector(`[data-mid="${mid}"]`);
   if (!el) {
     const cid = S.view.cid; // a resposta pode chegar depois de trocar de canal: não guarda as mensagens no canal errado
+    const newest = detached.has(cid) ? null : S.messages.get(cid)?.at(-1)?.id; // a lista antes do pulo ia até o presente
     const list = await tryApi('GET', `/channels/${cid}/messages?around=${mid}`); if (!list || S.view.cid !== cid) return;
     list.forEach(m => mergeUser(m.author));
-    S.messages.set(cid, list); S.loaded.set(cid, false); renderMessages(false); el = document.querySelector(`[data-mid="${mid}"]`);
+    // o trecho em volta não chega até a mais nova: fica "vendo mensagens antigas" (as novas vêm ao rolar até o fim ou pelo
+    // botão). Antes a lista parava ali e as que chegavam ao vivo entravam coladas, com um buraco no meio.
+    const gap = newest && !list.some(m => m.id === newest);
+    S.messages.set(cid, list); S.loaded.set(cid, false); if (gap) detached.add(cid); renderMessages(false); el = document.querySelector(`[data-mid="${mid}"]`);
+    if (gap) detachedBar(cid, 'Você está vendo mensagens antigas');
   }
-  if (el) { $('#msgs').stick = false; el.scrollIntoView({ block: 'center' }); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000); }
+  // só a lista rola (util.js scrollInBox): o scrollIntoView rolava também os pais e subia o app inteiro
+  if (el) { $('#msgs').stick = false; scrollInBox($('#msgs'), el, 'center'); el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2000); }
 }
 export async function jumpToTop() {
   const cid = S.view.cid; if (!cid) return;
@@ -170,9 +190,17 @@ export async function jumpToTop() {
     detached.add(cid); detachedBar(cid, 'Você está vendo o início do canal');
   }
 }
+// "Ir para o presente": com as mais novas descartadas (detached) recarrega o fim; com tudo carregado (só rolou para cima,
+// chat.js farBar) desce até o fim
 export function detachedBar(cid, text) {
   if ($('#detached-bar')) return;
-  $('#chat')?.append(h('div#detached-bar', h('span', text), h('button.btn', { onclick: () => { $('#detached-bar')?.remove(); loadChannel(cid); } }, 'Ir para o presente')));
+  const toPresent = () => {
+    $('#detached-bar')?.remove(); $('#resume-bar')?.remove(); // chegou ao fim: passou pelas novas
+    if (detached.has(cid) || S.view.cid !== cid) return loadChannel(cid);
+    const box = $('#msgs'); if (box) { box.stick = true; box.scrollTop = box.scrollHeight; }
+  };
+  $('#chat')?.append(h('div#detached-bar', h('span', text), h('button.btn', { onclick: toPresent }, 'Ir para o presente')));
+  $('#totop-btn')?.classList.add('hidden'); // com a barra na tela, o botão "primeira mensagem" sai (composer.js), já nesta rolagem
 }
 export function mentionAvatar(u) {
   return u.avatar ? h('img.mav', { src: imgUrl(u.avatar, 20, true), alt: '', loading: 'lazy' }) : h('span.mav.mini', { style: { background: u.color || '#5865f2' } }, (u.display_name || u.username || '?')[0].toUpperCase());

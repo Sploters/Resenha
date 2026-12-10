@@ -2,8 +2,9 @@
 import { liveIn, boraCard } from './bora.js';
 import { onbRow } from './onboarding.js';
 import { fxBadge } from './fxui.js';
-import { h, morph, icon, avatar, clock, sameDay, debounce, whenGone, lazyBg } from './util.js';
-import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast } from './state.js';
+import { h, morph, icon, avatar, clock, sameDay, whenGone } from './util.js';
+import { serverBanner } from './banneranim.js';
+import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast, canViewGuild } from './state.js';
 import { playSound } from './sounds.js';
 import { previewHooks, hidePreview } from './chpreview.js';
 import { chName } from './chnames.js';
@@ -27,6 +28,7 @@ import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './us
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
 import { isPhone } from './phone.js';
+import { gsActive, gsHolding, searchField, searchResults, gsKeys } from './gsearch.js';
 // ---------- barra lateral ----------
 export const chIcon = (c, sz = 20) => icon(CH_KINDS[c.type]?.[0] || 'hash', sz);
 // menu de ações do servidor aberto pelo nome (div.gd): seta para cima e aria-expanded enquanto ele está na tela
@@ -39,25 +41,21 @@ export function renderSide() {
   let head, list;
   { const gg = S.view.gid !== '@me' && guild(S.view.gid); $('#app')?.style.setProperty('--srv', (gg && gg.accent) || 'transparent'); }
   if (S.favMode && favList().length) ({ head, list } = favSide());
-  else if (S.view.gid === '@me' || !guild(S.view.gid)) {
-    // Mensagens e Amigos juntos: Amigos no topo da lista (abre a página de amigos no meio) e as conversas embaixo,
-    // com buscar e ordenar; fixadas no topo
+  else if (S.view.gid === '@me' || !guild(S.view.gid) || gsHolding()) {
+    // tela Resenha: as conversas (fixadas no topo) e, no topo da coluna, a busca de pessoas, conversas e mensagens com o botão
+    // de ordenar. Com texto no campo, a coluna mostra os filtros e os resultados (gsearch.js); aberto um resultado de
+    // servidor, a coluna continua com a busca (gsHolding)
     const SORT_L = { recent: 'Mais recentes', unread: 'Não lidas', name: 'Nome (A–Z)' };
-    // cabeçalho: busca por nome no lugar do título e o botão de ordenar à direita
-    const findInput = h('input#dm-q', { type: 'search', placeholder: 'Buscar conversa', 'aria-label': 'Buscar conversa por nome', value: dmFind.q,
-      oninput: debounce((e) => { dmFind.q = e.target.value; renderSide(); setTimeout(() => { const i = $('#dm-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 120),
-      onkeydown: (e) => { if (e.key === 'Escape' && dmFind.q) { dmFind.q = ''; renderSide(); setTimeout(() => $('#dm-q')?.focus()); } } });
     const sortL = SORT_L[S.prefs.dmSort || 'recent'];
-    head = h('div#side-head.sh-plain.dm-head', h('label.dm-q', icon('search', 14), findInput),
+    head = h('div#side-head.sh-plain.dm-head', searchField(),
       h('button.dm-sort', { type: 'button', 'aria-label': 'Ordenar conversas: ' + sortL, 'data-tn': 'Ordenar conversas', 'data-td': `Agora: ${sortL}. Clique para trocar (recentes, não lidas ou por nome)`, onclick: (e) => dmSortMenu(e) }, icon('sort', 18)));
-    const q = dmFind.q.trim().toLowerCase();
-    const all = sortedDMs().filter(d => !q || (shownName(dmPeer(d).id) + ' ' + user(dmPeer(d).id).display_name + ' ' + user(dmPeer(d).id).username).toLowerCase().includes(q));
+    const all = gsActive() ? [] : sortedDMs();
     const pins = pinnedDMs(), pinned = pins.map(id => all.find(d => dmPeer(d)?.id === id)).filter(Boolean), rest = all.filter(d => !pinned.includes(d));
-    list = h('div#side-list.dmlist',
+    list = gsActive() ? h('div#side-list.dmlist.gs-on', { onkeydown: gsKeys }, ...searchResults()) : h('div#side-list.dmlist',
       pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Fixadas'), ...pinned.map(d => dmRow(d, true)),
       rest.length > 0 && pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Conversas'), ...dmRest(rest),
       // sem amigos, "Nova mensagem" não tinha para quem mandar e repetia o "adicione um amigo" do meio da tela
-      !all.length && h('div.dm-empty', q ? 'Nenhuma conversa com esse nome' : [...S.rels.values()].some(r => r.type === 1)
+      !all.length && h('div.dm-empty', [...S.rels.values()].some(r => r.type === 1)
         ? [h('p', 'Nenhuma conversa ainda'), h('button.btn', { onclick: () => newMessageModal() }, 'Nova mensagem')]
         : h('p.dm-empty-hint', 'Suas conversas com os amigos aparecem aqui.')));
   } else {
@@ -78,7 +76,7 @@ export function renderSide() {
       canInvite(g) && h('button.srv-cbtn', { type: 'button', title: 'Convidar pessoas', 'aria-label': 'Convidar pessoas para o servidor', onclick: () => inviteModal(g) }, icon('invite', 16)),
       h('button.srv-cbtn', { type: 'button', title: 'Ações do servidor', 'aria-label': 'Ações do servidor', onclick: (e) => menuAt(e.currentTarget) }, icon('more', 16)));
     head = h('div#side-head.srv-head' + (g.banner ? '.has-banner' : '.has-cover'), { style: !g.banner && g.accent ? { borderTop: `3px solid ${g.accent}` } : null },
-      g.banner ? lazyBg(h('div.srv-banner', cbtns), g.banner, 480) // só baixa quando a lateral aparece (util.js lazyBg)
+      g.banner ? serverBanner(g, cbtns) // só baixa quando a lateral aparece (util.js lazyBg); GIF anima 5 s e no mouse (banneranim.js)
         : h('div.srv-banner.srv-cover', { style: coverOf(g) }, cbtns),
       // como no Discord: o nome ocupa a linha (cortado com "…") e a seta fica na ponta; com o menu aberto ela vira para cima
       h('div.srv-name', h('div.gd' + (gdMenu.gid === g.id ? '.open' : ''), { role: 'button', tabindex: 0, 'aria-haspopup': 'menu', 'aria-expanded': String(gdMenu.gid === g.id), 'aria-label': g.name + ', ações do servidor', title: 'Ações do servidor',
@@ -90,7 +88,8 @@ export function renderSide() {
     // salas escondidas (sem permissão de entrar) ficam de fora; categoria que só tinha essas some junto
     const byParent = new Map(), hiddenIn = new Set();
     for (const c of g.channels) if (c.type !== 4) { const k = c.parent_id || null; if (!chVisible(c)) { hiddenIn.add(k); continue; } (byParent.get(k) || byParent.set(k, []).get(k)).push(c); }
-    const cats = g.channels.filter(c => c.type === 4 && (byParent.has(c.id) || !hiddenIn.has(c.id)));
+    const sees = canViewGuild(g); // servidor privado sem cargo: nenhuma categoria, só o aviso (state.js canViewGuild)
+    const cats = sees ? g.channels.filter(c => c.type === 4 && (byParent.has(c.id) || !hiddenIn.has(c.id))) : [];
     // estava olhando uma sala que acabou de sumir (saiu da chamada para onde foi movido): volta para o servidor
     if (S.view.gid === g.id && !chVisible(channelById(S.view.cid))) setTimeout(() => { if (S.view.gid === g.id && !chVisible(channelById(S.view.cid))) go(g.id); });
     const kids = (pid) => byParent.get(pid) || [];
@@ -126,7 +125,7 @@ export function renderSide() {
     ensureLfgPosts(); const ads = openPosts(g.id);
     const adsBox = ads.length > 0 && h('div.side-lfg', h('div.side-lfg-cap', icon('users', 14), h('span', ads.length === 1 ? 'Procurando grupo' : `${ads.length} grupos procurando gente`),
       ads.length > 2 && h('button.side-lfg-all', { type: 'button', onclick: () => { setLfgGuild(g.id); go('@me', 'lfg'); } }, 'Ver todos')), ads.slice(0, 2).map(lfgMini));
-    list = h('div#side-list.srv-list', boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), adsBox, tools, onbRow(g), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
+    list = h('div#side-list.srv-list', sees && boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), sees && adsBox, sees && tools, onbRow(g), !sees && h('div.side-noview', icon('lock', 16), h('span', 'Servidor privado: os canais aparecem quando a moderação te der um cargo.')), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
   }
   // painel do usuário: aberto (nome, status, microfone, fone, engrenagem) ou recolhido na barra dos servidores
   // a barra do perfil fica sempre aberta com a lista visível; o painel de voz ocupa só a largura da lista de canais
@@ -168,18 +167,21 @@ function coverOf(g) {
   return { '--cv1': p[0], '--cv2': p[1], '--cv3': p[2] };
 }
 // botão principal do topo do servidor (Resenha 2.0): com gente em call, "Bora? Entrar na call" com o tempo da call (a sala
-// mais cheia que dá para ver); você já nela: "Você está na call" (abre a sala); ninguém em call: "Convidar amigos"
+// mais cheia que dá para ver); você já nela: "Você está na call" (abre a sala); ninguém em call: "Convidar amigos".
+// Com call, o "Convidar" continua à vista ao lado (auditoria de UX, item 9: o convite não pode sumir justo quando há gente)
 function srvCta(g) {
   let best = null, bv = [];
   for (const c of g.channels) if (c.type === 2 && chVisible(c)) { const vs = roomVoice(c.id); if (vs.length > bv.length) { best = c; bv = vs; } }
   if (best) {
     const mine = voice?.active && voice.channelId === best.id, canJoin = chCan(best, CH.CONNECT);
-    return h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
+    const call = h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
       icon('headset', 16), h('span.srv-cta-l', mine ? 'Você está na call' : canJoin ? [h('span.cta-bora', 'Bora? '), 'Entrar na call'] : 'Ver a call'), callTimer(bv));
+    if (!canInvite(g)) return call;
+    return h('div.srv-ctas', call, h('button.srv-cta.inv.srv-cta-mini', { type: 'button', title: 'Convidar amigos para o servidor', 'aria-label': 'Convidar amigos', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar')));
   }
   return canInvite(g) && h('button.srv-cta.inv', { type: 'button', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar amigos'));
 }
-const sideScroll = new Map(), sideKey = () => (S.favMode ? 'fav' : guild(S.view.gid) ? S.view.gid : '@msgs');
+const sideScroll = new Map(), sideKey = () => (S.favMode ? 'fav' : guild(S.view.gid) && !gsHolding() ? S.view.gid : gsActive() ? '@busca' : '@msgs');
 // clique direito num espaço vazio da lista de canais do servidor: Criar canal, Criar categoria e Convidar pessoas (como no
 // Discord). Um ouvinte só no documento: a lista é redesenhada (morph) e perderia o dela. Canal, categoria, pessoa na sala
 // e botões têm o próprio menu (já chamaram preventDefault) e ficam de fora.
@@ -212,7 +214,6 @@ const uaObs = new ResizeObserver(() => {
 const lastActivity = (dm) => { const l = S.messages.get(dm.id), a = l?.length ? l[l.length - 1].id : null, b = dm.last_message?.id || null; return a && b ? (a > b ? a : b) : a || b || dm.id; };
 export const lastTime = (dm) => { const l = S.messages.get(dm.id); return Math.max(+(l?.length ? l[l.length - 1].created_at : 0) || 0, +(dm.last_message?.created_at || 0) || 0); };
 export const inMessages = () => S.view.kind === 'dm' || S.view.kind === 'home'; // tela com a lista de conversas ao lado
-const dmFind = { q: '' };
 function sortedDMs() {
   const all = [...S.dms.values()].filter(d => dmPeer(d));
   const by = S.prefs.dmSort || 'recent', recent = (a, b) => (lastTime(b) - lastTime(a)) || (lastActivity(b) > lastActivity(a) ? 1 : -1);
@@ -231,9 +232,8 @@ export const shortWhen = (t) => { if (!t) return ''; const d = new Date(+t), now
 // do fim montam mais DM_STEP. Antes abrir Mensagens montava as 500 linhas (com foto, nome e ícones) numa tarefa de ~100 ms
 // (scripts/perf-big.mjs). A conversa aberta sempre aparece, mesmo lá embaixo.
 const DM_PAGE = 60, DM_STEP = 200, DM_ROW_H = 50;
-const dmLim = { n: DM_PAGE, q: '' };
+const dmLim = { n: DM_PAGE };
 function dmRest(rest) {
-  if (dmLim.q !== dmFind.q) { dmLim.q = dmFind.q; dmLim.n = DM_PAGE; }
   if (rest.length <= dmLim.n) return rest.map(d => dmRow(d, false));
   const shown = rest.slice(0, dmLim.n), open = rest.slice(dmLim.n).find(d => d.id === S.view.cid);
   const pad = h('div.dm-lazy', { 'data-key': 'dm-lazy', style: { height: (rest.length - shown.length - (open ? 1 : 0)) * DM_ROW_H + 'px' } });

@@ -20,17 +20,17 @@ const PORT = 3247, BASE = `http://localhost:${PORT}`;
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-execFileSync('cargo', ['build', '--release', '--quiet'], { cwd: 'native/lc-stream', stdio: 'inherit' });
+execFileSync('cargo', ['build', '--release', '--quiet'], { windowsHide: true, cwd: 'native/lc-stream', stdio: 'inherit' });
 const BIN = 'native/lc-stream/target/release/lc-stream';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-clip-'));
-const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f]).toString());
-const countFrames = (f) => +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', f]).toString().trim();
-const decodeErrors = (f) => { try { return execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); } catch (e) { return String(e.stderr || e.message).trim() || 'falhou'; } };
+const probe = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', f], { windowsHide: true }).toString());
+const countFrames = (f) => +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', f], { windowsHide: true }).toString().trim();
+const decodeErrors = (f) => { try { return execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); } catch (e) { return String(e.stderr || e.message).trim() || 'falhou'; } };
 
 // ---------- parte 1: o programa sozinho ----------
 // programa como o app desktop abre: configuração em JSON na 1ª linha; eventos JSON por linha na saída
 function program(cfg) {
-  const p = spawn(BIN, ['--stdin'], { stdio: ['pipe', 'pipe', 'ignore'] }), waits = new Map(), events = [];
+  const p = spawn(BIN, ['--stdin'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }), waits = new Map(), events = [];
   p.stdin.on('error', () => { }); // fechou antes de ler: sem isso o EPIPE derruba o teste
   let buf = '';
   p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); let ev; try { ev = JSON.parse(l); } catch { continue; } events.push(ev); if (ev.t === 'clip') waits.get(ev.id)?.(ev); } });
@@ -69,7 +69,7 @@ await new Promise(r => sink.bind(0, '127.0.0.1', r));
 
     // áudio como o MediaRecorder grava (WebM/Opus, tempo 0 no começo) começando 2 s antes do vídeo do clipe
     const aw = path.join(TMP, 'a.webm');
-    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-c:a', 'libopus', '-b:a', '128k', '-f', 'webm', aw]);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-c:a', 'libopus', '-b:a', '128k', '-f', 'webm', aw], { windowsHide: true });
     const out = muxNativeClip(nv, { bytes: new Uint8Array(fs.readFileSync(aw)), anchor: nv.frames[0].at - 2000 });
     const of = path.join(TMP, 'clipe.webm'); fs.writeFileSync(of, out.bytes);
     const pr = probe(of), vs = pr.streams.find(s => s.codec_type === 'video'), as = pr.streams.find(s => s.codec_type === 'audio');
@@ -77,10 +77,10 @@ await new Promise(r => sink.bind(0, '127.0.0.1', r));
     ok(Math.abs(+pr.format.duration * 1000 - out.ms) < 150 && out.audio, 'duração = a do vídeo', { dur: +pr.format.duration, ms: out.ms });
     const err = decodeErrors(of);
     ok(!err, 'o ffmpeg decodifica o arquivo inteiro sem erro', err.slice(0, 300));
-    const n = +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', of]).toString().trim();
+    const n = +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', of], { windowsHide: true }).toString().trim();
     ok(n === nv.frames.length, 'todos os quadros entraram', { lidos: n, quadros: nv.frames.length });
     // o áudio começa junto com o vídeo (o que veio antes ficou de fora), não 2 s adiantado
-    const ap = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts_time', '-read_intervals', '%+#1', '-of', 'json', of]).toString()).packets[0];
+    const ap = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'packet=pts_time', '-read_intervals', '%+#1', '-of', 'json', of], { windowsHide: true }).toString()).packets[0];
     ok(+ap.pts_time < 0.05, 'áudio alinhado pela hora: começa no início do clipe', ap);
     const kt = keyframeTimes(out.bytes);
     ok(kt.length >= 2 && kt[0] === 0, 'cortes podem começar em cada quadro-chave (cluster novo em cada um)', kt);
@@ -111,7 +111,7 @@ sink.close();
 
 // ---------- parte 2: o app (navegador + app desktop simulado) ----------
 fs.rmSync('.testdata-nclip', { recursive: true, force: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-nclip', RTC_PORT: '41020', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41021-41025' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-nclip', RTC_PORT: '41020', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41021-41025' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
@@ -208,7 +208,7 @@ try {
   ok(as?.codec_name === 'opus' && saved.hasAudio, 'com o áudio da transmissão e da sala (Opus, gravado pelo Chromium)', { a: as?.codec_name, hasAudio: saved.hasAudio });
   const dur = +pr.format.duration;
   ok(dur >= 5 && dur <= 7.5, 'duração: os 5 s pedidos, voltando até o quadro-chave anterior', dur);
-  const nf = saved.b64 ? +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', cf]).toString().trim() : 0;
+  const nf = saved.b64 ? +execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', cf], { windowsHide: true }).toString().trim() : 0;
   ok(nf / dur > 100, 'na taxa da transmissão (~120 fps), não nos 60 do clipe recomprimido', Math.round(nf / dur));
   ok(saved.b64 && !decodeErrors(cf), 'o ffmpeg decodifica o clipe inteiro sem erro');
   // o navegador abre o clipe e o editor corta exato (WebCodecs decodifica o H.264 com o avcC do programa)

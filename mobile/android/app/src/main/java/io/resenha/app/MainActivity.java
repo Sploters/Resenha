@@ -9,12 +9,18 @@ import android.graphics.drawable.Icon;
 import android.util.Rational;
 import java.util.ArrayList;
 import java.util.List;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
@@ -40,9 +46,16 @@ public class MainActivity extends BridgeActivity {
     private static final String JS_MUDO = "(function(){try{window.__lc.voiceToggle('mute')}catch(e){}})()";
     private static final String JS_SAIR = "(function(){try{window.__lc.voice.leave()}catch(e){}})()";
     private final Handler loop = new Handler(Looper.getMainLooper());
-    private boolean visible = false, askedNotif = false;
+    private boolean visible = false, askedNotif = false, askedBattery = false;
     private boolean pipWanted = false, pipMuted = false, pipCall = false; // BG4: transmissão à vista, e os botões da janelinha
-    private int offCount = 0; // "fora da chamada" seguidos: o serviço só para depois de 2 (não pisca numa reentrada)
+    // "fora da chamada" seguidos: o serviço só para depois de 2 com o app à vista (não pisca numa reentrada) e de 12 (~1 min)
+    // fora da tela. Fora da tela o Android não deixa ligar o serviço de novo: desligar numa queda curta (troca de rede, a
+    // página entrando de novo na sala) cortava o microfone e a chamada morria até a pessoa abrir o app
+    private int offCount = 0;
+    private static final int OFF_VISIVEL = 2, OFF_ESCONDIDO = 12;
+    private boolean saindo = false; // tocou em Sair na notificação: desliga na próxima checagem, mesmo fora da tela
+    private boolean micTentado = false; // já tentou pôr o microfone no serviço nesta vez que o app apareceu (uma vez só)
+    private String ultimaFalha = null; // o mesmo aviso não repete na mesma chamada
     private long hiddenAt = 0;
     private int hiddenChecks = 0, hiddenInCall = 0, hiddenService = 0;
     private final Runnable tick = new Runnable() {
@@ -57,12 +70,13 @@ public class MainActivity extends BridgeActivity {
         if (wv == null) return;
         boolean sair = CallService.ACT_SAIR.equals(acao);
         wv.evaluateJavascript(sair ? JS_SAIR : JS_MUDO, null);
-        if (sair) offCount = 1; // a próxima checagem fora da chamada já desliga o serviço (sem esperar 2)
+        if (sair) saindo = true; // a próxima checagem fora da chamada já desliga o serviço (sem esperar)
         loop.postDelayed(this::probe, 400); // redesenha a notificação (mudo) ou desliga (saiu) logo
     });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SaidaAudioPlugin.class); // saída de áudio da chamada (#156): antes do super, que monta a ponte com a página
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // a página continua com prioridade alta mesmo fora da tela: sem isso o Android pode congelar ou matar o processo
@@ -77,6 +91,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         visible = true;
+        micTentado = false;
         if (hiddenAt > 0) {
             long s = (SystemClock.elapsedRealtime() - hiddenAt) / 1000;
             if (s >= 20 && hiddenChecks > 0) {
@@ -126,19 +141,32 @@ public class MainActivity extends BridgeActivity {
             setPip(watching && on, mudo);
             if (hiddenAt > 0) { hiddenChecks++; if (on) hiddenInCall++; if (CallService.running) hiddenService++; }
             offCount = on ? 0 : offCount + 1;
+            if (on) saindo = false;
+            SaidaAudioPlugin.chamada(on); // começa, confere ou devolve a saída de áudio escolhida (#156)
             // o serviço do microfone só liga com a permissão do microfone dada (senão o Android derruba o app)
             boolean mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            if (on && mic && canStart && !CallService.running) {
+            if (on && mic && canStart && (!CallService.running || (!CallService.micOk && !micTentado))) {
+                // liga; ou, se ligou só com o som (o Android recusou o microfone), tenta pôr o microfone agora que está à vista
+                if (CallService.running) micTentado = true;
                 askNotifications();
-                CallService.start(this, mudo, sala, cam && camOk()); // fora da tela o Android recusa: tenta de novo na próxima vez que o app aparecer
+                if (CallService.start(this, mudo, sala, cam && camOk())) askBattery(); // fora da tela o Android recusa: tenta de novo quando o app aparecer
             } else if (on && CallService.running) {
                 CallService.refresh(this, mudo, sala); // mudo ou sala mudou (tela, fone ou notificação): redesenha a notificação
                 // câmera: ligar o tipo só com o app à vista (o Android recusa fora); desligar vale a qualquer hora
                 if (cam && camOk() && canStart && !CallService.camera) CallService.setCamera(this, true);
                 else if (!cam && CallService.camera) CallService.setCamera(this, false);
-            } else if (offCount >= 2 && CallService.running) {
+            } else if (CallService.running && (saindo ? offCount >= 1 : offCount >= (visible ? OFF_VISIVEL : OFF_ESCONDIDO))) {
                 // vale também com a tela recriada (fonte maior, tema): o serviço é do processo, não desta tela
                 CallService.stop(this);
+                saindo = false;
+                ultimaFalha = null;
+            }
+            // deu errado ligar o serviço ou pôr o microfone: a pessoa fica sabendo (uma vez por motivo), com o app à vista
+            String f = CallService.falha;
+            if (f != null && visible) {
+                CallService.falha = null;
+                if (!f.equals(ultimaFalha)) Toast.makeText(this, "A chamada pode parar com a tela bloqueada: " + f + ".", Toast.LENGTH_LONG).show();
+                ultimaFalha = f;
             }
         });
     }
@@ -190,6 +218,31 @@ public class MainActivity extends BridgeActivity {
     private static String texto(String json) {
         if (json == null || json.length() < 2 || json.charAt(0) != '"') return "";
         try { return new org.json.JSONArray("[" + json + "]").optString(0, ""); } catch (Exception e) { return ""; }
+    }
+
+    // Economia de bateria (Samsung, Xiaomi e outros congelam o app mesmo com a notificação da chamada): na primeira chamada,
+    // uma vez só, explica e abre o pedido do Android para deixar o Resenha sem restrição. "Agora não" não pergunta de novo;
+    // dá para mudar depois nas configurações do Android (Apps › Resenha › Bateria)
+    private void askBattery() {
+        if (askedBattery) return;
+        askedBattery = true;
+        PowerManager pm = getSystemService(PowerManager.class);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        SharedPreferences sp = getSharedPreferences("resenha", MODE_PRIVATE);
+        if (sp.getBoolean("bateriaPerguntada", false)) return;
+        sp.edit().putBoolean("bateriaPerguntada", true).apply();
+        new AlertDialog.Builder(this)
+            .setTitle("Chamada com a tela bloqueada")
+            .setMessage("Para a chamada não cair quando você bloquear a tela ou abrir outro app, deixe o Resenha usar a bateria sem restrição. O Resenha só fica acordado enquanto você está numa sala de voz.")
+            .setNegativeButton("Agora não", null)
+            .setPositiveButton("Permitir", (d, w) -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
+                }
+            })
+            .show();
     }
 
     // Android 13+: sem esta permissão a chamada segue, mas a notificação não aparece

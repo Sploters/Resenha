@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync('.testshots', { recursive: true });
 let srv;
-const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', TZ: 'America/Sao_Paulo' }, stdio: 'ignore' }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(200); } } };
+const start = async () => { srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', TZ: 'America/Sao_Paulo' }, stdio: 'ignore' }); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); return; } catch { await sleep(200); } } };
 const stop = () => new Promise(r => { srv.once('exit', r); srv.kill(); });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id, n }; };
@@ -106,8 +106,9 @@ try {
   if (process.env.SHOTS) await me.screenshot({ path: '.testshots/activepanel-gamepop.png' });
   await me.evaluate(() => document.querySelector('.modal.gamemodal .gm-x').click()); await sleep(300);
   await me.evaluate(() => [...document.querySelectorAll('#active-now .wk-row')].find(r => /Stardew/.test(r.textContent)).click()); await sleep(700);
-  const gp2 = await me.evaluate(() => { const m = document.querySelector('.modal.gamemodal'); return m && { title: m.querySelector('h2')?.textContent, steam: !!m.querySelector('a.gm-steam'), ph: !!m.querySelector('.gm-ph') }; });
-  ok(gp2?.title === 'Stardew Valley' && !gp2.steam && gp2.ph, 'jogo fora da Steam: popup sem botão da loja, com o ícone', gp2);
+  const gp2 = await me.evaluate(() => { const m = document.querySelector('.modal.gamemodal'); return m && { title: m.querySelector('h2')?.textContent, steam: !!m.querySelector('a.gm-steam'), ph: !!m.querySelector('.gm-ph, .gm-cover') }; });
+  // no lugar do ícone: a capa em pé quando alguma é achada pelo nome (Steam, IGDB, Twitch; com rede, a da Steam), senão o ícone
+  ok(gp2?.title === 'Stardew Valley' && !gp2.steam && gp2.ph, 'jogo fora da Steam: popup sem botão da loja, com a capa ou o ícone', gp2);
   await me.evaluate(() => document.querySelector('.modal.gamemodal .gm-x').click()); await sleep(300);
   // o autor do clipe abre o perfil (não o player)
   await me.evaluate(() => document.querySelector('#active-now .wk-clip .wk-who').click()); await sleep(600);

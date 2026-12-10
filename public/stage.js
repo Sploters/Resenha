@@ -2,7 +2,8 @@
 import { fxBadge } from './fxui.js';
 import { speakOverlaySync } from './speakoverlay.js';
 import { h, icon, avatar, parsePos, imgUrl } from './util.js';
-import { S, user, channelById, nameOf, toast, menu, popout, closeFloating, desktop, savePrefs, CH, chCan, can, PERM } from './state.js';
+import { S, user, channelById, nameOf, toast, menu, popout, closeFloating, desktop, savePrefs, CH, chCan, can, PERM, guild, canInvite } from './state.js';
+import { callOnWhatsApp } from './whatsapp.js';
 import { playSound } from './sounds.js';
 import { openSoundboard } from './soundboard.js';
 import { volumeControl } from './quick.js';
@@ -34,6 +35,7 @@ import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
 import { muteIco, userMenu } from './usermenu.js';
 import { sheet } from './sheet.js';
+import { saidaAudio, saidaBotao } from './saidaaudio.js';
 import { backCloses } from './backclose.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
@@ -319,6 +321,14 @@ let speakStale = false;
 document.addEventListener('visibilitychange', () => { if (!document.hidden && speakStale && voice) { speakStale = false; renderVoiceUI(true); } });
 // Configurações → Clipes mudou algo que exige recomeçar a gravação (duração, placa de vídeo, ligar/desligar)
 document.addEventListener('voice-rerender', () => { if (voice?.active) renderVoiceUI(); });
+// regras obrigatórias ainda não aceitas: barra fixa embaixo da sala, com "Ler e aceitar as regras" (onboarding.js)
+function rulesBar(stage, gid) {
+  const host = stage.parentElement; if (!host) return;
+  const need = !!gid && S.rulesGate?.needsRules(gid), old = host.querySelector(':scope > .rules-vbar');
+  if (!need) return void old?.remove();
+  if (!old) host.append(h('div.rules-vbar', { role: 'status' }, icon('shield', 18), h('span', 'Aceite as regras do servidor para entrar na sala e participar.'),
+    h('button.btn.sm', { type: 'button', 'data-k': 'rules-open', onclick: () => S.rulesGate?.rulesModal(gid) }, 'Ler e aceitar as regras')));
+}
 export function renderVoiceUI(speakOnly) {
   if (!voice?.active || voice.screen) hideGameOffer();
   if (speakOnly) {
@@ -338,6 +348,7 @@ export function renderVoiceUI(speakOnly) {
   const stage = $('#stage'); if (!stage) return syncWatching(null);
   const ch = channelById(S.view.cid); if (!ch || ![1, 2].includes(ch.type)) return syncWatching(null);
   const dm = ch.type === 1, gid = ch.guild_id;
+  rulesBar(stage, gid);
   const members = roomVoice(ch.id);
   const inRoom = voice.channelId === ch.id;
   const tiles = [], live = new Set();
@@ -429,6 +440,7 @@ export function renderVoiceUI(speakOnly) {
     btn(voice.muted ? 'micoff' : 'mic', voice.muted ? 'Ativar microfone (clique direito: redução de ruído)' : 'Silenciar (clique direito: redução de ruído)', voice.muted, () => voiceToggle('mute'), '.mic.solo-narrow'),
     btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.solo-narrow'),
     ctxOpts(btn('video', 'Câmera (clique direito: escolher a câmera)', !!voice.cam, () => voiceAct(() => voice.toggleCam()), '.solo-narrow'), async () => camOptItems(await mediaDevs())),
+    inRoom && saidaAudio(renderVoiceUI) && saidaBotao(), // app Android: alto-falante, celular, fone com fio ou Bluetooth (saidaaudio.js, #156)
     !noShare && ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
     more(fxButton(24, true, '.solo-narrow')),
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
@@ -462,12 +474,25 @@ export function renderVoiceUI(speakOnly) {
   keepEditorFocus(() => stage.replaceChildren(...[
     !empty ? (focusTile ? (layout === 'cinema' ? [h('div.spot', focusTile)] : layout === 'sidebar' ? [h('div.splitwrap', h('div.spot', focusTile), h('div.strip', rest))] : [h('div.spot', focusTile), h('div.strip', rest)]) : layout === 'side' && tiles.length > 1 ? h('div.grid.sidebyside', tiles) : (() => { const gr = h('div.grid.fit', tiles); if (lastTw) gr.style.setProperty('--tw', lastTw); return gr; })()) : h('div.grid', h('div.empty', h('h2', dm ? 'Chamada' : chName(ch)), h('p', dm ? 'Ninguém está na chamada.' : 'Ninguém está nesta sala de voz ainda.'), !inRoom && bar)),
     voice.error && inRoom && h('div.verr', voice.error),
+    aloneCard(ch, inRoom, members),
     !(empty && !inRoom) && bar].flat().filter(Boolean)));
   if (partSheet) partSheet.fill(); // folha de participantes aberta: acompanha quem entra e sai
   watchStage(); observeTiles(); markNarrow();
   if (flipFrom?.size) flipTiles(stage, flipFrom);
   if (inRoom && wasJoin && animOn()) stage.querySelector(':scope > .bar')?.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }); // acabou de entrar: os controles sobem no lugar do Entrar
   watchVoiceChanged();
+}
+// sala de servidor só com você: um cartão no alto do palco chama a turma, pelo WhatsApp (link que já abre esta sala,
+// public/whatsapp.js) ou pelo convite do servidor (no celular, com o compartilhar do sistema). Auditoria de UX, item 9
+function aloneCard(ch, inRoom, members) {
+  if (!inRoom || ch.type !== 2 || !ch.guild_id) return null;
+  if (members.filter(v => !v.bot).length !== 1) return null;
+  const g = guild(ch.guild_id); if (!g || !canInvite(g)) return null;
+  return h('div.vc-alone', { role: 'status' },
+    h('span.vc-alone-t', icon('users', 18), 'Só você aqui. Chame a turma:'),
+    h('div.vc-alone-b',
+      h('button.btn.green.sm', { type: 'button', onclick: () => callOnWhatsApp(ch) }, icon('whatsapp', 16), 'Chamar no WhatsApp'),
+      h('button.btn.grey.sm', { type: 'button', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')));
 }
 function flipTiles(stage, from) {
   const now = [...stage.querySelectorAll('.tile[data-key]')];

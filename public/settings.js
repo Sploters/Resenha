@@ -1,7 +1,10 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, debounce, cleanLinks, publicOrigin } from './util.js';
 import { onboardingPage } from './onboarding.js';
+import { recoveryCard } from './recovery.js';
+import { INV_DEFAULT, invPickers, invDesc, invGone } from './invopts.js';
+import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
-import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
+import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion, CH_ALL, CH_LABELS, CH_VIEW } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
 import { profileCard } from './card.js';
 import { seg, toggle, row, section, factChips, slider, qualityPanel, captureKey, comboLabel, hotkey, KEY_DEFAULTS, desktopHotkeys, infoTip, choiceCards, vrow, toggleCards, NOISE_INFO, noisePrev } from './ui.js';
@@ -41,11 +44,18 @@ import { isPhone, touchOnly } from './phone.js';
 const SWATCHES = ['#4b8bff', '#5865f1', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#3ba55d', '#faa61a', '#9b59b6', '#1abc9c', '#e67e22', '#3498db', '#95a5a6', '#2c2f33', '#ffffff'];
 const save = () => savePrefs();
 
+// PNG, JPG, WebP, GIF ou AVIF pelos primeiros bytes (os mesmos que o servidor aceita como capa, server/eventart.js sniff)
+async function isImageBlob(f) {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer()), t = (i, n) => String.fromCharCode(...b.slice(i, i + n));
+  return (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || (t(0, 4) === 'RIFF' && t(8, 4) === 'WEBP') || t(0, 3) === 'GIF' || t(4, 7) === 'ftypavi';
+}
 async function uploadFile(accept = 'image/*', maxMB = 12) {
   return new Promise(res => {
     const i = h('input', { type: 'file', accept, onchange: async () => {
       const f = i.files[0]; if (!f) return res(null);
       if (f.size > maxMB * 1048576) { toast(`Arquivo muito grande (máx. ${maxMB} MB)`, true); return res(null); }
+      // pedido de imagem: confere os primeiros bytes (o seletor só filtra pelo nome; um texto com nome .png passava)
+      if (accept === 'image/*' && !await isImageBlob(f)) { toast('Escolha uma imagem (PNG, JPG, WebP, GIF ou AVIF)', true); return res(null); }
       try { res({ ...(await api('POST', `/upload?name=${encodeURIComponent(f.name)}`, f)), file: f }); } catch (e) { toast(e.message, true); res(null); }
     } });
     i.click();
@@ -121,9 +131,9 @@ const USER_GROUPS = [
   ['Aplicativo', [['notifications', 'Notificações', 'avisos menção silenciar servidor'], ['storage', 'Armazenamento', 'espaço cache memória limpar mídias apagar arquivos celular disco cheio'], ['keys', 'Atalhos', 'teclas push-to-talk mutar'], ['extras', 'Recursos extras', 'plugins imagem lente zoom galeria prévia canal nomes volume amplificar links rastreio utm duplo clique responder editar celular plataforma amizade desfeita'], ['advanced', 'Avançado', 'desenvolvedor exportar importar redefinir']]],
   ['Ajuda', [['news', 'Novidades', 'novidades atualização changelog o que mudou versão'], ['fromdiscord', 'Vindo do Discord?', 'discord migrar migração importar onde fica equivalente nitro'], ['report', 'Relatar um problema', 'bug erro problema relatório suporte ajuda travou log diagnóstico']]],
 ];
-const NAV_ICONS = { onboarding: 'sparkle', users: 'users', signup: 'invite', servers: 'grid', uxstats: 'sliders', health: 'bolt', storage: 'file', account: 'user', profile: 'sparkle', privacy: 'shield', connections: 'link', appearance: 'palette', accessibility: 'eye', lite: 'bolt', voice: 'mic', stream: 'screen', clips: 'clip', sounds: 'vol', soundboard: 'soundboard', notifications: 'bell', keys: 'keyboard', extras: 'star', advanced: 'sliders', news: 'news', fromdiscord: 'compass', report: 'warn', app: 'layout',
-  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite' };
-const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
+const NAV_ICONS = { onboarding: 'home', users: 'users', signup: 'invite', servers: 'grid', uxstats: 'sliders', health: 'bolt', storage: 'file', account: 'user', profile: 'sparkle', privacy: 'shield', connections: 'link', appearance: 'palette', accessibility: 'eye', lite: 'bolt', voice: 'mic', stream: 'screen', clips: 'clip', sounds: 'vol', soundboard: 'soundboard', notifications: 'bell', keys: 'keyboard', extras: 'star', advanced: 'sliders', news: 'news', fromdiscord: 'compass', report: 'warn', app: 'layout',
+  overview: 'gear', channels: 'hash', roles: 'tag', emojis: 'smile', members: 'users', bans: 'shield', reputation: 'star', audit: 'clock', invites: 'invite', access: 'lock', template: 'copy' };
+const SERVER_PAGES = [['overview', 'Visão geral', 'nome ícone banner dono'], ['channels', 'Canais', 'ordem renomear'], ['roles', 'Cargos', 'permissões'], ['emojis', 'Emojis', ''], ['sounds', 'Soundboard do servidor', 'sons áudio'], ['members', 'Membros', 'expulsar banir castigo'], ['bans', 'Banimentos', 'banir desbanir'], ['reputation', 'Reputação', 'spam trolls denúncia limite soft-mute comunidade'], ['audit', 'Registro de auditoria', 'log moderação histórico'], ['invites', 'Convites', 'link validade expira usos limite'], ['access', 'Acesso', 'entrar como entram só por convite modo'], ['onboarding', 'Boas-vindas', 'onboarding regras entrada novos membros perguntas interesses cargos canais recomendados'], ['template', 'Modelo do servidor', 'modelo template link estrutura copiar sincronizar'], ['storage', 'Armazenamento', 'espaço disco mídias apagar antigas expirar']];
 
 const SETTINGS_KINDS = ['account', 'profile', 'privacy', 'connections', 'appearance', 'accessibility', 'voice', 'stream', 'clips', 'sounds', 'soundboard', 'notifications', 'keys', 'extras', 'advanced', 'app', 'lite', 'news', 'fromdiscord', 'report', 'storage', 'uxstats', 'health', 'users', 'signup', 'servers'];
 // Celular (até 640 px): a lista de seções ocupa a tela toda; tocar numa abre a seção na tela toda, com ‹ e o nome no
@@ -163,7 +173,8 @@ export function openSettings(kind, ctx) {
     servers: () => { const box = h('div', h('h2', 'Servidores'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminServersPage())); return box; }, // todos os servidores (server/admin.js)
     signup: () => { const box = h('div', h('h2', 'Convites de cadastro'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminSignupPage())); return box; }, // cadastro por convite (server/signup.js)
     users: () => { const box = h('div', h('h2', 'Usuários'), h('p.ux-empty', 'Carregando…')); import('./adminusers.js').then(m => box.replaceWith(m.adminUsersPage())); return box; }, // gerenciamento de contas (server/admin.js)
-    overview: () => overviewPage(gid), channels: () => channelsPage(gid), roles: () => rolesPage(gid), emojis: () => emojisPage(gid), sounds_srv: () => serverSoundsPage(gid), members: () => membersPage(gid), bans: () => bansPage(gid), reputation: () => repPage(gid), audit: () => auditPage(gid), invites: () => invitesPage(gid), onboarding: () => onboardingPage(gid),
+    template: () => { const box = h('div', h('h2', 'Modelo do servidor'), h('p.ux-empty', 'Carregando…')); import('./templates.js').then(m => box.replaceWith(m.templatePage(gid))); return box; }, // link de modelo (server/templates.js)
+    overview: () => overviewPage(gid), channels: () => channelsPage(gid), roles: () => rolesPage(gid), emojis: () => emojisPage(gid), sounds_srv: () => serverSoundsPage(gid), members: () => membersPage(gid), bans: () => bansPage(gid), reputation: () => repPage(gid), audit: () => auditPage(gid), invites: () => invitesPage(gid), access: () => accessPage(gid), onboarding: () => onboardingPage(gid),
   };
   const sKey = (k) => (isServer && k === 'sounds' ? 'sounds_srv' : k);
   let current;
@@ -190,7 +201,10 @@ export function openSettings(kind, ctx) {
     // o campo de busca é o mesmo elemento, mas mudá-lo de lugar no DOM tira o foco: sem isto só a 1ª letra entrava
     const typing = document.activeElement === search, caret = search.selectionStart;
     queueMicrotask(() => { if (typing && search.isConnected && document.activeElement !== search) { search.focus(); search.setSelectionRange(caret, caret); } });
-    nav.replaceChildren(h('div.ninner', meCard, search, ...groups.flatMap(([title, items]) => {
+    // celular/toque: o leitor de QR para entrar no PC fica logo abaixo do perfil (public/qrscan.js; a câmera só liga no toque)
+    const qrBtn = !isServer && S.me && (phone || touch) && (!q || /qr|pc|computador|entrar|login|c[aâ]mera|celular/i.test(q)) && h('button.nqr', { type: 'button', onclick: () => import('./qrscan.js').then(m => m.scanLoginQr()) },
+      icon('qrcode', 22), h('span', h('b', 'Entrar no PC com QR Code'), h('small', 'Leia o QR da tela de login do computador')));
+    nav.replaceChildren(h('div.ninner', meCard, qrBtn, search, ...groups.flatMap(([title, items]) => {
       const list = items.filter(([k, l, kw]) => !q || (l + ' ' + kw).toLowerCase().includes(q));
       return list.length ? [h('h6', title), ...list.map(([k, l]) => h('div.ni' + (k === current ? '.active' : ''), { 'data-k': k, onclick: () => show(k) }, icon(NAV_ICONS[sKey(k) === 'sounds_srv' ? 'soundboard' : k] || 'dot', 18), h('span.nl', l), k === 'lite' && liteOn() && h('span.nlite', { title: 'O modo leve está ligado neste computador' }, 'Ativo')))] : [];
     }), !isServer && h('div', { style: { height: '1px', background: 'var(--divider)', margin: '10px 8px' } }),
@@ -199,7 +213,7 @@ export function openSettings(kind, ctx) {
   };
   root.append(nav, content, h('button.close', { onclick: close, title: 'Fechar (Esc)' }, icon('x', 20), h('small', 'ESC')));
   document.getElementById('layer').append(root); document.addEventListener('keydown', esc);
-  const first = isServer ? (['storage', 'onboarding'].includes(ctx?.page) ? ctx.page : 'overview') : (SETTINGS_KINDS.includes(kind) ? kind : 'account');
+  const first = isServer ? (['storage', 'onboarding', 'invites', 'access'].includes(ctx?.page) ? ctx.page : 'overview') : (SETTINGS_KINDS.includes(kind) ? kind : 'account');
   current = first; drawNav(); show(first, true);
   root._close = close;
   const unBack = backCloses(() => close('back')); whenGone(root, () => { const b = secBack; secBack = null; b?.(); unBack(); }); // voltar do navegador/celular fecha as configurações
@@ -211,13 +225,24 @@ export function openSettings(kind, ctx) {
 // ============================ Conta ============================
 function accountPage(close) {
   const me = S.me;
+  // Entrar com Discord / Google (public/oauth.js); conta criada por eles e sem senha: "Criar senha" no lugar de "Alterar"
+  const pwSlot = h('div', passwordForm());
+  const idSec = section('Entrar com Discord ou Google'), idCard = card(note('Entre com um clique, sem digitar a senha. Do Discord e do Google guardamos só o ID da conta, nunca o e-mail.'), identitiesCard((d) => {
+    idSec.hidden = idCard.hidden = !d.providers.length && !d.identities.length;
+    if (!d.has_password && !pwSlot.querySelector('.oa-newpw')) pwSlot.replaceChildren(createPasswordForm(() => pwSlot.replaceChildren(passwordForm())));
+  }));
+  idSec.hidden = idCard.hidden = true;
   return h('div', h('h2', 'Minha conta'),
     card(h('div.accrow', avatar(me, 80), h('div', h('div.big', me.display_name), h('div.mut', '@' + me.username))),
       vrow('Nome de usuário', '@' + me.username, h('button.btn.grey', { onclick: usernameDialog }, 'Alterar')),
       vrow('Nome de exibição', me.display_name, h('button.btn.grey', { onclick: async () => { const n = await promptBox('Nome de exibição', 'Como você aparece para os outros', me.display_name, 'Salvar'); if (n) { await tryApi('PATCH', '/me', { display_name: n }); toast('Nome atualizado'); } } }, 'Editar'))),
-    section('Senha'), card(passwordForm()),
-    section('Remoção da conta'), card(note('Excluir apaga seu perfil, suas mensagens, seus servidores (como dono) e remove você de todos os outros. Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
+    idSec, idCard, section('Senha'), card(pwSlot),
+    section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
+    section('Remoção da conta'), card(note('Excluir apaga de vez seu perfil, suas mensagens e seus arquivos. Servidores que você criou passam para o membro mais antigo (ou são apagados, se só você estiver neles). Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
 }
+// prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas; as de cada atualização do
+// servidor saem com 7 dias, menos a mais recente: deploy/servidor.sh podar_backups); o mesmo no PRIVACIDADE.md
+const BACKUP_NOTE = 'As cópias de segurança do servidor ainda guardam esses dados por até 7 dias; depois somem sozinhas (só a cópia mais recente de uma atualização do servidor fica até sair outra).';
 function passwordForm() {
   const o = h('input', { type: 'password', name: 'current-password', autocomplete: 'current-password' }), n = h('input', { type: 'password', name: 'new-password', autocomplete: 'new-password' }), n2 = h('input', { type: 'password', name: 'new-password-confirm', autocomplete: 'new-password' });
   // dentro de um form com o usuário (escondido): o gerenciador de senhas preenche aqui, e não na busca das configurações
@@ -228,13 +253,23 @@ function passwordForm() {
 }
 function usernameDialog() {
   const u = h('input', { name: 'username', autocomplete: 'off', value: S.me.username, maxLength: 32 }), p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), h('label.f', 'Senha atual', p)),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { if (await tryApi('POST', '/me/username', { username: u.value, password: p.value })) toast('Nome de usuário alterado'); else return false; } }]);
+  modal('Alterar nome de usuário', 'Seus amigos usam esse nome para te adicionar.', h('div', h('label.f', 'Novo nome de usuário', u), noPassword() ? ownerNote() : h('label.f', 'Senha atual', p)),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { const b = await ownerBody(p); if (!b) return false; if (await tryApi('POST', '/me/username', { username: u.value, ...b })) toast('Nome de usuário alterado'); else return false; } }]);
 }
+// confirmação forte: o aviso do que some, digitar o nome de usuário e a senha (sem senha: confirmar pelo Discord/Google)
 function deleteDialog(close) {
   const p = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
-  modal('Excluir conta', 'Digite sua senha para confirmar. Esta ação é permanente.', h('label.f', 'Senha', p),
-    [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta', cls: 'red', fn: async () => { if (await tryApi('POST', '/me/delete', { password: p.value })) { localStorage.removeItem('lc_token'); location.reload(); } else return false; } }]);
+  const un = h('input', { name: 'confirm-username', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, maxLength: 32 });
+  modal('Excluir conta', 'Não dá para desfazer.', h('div.del-acc',
+    h('p', 'Isto apaga de vez: seu perfil e sua foto, todas as suas mensagens (em servidores e DMs, sem deixar aviso), seus arquivos e anexos, suas reações, os vínculos com Discord e Google, as conversas que você importou do Discord (com as falas dos outros) e as sessões em todos os aparelhos. Servidores que você criou passam para o membro mais antigo; se só você estiver neles, são apagados.'),
+    h('p', BACKUP_NOTE),
+    h('label.f', `Digite seu nome de usuário (${S.me.username}) para confirmar`, un),
+    noPassword() ? ownerNote() : h('label.f', 'Senha', p)),
+  [{ label: 'Cancelar', cls: 'link' }, { label: 'Excluir minha conta para sempre', cls: 'red', fn: async () => {
+    if (un.value.trim().toLowerCase() !== String(S.me.username).toLowerCase()) { toast('Digite o seu nome de usuário para confirmar.', true); return false; }
+    const b = await ownerBody(p); if (!b) return false;
+    if (await tryApi('POST', '/me/delete', { ...b, username: un.value.trim() })) { localStorage.removeItem('lc_token'); location.reload(); } else return false;
+  } }]);
 }
 
 // ============================ Perfil ============================
@@ -382,7 +417,8 @@ function callsCard() {
     !c.everyone && !c.friends && !c.fof && !c.servers && h('div.qinfo', 'Ninguém pode te ligar agora.'));
   draw(); return card(box);
 }
-// quem vê se você está online e o que está fazendo (jogo, música, atividade). Quem não pode ver te vê offline.
+// quem vê se você está online. Quem não pode ver te vê offline. O jogo que você está jogando não depende disto: a
+// atividade fica sempre ligada (server/activity.js); para não aparecer, o modo invisível.
 function presenceCard() {
   const p = { mode: 'everyone', allow: [], deny: [], ...(priv().presence || {}) };
   const box = h('div');
@@ -402,7 +438,7 @@ function presenceCard() {
     const drawList = () => { const f = q.value.toLowerCase(); list.replaceChildren(...people().filter(x => !f || x.u.display_name.toLowerCase().includes(f) || x.u.username?.toLowerCase().includes(f)).slice(0, 200).map(x =>
       h('label.pv-pi', h('input', { type: 'checkbox', checked: sel.has(x.id), onchange: (e) => { e.target.checked ? sel.add(x.id) : sel.delete(x.id); } }), avatar(x.u, 28, { status: false }), h('div', h('b', x.u.display_name), h('small', x.friend ? 'Amigo' : 'Membro de servidor'))))); };
     q.oninput = drawList; drawList();
-    modal(key === 'allow' ? 'Quem pode ver' : 'Esconder de', key === 'allow' ? 'Só estas pessoas veem quando você está online e o que está jogando ou ouvindo.' : 'Estas pessoas te veem offline e sem atividade, mesmo que as outras vejam.',
+    modal(key === 'allow' ? 'Quem pode ver' : 'Esconder de', key === 'allow' ? 'Só estas pessoas veem quando você está online.' : 'Estas pessoas te veem offline, mesmo que as outras vejam.',
       h('div', q, list), [{ label: 'Cancelar', cls: 'link' }, { label: 'Salvar', fn: async () => { p[key] = [...sel]; if (!(await savePrivacy({ presence: { [key]: p[key] } }))) return false; draw(); toast('Privacidade atualizada'); } }]);
   };
   const draw = () => box.replaceChildren(
@@ -411,9 +447,9 @@ function presenceCard() {
       ['friends', 'Só amigos', h('span.pv-fr', icon('users', 28))],
       ['chosen', 'Só quem eu escolher', h('span.pv-fr', icon('user', 28), h('b.pv-ok', icon('check', 14)))]], p.mode,
       async (v) => { p.mode = v; await savePrivacy({ presence: { mode: v } }); draw(); }),
-    hint(p.mode === 'everyone' ? 'Todo mundo vê quando você está online e o que você está jogando ou ouvindo (conforme a privacidade de cada atividade em Conexões).'
-      : p.mode === 'friends' ? 'Só seus amigos veem seu status e sua atividade. Para os outros você aparece offline — e continua recebendo mensagens normalmente.'
-      : 'Só as pessoas escolhidas veem seu status e sua atividade. Para todo o resto você aparece offline.'),
+    hint(p.mode === 'everyone' ? 'Todo mundo vê quando você está online.'
+      : p.mode === 'friends' ? 'Só seus amigos veem quando você está online. Para os outros você aparece offline — e continua recebendo mensagens normalmente.'
+      : 'Só as pessoas escolhidas veem quando você está online. Para todo o resto você aparece offline.'),
     p.mode === 'chosen' && h('div.pv-sub', h('b', 'Quem pode ver'), chips('allow', 'Ninguém escolhido ainda: você aparece offline para todos.')),
     h('div.pv-sub', h('b', 'Esconder de pessoas específicas'), chips('deny', 'Ninguém. Útil para colegas de trabalho, por exemplo.')));
   draw(); return card(box);
@@ -482,7 +518,7 @@ function privacyPage(reg) {
   return h('div', h('h2', 'Privacidade e segurança'),
     section('Pedidos de amizade'), card(choiceCards([['all', 'Qualquer pessoa pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-ok', icon('check', 14)))], ['none', 'Ninguém pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-no', icon('x', 14)))]], S.friendPolicy || 'all', (v) => { S.friendPolicy = v; api('PUT', '/me/settings', { friend_policy: v }).catch(e => toast(e.message, true)); })),
     section('Ligações'), callsCard(),
-    section('Quem vê seu status e sua atividade'), presenceCard(),
+    section('Quem vê seu status online'), presenceCard(),
     section('Histórico do grupo'), memoryCard(),
     section('Criptografia de ponta a ponta'), e2eeCard(reg),
     section('Suas mensagens'), card(row('Apagar minhas mensagens', 'Apaga de uma vez as mensagens que você enviou.', h('button.btn.red', { onclick: () => openMyMessages() }, 'Abrir')),
@@ -1092,7 +1128,7 @@ function keysPage() {
       cur !== def && h('button.ibtn.key-def', { type: 'button', title: `Voltar ao padrão (${comboLabel(def)})`, 'aria-label': 'Voltar ao padrão', onclick: () => { set(k, def); draw(); } }, icon('refresh', 16)),
       cur && h('button.ibtn.key-rm', { type: 'button', title: 'Remover atalho', 'aria-label': 'Remover atalho', onclick: () => { set(k, ''); draw(); toast('Atalho removido'); } }, icon('x', 16)));
   };
-  const rows = [['Ctrl + K', 'Busca rápida'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha'], ['Alt + clique na mensagem', 'Marcar como não lida a partir dela']];
+  const rows = [['Ctrl + K', 'Buscar pessoas, conversas e mensagens'], ['↑ (campo vazio)', 'Editar sua última mensagem'], ['Ctrl + ↑ / ↓', 'Escolher a mensagem a responder'], ['Esc', 'Cancelar resposta / fechar / sair da conversa direta'], ['Shift + Enter', 'Quebra de linha'], ['Alt + clique na mensagem', 'Marcar como não lida a partir dela']];
   const draw = () => {
     const changed = KEY_ROWS.some(k => hotkey(k) !== KEY_DEFAULTS[k]), any = KEY_ROWS.some(k => hotkey(k));
     const sbN = Object.keys(S.prefs.sbKeys || {}).length;
@@ -1169,7 +1205,7 @@ function advancedPage(ctx) {
   const importBtn = h('button.btn.grey', { onclick: () => { const i = h('input', { type: 'file', accept: '.json', onchange: async () => { try { Object.assign(S.prefs, JSON.parse(await i.files[0].text())); save(); applyTheme(); toast('Configurações importadas'); } catch { toast('Arquivo inválido', true); } } }); i.click(); } }, 'Importar configurações');
   const resetBtn = h('button.btn.red', { onclick: async () => { if (await confirmBox('Redefinir configurações', 'Volta tudo ao padrão (tema, voz, sons, atalhos…).', 'Redefinir')) { const keep = { inputId: S.prefs.inputId, outputId: S.prefs.outputId, videoId: S.prefs.videoId }; for (const k of Object.keys(S.prefs)) delete S.prefs[k]; localStorage.removeItem('lc_prefs'); S.prefs.inputId = keep.inputId; save(); location.reload(); } } }, 'Redefinir tudo');
   const dsk = h('div'); if (desktop) desktop.getSettings().then(s => dsk.replaceChildren(
-    row('Aceleração de hardware', 'Usa a GPU para desenhar a interface. Reinicia o app.', toggle(s.hardwareAcceleration !== false, v => { desktop.setSettings({ hardwareAcceleration: v }); toast('Reinicie o app para aplicar'); })),
+    row('Aceleração de hardware', 'Usa a GPU para desenhar a interface. Desligue se a janela piscar (por exemplo, com o Wallpaper Engine aberto no Windows 11). Reinicia o app.', toggle(s.hardwareAcceleration !== false, v => { desktop.setSettings({ hardwareAcceleration: v }); toast('Reinicie o app para aplicar'); })),
     row('Limpar cache do app', 'Libera espaço; as configurações e a conta permanecem.', h('button.btn.grey', { onclick: async () => { await desktop.clearCache(); toast('Cache limpo'); } }, 'Limpar')),
     row('Reiniciar o aplicativo', null, h('button.btn.grey', { onclick: () => desktop.relaunch() }, 'Reiniciar'))));
   return h('div', h('h2', 'Avançado'),
@@ -1295,7 +1331,7 @@ function serverSoundsPage(gid) {
 function invitesPage(gid) {
   const box = h('div'), draw = async () => {
     const list = await tryApi('GET', `/guilds/${gid}/invites`) || [];
-    box.replaceChildren(...list.map(i => h('div.frow', { style: { cursor: 'default' } }, h('div.fn', h('b', `${publicOrigin()}/invite/${i.code}`), h('small', `${i.uses} uso(s) • por ${nameOf(i.creator_id, gid)}`)),
+    box.replaceChildren(...list.map(i => h('div.frow' + (invGone(i) ? '.inv-gone' : ''), { style: { cursor: 'default' } }, h('div.fn', h('b', `${publicOrigin()}/invite/${i.code}`), h('small', `${invDesc(i)} • por ${nameOf(i.creator_id, gid)}`)),
       h('button.btn.grey', { onclick: () => { navigator.clipboard?.writeText(`${publicOrigin()}/invite/${i.code}`); toast('Copiado!'); } }, 'Copiar'), h('button.btn.red', { onclick: async () => { await tryApi('DELETE', `/invites/${i.code}`); draw(); } }, 'Revogar'))));
     if (!list.length) box.append(note('Nenhum convite ativo.'));
   };
@@ -1303,9 +1339,47 @@ function invitesPage(gid) {
   const g = S.guilds.get(gid);
   const who = card(row('Membros sem cargo podem convidar', 'Ligado (o padrão), qualquer membro cria convites e chama pessoas de fora para as salas de voz. Desligado, só quem tem um cargo com "Criar convite" (e o dono e os administradores).',
     toggle(g?.invite_all !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { invite_all: v })) { if (g) g.invite_all = v ? 1 : 0; toast(v ? 'Qualquer membro pode convidar' : 'Só quem tem "Criar convite" pode convidar'); } })));
-  const reqs = card(row('Amigos dos membros podem pedir para entrar', 'Ligado (o padrão), este servidor aparece para os amigos dos membros em "Entrar com um convite", com o botão "Pedir para entrar". O pedido chega para um amigo que pode convidar, que aceita ou recusa. Desligado, o servidor não aparece.',
-    toggle(g?.join_requests !== 0, async (v) => { if (await tryApi('PATCH', `/guilds/${gid}`, { join_requests: v })) { if (g) g.join_requests = v ? 1 : 0; toast(v ? 'Amigos dos membros podem pedir para entrar' : 'O servidor não aparece mais para pedidos'); } })));
-  return h('div', h('h2', 'Convites'), who, reqs, h('button.btn', { style: { marginBottom: '16px' }, onclick: async () => { await tryApi('POST', `/guilds/${gid}/invites`, { new: true }); draw(); } }, 'Criar convite'), box);
+  // convite novo com validade e limite de usos (o padrão: 7 dias, sem limite; invopts.js)
+  const st = { ...INV_DEFAULT };
+  const create = card(invPickers(st, { skip: can(gid, PERM.KICK) && guild(gid)?.access_mode === 'apply' }), h('button.btn', { 'data-k': 'create-invite', style: { marginTop: '12px' }, onclick: async () => { if (await tryApi('POST', `/guilds/${gid}/invites`, { new: true, ...st })) { toast('Convite criado'); draw(); } } }, 'Criar convite'));
+  return h('div', h('h2', 'Convites'), who, create, box);
+}
+// como as pessoas entram (guilds.access_mode, server/routes/guilds.js): "Só por convite" (o padrão) ou "Pedir para entrar",
+// com até 5 perguntas (public/apply.js mostra o formulário; os pedidos chegam na lista de Membros)
+function accessPage(gid) {
+  const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD);
+  let mode = g?.access_mode || 'invite';
+  const qbox = h('div.acc-qs');
+  const opts = h('div.acc-opts', { role: 'radiogroup', 'aria-label': 'Como as pessoas entram' });
+  const opt = (k, title, desc) => h('label.acc-opt' + (mode === k ? '.on' : ''), { 'data-k': k }, h('input', { type: 'radio', name: 'acc-mode', value: k, checked: mode === k, disabled: !canEdit,
+    onchange: async () => {
+      if (!await tryApi('PATCH', `/guilds/${gid}`, { access_mode: k })) { paint(); return; }
+      mode = k; if (g) g.access_mode = k; toast(k === 'apply' ? 'Agora as pessoas pedem para entrar' : k === 'public' ? 'Servidor público: aparece na busca' : 'Acesso salvo: só por convite'); paint();
+    } }), h('span', h('b', title), h('small', desc)));
+  const paint = () => {
+    opts.replaceChildren(
+      opt('invite', 'Só por convite', 'Entra quem recebe um link de convite. Cada convite pode ter validade e limite de usos (em Convites).'),
+      opt('public', 'Público', 'Aparece na busca de servidores, com o nome, o ícone, a descrição (em Visão geral) e o número de membros. Quem tem conta de 3 dias ou mais entra direto, sem aprovação; conta mais nova entra por convite.'),
+      opt('apply', 'Pedir para entrar', 'O convite leva a um formulário. A pessoa só entra depois que o dono, um admin ou quem pode expulsar aprovar o pedido (na lista de Membros).'));
+    qbox.replaceChildren(...(mode === 'apply' ? [questions()] : []));
+  };
+  // perguntas do formulário (até 5; resposta em texto de até 500 caracteres)
+  const questions = () => {
+    let qs = []; try { qs = JSON.parse(g?.apply_questions || '[]'); } catch { }
+    const list = h('div.acc-qlist'), add = h('button.btn.grey.sm', { type: 'button', 'data-k': 'add-q', onclick: () => { row(''); sync(); list.lastChild?.querySelector('input')?.focus(); } }, icon('plus', 14), 'Adicionar pergunta');
+    const sync = () => { add.disabled = !canEdit || list.children.length >= 5; };
+    const row = (v) => list.append(h('div.acc-q', h('input', { value: v, maxLength: 200, placeholder: 'Ex.: Como você conheceu o servidor?', disabled: !canEdit }),
+      canEdit && h('button.btn.link.sm', { type: 'button', title: 'Remover pergunta', onclick: (e) => { e.currentTarget.parentElement.remove(); sync(); } }, icon('trash', 14))));
+    qs.forEach(row); sync();
+    const save = canEdit && h('button.btn.sm', { type: 'button', 'data-k': 'save-qs', onclick: async () => {
+      const v = [...list.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+      if (await tryApi('PATCH', `/guilds/${gid}`, { apply_questions: v })) { if (g) g.apply_questions = JSON.stringify(v); toast('Perguntas salvas'); }
+    } }, 'Salvar perguntas');
+    return h('div.acc-qcard', h('b', 'Perguntas do formulário'), h('small', 'Até 5 perguntas. Quem pede responde cada uma com até 500 caracteres; só quem revisa vê as respostas.'), list, h('div.acc-qbtns', add, save || ''));
+  };
+  paint();
+  return h('div', h('h2', 'Acesso'), card(hint('Como as pessoas entram neste servidor.'), opts, qbox),
+    !canEdit && note('Só o dono e quem tem "Gerenciar servidor" mudam o acesso.'));
 }
 const lockedSwitch = (on, title = 'Igual ou acima do seu cargo mais alto') => h('div.switch' + (on ? '.on' : ''), { role: 'switch', 'aria-checked': String(!!on), 'aria-disabled': 'true', title, style: { opacity: '.45', cursor: 'not-allowed' } });
 function rolesPage(gid) {
@@ -1334,18 +1408,68 @@ function rolesPage(gid) {
   };
   const edit = (r) => {
     const ok = manage && roleBelow(gid, r), mine = perms(gid);
-    let color = r.color, p = r.perms; const name = h('input', { value: r.name, maxLength: 50, disabled: !ok });
+    let color = r.color, p = r.perms, ca = r.ch_allow | 0; const name = h('input', { value: r.name, maxLength: 50, disabled: !ok });
     editor.replaceChildren(card(h('h3', { style: { marginTop: 0, color: 'var(--header)' } }, ok ? 'Editar cargo' : 'Cargo (só para ver)'),
       !ok && note(manage ? 'Este cargo está no seu nível ou acima: só quem está mais alto (ou o dono) pode mudar.' : 'Você não pode gerenciar cargos neste servidor.'),
       h('label.f', 'Nome do cargo', name), h('label.f', 'Cor'), ok ? swatches(color, c => (color = c)) : h('i.dot', { style: { background: color, display: 'inline-block', width: '20px', height: '20px' } }),
       h('div', { style: { marginTop: '16px' } }, PERM_LABELS.map(([bit, label, desc]) => row(label, desc, ok && (mine & bit) ? toggle(p & bit, on => { p = on ? p | bit : p & ~bit; }) : lockedSwitch(p & bit, ok ? 'Você não tem essa permissão, então não pode dar nem tirar' : 'Cargo igual ou acima do seu')))),
-      ok && h('div.btns', { style: { marginTop: '16px' } }, h('button.btn', { onclick: async () => { if (await tryApi('PATCH', `/roles/${r.id}`, { name: name.value, color, perms: p })) toast('Cargo salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
+      // nos canais: só faz diferença quando o @everyone não tem (servidor privado); os ajustes de cada canal continuam valendo
+      h('h3.sec', { 'data-k': 'role-ch' }, 'Nos canais'), note(everyoneAll(g) ? 'Hoje o @everyone já tem tudo nos canais, então estas só passam a valer se o servidor ficar privado.' : 'O @everyone não tem tudo nos canais: estas devolvem a quem tem o cargo.'),
+      h('div', [[CH_VIEW, VIEW_LABEL, VIEW_DESC], ...CH_LABELS].map(([bit, label, desc]) => row(label, desc, ok ? toggle(ca & bit, on => { ca = on ? ca | bit : ca & ~bit; }) : lockedSwitch(ca & bit, 'Cargo igual ou acima do seu')))),
+      ok && h('div.btns', { style: { marginTop: '16px' } }, h('button.btn', { onclick: async () => { if (await tryApi('PATCH', `/roles/${r.id}`, { name: name.value, color, perms: p, ch_allow: ca })) toast('Cargo salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
+        h('button.btn.grey', { 'data-k': 'role-clear', onclick: async () => {
+          if (!await confirmBox(`Limpar permissões de ${r.name}`, 'Todas as permissões deste cargo ficam desligadas (no servidor e nos canais). Quem tem o cargo continua com ele. Os ajustes de cada canal não mudam.', 'Limpar permissões')) return;
+          // só as que você pode tirar (o servidor recusa tirar uma que você não tem)
+          if (await tryApi('PATCH', `/roles/${r.id}`, { perms: p & ~mine, ch_allow: 0 })) { toast('Permissões do cargo limpas'); setTimeout(() => { draw(); edit(guild(gid).roles.find(x => x.id === r.id) || r); }, 250); }
+        } }, 'Limpar permissões do cargo'),
         h('button.btn.red', { onclick: async () => { if (await confirmBox('Excluir cargo', `Excluir ${r.name}?`, 'Excluir')) { await tryApi('DELETE', `/roles/${r.id}`); editor.replaceChildren(); setTimeout(draw, 200); } } }, 'Excluir'))));
   };
+  // @everyone: todo membro, com ou sem cargo. Aqui ficam o que ele faz nos canais e se convida; mudar exige Gerenciar
+  // cargos (e Gerenciar servidor para o convite)
+  const editEveryone = () => {
+    const gg = guild(gid), canInv = can(gid, PERM.MANAGE_GUILD);
+    let ev = (gg.everyone_perms ?? CH_ALL) & CH_ALL, inv = gg.invite_all !== 0, vw = gg.everyone_view !== 0;
+    editor.replaceChildren(card(h('h3', { style: { marginTop: 0, color: 'var(--header)' } }, '@everyone'),
+      note('Vale para todo membro, com ou sem cargo. Os ajustes de cada canal (permitir/negar) continuam por cima.'),
+      row(VIEW_LABEL, 'Desligado, quem não tem um cargo com "Ver os canais" entra no servidor mas não vê nenhum canal', manage ? toggle(vw, on => { vw = on; }) : lockedSwitch(vw, 'Precisa de Gerenciar cargos')),
+      h('div', CH_LABELS.map(([bit, label, desc]) => row(label, desc, manage ? toggle(ev & bit, on => { ev = on ? ev | bit : ev & ~bit; }) : lockedSwitch(ev & bit, 'Precisa de Gerenciar cargos')))),
+      row('Convidar pessoas', 'Membros sem cargo criam convites', canInv ? toggle(inv, on => { inv = on; }) : lockedSwitch(inv, 'Precisa de Gerenciar servidor')),
+      manage && h('div.btns', { style: { marginTop: '16px' } },
+        h('button.btn', { 'data-k': 'ev-save', onclick: async () => { if (await tryApi('PATCH', `/guilds/${gid}/everyone`, { perms: ev, view: vw, ...(canInv ? { invite: inv } : {}) })) toast('@everyone salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
+        h('button.btn.grey', { 'data-k': 'ev-clear', onclick: async () => {
+          if (!await confirmBox('Limpar permissões do @everyone', 'Todo membro sem cargo ' + (gg.everyone_view !== 0 ? 'vai poder só ler os canais de texto' : 'continua sem ver os canais') + ': sem escrever, anexar, reagir, entrar nas salas de voz' + (canInv ? ' nem convidar' : '') + '. Quem tem um cargo que devolve essas permissões (Cargos › Nos canais) continua igual. Dá para ligar de novo aqui.', 'Limpar permissões')) return;
+          if (await tryApi('PATCH', `/guilds/${gid}/everyone`, { perms: 0, ...(canInv ? { invite: false } : {}) })) { toast('Permissões do @everyone limpas'); setTimeout(() => { draw(); editEveryone(); }, 250); }
+        } }, 'Limpar permissões do cargo'))));
+  };
+  // assistente "Deixar servidor privado" (server/routes/guilds.js POST /private): confirmação com tudo o que vai mudar
+  const makePrivate = async () => {
+    const gg = guild(gid), n = gg.member_count || gg.members.size, membro = gg.roles.find(x => x.name.trim().toLowerCase() === 'membro' && roleBelow(gid, x));
+    const evAllows = Object.values(gg.channel_perms || {}).filter(l => l.some(o => o.target === 'everyone' && o.allow)).length;
+    const body = h('div.priv-steps',
+      h('p', 'O que vai mudar:'),
+      h('ol',
+        h('li', h('b', '@everyone perde tudo, até ver os canais: '), 'ler, escrever, anexar, reagir, entrar nas salas de voz, falar, vídeo e convidar.' + (evAllows ? ` Os "permitir" do @everyone em ${evAllows === 1 ? '1 canal' : evAllows + ' canais'} passam para o Membro.` : '')),
+        h('li', membro ? h('span', 'O cargo ', h('b', membro.name), ' (que já existe) ganha o que o @everyone tinha, e ver os canais.') : h('span', 'É criado o cargo ', h('b', 'Membro'), ', com o que o @everyone tinha e ver os canais.')),
+        h('li', h('b', `${n === 1 ? 'A pessoa que já está' : 'As ' + n + ' pessoas que já estão'} no servidor ganham o Membro`), ': para elas nada muda.')),
+      h('div.priv-warn', { 'data-k': 'priv-warn' }, h('b', 'Atenção: quem entrar depois não vê nenhum canal'), ' (nem ler) até ganhar um cargo. ',
+        h('b', 'O Membro não é dado sozinho a quem entra:'), ' alguém da moderação precisa dar, em Membros › Cargos.'),
+      h('p.mut', 'Para desfazer: Cargos › @everyone, ligue de novo "Ver os canais" e as outras permissões e salve.'));
+    const go = await new Promise(res => modal('Deixar servidor privado', '', body, [{ label: 'Cancelar', cls: 'link', fn: () => res(false) }, { label: 'Deixar privado', cls: 'red', fn: () => res(true) }]));
+    if (!go) return;
+    const r = await tryApi('POST', `/guilds/${gid}/private`);
+    if (r) { toast(`Servidor privado: Membro para ${r.members === 1 ? '1 pessoa' : r.members + ' pessoas'}`); setTimeout(() => { draw(); editEveryone(); }, 300); }
+  };
   draw();
+  const everyoneRow = h('div.role-row', { 'data-k': 'everyone', onclick: editEveryone, title: 'Todo membro, com ou sem cargo' }, h('i.dot', { style: { background: '#99aab5' } }),
+    h('span.role-nm', '@everyone', h('small.role-n', ' · todos os membros')), h('span.role-go', icon('chevdown', 16)));
+  const canPrivate = manage && can(gid, PERM.MANAGE_GUILD);
   return h('div', h('h2', 'Cargos'), manage && hint('Cargos mais altos mandam nos mais baixos: você só expulsa, bane, põe de castigo e muda cargos de quem está abaixo do seu cargo mais alto, e só dá permissões que tem. Cargo novo entra no fim da lista.'),
-    manage && h('button.btn', { style: { margin: '8px 0 16px' }, onclick: async () => { await tryApi('POST', `/guilds/${gid}/roles`, { name: 'novo cargo' }); setTimeout(draw, 250); } }, 'Criar cargo'), box, editor);
+    h('div.btns', { style: { margin: '8px 0 16px' } }, manage && h('button.btn', { onclick: async () => { await tryApi('POST', `/guilds/${gid}/roles`, { name: 'novo cargo' }); setTimeout(draw, 250); } }, 'Criar cargo'),
+      canPrivate && h('button.btn.grey', { 'data-k': 'make-private', title: 'Tira tudo do @everyone (até ver os canais), cria o cargo Membro e dá a quem já está', onclick: makePrivate }, icon('lock', 16), ' Deixar servidor privado')),
+    box, everyoneRow, editor);
 }
+const everyoneAll = (g) => ((g?.everyone_perms ?? CH_ALL) & CH_ALL) === CH_ALL && g?.everyone_view !== 0;
+const VIEW_LABEL = 'Ver os canais', VIEW_DESC = 'Ver a lista de canais e ler as mensagens quando o @everyone não vê (servidor privado)';
 function membersPage(gid) {
   const g = guild(gid), box = h('div'), q = h('input.fsearch', { placeholder: 'Buscar membro', oninput: debounce(() => draw(), 120) });
   const draw = () => {

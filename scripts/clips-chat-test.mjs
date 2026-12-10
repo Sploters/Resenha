@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(OUT, { recursive: true });
 let srv;
-const start = async () => { srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; srv.stdout.on('data', d => (out += d)); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } } return () => out; };
+const start = async () => { srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0' }, stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; srv.stdout.on('data', d => (out += d)); for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } } return () => out; };
 const call = (tok, m, p, b, raw) => fetch(BASE + '/api' + p, { method: m, headers: { ...(raw ? { 'content-type': 'video/webm' } : { 'content-type': 'application/json' }), ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw || (b ? JSON.stringify(b) : undefined) }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 let browser; const R = {};
 try {
@@ -74,6 +74,21 @@ try {
   await P.evaluate(() => [...document.querySelectorAll('#msgs .clipmsg .cmthumb')].at(-1).click()); await sleep(2500);
   ok(await P.evaluate(() => { const v = document.querySelector('#msgs .clipmsg video'); return !!v && !v.paused && v.currentTime > 0; }), 'clicar na miniatura toca o clipe ali mesmo');
   ok(got.some(x => /\/files\/.*\.webm/.test(x.url)), 'só agora o vídeo baixa');
+  // "Baixar" no próprio chat (cartão do clipe, barra do clipe tocando e barra do vídeo comum), com o link da galeria
+  await P.evaluate(() => { window.__dl = []; const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.hasAttribute('download')) { window.__dl.push({ href: this.href, name: this.getAttribute('download'), inPage: this.isConnected }); return; } return o.call(this); }; });
+  const dlb = await P.evaluate(() => {
+    const cardBtns = [...document.querySelectorAll('#msgs .clipmsg .cmdl')]; cardBtns.at(-1)?.click();
+    document.querySelector('#msgs .clipmsg .fsvid .vc-dl')?.click();
+    const other = [...document.querySelectorAll('#msgs .fsvid')].find(b => !b.closest('.clipmsg')); other?.querySelector('.vc-dl')?.click();
+    return { cards: cardBtns.length, txt: cardBtns[0]?.textContent.trim(), dl: window.__dl };
+  });
+  const [dCard, dBar, dOther] = dlb.dl;
+  ok(dlb.cards === 12 && dlb.txt === 'Baixar', 'cada cartão de clipe no chat tem "Baixar"', dlb);
+  ok(dCard && /\/files\/.+\/Clipe%20de%20alice\.webm\?download=1$/.test(dCard.href) && dCard.name === 'Clipe de alice.webm' && dCard.inPage, 'Baixar do cartão: o mesmo link e nome da galeria de clipes', dCard);
+  ok(dBar && dBar.href === dCard.href, 'Baixar na barra do clipe tocando', dBar);
+  ok(dOther && /\/files\/.+\?download=1$/.test(dOther.href) && dOther.name, 'Baixar na barra do vídeo comum do chat', dOther);
+  const cd = await P.evaluate(async (u) => { const r = await fetch(u); await r.arrayBuffer(); return { st: r.status, cd: r.headers.get('content-disposition') }; }, dCard?.href);
+  ok(cd.st === 200 && /attachment/.test(cd.cd || ''), 'o link baixa como anexo', cd);
   // galeria: miniaturas, sem baixar vídeo
   got.length = 0;
   await P.evaluate((gid) => window.__lc.go(gid, 'clips'), g.id); await sleep(3000);

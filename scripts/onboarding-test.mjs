@@ -9,6 +9,7 @@ const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium';
 const SH = '.testshots/onboarding';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && !c ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(200); } return null; };
 const BASE = await ownServer('onboarding', 3412, 41412);
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const reg = async (name) => { const r = await call('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
@@ -66,19 +67,29 @@ try {
   ok(await P.evaluate(() => /Bem-vindo à Turma/.test(document.querySelector('.onb')?.textContent || '')), 'mostra a apresentação');
   ok(await P.evaluate(() => document.querySelectorAll('.onb-rule').length === 2), 'mostra as 2 regras');
   if (process.env.SHOTS) await P.screenshot({ path: `${SH}/1-central.png` });
-  ok(await P.evaluate(() => document.querySelector('.onb-finish')?.disabled === true), 'Concluir bloqueado até aceitar as regras');
+  ok(await P.evaluate(() => !document.querySelector('.onb-foot, .onb-finish, [data-k="finish"]')), 'sem a barra de baixo nem o botão Concluir: salva sozinho');
+  // escolher antes de aceitar as regras obrigatórias: não salva ainda (o servidor recusaria); vai junto com o aceite
+  await P.evaluate(() => [...document.querySelectorAll('.onb-opt')].find(b => /RPG/.test(b.textContent)).click()); await sleep(800);
+  ok(!(await call(caio.tok, 'GET', `/guilds/${g.id}/onboarding`)).me?.done_at, 'escolha antes do aceite: ainda não salva');
+  await P.evaluate(() => [...document.querySelectorAll('.onb-opt')].find(b => /RPG/.test(b.textContent)).click()); await sleep(300);
   const y0 = await P.evaluate(() => { const b = document.querySelector('#onbview .cbody'); b.scrollTop = 200; return b.scrollTop; });
   await P.click('.onb-accept input');
   const y1 = await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTop);
   ok(y0 > 0 && y1 === y0, 'marcar "Li e aceito" não desloca a página', { y0, y1 });
+  const acc = await until(async () => (await call(caio.tok, 'GET', `/guilds/${g.id}/onboarding`)).me?.rules_at, 8000);
+  ok(!!acc, 'marcar "Li e aceito" já salva o aceite (sem botão)');
+  await P.waitForFunction(() => document.querySelector('.onb-accept input')?.disabled, { timeout: 5000 }).catch(() => { });
+  const y2 = await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTop);
+  ok(y2 === y0 && await P.evaluate(() => document.querySelector('.onb-accept input')?.checked && document.querySelector('.onb-accept input')?.disabled), 'depois de salvo: a lista continua, marcada, e a página não pula', { y0, y2 });
+  ok((await call(caio.tok, 'POST', `/channels/${novo.id}/messages`, { content: 'oi, aceitei' })).status === 200, 'aceitou na tela: já manda mensagem (regras obrigatórias)');
   await P.evaluate(() => [...document.querySelectorAll('.onb-opt')].find(b => /Tiro/.test(b.textContent)).click());
   ok(await P.evaluate(() => [...document.querySelectorAll('.onb-opt')].find(b => /Tiro/.test(b.textContent)).getAttribute('aria-pressed') === 'true'), 'escolher uma opção marca o botão');
   ok(await P.evaluate(() => /fps-geral/.test(document.querySelector('.onb-chans')?.textContent || '')), 'canais recomendados aparecem');
+  const saved = await until(async () => { const r = await call(caio.tok, 'GET', `/guilds/${g.id}/onboarding`); return r.me?.done_at && JSON.stringify(r.me.answers) === '{"jogos":["fps"]}'; }, 8000);
+  ok(!!saved, 'escolher a opção já salva (conta como concluída)');
   if (process.env.SHOTS) await P.screenshot({ path: `${SH}/2-escolhido.png` });
   if (process.env.DEBUG_LAYOUT) console.log(await P.evaluate(() => ['#main', '#onbview', '#onbview .cbody', '.onb-foot', '.onb-finish'].map(q => { const r = document.querySelector(q)?.getBoundingClientRect(); return q + ' ' + (r ? Math.round(r.top) + '-' + Math.round(r.bottom) : '-'); }).join(' | ') + ' | win ' + innerHeight));
-  await P.evaluate(() => document.querySelector('.onb-finish').click());
-  await P.waitForFunction(() => document.querySelector('.onb-done'), { timeout: 8000 }).catch(() => { });
-  ok(await P.evaluate(() => !!document.querySelector('.onb-done')), 'concluir mostra o resumo final');
+  await P.waitForFunction((gid, uid, r) => (window.__lc.S.guilds.get(gid).members.get(uid)?.roles || []).includes(r), { timeout: 8000 }, g.id, caio.id, rFps).catch(() => { });
   const roles = await P.evaluate((gid, uid) => window.__lc.S.guilds.get(gid).members.get(uid)?.roles || [], g.id, caio.id);
   ok(roles.includes(rFps), 'o app recebe o cargo novo (MEMBER_UPDATE)', roles);
   if (process.env.SHOTS) await P.screenshot({ path: `${SH}/3-pronto.png` });
@@ -87,6 +98,10 @@ try {
   ok(await P.evaluate(() => !!document.querySelector('#side-list .onb-row')), 'linha "Boas-vindas" no topo da lista de canais');
   await P.evaluate(() => document.querySelector('#side-list .onb-row').click());
   ok(await P.waitForSelector('.onb', { timeout: 5000 }).then(() => true, () => false), 'clicar nela abre a central de novo');
+  // sessão seguinte: concluída, a central não abre sozinha de novo
+  await P.goto(BASE + '/#/' + g.id); await P.reload(); await P.waitForSelector('#rail .rail-wrap'); await sleep(400);
+  await P.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(1500);
+  ok(await P.evaluate(() => window.__lc.S.view.kind !== 'welcome' && !document.querySelector('.onb')), 'sessão seguinte: a central não reabre sozinha');
   // admin: página "Boas-vindas" nas configurações do servidor
   const A = await (await browser.createBrowserContext()).newPage();
   await A.setViewport({ width: 1280, height: 800, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });

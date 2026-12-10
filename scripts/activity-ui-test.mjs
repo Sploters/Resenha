@@ -18,7 +18,7 @@ const mock = http.createServer((req, res) => {
   res.statusCode = 404; res.end();
 }).listen(MOCK);
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, STEAM_OPENID_URL: `http://127.0.0.1:${MOCK}/openid/login`, STEAM_API_BASE: `http://127.0.0.1:${MOCK}`, STEAM_API_KEY: 'CHAVE-DE-TESTE', ACTIVITY_POLL_MS: String(POLL) }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, STEAM_OPENID_URL: `http://127.0.0.1:${MOCK}/openid/login`, STEAM_API_BASE: `http://127.0.0.1:${MOCK}`, STEAM_API_KEY: 'CHAVE-DE-TESTE', ACTIVITY_POLL_MS: String(POLL) }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = async (tok, method, path, body) => { const r = await fetch(BASE + '/api' + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, data: await r.json().catch(() => ({})) }; };
 const sfx = Math.random().toString(36).slice(2, 6);
@@ -56,7 +56,7 @@ try {
   await fetch(u);
   ok(await waitFor(async () => (await txt(pa, '.lk-card')).some(t => /SteamAlice|Sincronizado/.test(t))), 'a página atualiza sozinha quando a conta é vinculada (evento em tempo real)');
   const cardsTxt = (await txt(pa, '.lk-card')).join(' | ');
-  ok(/Mostrar aos amigos o que estou jogando/.test(cardsTxt) && /Mostrar aos amigos que vinculei/.test(cardsTxt) && /Desvincular/.test(cardsTxt), 'opções separadas: atividade, vínculo e desvincular');
+  ok(!/o que estou jogando/.test(cardsTxt) && /Mostrar aos amigos que vinculei/.test(cardsTxt) && /Desvincular/.test(cardsTxt), 'atividade sempre ligada: sem a opção "o que estou jogando"; vínculo e desvincular continuam');
   await pa.keyboard.press('Escape'); await sleep(300);
 
   // ---- aba Atividade (bob, amigo) ----
@@ -96,19 +96,13 @@ try {
   await goPanel(pb);
   ok(!/Entrar|Assistir/.test((await cards(pb))[0] || ''), 'já na sala e assistindo: Entrar/Assistir somem (nada indisponível)', (await cards(pb))[0]);
 
-  // ---- privacidade na interface ----
+  // ---- atividade sempre ligada: sem "o que estou jogando", sem "Esconder jogo" e sem "Jogos escondidos" ----
   await pa.evaluate(() => window.__lc.openSettings('connections')); await sleep(800);
-  await pa.evaluate(() => { const sw = [...document.querySelectorAll('.lk-opt')].find(p => /o que estou jogando/.test(p.textContent)).querySelector('.switch'); sw.click(); });
-  ok(await waitFor(async () => !(await cards(pb)).some(t => /Counter-Strike/.test(t))), 'alice desliga "o que estou jogando": o cartão some para o bob na hora');
-  ok(!(await txt(pb, '#active-now .an-row')).some(t => /Jogando/.test(t)) || true, 'painel lateral também deixa de mostrar o jogo');
-  await pa.evaluate(() => { const sw = [...document.querySelectorAll('.lk-opt')].find(p => /o que estou jogando/.test(p.textContent)).querySelector('.switch'); sw.click(); });
-  ok(await waitFor(async () => (await cards(pb)).some(t => /Counter-Strike 2/.test(t))), 'religando, o cartão volta');
-  // esconder jogo pelo cartão da própria alice
+  ok(await pa.evaluate(() => ![...document.querySelectorAll('.lk-opt')].some(p => /o que estou jogando/.test(p.textContent)) && !/Jogos escondidos/.test(document.querySelector('#settings')?.innerText || '')), 'Contas vinculadas: sem a opção "o que estou jogando" e sem "Jogos escondidos"');
   await pa.keyboard.press('Escape'); await goPanel(pa); await sleep(500);
-  ok(await clickBtn(pa, '#actfeed .an-me', 'Esconder jogo'), 'alice usa "Esconder jogo" (linha "Você está jogando" do painel)');
-  ok(await waitFor(async () => !(await cards(pb)).some(t => /Counter-Strike/.test(t))), 'o jogo escondido some para o bob');
+  ok(await pa.evaluate(() => !!document.querySelector('#actfeed .an-me') && ![...document.querySelectorAll('#actfeed .an-me button')].some(b => /Esconder/.test(b.textContent))), 'linha "Você está jogando" sem o botão "Esconder jogo"');
+  ok((await cards(pb)).some(t => /Counter-Strike 2/.test(t)), 'o bob continua vendo o jogo da alice');
   await pa.evaluate(() => window.__lc.openSettings('connections')); await sleep(900);
-  ok((await txt(pa, '.card2')).some(t => /Counter-Strike 2/.test(t) && /Mostrar de novo/.test(t)), 'e aparece em "Jogos escondidos" com o nome do jogo');
   // desvincular pela interface
   await pa.evaluate(() => [...document.querySelectorAll('.lk-card .lk-unlink')].find(b => /Desvincular/.test(b.textContent))?.click()); await sleep(400);
   await pa.evaluate(() => [...document.querySelectorAll('.backdrop button, .modal button')].find(b => /^Desvincular$/.test(b.textContent.trim()))?.click());

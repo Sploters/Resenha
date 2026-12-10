@@ -256,7 +256,7 @@ export function openSoundboard(anchor, voice, { openSettings } = {}) {
         { label: fav ? 'Remover dos favoritos' : 'Favoritar', icon: 'star', keepFloat: true, fn: () => { toggleFav(s.id); draw(); } }, '-',
         !touchOnly() && { label: key ? 'Trocar atalho…' : 'Definir atalho…', icon: 'keyboard', hint: key ? comboLabel(key) : null, keepFloat: true, fn: () => keyDialog(s) },
         key && !touchOnly() && { label: 'Remover atalho', keepFloat: true, fn: () => assignKey(s, '') },
-        canEdit && '-', canEdit && { label: 'Editar / excluir…', icon: 'edit', fn: () => { closeFloating(); editSound(src, s); } }].filter(Boolean), { keepFloat: true }) },
+        canEdit && '-', canEdit && { label: 'Editar / excluir…', icon: 'edit', fn: () => { closeFloating(); editSound(src, s); } }].filter(Boolean), { keepFloat: true, flip: true }) }, // flip: perto da borda abre para cima/esquerda do clique
       h('button.sbpv', { type: 'button', title: 'Prévia (só você ouve)', 'aria-label': 'Prévia de ' + s.name, onclick: (e) => { e.stopPropagation(); trigger(s, voice, { preview: true }); } },
         h('span.e', soundEmoji(s.emoji)), h('span.pv', icon('voice', 16))),
       h('span.n', s.name),

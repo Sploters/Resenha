@@ -5,7 +5,7 @@ import { renderGuildEvents } from './events.js';
 import { renderGuildWishlist } from './games.js';
 import { h, icon, avatar, screenSkeleton } from './util.js';
 import { helpBtn } from './tips.js';
-import { S, api, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick, prefetchDiscover } from './state.js';
+import { S, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick, prefetchDiscover, guild, canViewGuild } from './state.js';
 import { peekDiscoverTab } from './gamestabs.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
@@ -27,6 +27,7 @@ import { renderHome } from './home.js';
 import { releaseStage, renderVoiceUI } from './stage.js';
 import { canCallOnWhatsApp, callOnWhatsApp } from './whatsapp.js';
 import { isPhone } from './phone.js';
+import { akaName, profileReq } from './aka.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 const filesMod = lazy('files', () => import('./files.js')); // carregado só quando usado (lazy.js)
 let discoverMod = null;
@@ -86,12 +87,15 @@ export function renderMain() {
   if (ch?.type === 15) return renderForum(main, ch);
   if (ch?.type === 17) return renderDoc(main, ch); // documento (chkinds.js)
   if (ch?.type === 16 && !galleryChat.has(ch.id)) return renderGallery(main, ch); // galeria em grade; "Conversa" mostra o chat
+  // servidor privado (Deixar servidor privado): sem um cargo que veja os canais, a pessoa entra mas não vê nada ainda
+  if (!ch && v.gid !== '@me' && !canViewGuild(guild(v.gid))) return main.replaceChildren(h('div.empty.no-view', { style: { margin: 'auto' } }, h('h2', 'Você ainda não vê os canais'),
+    h('p', 'Este servidor é privado: os canais aparecem quando a moderação te der um cargo.')));
   if (!ch) return main.replaceChildren(h('div.empty', { style: { margin: 'auto' } }, h('h2', 'Sem canais'), h('p', 'Este servidor ainda não tem canais.')));
   const dm = ch.type === 1, vc = ch.type === 2, post = ch.type === 11, peer = dm && dmPeer(ch);
   const inCall = dm && callActive(ch.id), chatOpen = !vcChatHidden(ch);
   const top = h('div#topbar',
       h('button.ibtn.menu-btn', { 'aria-label': 'Menu', title: 'Menu', onclick: () => $('#app').classList.toggle('nav-open') }, icon('more')),
-      dm ? [h('span.hash', '@'), h('span', { title: myNick(peer.id) ? user(peer.id).display_name : undefined }, shownName(peer.id)), h('div.status.s-' + user(peer.id).status, { style: { position: 'static', borderColor: 'transparent', width: '10px', height: '10px', minWidth: 0, minHeight: 0 } })]
+      dm ? [h('span.hash', '@'), h('span.dm-name', { title: myNick(peer.id) ? user(peer.id).display_name : undefined }, shownName(peer.id)), h('div.status.s-' + user(peer.id).status, { style: { position: 'static', borderColor: 'transparent', width: '10px', height: '10px', minWidth: 0, minHeight: 0 } })]
         : post ? [h('button.ibtn.fo-back', { title: 'Voltar ao fórum', 'aria-label': 'Voltar ao fórum', onclick: () => go(ch.guild_id, ch.parent_id) }, icon('arrowr', 20)), h('span.hash', icon('forum', 22)),
           h('button.fo-crumb', { onclick: () => go(ch.guild_id, ch.parent_id) }, forumOfPost(ch) ? chName(forumOfPost(ch)) : 'Fórum'), h('span.fo-crumbsep', '›'), h('span.fo-crumbt', { title: ch.name }, ch.name)]
         : [h('span.hash', chIcon(ch, 24)), h('span', { title: ch.name }, chName(ch)),
@@ -124,6 +128,7 @@ export function renderMain() {
       !dm && !vc && S.membersOpen && h('div#members'),
       dm && S.prefs.dmPanel !== false && h('div#dmpanel'))].filter(Boolean));
   if (dm && S.prefs.dmPanel !== false) renderDmPanel(peer.id);
+  if (dm) akaName($('#topbar .dm-name'), peer.id); // "Também conhecido como" (aka.js)
   if (dm) paintE2ee(ch);
   if (chatOpen) { stickToBottom($('#msgs')); loadChannel(ch.id); }
   if (post) paintLocked();
@@ -170,20 +175,22 @@ async function renderDmPanel(uid) {
   const box = $('#dmpanel'); if (!box) return;
   // cartão com cantos arredondados; amigos/servidores em comum logo abaixo do nome (abrem o perfil completo na aba certa)
   // e "Ver perfil completo" fixo no rodapé (ligar fica no topo da conversa)
-  const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios} em comum`;
+  // numa linha só: "[fotos] 3 amigos · 2 servidores" (com um dos dois sozinho, "… em comum"); cada parte abre a sua aba
+  const count = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   const draw = (u) => {
-    const friends = u.mutual_friends || [], guilds = u.mutual_guilds || [];
+    const friends = u.mutual_friends || [], guilds = u.mutual_guilds || [], both = friends.length > 0 && guilds.length > 0, tail = both ? '' : ' em comum';
     const mutual = (friends.length > 0 || guilds.length > 0) && h('div.dmp-mutual',
-      friends.length > 0 && h('button.dmp-mut', { type: 'button', title: 'Ver amigos em comum', onclick: () => openUserProfile(uid, null, 1) },
-        h('span.dmp-stack', friends.slice(0, 3).map(f => avatar(f, 18, { status: false }))), plural(friends.length, 'amigo', 'amigos')),
-      guilds.length > 0 && h('button.dmp-mut', { type: 'button', title: 'Ver servidores em comum', onclick: () => openUserProfile(uid, null, 2) }, plural(guilds.length, 'servidor', 'servidores')));
+      friends.length > 0 && h('button.dmp-mut', { type: 'button', title: 'Ver amigos em comum', 'aria-label': `${count(friends.length, 'amigo', 'amigos')} em comum: ver`, onclick: () => openUserProfile(uid, null, 1) },
+        h('span.dmp-stack', friends.slice(0, 3).map(f => avatar(f, 18, { status: false }))), count(friends.length, 'amigo', 'amigos') + tail),
+      both && h('span.dmp-dot', { 'aria-hidden': 'true' }, '·'),
+      guilds.length > 0 && h('button.dmp-mut', { type: 'button', title: 'Ver servidores em comum', 'aria-label': `${count(guilds.length, 'servidor', 'servidores')} em comum: ver`, onclick: () => openUserProfile(uid, null, 2) }, count(guilds.length, 'servidor', 'servidores') + tail));
     box.replaceChildren(h('div.dmp-wrap',
       h('div.dmp-scroll', h('div.popout.static.dmp-card', profileCard(u, { top: mutual, onImage: () => openUserProfile(uid) }))),
       h('div.dmp-foot', h('button.btn.grey.dmp-full', { type: 'button', onclick: () => openUserProfile(uid) }, 'Ver perfil completo'))));
   };
   // o perfil completo (amigos e servidores em comum, sobre mim) muda a altura do cartão: desenhar o parcial e depois o
   // completo fazia o painel nascer vazio e crescer. Guardado da última vez: entra direto; na 1ª vez espera até 400 ms
-  const known = dmFull.get(uid), req = api('GET', `/users/${uid}`).catch(() => null);
+  const known = dmFull.get(uid), req = profileReq(uid); // a mesma requisição do "Também conhecido como" (aka.js)
   let drawn = known ? JSON.stringify(known) : null;
   if (known) draw(known);
   else {
@@ -215,7 +222,7 @@ function toggleVcChat() {
 function stickToBottom(box) {
   let userAt = 0;
   box.stick = true;
-  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(ev, () => (userAt = Date.now()), { passive: true });
+  for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown']) box.addEventListener(ev, () => (userAt = box.userAt = Date.now()), { passive: true }); // box.userAt: a tarja de não lidas também usa (chat.js resumeBar)
   box.addEventListener('scroll', () => { if (Date.now() - userAt < 1500) box.stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; });
   const fix = () => { if (box.stick) box.scrollTop = box.scrollHeight; };
   box.addEventListener('load', fix, true); box.addEventListener('loadedmetadata', fix, true);

@@ -150,5 +150,23 @@ jobs:
         working-directory: native/lc-audio
         run: cargo build --release --locked --quiet
 
+      # as portas fixas dos testes (HTTP 3xxx, voz 40xxx–43xxx, TURN 49160–49200) ficavam dentro da faixa que o Linux sorteia
+      # para conexões de saída (32768–60999): de vez em quando o navegador ou um fetch pegava a porta da voz de um teste, o
+      # SFU não abria e o teste falhava nas duas tentativas (music-start: "precisa do SFU de voz ativo"). A faixa sorteada
+      # passa a começar acima delas
+      - name: Portas sorteadas acima das portas fixas dos testes
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="50000 65535"
+
       - name: Rodar os testes (parte ${{ matrix.parte }} de 16)
-        run: node scripts/run-tests.mjs --shard ${{ matrix.parte }}/16
+        run: node scripts/run-tests.mjs --shard ${{ matrix.parte }}/16 --json .testshots/tempos-parte-${{ matrix.parte }}.json
+
+      # tempo de cada teste nesta parte: `node scripts/atualizar-tempos.mjs <pasta com os artefatos>` atualiza o
+      # scripts/tests-tempos.json num PR só disso (os PRs de recurso não mexem nele, e não conflitam mais por ele)
+      - name: Guardar os tempos desta parte
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tempos-parte-${{ matrix.parte }}
+          path: .testshots/tempos-parte-${{ matrix.parte }}.json
+          retention-days: 14
+          if-no-files-found: ignore

@@ -14,7 +14,7 @@ const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ?
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 rmRetry(DATA); fs.mkdirSync(DATA + '/in', { recursive: true });
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', MAX_UPLOAD_MB: '12' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA, RTC: '0', MAX_UPLOAD_MB: '12' }, stdio: 'ignore' });
 for (let i = 0; i < 150; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(200); } }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const putChunk = (tok, id, off, buf) => fetch(`${BASE}/api/uploads/${id}?offset=${off}`, { method: 'PUT', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/octet-stream' }, body: buf }).then(async r => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
@@ -83,7 +83,7 @@ try {
   await p.evaluate(() => document.querySelector('#attach-prev .x')?.click()); await sleep(200);
 
   // --- página: vídeo acima do limite é comprimido ---
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '12', '-c:v', 'libx264', '-b:v', '12M', '-minrate', '12M', '-maxrate', '12M', '-bufsize', '2M', '-x264-params', 'nal-hrd=cbr', '-c:a', 'aac', DATA + '/in/celular.mp4']);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '12', '-c:v', 'libx264', '-b:v', '12M', '-minrate', '12M', '-maxrate', '12M', '-bufsize', '2M', '-x264-params', 'nal-hrd=cbr', '-c:a', 'aac', DATA + '/in/celular.mp4'], { windowsHide: true });
   const big = fs.statSync(DATA + '/in/celular.mp4').size;
   ok(big > 12 * 1048576, 'vídeo de teste maior que o limite', (big / 1048576).toFixed(1) + ' MB');
   const enc = await p.evaluate(async () => (await import('/vendor/mediabunny/mediabunny.js')).getFirstEncodableVideoCodec(['avc', 'vp9', 'av1', 'vp8'], { width: 1280, height: 720, bitrate: 6e6 }));
@@ -96,7 +96,7 @@ try {
   ok(await p.evaluate(() => /Vídeo comprimido/.test(document.getElementById('toast')?.textContent || '')), 'aviso com o antes → depois');
   if (pend?.url) {
     const f = DATA + '/out.' + pend.name.split('.').pop(); fs.writeFileSync(f, Buffer.from(await (await fetch(BASE + pend.url)).arrayBuffer()));
-    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name,width,height', '-of', 'json', f]));
+    const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name,width,height', '-of', 'json', f], { windowsHide: true }));
     const v = probe.streams.find(s => s.width), au = probe.streams.find(s => !s.width);
     ok(Math.abs(+probe.format.duration - 12) < 0.6 && v && au, 'resultado toca: duração, imagem e som', { dur: probe.format.duration, v: v && `${v.codec_name} ${v.width}x${v.height}`, a: au?.codec_name });
   }

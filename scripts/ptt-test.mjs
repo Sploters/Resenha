@@ -7,7 +7,7 @@ import fs from 'node:fs';
 const PORT = 3237, BASE = `http://localhost:${PORT}`, DATA = './.testdata-ptt';
 const EXE = process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 rmRetry(DATA);
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: DATA }, stdio: 'ignore' });
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await new Promise(r => setTimeout(r, 200)); } }
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -31,7 +31,7 @@ try {
   await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await sleep(200);
   const ins = await page.$$('#auth input');
-  await ins[0].type('ana'); await ins[2].type('Teste.senha-123'); await ins[3].type('Teste.senha-123');
+  await ins[0].type('ana'); await ins[2].type('Teste.senha-123');
   await page.click('#auth .btn'); await page.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
   const tok = await page.evaluate(() => localStorage.lc_token);
   const g = await fetch(BASE + '/api/guilds', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ name: 'PTT' }) }).then(r => r.json());

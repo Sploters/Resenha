@@ -48,6 +48,10 @@ public class CallService extends Service {
     static volatile boolean camera = false;
     /** quando o Android recusou o tipo câmera pela última vez: tenta de novo só depois de 30 s */
     private static volatile long camRecusada = 0;
+    /** o Android aceitou o tipo "microfone" (com ele a voz sai com a tela bloqueada); false = só o som da chamada segue */
+    static volatile boolean micOk = false;
+    /** por que o serviço não ligou ou ligou sem o microfone (a MainActivity mostra num aviso e limpa); null = tudo certo */
+    static volatile String falha = null;
 
     /** Quem executa os botões da notificação na página (a MainActivity enquanto existe). */
     interface Acoes { void executar(String acao); }
@@ -63,6 +67,7 @@ public class CallService extends Service {
             ContextCompat.startForegroundService(c, new Intent(c, CallService.class).putExtra(EXTRA_MUDO, mudo).putExtra(EXTRA_SALA, nomeSala).putExtra(EXTRA_CAM, cam));
             return true;
         } catch (Exception e) {
+            falha = "o Android não deixou ligar o serviço da chamada (" + e.getClass().getSimpleName() + ")";
             return false;
         }
     }
@@ -74,11 +79,14 @@ public class CallService extends Service {
         try { c.startService(new Intent(c, CallService.class).setAction(ACT_TIPOS).putExtra(EXTRA_CAM, cam)); } catch (Exception ignored) { }
     }
 
-    /** microfone, mais câmera quando pedida (Android 11+); 0 abaixo do 10 (sem tipos) */
-    private static int tipos(boolean cam) {
-        if (Build.VERSION.SDK_INT < 29) return 0;
-        int t = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
-        if (cam && Build.VERSION.SDK_INT >= 30) t |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+    /**
+     * Tipos do serviço: reprodução de mídia (o som dos outros segue tocando), microfone (a voz segue saindo) e câmera quando
+     * pedida. Microfone e câmera só existem a partir do Android 11; no 10 pedir o microfone derrubava o serviço na hora.
+     */
+    private static int tipos(boolean comMic, boolean cam) {
+        int t = Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK : 0;
+        if (comMic && Build.VERSION.SDK_INT >= 30) t |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+        if (comMic && cam && Build.VERSION.SDK_INT >= 30) t |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
         return t;
     }
 
@@ -151,13 +159,13 @@ public class CallService extends Service {
             boolean antes = camera;
             camera = cam;
             try {
-                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(cam));
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(micOk, cam));
             } catch (Exception e) {
                 // o Android recusou a câmera (permissão tirada, app já fora da tela): segue só com o microfone; a próxima
                 // checagem com o app à vista tenta de novo
                 camera = false;
                 camRecusada = SystemClock.elapsedRealtime();
-                try { if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(false)); } catch (Exception ignored) { }
+                try { if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, build(this, muted, sala), tipos(micOk, false)); } catch (Exception ignored) { }
             }
             if (antes == camera) repost(this);
             return START_NOT_STICKY;
@@ -182,19 +190,25 @@ public class CallService extends Service {
         Notification n = build(this, mudo, nome);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
-                try { startForeground(NOTIF_ID, n, tipos(cam)); }
-                catch (Exception e) { if (!cam) throw e; camera = false; camRecusada = SystemClock.elapsedRealtime(); startForeground(NOTIF_ID, build(this, mudo, nome), tipos(false)); } // câmera recusada: só o microfone
+                try { startForeground(NOTIF_ID, n, tipos(true, cam)); }
+                catch (Exception e) { if (!cam) throw e; camera = false; camRecusada = SystemClock.elapsedRealtime(); startForeground(NOTIF_ID, build(this, mudo, nome), tipos(true, false)); } // câmera recusada: só o microfone
             } else startForeground(NOTIF_ID, n);
+            micOk = true;
         } catch (Exception e) {
+            // o Android recusou o tipo microfone (permissão tirada no meio, "só desta vez", app já fora da tela). Antes o
+            // serviço parava aqui e a chamada inteira morria com a tela bloqueada; agora segue só com o som (os outros
+            // continuam sendo ouvidos) e a próxima checagem com o app à vista tenta pôr o microfone de novo (MainActivity)
             camera = false;
-            // o Android recusou o tipo microfone (permissão tirada no meio, app já fora da tela): o serviço precisa entrar
-            // em primeiro plano de algum jeito antes de parar, senão o sistema fecha o app. Entra como "tocando áudio" e
-            // para em seguida; a próxima checagem com o app à vista tenta de novo
+            micOk = false;
+            falha = "o Android não deixou manter o microfone com a tela bloqueada (" + e.getClass().getSimpleName() + ")";
             try {
-                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-            } catch (Exception ignored) { }
-            stopSelf();
-            return START_NOT_STICKY;
+                if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, tipos(false, false));
+                else startForeground(NOTIF_ID, n);
+            } catch (Exception e2) {
+                falha = "o Android não deixou manter a chamada com a tela bloqueada (" + e2.getClass().getSimpleName() + ")";
+                stopSelf();
+                return START_NOT_STICKY;
+            }
         }
         muted = mudo;
         sala = nome;
@@ -258,6 +272,7 @@ public class CallService extends Service {
         muted = false;
         sala = "";
         camera = false;
+        micOk = false;
         if (media != null) { try { media.setActive(false); media.release(); } catch (Exception ignored) { } media = null; }
         if (wake != null && wake.isHeld()) wake.release();
         if (wifi != null && wifi.isHeld()) wifi.release();

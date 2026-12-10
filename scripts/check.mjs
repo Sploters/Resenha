@@ -10,7 +10,7 @@ let bad = 0;
 for (const f of files) {
   // public/ e .mjs são módulos ES; o resto do desktop é CommonJS
   const esm = f.endsWith('.mjs') || f.startsWith('public') || f.startsWith('server');
-  try { execFileSync(process.execPath, [...(esm ? ['--input-type=module'] : []), '--check', ...(esm ? [] : [f])], esm ? { input: fs.readFileSync(f), stdio: ['pipe', 'pipe', 'pipe'] } : { stdio: 'pipe' }); }
+  try { execFileSync(process.execPath, [...(esm ? ['--input-type=module'] : []), '--check', ...(esm ? [] : [f])], { windowsHide: true, ...esm ? { input: fs.readFileSync(f), stdio: ['pipe', 'pipe', 'pipe'] } : { stdio: 'pipe' } }); }
   catch (e) { bad++; console.log('ERRO', f, '\n' + String(e.stderr || e.message).trim().split('\n').slice(0, 6).join('\n')); }
 }
 console.log(bad ? `\n${bad} arquivo(s) com erro de sintaxe` : `${files.length} arquivos ok`);

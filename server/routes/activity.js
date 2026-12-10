@@ -6,7 +6,7 @@ import { getAdapter, listAdapters } from '../integrations/index.js';
 import { knownGame } from '../../public/gamecatalog.js';
 
 export function mountActivity(app, d) {
-  const { auth, wrap, bad, clean, all, get, run, dispatch, getUser, userPub, activity, games, achievements, discover } = d;
+  const { auth, wrap, bad, get, run, dispatch, getUser, userPub, activity, games, achievements, discover } = d;
   const linkStates = new Map(); // state -> { uid, platform, returnTo, exp } (uso único, 10 min)
   const publicBase = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   const accountPub = (a) => !a ? null : ({ platform: a.platform, external_id: a.external_id, display_name: a.display_name, avatar: a.avatar, profile_url: a.profile_url, visibility: a.visibility, link_visibility: a.link_visibility, linked_at: a.linked_at, last_sync: a.last_sync, sync_state: a.sync_state });
@@ -40,11 +40,11 @@ export function mountActivity(app, d) {
   });
   app.patch('/api/integrations/:platform', auth, wrap((req, res) => {
     const a = accountOf(req.uid, req.params.platform); if (!a) return bad(res, 'Conta não vinculada', 404);
+    // visibility (mostrar o jogo aos amigos) não muda mais nada: a atividade fica sempre ligada e o valor antigo fica no
+    // banco, sem uso (server/activity.js). Um app antigo que ainda mande recebe a conta como está
     const { visibility, link_visibility } = req.body || {};
-    if (visibility !== undefined && !['friends', 'off'].includes(visibility)) return bad(res, 'Visibilidade inválida');
     if (link_visibility !== undefined && !['friends', 'off'].includes(link_visibility)) return bad(res, 'Visibilidade inválida');
     if (visibility === undefined && link_visibility === undefined) return bad(res, 'Nada para alterar');
-    if (visibility !== undefined && visibility !== a.visibility) { activity.onVisibility(req.uid, a.platform, visibility); run('UPDATE linked_accounts SET visibility=? WHERE user_id=? AND platform=?', visibility, req.uid, a.platform); }
     if (link_visibility !== undefined) run('UPDATE linked_accounts SET link_visibility=? WHERE user_id=? AND platform=?', link_visibility, req.uid, a.platform);
     dispatch([req.uid], 'INTEGRATION_UPDATE', { platform: a.platform, account: accountPub(accountOf(req.uid, a.platform)) });
     res.json(accountPub(accountOf(req.uid, a.platform)));
@@ -75,15 +75,11 @@ export function mountActivity(app, d) {
       calls_any: n('SELECT COUNT(*) n FROM (SELECT 1 FROM voice_session_members WHERE user_id=? LIMIT 1)', uid),
     };
   }
-  app.put('/api/activity/games/:platform/:gameId', auth, wrap((req, res) => { // esconder/mostrar um jogo (nunca vira atividade)
-    const platform = req.params.platform, gid = clean(req.params.gameId, 40);
-    if (platform !== 'pc' && (!getAdapter(platform) || !accountOf(req.uid, platform))) return bad(res, 'Conta não vinculada', 404);
-    const hidden = req.body?.hidden ? 1 : 0;
-    run('INSERT INTO game_prefs(user_id,platform,game_id,hidden) VALUES(?,?,?,?) ON CONFLICT(user_id,platform,game_id) DO UPDATE SET hidden=excluded.hidden', req.uid, platform, gid, hidden);
-    if (hidden) activity.onGameHidden(req.uid, platform, gid);
-    res.json({ hidden: !!hidden });
-  }));
-  app.get('/api/activity/hidden', auth, wrap((req, res) => res.json(all('SELECT gp.platform, gp.game_id, (SELECT a.title FROM activities a WHERE a.user_id=gp.user_id AND a.platform=gp.platform AND a.game_id=gp.game_id ORDER BY a.created_at DESC LIMIT 1) title FROM game_prefs gp WHERE gp.user_id=? AND gp.hidden=1', req.uid))));
+  // esconder um jogo saiu com a atividade sempre ligada (09/12/2026): o que já estava escondido fica em game_prefs e
+  // continua fora (server/activity.js, KEEP_OLD_HIDDEN), mas não aparece mais na tela nem dá para mostrar de novo.
+  // Um app antigo que ainda peça recebe o aviso e uma lista vazia
+  app.put('/api/activity/games/:platform/:gameId', auth, wrap((req, res) => bad(res, 'Não dá mais para esconder jogos: o que você joga aparece para os amigos e nos servidores.', 410)));
+  app.get('/api/activity/hidden', auth, wrap((req, res) => res.json([])));
   // ícone do jogo (PNG pequeno mandado pelo app desktop): confere que é PNG de verdade, até 32 KB e 128x128; devolve o hash
   // nome e número na Steam do jogo aberto no PC (por executável + título + appid mandados pelo app desktop)
   const localNames = new Map();

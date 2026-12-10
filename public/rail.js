@@ -3,9 +3,10 @@
 import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
 import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
+import { INV_DEFAULT, invPickers, invLinkText } from './invopts.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue, notifPolicy, alertAllowed } from './state.js';
 import { chName } from './chnames.js';
-import { friendServersBox } from './joinreq.js';
+import { myApplicationsBox } from './apply.js';
 import { sortable, reordering } from './reorder.js';
 import { setLfgGuild } from './lfg.js';
 import { track, flow } from './ux.js';
@@ -13,7 +14,7 @@ import { isRepMod, repModal, auditModal } from './mod.js';
 import { voice, $, deferRender, logout } from './gateway.js';
 import { ack } from './unread.js';
 import { openSettings, go } from './nav.js';
-import { toggleGlobalSearch, sideHidden, gFlyHide, gFlyCancel } from './gsearch.js';
+import { sideHidden, gFlyHide, gFlyCancel } from './gsearch.js';
 import { renderSide } from './side.js';
 import { favList, openFavs } from './favs.js';
 import { channelModal, muteHint } from './chmenu.js';
@@ -69,9 +70,8 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Amigos, conversas e jogos', h('div.rail-item.rail-tool', { onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('dm', 26)), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('dm', 26)), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
-    wrap('.rail-fly' + (S.searchOpen ? '.active' : ''), 'Buscar em tudo (Ctrl+Shift+F)', h('div.rail-item.rail-tool', { 'data-fly': 'gs', onclick: () => toggleGlobalSearch(), style: { fontSize: '0' } }, icon('search', 26))),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',
       h('div.rail-item.rail-tool.fav-btn', { onclick: () => openFavs(), style: { fontSize: '0' } }, icon('star', 24)), badge(favList().reduce((n, f) => n + (S.mentions[f.c] || 0), 0))),
@@ -154,7 +154,7 @@ function addMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   menu({ preventDefault() { }, clientX: r.right + 8, clientY: r.top }, [
     { label: 'Bora?', hint: 'Chamar a turma para jogar ou resenhar', icon: 'megaphone', fn: () => openBoraModal(S.view.gid) },
-    { label: 'Adicionar um servidor', hint: 'Criar o seu ou entrar com convite', icon: 'plus', fn: addServerModal },
+    { label: 'Adicionar um servidor', hint: 'Criar, entrar com convite ou explorar', icon: 'plus', fn: addServerModal },
   ]);
 }
 // criar ou entrar: primeiro a escolha (dois cartões grandes), depois só o campo daquele caminho. Antes os dois campos e
@@ -168,7 +168,14 @@ export function addServerModal() {
   function choose() {
     body.replaceChildren(
       card('plus', 'Criar o meu servidor', 'Um espaço novo para você e sua turma. Depois é só convidar.', create, '.create'),
-      card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join));
+      card('copy', 'Criar a partir de um modelo', 'Alguém te mandou um link de modelo? Cria um servidor com a mesma estrutura.', fromTemplate),
+      card('invite', 'Entrar com um convite', 'Um amigo te mandou um link ou código? Cole aqui.', join),
+      card('search', 'Explorar servidores públicos', 'Procure por nome ou assunto e entre direto.', explore, '.explore'));
+  }
+  // servidores públicos (publicsrv.js): busca, entrar direto e denunciar
+  function explore() {
+    body.replaceChildren(back(), h('div.addsrv-step', 'Carregando…'));
+    import('./publicsrv.js').then(m => { if (body.isConnected) body.replaceChildren(back(), m.publicSearch((gid) => { dlg.close(); setTimeout(() => go(gid), 150); })); });
   }
   function create() {
     const name = h('input', { value: `Servidor de ${S.me.display_name}`, maxLength: 100, enterkeyhint: 'go' });
@@ -177,12 +184,17 @@ export function addServerModal() {
       h('label.f', 'Nome do servidor', name, h('small.addsrv-hint', 'Dá para mudar depois. Ex.: "Turma do CS", "Família", "Galera da facul".')), go2));
     name.focus(); name.select();
   }
+  // modelo do Resenha (public/templates.js): só a estrutura (cargos, canais e permissões)
+  function fromTemplate() {
+    body.replaceChildren(back(), h('div.addsrv-step', 'Carregando…'));
+    import('./templates.js').then(m => { if (body.isConnected) m.templateStep(body, back, () => dlg.close()); });
+  }
   function join() {
     const code = h('input', { placeholder: 'Ex.: https://…/invite/abc123 ou abc123', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', enterkeyhint: 'go' });
     code.spellcheck = false; // link ou código: o teclado do celular não põe maiúscula nem corrige
     const go2 = h('button.btn.block.green', { type: 'submit' }, 'Entrar no servidor');
     body.replaceChildren(back(), h('form.addsrv-step', { onsubmit: async (e) => { e.preventDefault(); const v = code.value.trim(); if (!v) { toast('Cole o convite que seu amigo mandou', true); return code.focus(); } go2.disabled = true; if (await joinInvite(v.replace(/[/#?]+$/, '').split('/').pop()) === false) { go2.disabled = false; return; } flow('add_server', 'done'); dlg.close(); } },
-      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, ou peça para entrar logo abaixo.')), go2), friendServersBox());
+      h('label.f', 'Link ou código do convite', code, h('small.addsrv-hint', 'Não tem? Peça para alguém do servidor clicar em "Convidar amigos" e te mandar o link, .')), go2), myApplicationsBox());
     code.focus();
   }
   choose();
@@ -196,6 +208,7 @@ export async function joinInvite(code, room, o = {}) {
   try {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
+    if (r.apply) { import('./apply.js').then(m => m.applyForm(r.apply)); return true; } // "Pedir para entrar": o formulário
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
     for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
@@ -268,8 +281,8 @@ export function guildMenu(e, g, opts = {}) {
 }
 // convidar para o servidor: amigos com botão "Convidar" (vai por DM) e o link para copiar embaixo
 export async function inviteModal(g) {
-  const r = await tryApi('POST', `/guilds/${g.id}/invites`); if (!r) return;
-  const link = `${publicOrigin()}/invite/${r.code}`;
+  let inv = await tryApi('POST', `/guilds/${g.id}/invites`); if (!inv) return;
+  let link = `${publicOrigin()}/invite/${inv.code}`;
   const land = g.channels.filter(c => c.type === 0).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
   const friends = [...S.rels.values()].filter(x => x.type === 1).map(x => S.users.get(x.user.id) || x.user).filter(u => !g.members?.has(u.id))
     .sort((a, b) => (a.display_name || '').localeCompare(b.display_name || ''));
@@ -295,12 +308,21 @@ export async function inviteModal(g) {
   // celular: "Compartilhar" abre a folha do sistema (WhatsApp, Telegram…) com o link
   const phone = isPhone() && matchMedia('(pointer: coarse)').matches;
   const share = phone && navigator.share && h('button.btn.block.inv-share', { type: 'button', onclick: () => navigator.share({ title: `Convite para ${g.name}`, text: `Vem pro ${g.name} no Resenha:`, url: link }).catch(() => { }) }, icon('upload', 18), 'Compartilhar convite');
+  // validade e limite do link (invopts.js; o padrão é 7 dias, sem limite): "Editar link de convite" gera outro com a escolha
+  const st = { ...INV_DEFAULT }, desc = h('small.inv-desc'), panel = h('div.inv-edit.hidden');
+  const paintDesc = () => { desc.textContent = invLinkText(inv); };
+  const editBtn = h('button.btn.link.sm.inv-editbtn', { type: 'button', 'aria-expanded': 'false', onclick: () => { const open = !panel.classList.toggle('hidden'); editBtn.setAttribute('aria-expanded', String(open)); } }, 'Editar link de convite');
+  const regen = h('button.btn.sm', { type: 'button', 'data-k': 'regen', onclick: async () => {
+    regen.disabled = true; const r2 = await tryApi('POST', `/guilds/${g.id}/invites`, { new: true, ...st }); regen.disabled = false; if (!r2) return;
+    inv = r2; link = `${publicOrigin()}/invite/${inv.code}`; inp.value = link; paintDesc(); panel.classList.add('hidden'); editBtn.setAttribute('aria-expanded', 'false'); toast('Novo link de convite criado');
+  } }, 'Gerar novo link');
+  panel.append(invPickers(st, { skip: can(g.id, PERM.KICK) && g.access_mode === 'apply' }), regen); paintDesc();
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',
       land && h('p.inv-land', 'Os convidados vão cair em ', h('span', icon('hash', 14), chName(land))),
       h('label.inv-search', icon('search', 16), q),
       h('div.inv-scroll', sec, list),
-      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('small', 'Este link de convite não expira.'))), []);
+      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('div.inv-meta', desc, editBtn), panel)), []);
   dlg.el.querySelector('.modal')?.classList.add('invmodal');
   dlg.el.querySelector('.mh')?.append(h('button.inv-x', { title: 'Fechar', onclick: dlg.close }, icon('x', 20)));
   draw(); if (phone) document.activeElement?.blur(); else q.focus(); // no celular o teclado cobriria a lista (modal() foca o 1º campo)

@@ -32,10 +32,10 @@ ok(/^\/avatars\/s128\/3\.webp/.test(imgUrl('/avatars/3.png', 120, true)), 'avata
 
 // servidor: fotos de teste com detalhe (o WebP precisa ficar menor que o PNG)
 const TALL = path.join(DIR, 'empe.png'), WIDE = path.join(DIR, 'deitada.png');
-execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=600x960', '-frames:v', '1', TALL]);
-execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=960x600', '-frames:v', '1', WIDE]);
+execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=600x960', '-frames:v', '1', TALL], { windowsHide: true });
+execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=960x600', '-frames:v', '1', WIDE], { windowsHide: true });
 const GIFT = path.join(DIR, 'anim.gif');
-execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=200x320:r=10:d=2', '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', GIFT]);
+execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=200x320:r=10:d=2', '-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse', GIFT], { windowsHide: true });
 // tamanho lido do cabeçalho do WebP (o ffprobe do Ubuntu não lê WebP animado: dava 0x0)
 const dims = (b) => {
   if (b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP') return { w: 0, h: 0 };
@@ -44,7 +44,7 @@ const dims = (b) => {
   if (k === 'VP8L') { const v = b.readUInt32LE(21); return { w: (v & 0x3fff) + 1, h: ((v >>> 14) & 0x3fff) + 1 }; }
   return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff }; // 'VP8 '
 };
-const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 if (!await until(() => fetch(BASE + '/api/server-info').then(() => true, () => false), 30000)) { console.log('servidor não subiu'); process.exit(1); }
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());

@@ -287,7 +287,6 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 #active-now .an-card .act-link { display: inline-block; margin-top: 8px; font-size: 12.5px; }
 #active-now .an-me { display: flex; align-items: center; gap: 8px; margin: 10px 4px 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-sec); font-size: 13px; color: var(--text-muted); }
 #active-now .an-me span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #active-now .an-me b { color: var(--header); }
-#active-now .an-me .btn.link { padding: 0; min-height: 0; font-size: 12px; }
 #active-now .an-empty.small { padding: 10px 8px; font-size: 13px; }
 /* o início não cresce além da janela: sem isso o painel "Ativo agora" (e as listas) esticavam a página e não rolavam */
 #home { min-height: 0; }
@@ -334,6 +333,11 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .gm-hero .gm-x { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.45); color: #fff; border-radius: 50%; }
 .gm-main { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px; }
 .gm-hero.has-art + .gm-main { padding-top: 38px; }
+/* capa em pé no lugar do ícone (IGDB, Steam ou Twitch): 3:4, sem fundo nem margem; com banner, desce um pouco mais */
+.gm-hero .gm-icon.gm-cover { width: 66px; height: 88px; padding: 0; object-fit: cover; border-radius: 10px; background: var(--bg-float); }
+.gm-hero.has-art .gm-icon.gm-cover { bottom: -44px; width: 66px; height: 88px; padding: 0; border: 3px solid var(--bg-float); box-sizing: content-box; }
+.gm-hero.has-art.has-cover + .gm-main { padding-top: 54px; }
+.gm-credit { margin: 14px 0 0; font-size: 11px; color: var(--text-muted); } .gm-credit[hidden] { display: none; } .gm-credit a { color: inherit; text-decoration: underline; }
 .gm-head { display: flex; align-items: center; gap: 12px; } .gm-head h2 { margin: 0; flex: 1; min-width: 0; font-size: 20px; color: var(--header); }
 .gm-steam { display: inline-flex; align-items: center; gap: 6px; flex: none; text-decoration: none; } .gm-steam .icon { fill: currentColor; }
 .gm-links { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; } .gm-head { flex-wrap: wrap; }
@@ -446,6 +450,14 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .qr-approve .qra-who, .qr-approve .qra-dev { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; background: var(--bg-sec); }
 .qr-approve .qra-who b, .qr-approve .qra-dev b { display: block; color: var(--header); } .qr-approve small { color: var(--text-muted); }
 .qr-approve .qra-dev { margin-top: 8px; } .qr-approve .qra-dev .icon { fill: var(--interactive); flex: none; }
+/* leitor de QR do celular (public/qrscan.js) e "Abrir no app Resenha" da página /qr/ no Android (public/auth.js) */
+.qrs-box { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: #000; }
+.qrs-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.qrs-frame { position: absolute; inset: 18%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: flex-end; padding: 6px; pointer-events: none; }
+.qrs-frame .icon { fill: rgba(255,255,255,.85); }
+.qrs-msg { margin: 12px 0 0; color: var(--text-normal); font-size: 14px; }
+#auth .auth-openapp { margin-top: 8px; min-height: 42px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+#auth .auth-openapp .icon { fill: currentColor; }
 .qr-approve .qra-warn { display: flex; gap: 8px; align-items: flex-start; margin: 14px 0 0; font-size: 13.5px; color: var(--text-muted); line-height: 1.4; }
 .qr-approve .qra-warn .icon { flex: none; fill: var(--yellow, #f0b232); margin-top: 1px; }
 .auth-forgot p { margin: 0 0 10px; color: var(--text); line-height: 1.45; } .auth-forgot ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; color: var(--text); line-height: 1.45; }

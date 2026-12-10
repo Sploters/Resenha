@@ -6,16 +6,16 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fails++; };
 fs.rmSync('.testdata-black', { recursive: true, force: true });
 const PORT = 3225, BASE = `http://localhost:${PORT}`;
-const srv = spawn('node', ['server/index.js'], { env: { ...process.env, PORT, HTTPS: '0', RTC: '0', DATA_DIR: './.testdata-black' }, stdio: 'ignore' });
+const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', RTC: '0', DATA_DIR: './.testdata-black' }, stdio: 'ignore' });
 // o servidor morre junto com o teste, mesmo se ele cair no meio (antes ficava vivo na porta e o próximo teste falhava)
-const killSrv = () => { try { if (process.platform === 'win32') execSync(`taskkill /pid ${srv.pid} /T /F`, { stdio: 'ignore' }); else srv.kill('SIGKILL'); } catch { } };
+const killSrv = () => { try { if (process.platform === 'win32') execSync(`taskkill /pid ${srv.pid} /T /F`, { windowsHide: true, stdio: 'ignore' }); else srv.kill('SIGKILL'); } catch { } };
 process.on('exit', killSrv);
 await sleep(1800);
 const b = await puppeteer.launch({ executablePath: process.env.BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: 'new', args: ['--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
 try {
   const p = await b.newPage(); await p.goto(BASE);
   await p.waitForSelector('#auth .auth-card'); await p.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
-  await p.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'tester'; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; });
+  await p.evaluate(() => { const i = document.querySelectorAll('#auth input'); i[0].value = 'tester'; i[2].value = 'Teste.senha-123'; });
   await p.click('#auth .btn'); await p.waitForSelector('#rail .rail-wrap', { timeout: 8000 });
   // streams de teste por canvas (redesenhados continuamente para o vídeo ter quadros)
   await p.evaluate(() => {

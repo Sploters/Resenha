@@ -19,7 +19,7 @@ const fake = (name, body) => fs.writeFileSync(path.join(BIN, name), '#!/bin/sh\n
 const sh = (p) => p.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, d) => '/' + d.toLowerCase());
 const run = (args, env) => {
   fs.writeFileSync(LOG, '');
-  const r = spawnSync(BASH, ['-c', 'PATH="$FAKEBIN:$PATH"; export PATH; exec sh "$@"', 'sh', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60000, env: { ...process.env, FAKEBIN: sh(BIN), LOGF: sh(LOG), USUARIO: 'umbrel', DOCKER_MODO: 'ok', SSH_MODO: 'ok', ...env } });
+  const r = spawnSync(BASH, ['-c', 'PATH="$FAKEBIN:$PATH"; export PATH; exec sh "$@"', 'sh', ...args], { windowsHide: true, cwd: ROOT, encoding: 'utf8', timeout: 60000, env: { ...process.env, FAKEBIN: sh(BIN), LOGF: sh(LOG), USUARIO: 'umbrel', DOCKER_MODO: 'ok', SSH_MODO: 'ok', ...env } });
   const calls = fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean);
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), calls };
 };

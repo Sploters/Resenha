@@ -45,8 +45,12 @@ no Umbrel `~/resenha-data/backups`), guardando as `BACKUP_KEEP` (7) mais novas. 
 servidor no ar (nunca copia o arquivo vivo; não usa `VACUUM INTO`, que renumera o rowid de que a busca depende); cada cópia
 nasce `.tmp`, é verificada (`quick_check` + tabelas), vira um arquivo só e só então ganha o nome `resenha-<data>-<hora>.db`
 (UTC). Cópia que reprova (banco corrompido, disco cheio) é apagada e as boas ficam. Os anexos (`uploads/`) não entram:
-copie a pasta de dados inteira de vez em quando. O deploy (`deploy/servidor.sh`) também guarda `~/resenha-backups/data-*.tgz`
-a cada troca de container, agora feito com o container **já parado** (as 20 mais novas; `BACKUPS_MANTER`).
+copie a pasta de dados inteira de vez em quando. O deploy (`deploy/servidor.sh`) também guarda `~/resenha-backups/banco/data-*.tgz`
+a cada troca de container, agora feito com o container **já parado** (as 20 mais novas; `BACKUPS_MANTER`), e a cópia de antes
+de cada deploy (`deploy/backup-antes.sh`) vai para `~/resenha-backups/banco/banco-antes-<rótulo>.db.gz`. Nessa pasta, a única
+de cópias que entra no container (`/deploy-backups`), as cópias com mais de 7 dias (`BACKUPS_DIAS`; no app,
+`BACKUP_MAX_DAYS`) saem a cada deploy e de hora em hora, menos a mais nova de cada tipo: é o prazo do PRIVACIDADE.md para uma
+conta excluída. Código, imagem e config do container (que tem segredos) ficam em `~/resenha-backups`, fora do alcance do app.
 
     node server/backup.js copiar [dados]                 # cópia agora (pode com o servidor no ar)
     node server/backup.js listar [dados]                 # cópias, da mais nova para a mais velha
