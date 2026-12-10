@@ -240,6 +240,19 @@ try {
   console.log('Tela: sem cargo no servidor privado');
   await raw(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 0, view: false });
   const fe = await reg('fe'); await join(fe);
+  // #152: sem cargo, o app nem recebe os nomes dos canais (abertura, canal criado ou alterado)
+  {
+    const p = await (await browser.createBrowserContext()).newPage(), frames = [];
+    const cdp = await p.createCDPSession(); await cdp.send('Network.enable'); cdp.on('Network.webSocketFrameReceived', e => frames.push(e.response.payloadData));
+    await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, fe.tok);
+    await p.goto(BASE + '/'); await p.waitForFunction(() => window.__lc?.S?.synced, { timeout: 30000 });
+    const nc = await api(dono.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'canal-secreto', type: 0 });
+    await raw(dono.tok, 'PATCH', `/channels/${nc.id}`, { name: 'canal-secreto-2' }); await sleep(1000);
+    const all = frames.join('\n'), mine = await p.evaluate((id) => window.__lc.S.guilds.get(id)?.channels.length, g.id);
+    ok(/"READY"/.test(all) && !/canal-secreto|"name":"geral"/.test(all) && mine === 0, 'sem cargo: nenhum nome de canal chega ao app (abertura, canal criado e renomeado)', { mine, frames: frames.length, leak: (all.match(/.{40}(canal-secreto|"name":"geral").{20}/) || [])[0] });
+    ok(await st(fe.tok, 'GET', `/guilds/${g.id}/channels`) === 403 && await st(bia.tok, 'GET', `/guilds/${g.id}/channels`) === 200, 'lista de canais: sem cargo 403, com o Membro 200');
+    await raw(dono.tok, 'DELETE', `/channels/${nc.id}`); await p.close();
+  }
   for (const [w, hgt] of [[1280, 800], [360, 780]]) {
     const p = await page(fe, w, hgt);
     await p.evaluate((id) => window.__lc.go(id), g.id); await sleep(800); // no celular a tela do servidor fica por cima; a lista (gaveta) já está desenhada
