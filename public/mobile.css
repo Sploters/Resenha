@@ -121,7 +121,7 @@ html, body { overscroll-behavior: none; }
   #mnav .mn-ic .icon { fill: currentColor; }
   /* aba Amigos: quem mandou mensagem direta não lida (mobile.js paintDMs; até 3) */
   #mnav .mn-avs { position: absolute; right: -6px; top: -6px; pointer-events: none; }
-  #mnav .mn-avs .avstack > * { box-shadow: 0 0 0 2px var(--bg-sec, #2b2d31); }
+  #mnav .mn-avs .avstack > * { box-shadow: 0 0 0 2px var(--bg-sec, var(--c-bg-sec)); }
   #mnav .mn-l { font-size: 11px; font-weight: 600; white-space: nowrap; }
   #mnav .ibadge { position: absolute; top: -4px; right: 4px; }
   /* o campo de mensagem já não precisa do recuo da barra de gestos: a navegação fica embaixo dele */
@@ -222,7 +222,7 @@ html, body { overscroll-behavior: none; }
 #composer .send-btn { display: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #composer .send-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; align-self: flex-end; margin: 0 -4px 5px 2px;
-    border-radius: 50%; color: #fff; background: var(--brand, #5865f2); }
+    border-radius: 50%; color: #fff; background: var(--brand, var(--c-blurple)); }
   #composer .send-btn .icon { fill: currentColor; }
   #composer > .ibtn:not(.send-btn) { min-width: 44px; min-height: 44px; }
   /* segurar a mensagem: o iPhone não seleciona o texto nem mostra o menu dele (o nosso tem "Copiar texto") */
@@ -237,7 +237,7 @@ html, body { overscroll-behavior: none; }
   #msgs .msg .sw-ico { position: absolute; top: 50%; right: -52px; width: 36px; height: 36px; margin-top: -18px; display: flex; align-items: center; justify-content: center;
     border-radius: 50%; background: var(--bg-sec); color: var(--text-muted); opacity: .6; transition: opacity .12s, color .12s, transform .12s; pointer-events: none; }
   #msgs .msg .sw-ico .icon { fill: currentColor; }
-  #msgs .msg.sw-armed .sw-ico { opacity: 1; color: #fff; background: var(--brand, #5865f2); transform: scale(1.1); }
+  #msgs .msg.sw-armed .sw-ico { opacity: 1; color: #fff; background: var(--brand, var(--c-blurple)); transform: scale(1.1); }
   #msgs { overflow-x: hidden; }
   /* folhas sobem junto com o teclado do iPhone (--kb, mobile.js) */
   .menu.as-sheet, .popout.as-sheet, .emoji-picker.as-sheet, .sheet { bottom: var(--kb, 0px) !important; }
@@ -343,8 +343,8 @@ html, body { overscroll-behavior: none; }
   #mcall .mc-t span { font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcall .mc-btn { flex: none; min-width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); color: inherit; font: inherit; }
   #mcall .mc-btn.off { background: rgba(0,0,0,.45); }
-  #mcall .mc-leave { background: var(--red, #f23f43); color: #fff; }
-  #mcall .mc-rj { padding: 0 16px; background: var(--green, #23a559); color: #fff; font-weight: 600; }
+  #mcall .mc-leave { background: var(--red, var(--c-red)); color: #fff; }
+  #mcall .mc-rj { padding: 0 16px; background: var(--green, var(--c-green)); color: #fff; font-weight: 600; }
   #mcall.rejoin .mc-ic { background: var(--bg-mod-strong, rgba(128,128,128,.22)); }
   #mcall .icon, #mcall svg { fill: currentColor; }
   /* a barra faz o papel do painel de voz da lista ("Voz conectada" / "Reconectar") */
@@ -363,7 +363,7 @@ html, body { overscroll-behavior: none; }
   .mparts-list { display: flex; flex-direction: column; padding: 4px 8px 12px; }
   .mparts-list .mpart { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text-normal); text-align: left; font: inherit; }
   .mparts-list .mpart:active { background: var(--bg-mod-hover, rgba(128,128,128,.16)); }
-  .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--green, #23a559); border-radius: 50%; }
+  .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--green, var(--c-green)); border-radius: 50%; }
   .mparts-list .mp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
   .mparts-list .mp-n small { color: var(--text-muted); font-size: 13px; }
   .mparts-list .mp-i { display: inline-flex; gap: 6px; color: var(--text-muted); }
@@ -381,7 +381,7 @@ html, body { overscroll-behavior: none; }
   .push-steps { margin: 4px 0 0; padding: 0; list-style: none; counter-reset: ps; display: flex; flex-direction: column; gap: 12px; }
   .push-steps li { counter-increment: ps; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 12px 48px; border-radius: 12px; background: var(--bg-sec, rgba(128,128,128,.08)); }
   .push-steps li::before { content: counter(ps); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: var(--brand, #5865f2); color: #fff; font-weight: 700; font-size: 14px; }
+    background: var(--brand, var(--c-blurple)); color: #fff; font-weight: 700; font-size: 14px; }
   .push-steps li > span { color: var(--text-muted); font-size: 14px; line-height: 1.35; }
   .push-steps .push-go { min-height: 44px; width: 100%; display: flex; align-items: center; justify-content: center; font-size: 15px; text-decoration: none; }
   #settings .bora-push { scroll-margin-top: 72px; }
