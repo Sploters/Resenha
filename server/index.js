@@ -258,6 +258,8 @@ function canView(gid, uid) {
   return !!get('SELECT 1 x FROM member_roles mr JOIN roles r ON r.id=mr.role_id WHERE mr.guild_id=? AND mr.user_id=? AND (r.ch_allow & ?)<>0', gid, uid, CH_VIEW);
 }
 // quem recebe o conteúdo dos canais do servidor (todos os membros, ou só quem vê, no servidor privado)
+// servidores privados em que a pessoa é membro mas ainda não vê os canais: ficam fora da busca e da caixa de entrada
+const blindGuilds = (uid) => all('SELECT m.guild_id g FROM members m JOIN guilds gg ON gg.id=m.guild_id WHERE m.user_id=? AND gg.everyone_view=0', uid).map(r => r.g).filter(g => !canView(g, uid));
 function viewerIds(gid) {
   if (viewAll(gid)) return guildMemberIds(gid);
   return all(`SELECT m.user_id FROM members m WHERE m.guild_id=? AND (m.user_id=(SELECT owner_id FROM guilds WHERE id=?) OR EXISTS (SELECT 1 FROM member_roles mr JOIN roles r ON r.id=mr.role_id
@@ -645,7 +647,7 @@ const core = {
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
   dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, ignoredJson, userPub, pubUser, messageObj, audit, timedOut, rateOk,
   conns, voice, leaveVoice, currentVoice, isFileUrl, cssColor, privacy, statusFor, platformsFor, social, sessions, reputation,
-  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR, canView, viewerIds, CH_VIEW,
+  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR, canView, viewerIds, viewAll, blindGuilds, CH_VIEW,
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
@@ -715,7 +717,7 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, can, P, userPub, clean, messageObj, timedOut, canView, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
 const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run, db, newId, can, canView, P, dispatch, guildMemberIds: viewerIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
 mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds: viewerIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
@@ -803,7 +805,7 @@ mountAdmin(app, { ...core, isAdmin: (uid) => reportAdmin()?.id === uid, banned, 
 // central de boas-vindas do servidor (server/onboarding.js)
 onbSvc = mountOnboarding(app, { ...core, memberObj });
 // "Bora?": chamar a turma do servidor (server/bora.js)
-mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, userPub, clean, can, P, prefsOf: prefsOfUser, push,
+mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, canView, userPub, clean, can, P, prefsOf: prefsOfUser, push,
   voiceChannelOf: (uid) => currentVoice(uid), canConnect: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid); return !!ch && !timedOut(ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT); } });
 // sino na sala de voz: "me avise quando tiver gente" / "quando Fulano entrar numa call" (server/voicewatch.js)
 const voiceSee = (uid, ch) => !!ch?.guild_id && !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT);

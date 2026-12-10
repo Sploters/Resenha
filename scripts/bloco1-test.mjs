@@ -86,6 +86,12 @@ try {
   { const r = [await st(dan.tok, 'GET', `/channels/${geral}/messages`), await st(dan.tok, 'GET', `/forums/${forum}/posts`), await st(dan.tok, 'GET', `/guilds/${g.id}/clips`), await st(dan.tok, 'GET', `/guilds/${g.id}/events`), await st(dan.tok, 'GET', `/media?guild=${g.id}`)];
     ok(r.every(s => s === 403 || s === 404), 'sem cargo: não lê o #geral, o fórum, os clipes, os eventos nem os arquivos', r); }
   ok(await st(bia.tok, 'GET', `/channels/${geral}/messages`) === 200 && await st(bia.tok, 'GET', `/forums/${forum}/posts`) === 200, 'com Membro: lê o #geral e o fórum');
+  // busca, caixa de entrada e Bora? também não mostram nada (QA, #135)
+  await say(dono, geral, `palavrachave <@${dan.id}>`);
+  { const s1 = await api(dan.tok, 'GET', `/search?q=palavrachave&guild=${g.id}`), s2 = await api(dan.tok, 'GET', '/search?q=palavrachave&all=1'), s3 = await api(dan.tok, 'GET', '/search/groups?q=palavrachave'), s4 = await api(dan.tok, 'GET', `/search/groups?q=palavrachave&scope=${g.id}`), ib = await api(dan.tok, 'GET', '/inbox');
+    ok(s1.length === 0 && s2.length === 0 && s3.length === 0 && s4.length === 0, 'sem cargo: a busca (no servidor e em tudo) não acha nada', [s1.length, s2.length, s3.length, s4.length]);
+    ok(!ib.some(m => /palavrachave/.test(m.content || '')), 'sem cargo: a menção não vai para a caixa de entrada', ib.length); }
+  ok((await api(bia.tok, 'GET', `/search?q=palavrachave&guild=${g.id}`)).length === 1, 'com Membro: a busca acha');
   await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${dan.id}`, { roles: [pv.role_id] });
   ok(await say(dan, geral) === 200 && await st(dan.tok, 'GET', `/channels/${geral}/messages`) === 200, 'ganhou Membro: lê e escreve');
   ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 65 }) === 200, 'moderação reduz o Membro a ver e escrever');

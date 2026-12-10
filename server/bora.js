@@ -18,7 +18,7 @@
 export const MIN_SIZE = 2, MAX_SIZE = 10, LATER_MAX_MS = 18 * 3600e3, OPEN_MS = 2 * 3600e3, FORMED_MS = 4 * 3600e3, PER_HOUR = 4, NEAR_MS = 10 * 60e3;
 
 export function mountBora(app, d) {
-  const { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, userPub, clean, can, P, prefsOf = () => ({}), voiceChannelOf = () => null,
+  const { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, userPub, clean, can, P, canView = () => true, prefsOf = () => ({}), voiceChannelOf = () => null,
     canConnect = () => true, push = null, now = () => Date.now(), log = console.log } = d;
   db.exec(`CREATE TABLE IF NOT EXISTS bora(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -98,7 +98,7 @@ export function mountBora(app, d) {
 
   // ---------------------------------------------------------------- rotas
   app.get('/api/bora', auth, wrap((req, res) => {
-    const gids = all('SELECT guild_id FROM members WHERE user_id=?', req.uid).map(r => r.guild_id); if (!gids.length) return res.json([]);
+    const gids = all('SELECT guild_id FROM members WHERE user_id=?', req.uid).map(r => r.guild_id).filter(g => canView(g, req.uid)); if (!gids.length) return res.json([]); // servidor privado sem cargo: fora
     const list = all(`SELECT * FROM bora WHERE guild_id IN (${gids.map(() => '?').join(',')}) AND (state<>'ended' OR ended_at>?) ORDER BY created_at DESC LIMIT 50`, ...gids, now() - 30 * 60e3);
     res.set('Cache-Control', 'no-store').json(list.filter(b => live(b) || now() - (b.ended_at || endsAt(b)) < 30 * 60e3).map(b => obj(b, req.uid)));
   }));
