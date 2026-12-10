@@ -57,7 +57,9 @@ export function recoverDialog(username, onToken) {
         onToken(r.token, { recovered: true, left: r.left });
       } catch (x) { err.textContent = x.message; return false; }
     } }], { width: 'min(440px, 94vw)' });
-  if (username) setTimeout(() => c.focus(), 50);
+  // com o usuário já preenchido, o cursor vai direto para o código: na hora, e não num timer. Com a página ocupada, o timer
+  // atrasava e tirava o cursor do campo em que a pessoa já digitava (o fim da senha nova ia parar no código)
+  if (username) c.focus();
 }
 
 export function recoveryCard(username) {
