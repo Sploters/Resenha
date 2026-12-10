@@ -114,7 +114,7 @@ try {
   ok(hd.status === 410 && (await pod(U.enzo.tok)).podium?.[2]?.user_id === U.caio.id, 'esconder um jogo não existe mais (410): o caio segue no pódio', hd.status);
   // servidor sem pódio (menos de 3 pessoas): o bloco some (sem espaço vazio)
   await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g2.id); await P.waitForSelector('.onb-hub', { timeout: 6000 }); await sleep(1200);
-  ok(await P.evaluate(() => { const t = document.querySelector('.onb-top2'), gm = t?.querySelector(':scope > section'); return !document.querySelector('.onb-podium') && t?.children.length === 1 && Math.abs(gm.getBoundingClientRect().width - t.getBoundingClientRect().width) <= 1; }), 'sem pódio: o bloco some e os Jogos populares ocupam a linha (sem espaço vazio)');
+  ok(await P.evaluate(() => { const t = document.querySelector('.onb-top2'), gm = t?.querySelector(':scope > .onb-col'); return !document.querySelector('.onb-podium') && t?.children.length === 1 && !!gm?.querySelector('.pg') && Math.abs(gm.getBoundingClientRect().width - t.getBoundingClientRect().width) <= 1; }), 'sem pódio: o bloco some e os Jogos populares ocupam a linha (sem espaço vazio)');
 
   // com as regras aceitas: o pódio no topo e o cartão compacto das regras abaixo da apresentação (PC e celular)
   await call(U.ana.tok, 'PUT', `/guilds/${g.id}/onboarding`, { enabled: true, rules: ['Respeite todo mundo'], require_rules: true });
