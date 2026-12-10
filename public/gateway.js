@@ -9,7 +9,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice } from './state.js';
+import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -275,6 +275,13 @@ addEventListener('online', () => { if (parked) return; /* BG6: fechada de propó
 // lista inteira de um servidor grande chegou: redesenha o que mostra membros (nomes, cores, lista)
 document.addEventListener('join-btn-changed', () => { if (channelById(S.view.cid)?.type === 2 || channelById(S.view.cid)?.type === 1) renderMain(); });
 document.addEventListener('members-loaded', (e) => { if (S.view.gid !== e.detail) return; renderMembers(); renderSide(); if (S.view.cid) renderMessages(true); });
+// servidor privado (#135): @everyone sem tudo nos canais ou sem ver os canais; ganhar/perder cargo muda a tela. Quem
+// estava sem ver nada (canal nenhum aberto) e passou a ver volta para o servidor, que abre o primeiro canal
+const privOn = (g) => !!g && ((g.everyone_perms ?? 63) !== 63 || g.everyone_view === 0);
+function privRedraw(g) {
+  if (!g || S.view.gid !== g.id) return;
+  if (S.view.kind === 'guild' && !S.view.cid && canViewGuild(g)) go(g.id); else renderMain();
+}
 function ingestGuild(g) {
   const old = S.guilds.get(g.id);
   g.members = new Map(g.members.map(m => [m.user_id, m]));
@@ -422,7 +429,7 @@ export function onEvent(t, d) {
     }
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
-    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); if ('everyone_perms' in d && S.view.gid === d.id) renderMain(); /* @everyone mudou: o compositor confere de novo */ document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
+    case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); if (('everyone_perms' in d || 'everyone_view' in d) && S.view.gid === d.id) privRedraw(S.guilds.get(d.id)); /* @everyone mudou: o compositor confere de novo */ document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
     case 'GUILD_ONBOARDING_ME': import('./onboarding.js').then(m => m.onMeUpdate(d)); break; // liberado sem aceite pela moderação
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
@@ -454,13 +461,13 @@ export function onEvent(t, d) {
     case 'DM_CREATE': { S.dms.set(d.id, d); d.recipients.forEach(mergeUser); renderSide(); renderRail(); break; }
     case 'MEMBER_ADD': { const g = guild(d.guild_id); if (g) { g.members.set(d.member.user_id, d.member); mergeUser(d.user); renderMembers(); } break; }
     case 'MEMBER_REMOVE': { const g = guild(d.guild_id); if (g) { g.members.delete(d.user_id); renderMembers(); } break; }
-    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) { renderSoftmute(); if ((g.everyone_perms ?? 63) !== 63) renderMain(); /* servidor privado: ganhar/perder cargo muda o que posso no canal (QA, #135) */ } } break; }
+    case 'MEMBER_UPDATE': { const g = guild(d.guild_id); if (g) { g.members.set(d.user_id, { user_id: d.user_id, nickname: d.nickname, roles: d.roles, joined_at: d.joined_at, timeout_until: d.timeout_until, softmute_until: d.softmute_until }); renderMembers(); renderSide(); refreshAuthors(d.user_id); if (d.user_id === S.me.id && S.view.gid === d.guild_id) { renderSoftmute(); if (privOn(g)) privRedraw(g); /* servidor privado: ganhar/perder cargo muda o que posso no canal (QA, #135) */ } } break; }
     case 'ROLE_MEMBERS_ADD': { // "Deixar servidor privado": o cargo Membro para todos de uma vez (server/routes/guilds.js)
       const g = guild(d.guild_id); if (!g) break;
       for (const uid of d.user_ids || []) { const m = g.members.get(uid); if (m && !m.roles.includes(d.role_id)) m.roles.push(d.role_id); }
       renderMembers(); renderSide(); if (S.view.gid === d.guild_id) renderMain(); break;
     }
-    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); if ((g.everyone_perms ?? 63) !== 63 && S.view.gid === g.id) { renderSide(); renderMain(); } } break; } // servidor privado: o ch_allow do cargo muda o que a pessoa faz nos canais
+    case 'ROLE_UPDATE': { const g = guild(d.guild_id); if (g) { const i = g.roles.findIndex(r => r.id === d.role.id); if (i >= 0) g.roles[i] = d.role; else g.roles.push(d.role); g.roles.sort((a, b) => b.position - a.position); renderMembers(); if (privOn(g) && S.view.gid === g.id) { renderSide(); privRedraw(g); } } break; } // servidor privado: o ch_allow do cargo muda o que a pessoa faz nos canais
     case 'CHANNEL_PERMS': { // ajustes de permissão de um canal/categoria (server/chperms.js)
       const g = guild(d.guild_id); if (!g) break;
       (g.channel_perms ||= {})[d.channel_id] = d.overwrites || [];

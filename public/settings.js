@@ -4,7 +4,7 @@ import { recoveryCard } from './recovery.js';
 import { INV_DEFAULT, invPickers, invDesc, invGone } from './invopts.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
-import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion, CH_ALL, CH_LABELS } from './state.js';
+import { S, api, tryApi, loadMembers, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, perms, outranks, roleBelow, PERM, PERM_LABELS, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion, CH_ALL, CH_LABELS, CH_VIEW } from './state.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
 import { profileCard } from './card.js';
 import { seg, toggle, row, section, factChips, slider, qualityPanel, captureKey, comboLabel, hotkey, KEY_DEFAULTS, desktopHotkeys, infoTip, choiceCards, vrow, toggleCards, NOISE_INFO, noisePrev } from './ui.js';
@@ -1415,7 +1415,7 @@ function rolesPage(gid) {
       h('div', { style: { marginTop: '16px' } }, PERM_LABELS.map(([bit, label, desc]) => row(label, desc, ok && (mine & bit) ? toggle(p & bit, on => { p = on ? p | bit : p & ~bit; }) : lockedSwitch(p & bit, ok ? 'Você não tem essa permissão, então não pode dar nem tirar' : 'Cargo igual ou acima do seu')))),
       // nos canais: só faz diferença quando o @everyone não tem (servidor privado); os ajustes de cada canal continuam valendo
       h('h3.sec', { 'data-k': 'role-ch' }, 'Nos canais'), note(everyoneAll(g) ? 'Hoje o @everyone já tem tudo nos canais, então estas só passam a valer se o servidor ficar privado.' : 'O @everyone não tem tudo nos canais: estas devolvem a quem tem o cargo.'),
-      h('div', CH_LABELS.map(([bit, label, desc]) => row(label, desc, ok ? toggle(ca & bit, on => { ca = on ? ca | bit : ca & ~bit; }) : lockedSwitch(ca & bit, 'Cargo igual ou acima do seu')))),
+      h('div', [[CH_VIEW, VIEW_LABEL, VIEW_DESC], ...CH_LABELS].map(([bit, label, desc]) => row(label, desc, ok ? toggle(ca & bit, on => { ca = on ? ca | bit : ca & ~bit; }) : lockedSwitch(ca & bit, 'Cargo igual ou acima do seu')))),
       ok && h('div.btns', { style: { marginTop: '16px' } }, h('button.btn', { onclick: async () => { if (await tryApi('PATCH', `/roles/${r.id}`, { name: name.value, color, perms: p, ch_allow: ca })) toast('Cargo salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
         h('button.btn.grey', { 'data-k': 'role-clear', onclick: async () => {
           if (!await confirmBox(`Limpar permissões de ${r.name}`, 'Todas as permissões deste cargo ficam desligadas (no servidor e nos canais). Quem tem o cargo continua com ele. Os ajustes de cada canal não mudam.', 'Limpar permissões')) return;
@@ -1428,15 +1428,16 @@ function rolesPage(gid) {
   // cargos (e Gerenciar servidor para o convite)
   const editEveryone = () => {
     const gg = guild(gid), canInv = can(gid, PERM.MANAGE_GUILD);
-    let ev = (gg.everyone_perms ?? CH_ALL) & CH_ALL, inv = gg.invite_all !== 0;
+    let ev = (gg.everyone_perms ?? CH_ALL) & CH_ALL, inv = gg.invite_all !== 0, vw = gg.everyone_view !== 0;
     editor.replaceChildren(card(h('h3', { style: { marginTop: 0, color: 'var(--header)' } }, '@everyone'),
       note('Vale para todo membro, com ou sem cargo. Os ajustes de cada canal (permitir/negar) continuam por cima.'),
+      row(VIEW_LABEL, 'Desligado, quem não tem um cargo com "Ver os canais" entra no servidor mas não vê nenhum canal', manage ? toggle(vw, on => { vw = on; }) : lockedSwitch(vw, 'Precisa de Gerenciar cargos')),
       h('div', CH_LABELS.map(([bit, label, desc]) => row(label, desc, manage ? toggle(ev & bit, on => { ev = on ? ev | bit : ev & ~bit; }) : lockedSwitch(ev & bit, 'Precisa de Gerenciar cargos')))),
       row('Convidar pessoas', 'Membros sem cargo criam convites', canInv ? toggle(inv, on => { inv = on; }) : lockedSwitch(inv, 'Precisa de Gerenciar servidor')),
       manage && h('div.btns', { style: { marginTop: '16px' } },
-        h('button.btn', { 'data-k': 'ev-save', onclick: async () => { if (await tryApi('PATCH', `/guilds/${gid}/everyone`, { perms: ev, ...(canInv ? { invite: inv } : {}) })) toast('@everyone salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
+        h('button.btn', { 'data-k': 'ev-save', onclick: async () => { if (await tryApi('PATCH', `/guilds/${gid}/everyone`, { perms: ev, view: vw, ...(canInv ? { invite: inv } : {}) })) toast('@everyone salvo!'); setTimeout(draw, 200); } }, 'Salvar'),
         h('button.btn.grey', { 'data-k': 'ev-clear', onclick: async () => {
-          if (!await confirmBox('Limpar permissões do @everyone', 'Todo membro sem cargo vai poder só ler os canais de texto: sem escrever, anexar, reagir, entrar nas salas de voz' + (canInv ? ' nem convidar' : '') + '. Quem tem um cargo que devolve essas permissões (Cargos › Nos canais) continua igual. Dá para ligar de novo aqui.', 'Limpar permissões')) return;
+          if (!await confirmBox('Limpar permissões do @everyone', 'Todo membro sem cargo ' + (gg.everyone_view !== 0 ? 'vai poder só ler os canais de texto' : 'continua sem ver os canais') + ': sem escrever, anexar, reagir, entrar nas salas de voz' + (canInv ? ' nem convidar' : '') + '. Quem tem um cargo que devolve essas permissões (Cargos › Nos canais) continua igual. Dá para ligar de novo aqui.', 'Limpar permissões')) return;
           if (await tryApi('PATCH', `/guilds/${gid}/everyone`, { perms: 0, ...(canInv ? { invite: false } : {}) })) { toast('Permissões do @everyone limpas'); setTimeout(() => { draw(); editEveryone(); }, 250); }
         } }, 'Limpar permissões do cargo'))));
   };
@@ -1447,11 +1448,12 @@ function rolesPage(gid) {
     const body = h('div.priv-steps',
       h('p', 'O que vai mudar:'),
       h('ol',
-        h('li', h('b', '@everyone perde tudo: '), 'escrever, anexar, reagir, entrar nas salas de voz, falar, vídeo e convidar.' + (evAllows ? ` Os "permitir" do @everyone em ${evAllows === 1 ? '1 canal' : evAllows + ' canais'} passam para o Membro.` : '')),
-        h('li', membro ? h('span', 'O cargo ', h('b', membro.name), ' (que já existe) ganha o que o @everyone tinha.') : h('span', 'É criado o cargo ', h('b', 'Membro'), ', com o que o @everyone tinha.')),
+        h('li', h('b', '@everyone perde tudo, até ver os canais: '), 'ler, escrever, anexar, reagir, entrar nas salas de voz, falar, vídeo e convidar.' + (evAllows ? ` Os "permitir" do @everyone em ${evAllows === 1 ? '1 canal' : evAllows + ' canais'} passam para o Membro.` : '')),
+        h('li', membro ? h('span', 'O cargo ', h('b', membro.name), ' (que já existe) ganha o que o @everyone tinha, e ver os canais.') : h('span', 'É criado o cargo ', h('b', 'Membro'), ', com o que o @everyone tinha e ver os canais.')),
         h('li', h('b', `${n === 1 ? 'A pessoa que já está' : 'As ' + n + ' pessoas que já estão'} no servidor ganham o Membro`), ': para elas nada muda.')),
-      note('Quem entrar depois só vai ler os canais de texto (e não vê as salas de voz) até alguém dar um cargo. Os canais de texto continuam visíveis para todo membro.'),
-      h('p.mut', 'Para desfazer: Cargos › @everyone, ligue de novo as permissões e salve.'));
+      h('div.priv-warn', { 'data-k': 'priv-warn' }, h('b', 'Atenção: quem entrar depois não vê nenhum canal'), ' (nem ler) até ganhar um cargo. ',
+        h('b', 'O Membro não é dado sozinho a quem entra:'), ' alguém da moderação precisa dar, em Membros › Cargos.'),
+      h('p.mut', 'Para desfazer: Cargos › @everyone, ligue de novo "Ver os canais" e as outras permissões e salve.'));
     const go = await new Promise(res => modal('Deixar servidor privado', '', body, [{ label: 'Cancelar', cls: 'link', fn: () => res(false) }, { label: 'Deixar privado', cls: 'red', fn: () => res(true) }]));
     if (!go) return;
     const r = await tryApi('POST', `/guilds/${gid}/private`);
@@ -1463,10 +1465,11 @@ function rolesPage(gid) {
   const canPrivate = manage && can(gid, PERM.MANAGE_GUILD);
   return h('div', h('h2', 'Cargos'), manage && hint('Cargos mais altos mandam nos mais baixos: você só expulsa, bane, põe de castigo e muda cargos de quem está abaixo do seu cargo mais alto, e só dá permissões que tem. Cargo novo entra no fim da lista.'),
     h('div.btns', { style: { margin: '8px 0 16px' } }, manage && h('button.btn', { onclick: async () => { await tryApi('POST', `/guilds/${gid}/roles`, { name: 'novo cargo' }); setTimeout(draw, 250); } }, 'Criar cargo'),
-      canPrivate && h('button.btn.grey', { 'data-k': 'make-private', title: 'Tira tudo do @everyone, cria o cargo Membro e dá a quem já está', onclick: makePrivate }, icon('lock', 16), ' Deixar servidor privado')),
+      canPrivate && h('button.btn.grey', { 'data-k': 'make-private', title: 'Tira tudo do @everyone (até ver os canais), cria o cargo Membro e dá a quem já está', onclick: makePrivate }, icon('lock', 16), ' Deixar servidor privado')),
     box, everyoneRow, editor);
 }
-const everyoneAll = (g) => ((g?.everyone_perms ?? CH_ALL) & CH_ALL) === CH_ALL;
+const everyoneAll = (g) => ((g?.everyone_perms ?? CH_ALL) & CH_ALL) === CH_ALL && g?.everyone_view !== 0;
+const VIEW_LABEL = 'Ver os canais', VIEW_DESC = 'Ver a lista de canais e ler as mensagens quando o @everyone não vê (servidor privado)';
 function membersPage(gid) {
   const g = guild(gid), box = h('div'), q = h('input.fsearch', { placeholder: 'Buscar membro', oninput: debounce(() => draw(), 120) });
   const draw = () => {

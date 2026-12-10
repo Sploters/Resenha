@@ -4,7 +4,7 @@ import { onbRow } from './onboarding.js';
 import { fxBadge } from './fxui.js';
 import { h, morph, icon, avatar, clock, sameDay, whenGone } from './util.js';
 import { serverBanner } from './banneranim.js';
-import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast } from './state.js';
+import { S, user, guild, channelById, nameOf, shownName, can, canInvite, PERM, dmPeer, modal, menu, closeFloating, notifPolicy, serverMuted, savePrefs, CH, chCan, chVisible, CH_KINDS, isChatCh, api, toast, canViewGuild } from './state.js';
 import { playSound } from './sounds.js';
 import { previewHooks, hidePreview } from './chpreview.js';
 import { chName } from './chnames.js';
@@ -88,7 +88,8 @@ export function renderSide() {
     // salas escondidas (sem permissão de entrar) ficam de fora; categoria que só tinha essas some junto
     const byParent = new Map(), hiddenIn = new Set();
     for (const c of g.channels) if (c.type !== 4) { const k = c.parent_id || null; if (!chVisible(c)) { hiddenIn.add(k); continue; } (byParent.get(k) || byParent.set(k, []).get(k)).push(c); }
-    const cats = g.channels.filter(c => c.type === 4 && (byParent.has(c.id) || !hiddenIn.has(c.id)));
+    const sees = canViewGuild(g); // servidor privado sem cargo: nenhuma categoria, só o aviso (state.js canViewGuild)
+    const cats = sees ? g.channels.filter(c => c.type === 4 && (byParent.has(c.id) || !hiddenIn.has(c.id))) : [];
     // estava olhando uma sala que acabou de sumir (saiu da chamada para onde foi movido): volta para o servidor
     if (S.view.gid === g.id && !chVisible(channelById(S.view.cid))) setTimeout(() => { if (S.view.gid === g.id && !chVisible(channelById(S.view.cid))) go(g.id); });
     const kids = (pid) => byParent.get(pid) || [];
@@ -124,7 +125,7 @@ export function renderSide() {
     ensureLfgPosts(); const ads = openPosts(g.id);
     const adsBox = ads.length > 0 && h('div.side-lfg', h('div.side-lfg-cap', icon('users', 14), h('span', ads.length === 1 ? 'Procurando grupo' : `${ads.length} grupos procurando gente`),
       ads.length > 2 && h('button.side-lfg-all', { type: 'button', onclick: () => { setLfgGuild(g.id); go('@me', 'lfg'); } }, 'Ver todos')), ads.slice(0, 2).map(lfgMini));
-    list = h('div#side-list.srv-list', boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), adsBox, tools, onbRow(g), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
+    list = h('div#side-list.srv-list', sees && boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), sees && adsBox, sees && tools, onbRow(g), !sees && h('div.side-noview', icon('lock', 16), h('span', 'Servidor privado: os canais aparecem quando a moderação te der um cargo.')), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
   }
   // painel do usuário: aberto (nome, status, microfone, fone, engrenagem) ou recolhido na barra dos servidores
   // a barra do perfil fica sempre aberta com a lista visível; o painel de voz ocupa só a largura da lista de canais

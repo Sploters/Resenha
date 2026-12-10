@@ -5,7 +5,7 @@ import { renderGuildEvents } from './events.js';
 import { renderGuildWishlist } from './games.js';
 import { h, icon, avatar, screenSkeleton } from './util.js';
 import { helpBtn } from './tips.js';
-import { S, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick, prefetchDiscover } from './state.js';
+import { S, user, channelById, dmPeer, toast, savePrefs, CH, chCan, shownName, myNick, prefetchDiscover, guild, canViewGuild } from './state.js';
 import { peekDiscoverTab } from './gamestabs.js';
 import { chName } from './chnames.js';
 import { renderLfg } from './lfg.js';
@@ -87,6 +87,9 @@ export function renderMain() {
   if (ch?.type === 15) return renderForum(main, ch);
   if (ch?.type === 17) return renderDoc(main, ch); // documento (chkinds.js)
   if (ch?.type === 16 && !galleryChat.has(ch.id)) return renderGallery(main, ch); // galeria em grade; "Conversa" mostra o chat
+  // servidor privado (Deixar servidor privado): sem um cargo que veja os canais, a pessoa entra mas não vê nada ainda
+  if (!ch && v.gid !== '@me' && !canViewGuild(guild(v.gid))) return main.replaceChildren(h('div.empty.no-view', { style: { margin: 'auto' } }, h('h2', 'Você ainda não vê os canais'),
+    h('p', 'Este servidor é privado: os canais aparecem quando a moderação te der um cargo.')));
   if (!ch) return main.replaceChildren(h('div.empty', { style: { margin: 'auto' } }, h('h2', 'Sem canais'), h('p', 'Este servidor ainda não tem canais.')));
   const dm = ch.type === 1, vc = ch.type === 2, post = ch.type === 11, peer = dm && dmPeer(ch);
   const inCall = dm && callActive(ch.id), chatOpen = !vcChatHidden(ch);
