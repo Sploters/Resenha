@@ -19,7 +19,7 @@ import { initBoard, boardState, onDraw } from './board.js';
 import { initCode, codeSet, codeReset } from './code.js';
 import { lazy } from './lazy.js';
 import { syncThrottle, startUsageWatch, startPressureWatch } from './lite.js';
-import { onRemoteEvent, remoteReconnected } from './remote.js';
+import { onRemoteEvent, remoteReconnected } from './remotegate.js';
 import { onLfgEvent, onLfgActivity } from './lfg.js';
 import { loadIntents, onIntentEvent } from './intents.js';
 import { loadBora, onBoraEvent } from './bora.js';
@@ -33,7 +33,7 @@ import { track, watchClicks, stopTimer, cancelTimer, timing } from './ux.js';
 import { onForumEvent, onPostReply } from './forum.js';
 // alguém clipou a sua transmissão: aviso com "Ver" (só para clipes postados; os guardados no aparelho não chegam ao servidor)
 const clipOfMe = (c) => toast(h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, `${c.author.display_name || 'Alguém'} clipou você`, h('button.btn.grey.sm', { style: { marginLeft: '10px' }, onclick: () => { document.getElementById('toast')?.remove(); clipsMod.call('openClip', c.id); } }, 'Ver')), false, 8000);
-import { onWatchEvent } from './watch.js';
+import { onWatchEvent } from './watchgate.js';
 import { onCallInvite, onCallInviteUpdate, loadPendingInvites } from './callinvite.js';
 import { themeText } from './themes.js';
 import { setActivities, onActivityUpdate, onIntegrationUpdate, refreshFeedView, onClipStats as onFeedClipStats, pcNoticeCheck } from './activity.js';

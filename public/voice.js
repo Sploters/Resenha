@@ -8,7 +8,11 @@ import { track, stopTimer, cancelTimer, timing } from './ux.js';
 import { CallQuality, SAMPLE_MS, recordCallQuality } from './callqual.js';
 import { attachTap } from './clipbuf.js';
 import { newMicWatch, micWatchStep, newTalkMuted, talkMutedStep } from './micwatch.js';
-import { VoiceTunnel, tunnelSupported, videoTunnelSupported } from './voztunnel.js';
+// voz pelo túnel (voztunnel.js e voztunnel-video.js): só baixam ao entrar numa chamada, fora da abertura do app. As
+// checagens de suporte ficam aqui (iguais às de lá) porque são síncronas
+const tunnelSupported = () => typeof AudioEncoder === 'function' && typeof AudioDecoder === 'function' && typeof AudioWorkletNode === 'function' && typeof WebSocket === 'function';
+const videoTunnelSupported = () => typeof VideoEncoder === 'function' && typeof VideoDecoder === 'function' && typeof VideoFrame === 'function';
+let VT = null; const loadTunnel = () => import('./voztunnel.js').then(m => (VT = m));
 
 import { loadNs, loadWasm, newAudioContext, warmMic, createMic } from './voicemic.js';
 export * from './voicemic.js'; // cadeia do microfone (public/voicemic.js)
@@ -331,6 +335,7 @@ export class Voice {
     if (this._joinTo === channelId) return this._joinP; // mesma sala já entrando: o segundo clique não faz nada
     if (this.channelId === channelId && !this._joinTo) return Promise.resolve();
     if (this.channelId) this.leave();
+    if (!VT && tunnelSupported()) loadTunnel().catch(() => { }); // o túnel fica pronto para quando a mídia direta não chegar
     const gen = this._joinGen = (this._joinGen || 0) + 1; this._joinTo = channelId;
     const done = () => { if (this._joinGen === gen) this._joinTo = this._joinP = null; };
     return (this._joinP = this.joinNow(channelId, opts || {}, gen).finally(done));
@@ -606,12 +611,13 @@ export class Voice {
   // sair/entrar); microfone e vozes voltam pelo túnel; câmera e transmissão de tela não (só áudio).
   startTunnel(reason) {
     if (!this.channelId || this.tunnel || !tunnelSupported() || this.e2ee || !this.token()) return false;
+    if (!VT) { loadTunnel().then(() => { if (!this.tunnel) this.startTunnel(reason); }, () => { }); return true; } // ainda baixando (o join já pediu)
     track('voice_tunnel', reason, { bg: true });
     clearTimeout(this._mrTimer); clearTimeout(this._mrWait); this._mrTimer = this._mrWait = null; this._mrTries = 0; this._mrDeferred = false;
     this.stopTunnelRejoin();
     this._sfuTok = {}; this.sfuTeardown();
     this.recovering = true; this._mrReason = 'tunnel'; this._mrAt = Date.now();
-    const T = this.tunnel = new VoiceTunnel({
+    const T = this.tunnel = new VT.VoiceTunnel({
       cid: () => this.channelId, token: () => this.token(), ticket: () => this.ticket(), kbps: () => this.micKbps(),
       rejoin: () => { if (this.tunnel === T) this.tunnelRejoin(); }, // a sala sumiu no servidor (worker refeito)
       onReady: () => {

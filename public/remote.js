@@ -9,9 +9,10 @@ import { h, icon, whenGone } from './util.js';
 import { S, toast, modal, desktop } from './state.js';
 import { playSound } from './sounds.js';
 import { cleanEvent } from './remoteclean.js';
+import { remoteCtx } from './remotegate.js';
 
-let ctx = {}; // injetado por app.js: send(t, d), name(uid), rerender()
-export const initRemote = (c) => { ctx = c; };
+// o contexto do app (send, name, rerender...) fica no portão (remotegate.js, initRemote): este módulo baixa sob demanda
+const ctx = remoteCtx;
 const REASON = { declined: 'recusou o pedido de controle', unsupported: 'não pode ser controlado (só pelo app para Windows)', stream_ended: 'parou de transmitir', left: 'saiu da sala', expired: 'não respondeu ao pedido de controle', panic: 'parou o controle remoto', stopped: 'encerrou o controle remoto' };
 export const session = () => S.remote || null;
 // sessão em que EU controlo com mouse/teclado: a antiga (S.remote, "Pedir controle") ou a de jogador ('play')

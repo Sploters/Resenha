@@ -23,7 +23,7 @@ import { STATUS_TXT } from './card.js';
 import { swapIcon } from './motion.js';
 import { voice, ready, live, whenLive, $, logout } from './gateway.js';
 import { musicOn } from './botmusic.js';
-import { activityLauncher, watchLauncherEntry, quickActivitiesHover } from './watch.js';
+import { activityLauncher, watchLauncherEntry, quickActivitiesHover } from './watchgate.js';
 import { openGameNight } from './games.js';
 import { openSettings, openFullProfile, go, ctxSettings } from './nav.js';
 import { openMessages, friendsInServer } from './rail.js';
