@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/marca/Resenha-Inverted.png">
+    <img src="docs/marca/Resenha-White.png" alt="Logo do Resenha" width="120">
+  </picture>
+</p>
+
 # Resenha
 
 Chat + voz + vídeo + transmissão de tela auto-hospedado, com layout inspirado no Discord. O servidor roda em Linux/Umbrel/Docker; os amigos usam o **aplicativo desktop** (Windows) ou o navegador, conectados pela VPN (Tailscale / Hamachi / Radmin). Não usa código nem assets do Discord.

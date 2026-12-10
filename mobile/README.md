@@ -13,7 +13,7 @@ o botão voltar do Android. O site é o mesmo: o servidor não muda e o app pega
   login (`public/qrscan.js`). O link `https://resenha.io/qr/<código>` também abre no app (`AndroidManifest.xml`,
   `public/pwa.js` `qrLinks`): no Chrome do Android, a página do link tem "Abrir no app Resenha". Para o link abrir direto
   no app sem perguntar (App Link verificado), falta um APK assinado e o `/.well-known/assetlinks.json` com a chave dele.
-- Ícones e tela de abertura: `mobile/icones.ps1` gera a partir de `public/icons` (rodar de novo só se o ícone mudar).
+- Ícones e tela de abertura: `scripts/logo.ps1` gera a partir da logo em `docs/marca` (rodar de novo só se a logo mudar).
 - Montar no computador (precisa de Node 24+, Java 21 e o Android SDK):
   `cd mobile && npm ci && npx cap sync android && cd android && ./gradlew assembleDebug`.
 

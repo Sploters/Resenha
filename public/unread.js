@@ -8,18 +8,19 @@ import { paintTabBadges } from './plugins.js';
 // instalado (PWA) e barra de tarefas do app desktop. Notificações → "Ícone e barra de tarefas": só menções (padrão),
 // menções + ponto para mensagens não lidas, ou nada.
 const unreadCounts = () => Object.keys(S.unread).some(cid => { if (!S.unread[cid]) return false; const ch = channelById(cid); if (!ch || channelMuted(cid)) return false; return !ch.guild_id || !serverMuted(ch.guild_id) || channelUnmuted(ch); });
-const favLink = document.querySelector('link[rel="icon"]'), favBase = favLink?.getAttribute('href');
+// os dois ícones da aba (48 e 32 px, public/icons/favicon-*.png): o número vai nos dois, desenhado a partir do de 48
+const favLinks = [...document.querySelectorAll('link[rel="icon"]')], favBases = favLinks.map(l => l.getAttribute('href')), favLink = favLinks[0], favBase = favBases[0];
 let favKey = '';
 function setFavicon(n, dot) {
   const key = n ? 'n' + Math.min(n, 10) : dot ? 'dot' : ''; if (!favLink || key === favKey) return; favKey = key;
-  if (!key) { favLink.setAttribute('href', favBase); return; }
+  if (!key) { favLinks.forEach((l, i) => l.setAttribute('href', favBases[i])); return; }
   const img = new Image();
   img.onload = () => {
     if (favKey !== key) return;
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 64, 64);
     x.fillStyle = '#f23f43'; x.beginPath(); x.arc(46, 18, n ? 18 : 12, 0, Math.PI * 2); x.fill();
     if (n) { x.fillStyle = '#fff'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n > 9 ? '9+' : String(n), 46, 20); }
-    favLink.setAttribute('href', c.toDataURL('image/png'));
+    const u = c.toDataURL('image/png'); favLinks.forEach(l => l.setAttribute('href', u));
   };
   img.src = favBase;
 }
