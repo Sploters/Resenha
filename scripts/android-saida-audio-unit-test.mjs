@@ -30,6 +30,9 @@ ok(/SDK_INT >= 31/.test(ap) && /setCommunicationDevice/.test(ap) && /setSpeakerp
 ok(/proximidade\(OUVIDO\.equals\(atual\)\)/.test(ap) && /PROXIMITY_SCREEN_OFF_WAKE_LOCK/.test(pl) && /RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY/.test(pl), 'celular perto do ouvido: sensor de proximidade apaga a tela (e só com ele)');
 const dev = fn('private void devolver');
 ok(/clearCommunicationDevice/.test(dev) && /proximidade\(false\)/.test(dev) && /devolver\(\)/.test(fn('private void naChamada')), 'fim da chamada: devolve a saída ao Android (Bluetooth sai do modo de ligação) e solta o sensor');
+// Android 8 a 11 (#160, #161): ao sair, desliga o alto-falante que o app forçou; as marcas sobrevivem à tela recriada
+ok(/if \(altoNosso\) \{ am\.setSpeakerphoneOn\(false\)/.test(dev) && /altoNosso = alto;/.test(ap), 'Android 8 a 11: ao sair da chamada, desliga o alto-falante que o app ligou (#160)');
+ok(/private static boolean scoNosso = false, altoNosso = false;/.test(pl) && /if \(scoNosso\) \{ am\.setBluetoothScoOn\(false\); am\.stopBluetoothSco\(\)/.test(dev), 'Android 8 a 11: a marca do modo de ligação do Bluetooth é estática e vale para a tela recriada (#161)');
 ok(/android\.permission\.BLUETOOTH" android:maxSdkVersion="30"/.test(man) && /MODIFY_AUDIO_SETTINGS/.test(man), 'manifesto: Bluetooth só até o Android 11, ajuste de áudio');
 console.log(fails ? `\n${fails} FALHA(S)` : '\nandroid-saida-audio-unit-test: tudo ok');
 process.exit(fails ? 1 : 0);
