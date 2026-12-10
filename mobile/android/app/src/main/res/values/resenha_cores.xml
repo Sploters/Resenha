@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="resenha_fundo">#1E1F22</color>
+    <!-- amarelo da logo (docs/marca): fundo do ícone adaptável e da tela de abertura -->
+    <color name="resenha_logo">#FFE400</color>
 </resources>

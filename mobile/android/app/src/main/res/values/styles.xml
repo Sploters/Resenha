@@ -17,10 +17,10 @@
         <item name="android:windowBackground">@color/resenha_fundo</item>
     </style>
 
-    <!-- tela de abertura: Android 12+ usa a cor e o ícone do app; antes disso, a imagem splash.png (mobile/icones.ps1) -->
+    <!-- tela de abertura: Android 12+ usa a cor e o ícone do app; antes disso, a imagem splash.png (scripts/logo.ps1) -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">@color/resenha_fundo</item>
+        <item name="windowSplashScreenBackground">@color/resenha_logo</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

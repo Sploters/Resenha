@@ -23,7 +23,7 @@ self.addEventListener('activate', (e) => {
 // mostra um aviso (o iPhone corta a assinatura de quem recebe push sem mostrar nada). data.url: a conversa ou a sala.
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data?.json() || {}; } catch { d = { body: e.data?.text() || '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Resenha', { body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+  e.waitUntil(self.registration.showNotification(d.title || 'Resenha', { body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
     ...(d.tag ? { tag: 'push-' + d.tag, renotify: true } : {}), data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/' } }));
 });
 self.addEventListener('notificationclick', (e) => {
