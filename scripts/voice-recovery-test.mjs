@@ -17,7 +17,10 @@ const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, en
 let out = ''; srv.stdout.on('data', d => { out += d; }); srv.stderr.on('data', d => { out += d; });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
-const workerPid = () => { try { return execFileSync('pgrep', ['-P', String(srv.pid), '-f', 'mediasoup-worker'], { windowsHide: true }).toString().trim().split('\n').filter(Boolean)[0] || null; } catch { return null; } };
+// no Windows não há pgrep: pergunta ao Windows qual processo filho do servidor é o mediasoup-worker
+const workerPid = () => { try { return execFileSync(...(process.platform === 'win32'
+  ? ['powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${srv.pid} and Name like 'mediasoup-worker%'").ProcessId`]]
+  : ['pgrep', ['-P', String(srv.pid), '-f', 'mediasoup-worker']]), { windowsHide: true }).toString().trim().split(/\r?\n/).filter(Boolean)[0] || null; } catch { return null; } };
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', protocolTimeout: 60000, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] });
 async function person(tok) {

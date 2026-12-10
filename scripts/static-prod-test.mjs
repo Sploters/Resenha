@@ -12,8 +12,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = await ownServer('staticprod', 3283, 41083);
 const get = async (p) => { const r = await fetch(BASE + p, { headers: { 'accept-encoding': 'identity' }, redirect: 'manual' }); return { s: r.status, t: r.headers.get('content-type') || '', b: await r.text() }; };
 // os pacotes ficam prontos uma fração de segundo depois de subir
-for (let i = 0; i < 100 && !/src="\/app\.[A-Z0-9]{8}\.js"/.test((await get('/')).b); i++) await sleep(200);
-const PROD = /src="\/app\.[A-Z0-9]{8}\.js"/, DEV = /src="\/app\.js(\?|")/;
+// a página de produção traz o pacote do app na meta lc-app (o script do começo do <body> o carrega; server/static.js)
+const PROD = /<meta name="lc-app" content="\/app\.[A-Z0-9]{8}\.js">/;
+for (let i = 0; i < 100 && !PROD.test((await get('/')).b); i++) await sleep(200);
+const DEV = /src="\/app\.js(\?|")/;
 
 console.log('páginas');
 for (const p of ['/', '/avatars/', '/avatars', '/icons/', '/vendor/', '/qualquer/rota', '/u/joao.silva', '/@me']) {

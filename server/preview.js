@@ -80,12 +80,13 @@ export function createPreview({ get, uploadDir, publicUrl = () => '', ffmpeg = p
     const src = path.join(uploadDir, f), out = src + '.og.jpg';
     const done = (ok) => {
       if (!ok) return res.redirect(302, '/og-resenha.jpg');
-      res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' }); res.type('image/jpeg'); res.sendFile(out);
+      res.set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'public, max-age=86400' }); res.type('image/jpeg'); res.sendFile(path.resolve(out));
     };
     if (fs.existsSync(out)) return done(true);
     if (!fs.existsSync(src)) return res.sendStatus(404);
     if (!pending.has(f)) pending.set(f, (chain = chain.then(() => make(src, out))).finally(() => pending.delete(f)));
-    pending.get(f).then(done, () => done(false));
+    // sendFile exige caminho absoluto (DATA_DIR pode ser relativo); um erro aqui não derruba o servidor
+    pending.get(f).then(done, () => done(false)).catch(() => { if (!res.headersSent) res.sendStatus(500); });
   }
   return { info, inject, image };
 }
