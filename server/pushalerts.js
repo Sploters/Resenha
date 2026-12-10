@@ -1,0 +1,58 @@
+// Avisos no celular (pelo ntfy, server/push.js) de menção e de alguém entrando numa call num servidor da pessoa.
+// Cada tipo liga e desliga em Configurações › Bora? e celular (prefs.pushMentions, prefs.pushVoice; ligados por padrão
+// quando há tópico). Regras, além das do push.js (Não perturbe, horário de silêncio):
+// - não avisa quem está com o app aberto na mesma conversa: menção, se alguma tela da pessoa mostra aquele canal agora;
+//   call, se ela já está na sala ou alguma tela dela mostra aquele servidor (a lista da sala já aparece ali). Tela
+//   escondida (app em segundo plano, aba minimizada) não conta: o app manda VIEW sem canal (public/gateway.js syncView);
+// - servidor ou canal silenciado nas notificações da pessoa: nada;
+// - menção: só quem foi marcado pelo nome ou teve a mensagem respondida (o @everyone não vai para o celular); no máximo
+//   um aviso por canal a cada 30 s;
+// - call: quem entrou precisa estar visível para a pessoa (invisível e presença escondida não avisam); no máximo um aviso
+//   por servidor a cada 10 min, e conta no limite do dia do push.js.
+const muteOn = (v, t) => v === true || (typeof v === 'number' && v > t); // o mesmo de public/state.js
+const MENTION_GAP = 30e3, VOICE_GAP = 10 * 60e3;
+
+export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lookingGuild, inCall, canJoin, presenceVisible, isInvisible, now = () => Date.now() }) {
+  const last = new Map(); // "<uid>:<tipo>:<onde>" -> instante do último aviso
+  const gapOk = (k, ms) => {
+    const t = now(); if (t - (last.get(k) || 0) < ms) return false;
+    last.set(k, t);
+    if (last.size > 5000) for (const [x, v] of last) if (t - v > VOICE_GAP) last.delete(x);
+    return true;
+  };
+  const muted = (p, gid, cid) => { const c = p.notifyCfg || {}, t = now(); return (!!gid && muteOn(c[gid]?.muted, t)) || muteOn((c.channels || {})[cid], t); };
+  const nameOf = (uid) => userPub(uid)?.display_name || 'Alguém';
+  // texto da mensagem para o aviso: menções viram @nome, canais #nome, emojis :nome:
+  const plain = (s) => String(s || '').replace(/<@!?(\d{1,24})>/g, (m, id) => '@' + nameOf(id))
+    .replace(/<#(\d{1,24})>/g, (m, id) => '#' + (get('SELECT name FROM channels WHERE id=?', id)?.name || 'canal'))
+    .replace(/<a?:(\w+):\d+>/g, ':$1:').replace(/\s+/g, ' ').trim();
+
+  // msg: a mensagem salva; ids: quem foi marcado (sem o @everyone) e o autor da mensagem respondida
+  function onMention(msg, ch, ids, e2ee) {
+    if (!ids?.length) return;
+    const g = ch.guild_id ? get('SELECT name FROM guilds WHERE id=?', ch.guild_id) : null;
+    const where = g ? `#${ch.name} · ${g.name}` : ch.name || 'Conversa';
+    const text = e2ee ? 'Mensagem protegida' : plain(msg.content).slice(0, 300) || 'Mensagem com anexo';
+    const path = ch.guild_id ? `/#/${ch.guild_id}/${ch.id}` : `/#/@me/${ch.id}`;
+    for (const uid of new Set(ids)) {
+      if (!uid || uid === msg.author_id || looking(uid, ch.id)) continue;
+      const p = prefsOf(uid) || {};
+      if (!p.pushTopic || p.pushMentions === false || muted(p, ch.guild_id, ch.id) || !gapOk(`${uid}:m:${ch.id}`, MENTION_GAP)) continue;
+      push.send(uid, 'mention', { title: `${nameOf(msg.author_id)} mencionou você`, body: `${where}: ${text}`, tags: 'speech_balloon', path });
+    }
+  }
+
+  // uid acabou de entrar na sala ch (de servidor)
+  function onVoiceJoin(ch, uid) {
+    if (!ch?.guild_id || ch.type !== 2 || isInvisible(uid)) return;
+    const g = get('SELECT name FROM guilds WHERE id=?', ch.guild_id); if (!g) return;
+    for (const { user_id: to } of all('SELECT user_id FROM members WHERE guild_id=?', ch.guild_id)) {
+      if (to === uid) continue;
+      const p = prefsOf(to) || {};
+      if (!p.pushTopic || p.pushVoice === false || inCall(to) === ch.id || lookingGuild(to, ch.guild_id) || muted(p, ch.guild_id, ch.id)) continue;
+      if (!canJoin(to, ch) || !presenceVisible(to, uid) || !gapOk(`${to}:v:${ch.guild_id}`, VOICE_GAP)) continue;
+      push.send(to, 'voice', { title: `${nameOf(uid)} entrou em ${ch.name}`, body: `Call em ${g.name} · toque para entrar`, tags: 'loud_sound', path: `/#/${ch.guild_id}/${ch.id}` });
+    }
+  }
+  return { onMention, onVoiceJoin };
+}
