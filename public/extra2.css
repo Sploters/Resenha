@@ -85,7 +85,7 @@
 .sbflash { position: absolute; left: 16px; bottom: 90px; background: rgba(0,0,0,.75); color: #fff; border-radius: 20px; padding: 6px 14px; display: flex; gap: 8px; align-items: center; animation: pop .2s; z-index: 6; font-size: 14px; } .sbflash .e { font-size: 20px; }
 
 /* ======== Acessibilidade / personalização ======== */
-html, body, button, input, textarea, select { font-family: var(--font, "gg sans", "Noto Sans", "Segoe UI", sans-serif); }
+html, body, button, input, textarea, select { font-family: var(--font, "Geist", "Segoe UI", system-ui, sans-serif); }
 .msg.first { margin-top: var(--msg-gap, 17px); }
 /* só com a saturação mudada: o filtro sempre ligado (mesmo em 100%) fazia o Chrome promover cada mensagem e avatar a uma
    camada própria (86 camadas com 37 mensagens na tela, centenas rolando o histórico): mais trabalho a cada quadro e memória de vídeo */

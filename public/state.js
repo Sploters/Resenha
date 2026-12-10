@@ -198,7 +198,9 @@ export function applyTheme() {
   const rm = reduceMotionOn();
   r.classList.toggle('reduce-motion', rm); r.classList.toggle('anim', S.prefs.animations !== false && !rm && !systemReduceMotion()); // também o "reduzir movimento" do sistema
   r.classList.toggle('classic', classic); r.classList.toggle('high-contrast', highContrastOn()); r.classList.toggle('underline-links', !!S.prefs.underlineLinks);
-  const fonts = { default: classic ? '"gg sans", "Noto Sans", "Segoe UI", Helvetica, Arial, sans-serif' : '"Geist", "Segoe UI", system-ui, sans-serif', ggsans: '"gg sans", "Noto Sans", "Segoe UI", Helvetica, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Cascadia Mono", "Courier New", monospace', rounded: '"Trebuchet MS", "Segoe UI", sans-serif', dyslexia: '"Comic Sans MS", "Comic Neue", "Segoe UI", sans-serif' };
+  // Geist é a fonte do texto em todo o app, também no "Visual clássico"; a "Clássica" é a do sistema, que era a que aparecia
+  // de fato (a "gg sans" que o CSS pedia não vem com o app)
+  const fonts = { default: '"Geist", "Segoe UI", system-ui, sans-serif', ggsans: '"Noto Sans", "Segoe UI", Helvetica, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Cascadia Mono", "Courier New", monospace', rounded: '"Trebuchet MS", "Segoe UI", sans-serif', dyslexia: '"Comic Sans MS", "Comic Neue", "Segoe UI", sans-serif' };
   r.style.setProperty('--font', fonts[S.prefs.fontFamily] || fonts.default);
   r.style.setProperty('--msg-gap', (S.prefs.msgGap ?? 17) + 'px'); r.style.setProperty('--radius', (S.prefs.radius ?? 8) + 'px');
   r.style.setProperty('--sat', (S.prefs.saturation ?? 100) + '%'); r.style.setProperty('--con', (S.prefs.contrast ?? 100) + '%'); r.classList.toggle('sat-on', (S.prefs.saturation ?? 100) != 100 || (S.prefs.contrast ?? 100) != 100);

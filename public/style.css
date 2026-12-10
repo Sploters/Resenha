@@ -3,7 +3,7 @@
   --text: #dbdee1; --text-muted: #949ba4; --text-strong: #f2f3f5; --header: #f2f3f5; --interactive: #b5bac1; --interactive-hover: #dbdee1;
   --brand: #5865f2; --brand-hover: #4752c4; --green: #23a559; --red: #f23f43; --yellow: #f0b232; --link: #00a8fc;
   --divider: #3f4147; --scroll: #1a1b1e; --mention-bg: rgba(88, 101, 242, .3); --mention-text: #c9cdfb;
-  font-family: "gg sans", "Noto Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+  font-family: "Geist", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg-tert); color: var(--text); font-size: 16px; overflow: hidden; }
