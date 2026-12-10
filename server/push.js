@@ -13,11 +13,14 @@
 // O conteúdo passa pelo servidor do ntfy: o texto é curto (quem, o jogo, a sala) e o tópico, aleatório, é a senha.
 // O mesmo aviso, com as mesmas regras e interruptores, vai também para os aparelhos que ativaram o Web Push (iPhone com o
 // site na Tela de Início, navegadores): server/webpush.js (web). A pessoa pode ter só um dos dois, ou os dois.
+// Falhou (sem rede, ntfy ou serviço de push fora): server/pushqueue.js tenta de novo com espera crescente e, depois de
+// poucas vezes, descarta como "venenoso" (registrado), sem segurar os outros avisos; a fila sobrevive a um reinício.
 import { quietNow } from '../public/quiet.js';
+import { createPushQueue } from './pushqueue.js';
 export const PER_DAY = 8;
 export const TOPIC_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
-export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a), web = null }) {
+export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a), web = null, dataDir = null, queueEvery = 10e3 }) {
   const base = () => String(process.env.NTFY_URL || 'https://ntfy.sh').replace(/\/+$/, '');
   const sent = new Map(); // uid -> [instantes] das últimas 24 h
   const budgetOk = (uid) => { const t = now(), list = (sent.get(uid) || []).filter(x => t - x < 864e5); sent.set(uid, list); return list.length < PER_DAY; };
@@ -25,8 +28,10 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
   async function post(topic, { title, body, click, tags, priority }) {
     const r = await fetchFn(base() + '/', { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ topic, title: String(title || 'Resenha').slice(0, 120), message: String(body || '').slice(0, 400), ...(tags ? { tags: String(tags).split(',') } : {}), ...(priority ? { priority } : {}), ...(click ? { click } : {}) }) });
-    if (!r.ok) throw new Error('ntfy respondeu ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('ntfy respondeu ' + r.status), { status: r.status });
   }
+  const queue = createPushQueue({ dataDir, log, now, every: queueEvery,
+    attempt: (it) => (it.via === 'ntfy' ? post(it.topic, it.payload) : web ? web.retry(it.endpoint, it.payload, it.opts) : Promise.resolve()) });
   const hasTopic = (p) => !!p.pushTopic && TOPIC_RE.test(String(p.pushTopic));
   const webUrl = (path) => String(path || '/').replace(/^\/channels\/(.+)$/, '/#/$1'); // o app abre a conversa pelo #/servidor/canal
   const clickUrl = (path) => { const u = publicUrl(); return u ? String(u).replace(/\/+$/, '') + (path || '/') : undefined; }; // endereço oficial (server/siteurl.js)
@@ -49,9 +54,12 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       const free = kind === 'invite' || kind === 'reminder' || kind === 'mention'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;
       if (!free) sent.get(uid).push(now());
-      if (topic) post(topic, { ...msg, click: msg.click || clickUrl(msg.path) }).catch(e => log(`[celular] aviso não enviado: ${e.message}`));
+      if (topic) { const payload = { ...msg, click: msg.click || clickUrl(msg.path) }; post(topic, payload).catch(e => { log(`[celular] aviso não enviado: ${e.message}`); queue.failed({ via: 'ntfy', kind, topic, payload }, e); }); }
       // call e convite perdem o sentido em pouco tempo: o serviço de push não entrega depois de 15 min (Bora: 2 h)
-      if (viaWeb) web.send(uid, { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, { ttl: kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400 }).catch(e => log(`[celular] aviso web não enviado: ${e.message}`));
+      if (viaWeb) {
+        const payload = { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, opts = { ttl: kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400 };
+        web.send(uid, payload, opts, (endpoint, e) => queue.failed({ via: 'web', kind, endpoint, payload, opts }, e)).catch(e => log(`[celular] aviso web não enviado: ${e.message}`));
+      }
       return true;
     },
     // botão "Testar" das Configurações: manda na hora (sem as regras acima); erro volta para a pessoa ver
@@ -60,5 +68,6 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       return post(topic, { title: 'Resenha', body: 'Pronto! Os avisos do Resenha vão chegar aqui.', tags: 'tada', click: clickUrl('/') });
     },
     server: base,
+    queue,
   };
 }

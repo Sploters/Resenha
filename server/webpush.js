@@ -60,18 +60,24 @@ export function createWebPush({ db, all, get, run, dataDir, subject = () => 'htt
     const r = await fetchFn(s.endpoint, { method: 'POST', signal: AbortSignal.timeout(10000), body: encrypt(JSON.stringify(msg), s.p256dh, s.auth),
       headers: { Authorization: `vapid t=${jwt(new URL(s.endpoint).origin)}, k=${vapid.publicKey}`, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(ttl), Urgency: urgency } });
     if (r.status === 404 || r.status === 410) { run('DELETE FROM web_push_subs WHERE endpoint=?', s.endpoint); return false; }
-    if (!r.ok) throw new Error('serviço de push respondeu ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('serviço de push respondeu ' + r.status), { status: r.status });
     return true;
   }
   const subsOf = (uid) => all('SELECT endpoint, p256dh, auth FROM web_push_subs WHERE user_id=?', uid);
-  // msg: { title, body, url, tag }. Devolve quantos aparelhos aceitaram.
-  async function send(uid, msg, opts) {
-    const out = await Promise.allSettled(subsOf(uid).map(s => deliver(s, msg, opts)));
-    for (const x of out) if (x.status === 'rejected') log(`[celular] aviso web não enviado: ${x.reason?.message}`);
+  // msg: { title, body, url, tag }. Devolve quantos aparelhos aceitaram. onFail(endpoint, erro): o aparelho que falhou
+  // (a fila de server/pushqueue.js tenta de novo só esse)
+  async function send(uid, msg, opts, onFail) {
+    const subs = subsOf(uid), out = await Promise.allSettled(subs.map(s => deliver(s, msg, opts)));
+    out.forEach((x, i) => { if (x.status === 'rejected') { log(`[celular] aviso web não enviado: ${x.reason?.message}`); onFail?.(subs[i].endpoint, x.reason); } });
     return out.filter(x => x.value === true).length;
   }
+  // nova tentativa para um aparelho (fila): se ele saiu da lista nesse meio-tempo, não há o que fazer
+  async function retry(endpoint, msg, opts) {
+    const s = get('SELECT endpoint, p256dh, auth FROM web_push_subs WHERE endpoint=?', endpoint);
+    if (s) await deliver(s, msg, opts);
+  }
   return {
-    send,
+    send, retry,
     publicKey: vapid.publicKey,
     has: (uid) => !!get('SELECT 1 FROM web_push_subs WHERE user_id=? LIMIT 1', uid),
     mount(app, { auth, wrap, wrapA, bad }) {
