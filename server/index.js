@@ -239,8 +239,19 @@ setInterval(() => { const t = Date.now(); for (const [k, c] of guildCache) if (t
 // o mesmo evento para muita gente: vira texto (JSON) uma vez só, não uma vez por pessoa (1000 pessoas no servidor = 1000x)
 // o texto do canal de documento vai só no GET /doc e no CHANNEL_DOC (não pesa na abertura nem a cada mudança do canal)
 const noDoc = (c) => { if (!c || c.doc === undefined) return c; const { doc, ...rest } = c; return rest; };
+const PRIV_CH_EVENTS = new Set(['CHANNEL_CREATE', 'CHANNEL_UPDATE', 'CHANNELS_ORDER', 'CHANNEL_PERMS']);
+// o servidor como chega a quem não vê os canais do servidor privado: sem canais, permissões de canal nem quem está em voz
+const hideChannels = (g) => ({ ...g, channels: [], channel_perms: {}, voice_states: [], channels_hidden: true });
 function dispatch(userIds, type, d) {
   if (type === 'CHANNEL_CREATE' || type === 'CHANNEL_UPDATE') d = noDoc(d);
+  // servidor privado sem cargo (#152): os avisos de canal (nome, ordem, permissões) só vão para quem vê os canais, e o
+  // servidor completo (GUILD_CREATE) sai sem a lista de canais para quem não vê. Ao ganhar o cargo, o app pede a lista
+  // (GET /api/guilds/:id/channels; public/gateway.js syncPrivChannels)
+  if (PRIV_CH_EVENTS.has(type) && d?.guild_id && !viewAll(d.guild_id)) { const v = new Set(viewerIds(d.guild_id)); userIds = [...userIds].filter(id => v.has(id)); }
+  else if (type === 'GUILD_CREATE' && d?.channels && d.everyone_view === 0 && !d.channels_hidden) {
+    const hid = [...new Set(userIds)].filter(id => !canView(d.id, id));
+    if (hid.length) { dispatch(hid, type, hideChannels(d)); userIds = [...userIds].filter(id => !hid.includes(id)); }
+  }
   invalidateFor(type, d);
   // já em bytes (UTF-8) uma vez só: mandar texto fazia a biblioteca converter de novo para cada pessoa; pequenas não
   // passam pela compressão (fila do zlib) — com 1000 pessoas, ~30 mil envios por segundo (teste de carga, scripts/load)
@@ -537,6 +548,13 @@ const clean = (s, max) => String(s ?? '').trim().slice(0, max);
 // wishlist, sessões…). Fica antes das rotas: vale para todos os métodos dessas páginas
 const PRIV_PATHS = ['events', 'event-art', 'wishlist', 'clips', 'clip-week', 'bora', 'games', 'popular-games', 'podium', 'pearls', 'retro', 'suggestions', 'msglog', 'highlights'].map(p => '/api/guilds/:id/' + p);
 app.use(PRIV_PATHS, auth, (req, res, next) => (canView(req.params.id, req.uid) ? next() : bad(res, 'Sem permissão', 403)));
+// os canais do servidor (#152): o app pede quando passa a ver os canais do servidor privado (ganhou o cargo, o servidor
+// deixou de ser privado); até lá, o READY e o GUILD_CREATE chegam sem eles
+app.get('/api/guilds/:id/channels', auth, wrap((req, res) => {
+  const gid = String(req.params.id), c = guildCached(gid);
+  if (!c || !get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, req.uid) || !canView(gid, req.uid)) return bad(res, 'Sem permissão', 403);
+  res.set('Cache-Control', 'no-store').json({ channels: c.obj.channels, channel_perms: c.obj.channel_perms, voice_states: voiceStatesFor(gid) });
+}));
 app.use('/api/media', auth, (req, res, next) => (!req.query.guild || canView(String(req.query.guild), req.uid) ? next() : bad(res, 'Conversa não encontrada', 404)));
 // compressão da API, tempo de cada rota (lentas em <dados>/slow.log) e velocidade real de quem usa (server/perf.js)
 mountPerf(app, { auth, wrap, bad, dataDir: DATA_DIR, isAdmin: (uid) => reportAdmin()?.id === uid, notifyAdmin: (text) => { const a = reportAdmin(); if (a) dispatch([a.id], 'ADMIN_ALERT', { text }); } });
@@ -940,6 +958,13 @@ function partialMembers(c, uid) {
   const g = c.obj, keep = (m) => m.user_id === uid || m.user_id === g.owner_id || conns.has(m.user_id);
   return g.members.filter(keep);
 }
+// o servidor em texto para o READY; servidor privado sem cargo (#152): a versão sem canais, guardada junto (mesma validade)
+function guildHead(c, hid, noMembers) {
+  if (!hid) return noMembers ? c.headNoMembers : c.head;
+  const k = noMembers ? 'hidNoMembers' : 'hid';
+  if (!c[k]) { const { members, voice_states, ...rest } = hideChannels(c.obj); c[k] = JSON.stringify(noMembers ? rest : { ...rest, members }).slice(0, -1); }
+  return c[k];
+}
 function buildReadyRaw(uid, extra) {
   const gcs = all('SELECT guild_id FROM members WHERE user_id=?', uid).map(r => guildCached(r.guild_id)).filter(Boolean), guilds = gcs.map(c => c.obj);
   const big = new Map(gcs.filter(c => c.obj.members.length >= READY_LARGE).map(c => [c.obj.id, partialMembers(c, uid)]));
@@ -989,7 +1014,8 @@ function buildReadyRaw(uid, extra) {
   const rels = relObj(uid), me = getUser(uid);
   for (const x of [...dms.flatMap(d => d.recipients), ...rels.map(r => r.user)]) if (x) { const xu = { id: x.id, username: x.username, status: getUser(x.id)?.status }; x.status = statusFor(uid, xu); x.platforms = platformsFor(uid, xu); }
   const rest = JSON.stringify({ user: { ...pubUser(me), status: realStatus(me), platforms: platformsOf(me) }, dms, relationships: rels, friend_losses: friendLossesFor(uid), activities: activity.readyFor(uid), unread, dm_voice: dmVoice, ice: iceServers(uid), ...extra });
-  return '{"t":"READY","d":{"users":[' + users.map(u => userJson(u, uid)).join(',') + '],"guilds":[' + gcs.map(c => (big.has(c.obj.id) ? c.headNoMembers + ',"members":' + JSON.stringify(big.get(c.obj.id)) + ',"partial":true,"member_count":' + c.obj.members.length : c.head) + ',"voice_states":' + JSON.stringify(voiceStatesFor(c.obj.id)) + '}').join(',') + '],' + rest.slice(1) + '}';
+  return '{"t":"READY","d":{"users":[' + users.map(u => userJson(u, uid)).join(',') + '],"guilds":[' + gcs.map(c => { const hid = c.obj.everyone_view === 0 && !canView(c.obj.id, uid);
+    return (big.has(c.obj.id) ? guildHead(c, hid, true) + ',"members":' + JSON.stringify(big.get(c.obj.id)) + ',"partial":true,"member_count":' + c.obj.members.length : guildHead(c, hid, false)) + ',"voice_states":' + (hid ? '[]' : JSON.stringify(voiceStatesFor(c.obj.id))) + '}'; }).join(',') + '],' + rest.slice(1) + '}';
 }
 
 // espectadores de transmissões: "canal:transmissor" -> Set de quem está assistindo
