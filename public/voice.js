@@ -80,12 +80,9 @@ export const NATIVE_RESTARTS = 3, NATIVE_RESTART_WIN = 30e3, NATIVE_RESTART_DELA
 const NATIVE_FATAL = /janela transmitida foi fechada|nenhum codificador|não encontrado|desktop sem suporte|nenhum metodo de captura nativa|^furo:/i;
 // furo no CGNAT que não abriu para o programa nativo: não tenta de novo por este tempo (vai direto pelo Chromium)
 const NATIVE_NOPUNCH_MS = 10 * 60e3;
-// método de captura (Configurações > Transmissão): 'auto' escolhe entre WGC e DXGI pelo que a captura entrega de verdade;
-// 'wgc'/'dxgi' forçam um; 'chromium' nunca usa o programa nativo; 'classic' = o caminho da versão anterior (só WGC).
-export const CAPTURE_METHODS = { auto: 'Automático', wgc: 'Forçar WGC', dxgi: 'Forçar DXGI', chromium: 'Forçar Chromium', classic: 'Clássico (versão anterior)' };
-export const captureMode = (prefs) => (CAPTURE_METHODS[prefs?.captureMethod] ? prefs.captureMethod : 'auto');
+import { CAPTURE_METHODS, captureMode } from './voiceopts.js';
+export * from './voiceopts.js'; // NOISE_MODES, CAPTURE_METHODS, captureMode e VOICE_BITRATES (as telas da abertura usam sem baixar a voz)
 const CAP_HIST_MAX = 60;
-export const VOICE_BITRATES = [['auto', 'Automático'], [32, '32 kbps'], [64, '64 kbps'], [128, '128 kbps'], [256, '256 kbps'], [384, '384 kbps']];
 // voz é mono: 48-64 kbps já soam perfeitos. Acima disso só faz sentido para música (e pesa no upload do servidor:
 // cada voz é repassada para todos os outros da sala)
 export const AUTO_MAX = 64, AUTO_STEPS = [32, 48, 64];

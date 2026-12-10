@@ -2,7 +2,7 @@
 // controles do quadro e diagnóstico da captura.
 import { h, icon } from './util.js';
 import { S, user, channelById, nameOf, dmPeer, toast, modal, menu, desktop, savePrefs, setDevice } from './state.js';
-import { CAPTURE_METHODS, captureMode } from './voice.js';
+import { CAPTURE_METHODS, captureMode } from './voiceopts.js';
 import { popOut } from './livepip.js';
 import { clipping, saveClip, clipSecs, lenLabel } from './clips.js';
 import { controlling as remoteControlling, stopControl, myPlay, requestPlay, leavePlay, playersOf, playRequests, openPlayers, openPerf } from './remotegate.js';

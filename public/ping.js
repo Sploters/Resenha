@@ -1,7 +1,7 @@
 // Ping com o servidor: medida, gráfico e a qualidade automática da voz.
 import { h, icon, whenGone } from './util.js';
 import { S, popout, savePrefs } from './state.js';
-import { VOICE_BITRATES } from './voice.js';
+import { VOICE_BITRATES } from './voiceopts.js';
 import { seg } from './ui.js';
 import { ws, voice, gwSend } from './gateway.js';
 // latência até o servidor (SFU) ou pior par (malha): Wi-Fi colorido; passar o mouse = ms; clicar = gráfico do último minuto

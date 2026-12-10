@@ -26,7 +26,6 @@ import { loadPublicOrigin } from './util.js';
 import { inviteOfficial, takeHandoff } from './official.js';
 import './timestamp.js';
 import { S, api, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
-import './voice.js';
 import { playSound } from './sounds.js';
 import './music.js';
 import './soundboard.js';

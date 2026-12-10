@@ -6,12 +6,7 @@ const loadedModules = new WeakMap();
 let nsLib;
 const wasmCache = {}; // modo de ruído -> Promise<ArrayBuffer> do modelo
 
-export const NOISE_MODES = {
-  off: 'Nenhuma',
-  standard: 'Padrão (navegador)',
-  rnnoise: 'Alta — RNNoise (IA)',
-  gtcrn: 'Máxima — GTCRN (IA, mais pesado)',
-};
+export { NOISE_MODES } from './voiceopts.js'; // public/voiceopts.js
 
 // guarda a promessa (não só "carregado"): o aquecimento (warmMic) e a montagem pedem o mesmo módulo ao mesmo tempo, e
 // registrar o mesmo processador duas vezes no worklet dá erro

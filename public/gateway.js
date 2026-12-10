@@ -10,7 +10,6 @@ import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
 import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
-import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
 import { onIncoming as sbIncoming, sbLimited, entryPayload } from './soundboard.js';
@@ -73,6 +72,59 @@ const approveQr = (...a) => import('./auth.js').then(m => m.approveQr(...a));
 const qrCodeInUrl = () => { const m = /^\/qr\/([\w-]{20,64})\/?$/.exec(location.pathname); return m ? m[1] : null; };
 
 export let ws, voice, retry = 0, ready = false, pendingInvite = null, offlineSince = 0, restarting = false; // restarting: o servidor avisou que vai reiniciar (atualização)
+// voz sob demanda: public/voice.js (com voicemic.js e voicegov.js) baixa depois da primeira tela, sem atrasar a abertura.
+// Até chegar, voice fica null (quem usa confere voice?.); entrar numa chamada espera por ela (userbar.js joinVoice)
+let voiceMod = null;
+export function loadVoice() {
+  return voiceMod ||= import('./voice.js').then((m) => {
+    if (!voice && S.me) {
+      voice = new m.Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token, ticket: wsTicket });
+      m.prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); voice.entryFor = (cid) => entryPayload(channelById(cid)?.guild_id || '@me');
+      voiceReady(); renderVoiceUI();
+    }
+    return voice;
+  }, (e) => { voiceMod = null; throw e; });
+}
+// liga a voz ao resto do app (a cada conexão: callbacks, ICE novo e a volta para a sala depois de uma queda)
+function voiceReady() {
+  voice.resolveDevices ||= resolveDevices; // aparelho religado/com id novo: volta o escolhido (o aviso de aparelho ligado só é ouvido a partir da 1ª chamada: voice.buildMic)
+  // chamada numa conversa direta protegida: cifrada de ponta a ponta (cada quadro, public/e2ee-worker.js)
+  voice.beforeJoin = async (cid) => {
+    const ch = channelById(cid); if (ch?.type !== 1) return null;
+    const r = await callKey(ch);
+    if (r.mode === 'locked' && r.peer) return { error: 'Esta conversa é protegida: desbloqueie a criptografia neste aparelho (Configurações → Privacidade e segurança) para ligar.' };
+    if (r.key) toast('Chamada protegida de ponta a ponta');
+    return r.key ? { key: r.key } : null;
+  };
+  voice.onAutoAdjust = (msg) => toast(msg);
+  voice.onRecovered = () => { toast('Voz reconectada'); renderVoiceUI(); };
+  voice.onNativeFail = (msg) => toast(msg, true);
+  voice.isMusicBot = (uid) => S.voice.get(uid)?.bot?.kind === 'music';
+  voice.noClip = (uid) => !!S.voice.get(uid)?.noclip; // não quer a voz em clipes (fica fora do clipe e dos clipes automáticos)
+  voice.fxLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId ? S.voice.get(uid)?.fx : null;
+  voice.prioLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId && !!S.voice.get(uid)?.prio; // orador prioritário
+  initVoiceRooms(voice, () => renderVoiceUI());
+  initReadyCheck(voice, () => renderVoiceUI());
+  if (S.nativeOk === undefined) { S.nativeOk = null; voice.nativeCapable().then(r => { S.nativeOk = !!r.ok; S.nativeWhy = r.reason || ''; S.nativeCode = r.code || ''; }); }
+  // tela cheia exclusiva confirmada pela captura (voice.watchFse): avisa uma vez por transmissão; não para nada
+  voice.onFse = () => { if (!voice.fseToasted) { voice.fseToasted = true; toast('O jogo parece estar em tela cheia exclusiva e a captura não recebe a imagem. Mude para "Janela sem bordas" nas opções de vídeo do jogo. A transmissão continua; veja as opções em Ajustes da transmissão.', true); } renderVoiceUI(); };
+  // preta e minimizada: o aviso aparece UMA vez por transmissão (voice.noted); depois fica só no painel de saúde da
+  // transmissão. Antes vinha um aviso vermelho a cada Alt+Tab (jogo em tela cheia minimiza ao perder o foco) e a cada
+  // tela de carregamento escura: eram os avisos de erro mais vistos da telemetria
+  const once = (k) => { const s = (voice.noted ||= new Set()); if (s.has(k)) return false; s.add(k); return true; };
+  voice.onBlackCapture = (black) => { if (black && once('black')) toast('Sua transmissão está saindo preta. Se for um jogo, coloque-o em "Janela sem bordas" (tela cheia exclusiva e alguns anti-cheats bloqueiam a captura).', true); renderVoiceUI(); };
+  // vigias da transmissão (voice.js watchSource / app desktop appaudio.js): avisos só para quem transmite
+  voice.onScreenNote = (n) => {
+    if (n === 'min' && once('min')) toast('Sua janela transmitida foi minimizada: quem assiste vê a imagem parada até você voltar para ela.');
+    else if (n === 'closed' && !voice.native) toast('A janela que você transmitia foi fechada. Escolha outra fonte na barra da transmissão.', true);
+    else if (n === 'gone') toast('A janela que você transmitia foi fechada: a transmissão parou.');
+    renderVoiceUI();
+  };
+  voice.onAppAudioEvent = (ev) => { const n = ev.name || 'O jogo'; toast(ev.t === 'waiting' ? `${n} fechou: o áudio da transmissão volta sozinho quando ele abrir de novo.` : `Áudio de ${n} reconectado na transmissão.`, ev.t === 'waiting'); renderVoiceUI(); };
+  voice.ice = S.ice;
+  // a conexão caiu e voltou: o servidor já nos tirou da sala, então reentra sem tocar os sons de sair/entrar
+  if (ready && voice.channelId) { resetPresenceSounds(); voice.resume(); }
+}
 // live: já chegou o READY de verdade desta página. Com a abertura pela cópia guardada (public/bootcache.js) a tela fica
 // pronta (ready) antes; o que precisa da conexão (entrar em chamada, voltar para a chamada) espera whenLive()
 export let live = false;
@@ -349,45 +401,9 @@ export function onEvent(t, d) {
       setActivities(d.activities); // o servidor já filtrou pela privacidade (mesma regra dos eventos)
       if (!afterSnap) setTimeout(loadDeals, 1500); // promoções da wishlist (selo da caixa de entrada)
       if (!voice) { initBoard((t, d) => voice?.active && voice.send(t, d)); initCode((t, d) => voice?.active && voice.send(t, d)); }
-      if (!voice) { voice = new Voice({ send: gwSend, ice: S.ice, myId: S.me.id, prefs: S.prefs, onUpdate: voiceUpdate, serverRoom: () => S.voice.get(S.me.id)?.channel_id || null, token: () => S.token, ticket: wsTicket }); prewarmVoice(S.prefs); document.addEventListener('voice-notice', (e) => toast(e.detail)); voice.entryFor = (cid) => entryPayload(channelById(cid)?.guild_id || '@me'); }
-      voice.resolveDevices ||= resolveDevices; // aparelho religado/com id novo: volta o escolhido (o aviso de aparelho ligado só é ouvido a partir da 1ª chamada: voice.buildMic)
-      // chamada numa conversa direta protegida: cifrada de ponta a ponta (cada quadro, public/e2ee-worker.js)
-      voice.beforeJoin = async (cid) => {
-        const ch = channelById(cid); if (ch?.type !== 1) return null;
-        const r = await callKey(ch);
-        if (r.mode === 'locked' && r.peer) return { error: 'Esta conversa é protegida: desbloqueie a criptografia neste aparelho (Configurações → Privacidade e segurança) para ligar.' };
-        if (r.key) toast('Chamada protegida de ponta a ponta');
-        return r.key ? { key: r.key } : null;
-      };
-      voice.onAutoAdjust = (msg) => toast(msg);
-      voice.onRecovered = () => { toast('Voz reconectada'); renderVoiceUI(); };
-      voice.onNativeFail = (msg) => toast(msg, true);
       setNewsActions(newsActions);
-      voice.isMusicBot = (uid) => S.voice.get(uid)?.bot?.kind === 'music';
-      voice.noClip = (uid) => !!S.voice.get(uid)?.noclip; // não quer a voz em clipes (fica fora do clipe e dos clipes automáticos)
-      voice.fxLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId ? S.voice.get(uid)?.fx : null;
-      voice.prioLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId && !!S.voice.get(uid)?.prio; // orador prioritário
-      initVoiceRooms(voice, () => renderVoiceUI());
-      initReadyCheck(voice, () => renderVoiceUI());
-      if (S.nativeOk === undefined) { S.nativeOk = null; voice.nativeCapable().then(r => { S.nativeOk = !!r.ok; S.nativeWhy = r.reason || ''; S.nativeCode = r.code || ''; }); }
-      // tela cheia exclusiva confirmada pela captura (voice.watchFse): avisa uma vez por transmissão; não para nada
-      voice.onFse = () => { if (!voice.fseToasted) { voice.fseToasted = true; toast('O jogo parece estar em tela cheia exclusiva e a captura não recebe a imagem. Mude para "Janela sem bordas" nas opções de vídeo do jogo. A transmissão continua; veja as opções em Ajustes da transmissão.', true); } renderVoiceUI(); };
-      // preta e minimizada: o aviso aparece UMA vez por transmissão (voice.noted); depois fica só no painel de saúde da
-      // transmissão. Antes vinha um aviso vermelho a cada Alt+Tab (jogo em tela cheia minimiza ao perder o foco) e a cada
-      // tela de carregamento escura: eram os avisos de erro mais vistos da telemetria
-      const once = (k) => { const s = (voice.noted ||= new Set()); if (s.has(k)) return false; s.add(k); return true; };
-      voice.onBlackCapture = (black) => { if (black && once('black')) toast('Sua transmissão está saindo preta. Se for um jogo, coloque-o em "Janela sem bordas" (tela cheia exclusiva e alguns anti-cheats bloqueiam a captura).', true); renderVoiceUI(); };
-      // vigias da transmissão (voice.js watchSource / app desktop appaudio.js): avisos só para quem transmite
-      voice.onScreenNote = (n) => {
-        if (n === 'min' && once('min')) toast('Sua janela transmitida foi minimizada: quem assiste vê a imagem parada até você voltar para ela.');
-        else if (n === 'closed' && !voice.native) toast('A janela que você transmitia foi fechada. Escolha outra fonte na barra da transmissão.', true);
-        else if (n === 'gone') toast('A janela que você transmitia foi fechada: a transmissão parou.');
-        renderVoiceUI();
-      };
-      voice.onAppAudioEvent = (ev) => { const n = ev.name || 'O jogo'; toast(ev.t === 'waiting' ? `${n} fechou: o áudio da transmissão volta sozinho quando ele abrir de novo.` : `Áudio de ${n} reconectado na transmissão.`, ev.t === 'waiting'); renderVoiceUI(); };
-      voice.ice = S.ice;
-      // a conexão caiu e voltou: o servidor já nos tirou da sala, então reentra sem tocar os sons de sair/entrar
-      if (ready && voice.channelId) { resetPresenceSounds(); voice.resume(); }
+      // a voz (voice.js, ~110 KB) baixa depois da primeira tela (loadVoice); numa conexão nova ela só se reconfigura
+      if (voice) voiceReady(); else (window.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => loadVoice(), { timeout: 1500 });
       if (!fromSnap) e2eeLoad(true);
       if (!fromSnap && !live) checkRejoinOnLoad(); // recarregou (ou o app fechou) no meio de uma chamada: oferece voltar
       if (!ready) { buildShell(); warmEmojis(); } ready = true; sentView = undefined; syncView(); // conexão nova: o servidor ainda não sabe o que está na tela
@@ -456,7 +472,7 @@ export function onEvent(t, d) {
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
     case 'GUILD_DELETE': {
       const g = S.guilds.get(d.id);
-      if (g) for (const [uid, v] of S.voice) if (g.channels.some(c => c.id === v.channel_id)) { S.voice.delete(uid); if (uid === S.me.id) voice.leave(); }
+      if (g) for (const [uid, v] of S.voice) if (g.channels.some(c => c.id === v.channel_id)) { S.voice.delete(uid); if (uid === S.me.id) voice?.leave(); }
       S.guilds.delete(d.id); renderRail();
       if (d.kicked) toast(g ? `Você foi removido do servidor ${g.name}.` : 'Você foi removido do servidor.', true); // avisa mesmo olhando outro lugar
       if (S.view.gid === d.id) go('@me');
@@ -515,10 +531,10 @@ export function onEvent(t, d) {
       break;
     }
     case 'VOICE_STATE': {
-      const prevVs = S.voice.get(d.user_id), before = prevVs?.channel_id, mineCh = voice.channelId;
+      const prevVs = S.voice.get(d.user_id), before = prevVs?.channel_id, mineCh = voice?.channelId;
       if (d.channel_id) S.voice.set(d.user_id, d); else S.voice.delete(d.user_id);
       if (prevVs?.screen && !d.screen) streamEnded(d.user_id); // parou de transmitir (ou saiu): o cartão e o quadro dela somem
-      if (d.channel_id && d.channel_id === voice.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
+      if (d.channel_id && d.channel_id === voice?.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
       if (d.user_id !== S.me.id && (prevVs?.fx || null) !== (d.fx || null)) voice?.setPeerFx(d.user_id);
       if (!!prevVs?.prio !== !!d.prio) voice?.prioCheck(); // orador prioritário ligou/desligou
       if (d.user_id === S.me.id && !d.channel_id) clearWhisperState();
@@ -527,8 +543,8 @@ export function onEvent(t, d) {
         if (!!d.mod_deaf !== !!prevVs?.mod_deaf && prevVs?.channel_id === d.channel_id) toast(d.mod_deaf ? 'A moderação ensurdeceu você nas salas deste servidor' : 'A moderação liberou o seu áudio');
         if (!!d.no_speak !== !!prevVs?.no_speak && prevVs?.channel_id === d.channel_id) toast(d.no_speak ? 'Você não tem mais permissão para falar nesta sala' : 'Agora você pode falar nesta sala');
         if (!!d.no_video !== !!prevVs?.no_video && prevVs?.channel_id === d.channel_id) toast(d.no_video ? 'Você não tem mais permissão de vídeo nesta sala: câmera e tela foram desligadas' : 'Agora você pode usar câmera e tela nesta sala');
-        voice.setModeration(d.mod_mute || d.no_speak, d.mod_deaf);
-        voice.setRoomPerms(d.no_speak, d.no_video);
+        voice?.setModeration(d.mod_mute || d.no_speak, d.mod_deaf);
+        voice?.setRoomPerms(d.no_speak, d.no_video);
       }
       if (d.bot?.kind === 'music' && !prevVs?.bot) voice?.applyVolume(d.user_id); // áudio do bot chegou antes do estado: aplica o volume da música
       if (S.view.kind === 'home') { setTimeout(renderActiveNow); setTimeout(refreshFeedView); }
@@ -538,7 +554,7 @@ export function onEvent(t, d) {
       if (d.user_id === S.me.id && !d.channel_id) musicOnState({ active: false });
       // resposta atrasada à própria saída (a página já entrou de novo na mesma sala): não tira da entrada nova
       const ownEcho = d.user_id === S.me.id && !d.channel_id && !d.reason && !!voice?.ownLeaveEcho?.(d.prev_channel_id);
-      if (d.user_id === S.me.id && !d.channel_id && !ownEcho && voice.active && voice.channelId === d.prev_channel_id) { setCallDropped(d.reason === 'drop'); voice.leave(); }
+      if (d.user_id === S.me.id && !d.channel_id && !ownEcho && voice?.active && voice.channelId === d.prev_channel_id) { setCallDropped(d.reason === 'drop'); voice.leave(); }
       if (d.user_id !== S.me.id && !d.bot && !prevVs?.bot) { // o bot entrando/saindo não toca o som de pessoa
         const prevState = prevVs, dmCh = S.dms.get(d.channel_id || d.prev_channel_id);
         if (mineCh && d.channel_id === mineCh && before !== mineCh) { if (!(d.entry_sound && !S.prefs.sbNoEntry && !S.prefs.sbMuted && !voice?.deafened)) presenceSound(d.user_id, 'join'); } // com som de entrada (I10), ele toca no lugar do padrão
@@ -588,12 +604,12 @@ export function onEvent(t, d) {
     case 'ROOM_CODE': if (d.channel_id === voice?.channelId) codeSet(d); break;
     case 'RPG_STATE': if (d.channel_id === voice?.channelId && S.room?.rpg) rpgMod.call('rpgSet', d); break; // Mesa de RPG (public/rpg.js)
     case 'RPG_ERR': rpgMod.call('rpgError', d); break;
-    case 'MUSIC_STATE': if (d.channel_id === voice.channelId) musicOnState(d); break;
+    case 'MUSIC_STATE': if (d.channel_id === voice?.channelId) musicOnState(d); break;
     case 'MUSIC_RES': musicOnRes(d); break;
     case 'WATCH_STATE': case 'WATCH_SYNC': case 'WATCH_MEMBERS': case 'WATCH_END': case 'WATCH_RES': case 'WATCH_ASK': onWatchEvent(t, d); break;
     case 'SOUNDS_UPDATE': { const g = guild(d.guild_id); if (g) { g.sounds = d.sounds; document.dispatchEvent(new Event('sb-changed')); } break; }
     case 'EMOJIS_UPDATE': { const g = guild(d.guild_id); if (g) { g.emojis = d.emojis; renderMessages(true); } break; }
-    case 'VOICE_JOINED': voice.onJoined(d); if (!d.sfu) stopTimer('voice_connect', d.channel_id); break;
+    case 'VOICE_JOINED': voice?.onJoined(d); if (!d.sfu) stopTimer('voice_connect', d.channel_id); break;
     case 'VOICE_MODERATED': { // a moderação moveu ou desconectou você (server: PATCH /api/guilds/:id/voice/:uid)
       const by = d.by ? nameOf(d.by, channelById(d.channel_id)?.guild_id) : 'A moderação';
       if (d.action === 'move' && voice?.channelId === d.from) { const to = channelById(d.channel_id); movedNotice(by, to); joinVoice(d.channel_id, { moved: true }); }
@@ -602,20 +618,20 @@ export function onEvent(t, d) {
       else if (d.action === 'stop_stream' && voice?.channelId === d.channel_id) { if (voice.screen) voice.toggleScreen(); toast(`${by} encerrou a sua transmissão de tela`, true); }
       break;
     }
-    case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else if (d.code === 'rules') import('./onboarding.js').then(m => m.rulesModal(d.guild_id, () => joinVoice(d.channel_id))); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
+    case 'VOICE_DENIED': if (voice?.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else if (d.code === 'rules') import('./onboarding.js').then(m => m.rulesModal(d.guild_id, () => joinVoice(d.channel_id))); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
     case 'VOICE_TEAM_SET': case 'VOICE_TEAM_ERR': onTeamEvent(t, d); break; // times da sala (public/voicerooms.js)
     case 'VOICE_WHISPER': case 'VOICE_WHISPER_OK': case 'VOICE_WHISPER_ERR': case 'VOICE_HAND_LOWERED': onWhisperEvent(t, d); break; // sussurro e pedir a vez (public/voicerooms.js)
-    case 'VOICE_PEER_LEFT': voice.onPeerLeft(d); break;
-    case 'VOICE_SIGNAL': voice.onSignal(d); break;
-    case 'SFU_RES': voice.onSfuRes(d); break;
+    case 'VOICE_PEER_LEFT': voice?.onPeerLeft(d); break;
+    case 'VOICE_SIGNAL': voice?.onSignal(d); break;
+    case 'SFU_RES': voice?.onSfuRes(d); break;
     case 'SFU_RESET': voice?.onSfuReset(d); renderVoiceUI(); break;
     case 'PONG': wsPings.get(d.n)?.(); break;
     case 'UI_VERSION': onUiVersion(d.v); break; // interface atualizada no servidor sem reiniciar
     case 'VOICE_RESUMED': voice?._resumeWait?.(d); break;
-    case 'SFU_NEW_PRODUCER': voice.onSfuProducer(d); break;
-    case 'SFU_CODEC_FALLBACK': voice.onCodecFallback(d); break;
-    case 'SFU_CONSUMER_CLOSED': voice.onSfuConsumerClosed(d); break;
-    case 'SFU_SPEAKING': if (voice.channelId === d.channel_id) voice.onSfuSpeaking(d); break;
+    case 'SFU_NEW_PRODUCER': voice?.onSfuProducer(d); break;
+    case 'SFU_CODEC_FALLBACK': voice?.onCodecFallback(d); break;
+    case 'SFU_CONSUMER_CLOSED': voice?.onSfuConsumerClosed(d); break;
+    case 'SFU_SPEAKING': if (voice?.channelId === d.channel_id) voice.onSfuSpeaking(d); break;
     case 'NATIVE_SCREEN_END': nativeTestMod.ifLoaded('nativeEnded', d); voice?.onNativeEnded(d); break;
     case 'NATIVE_SCREEN_LIVE': voice?.onNativeLive(d); break;
     case 'TYPING': {

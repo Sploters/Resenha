@@ -21,7 +21,7 @@ import { NOISE_INFO, hotkey, comboLabel } from './ui.js';
 import { styleName } from './themes.js';
 import { STATUS_TXT } from './card.js';
 import { swapIcon } from './motion.js';
-import { voice, ready, live, whenLive, $, logout } from './gateway.js';
+import { voice, ready, live, whenLive, $, logout, loadVoice } from './gateway.js';
 import { musicOn } from './botmusic.js';
 import { activityLauncher, watchLauncherEntry, quickActivitiesHover } from './watchgate.js';
 import { openGameNight } from './games.js';
@@ -199,6 +199,7 @@ mobileCallHooks({ voice: () => voice, go: (g, c) => go(g, c), toggle: (k) => voi
 function dismissRejoin() { clearTimeout(rejoinT); if (!S.rejoin) return; S.rejoin = null; forgetLastCall(); renderSide(); }
 function rejoinNow() {
   const r = S.rejoin; if (!r) return;
+  if (!voice) return void loadVoice().then(rejoinNow); // a voz ainda baixando (logo depois de abrir)
   S.rejoin = null; clearTimeout(rejoinT);
   if (!voice.active) { voice.muted = r.muted; voice.deafened = r.deaf; } // volta como estava (mudo/ensurdecido)
   joinVoice(r.cid); renderSide();
@@ -215,6 +216,7 @@ export function rejoinPanel() {
 export function joinVoice(cid, { moved = false } = {}) {
   // tela aberta com a cópia guardada (public/bootcache.js) e a conexão ainda abrindo: entra assim que ela responder
   if (!live) return void whenLive().then(() => joinVoice(cid, { moved }));
+  if (!voice) return void loadVoice().then(() => joinVoice(cid, { moved })); // a voz baixa depois da primeira tela (gateway.js)
   if (voice.channelId === cid) return;
   // regras obrigatórias ainda não aceitas: as regras aparecem antes de entrar na sala (o convite para a chamada também)
   { const c = channelById(cid); if (c?.guild_id && !moved && S.rulesGate?.needsRules(c.guild_id)) return void S.rulesGate?.rulesModal(c.guild_id, () => joinVoice(cid)); }

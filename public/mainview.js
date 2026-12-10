@@ -14,7 +14,7 @@ import { lazy } from './lazy.js';
 import { renderForum, paintLocked, forumOfPost } from './forum.js';
 import { profileCard } from './card.js';
 import { convoState, safetyModal, unlockModal, setupModal, isVerified, keyChangedSinceVerify } from './e2ee.js';
-import { voice, live, whenLive, $, mergeUser, detached } from './gateway.js';
+import { voice, live, whenLive, $, mergeUser, detached, loadVoice } from './gateway.js';
 import { go, mobileGo } from './nav.js';
 import { chIcon } from './side.js';
 import { voiceAct, joinVoice } from './userbar.js';
@@ -206,6 +206,7 @@ const dmFull = new Map(); // uid -> perfil completo da última abertura do paine
 // vídeo na DM: entra na chamada (se preciso) e liga a câmera
 async function videoCall(cid) {
   if (!live) await whenLive(); // tela aberta com a cópia guardada: espera a conexão (public/bootcache.js)
+  if (!voice) await loadVoice(); // a voz baixa depois da primeira tela (gateway.js)
   if (voice.channelId === cid) return voiceAct(() => voice.toggleCam());
   voice.join(cid).then(() => { if (voice.error) { toast(voice.error, true); voice.error = null; return; } if (!voice.cam) voiceAct(() => voice.toggleCam()); });
 }
