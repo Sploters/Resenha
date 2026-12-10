@@ -306,7 +306,7 @@
 .menu.gmenu .it:hover { background: var(--bg-mod-hover); color: var(--header); }
 .menu.gmenu .it.brand { color: var(--brand); }
 .menu.gmenu .it.brand:hover { background: var(--brand); color: #fff; }
-.menu.gmenu .it.danger { color: var(--red, #f23f43); }
+.menu.gmenu .it.danger { color: var(--red, var(--c-red)); }
 .menu.gmenu .it.danger:hover { background: var(--red, #da373c); color: #fff; }
 .menu.gmenu .it:hover .mic { opacity: 1; }
 .menu.gmenu .sp { height: 1px; margin: 6px 4px; background: color-mix(in srgb, var(--header) 9%, transparent); border: 0; }

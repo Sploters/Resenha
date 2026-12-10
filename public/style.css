@@ -3,6 +3,11 @@
   --text: #dbdee1; --text-muted: #949ba4; --text-strong: #f2f3f5; --header: #f2f3f5; --interactive: #b5bac1; --interactive-hover: #dbdee1;
   --brand: #5865f2; --brand-hover: #4752c4; --green: #23a559; --red: #f23f43; --yellow: #f0b232; --link: #00a8fc;
   --divider: #3f4147; --scroll: #1a1b1e; --mention-bg: rgba(88, 101, 242, .3); --mention-text: #c9cdfb;
+  /* cores que estavam escritas direto no CSS (o mesmo valor em centenas de lugares): agora uma variável cada, com o
+     mesmo valor, então nada muda na tela. Nenhum tema mexe nelas, só o "Brasa" (themes.css), que as troca de uma vez */
+  --c-blurple: #5865f2; --c-blurple-hover: #4752c4; --c-bg-pri: #313338; --c-bg-sec: #2b2d31; --c-bg-tert: #1e1f22; --c-bg-float: #111214;
+  --c-bg-hover: #35373c; --c-bg-sel: #404249; --c-divider: #3f4147; --c-text: #dbdee1; --c-text-strong: #f2f3f5; --c-text-muted: #949ba4;
+  --c-interactive: #b5bac1; --c-yellow: #f0b232; --c-red: #f23f43; --c-green: #23a559; --c-link: #00a8fc; --c-mention-text: #c9cdfb;
   font-family: "Geist", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -147,14 +152,14 @@ label.f input:focus, label.f textarea:focus { outline: 1px solid var(--brand); }
 .inbox-btn { position: relative; }
 .ibadge { position: absolute; top: -4px; right: -6px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; min-width: 14px; height: 16px; padding: 0 4px; border-radius: 8px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 #results.inbox .ibx { background: var(--bg-pri); border-radius: 6px; margin-bottom: 8px; cursor: pointer; border-left: 3px solid transparent; overflow: hidden; }
-#results.inbox .ibx.unread { border-left-color: var(--brand, #5865f2); }
+#results.inbox .ibx.unread { border-left-color: var(--brand, var(--c-blurple)); }
 #results.inbox .ibx:hover { filter: brightness(1.08); }
 #results.inbox .ibh { padding: 8px 10px 0; font-size: 12px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
 #results.inbox .ibh b { color: var(--text-strong); } #results.inbox .ibh span { flex-basis: 100%; }
 #results.inbox .ibx .msg { margin-bottom: 0; background: none; }
 .avgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .avopt { padding: 0; border: 3px solid transparent; border-radius: 50%; overflow: hidden; aspect-ratio: 1; background: none; cursor: pointer; transition: transform .1s; }
-.avopt:hover { transform: scale(1.06); } .avopt.on { border-color: var(--brand, #5865f2); }
+.avopt:hover { transform: scale(1.06); } .avopt.on { border-color: var(--brand, var(--c-blurple)); }
 .avopt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* imagens da mesma mensagem em grade (1 grande; 2 lado a lado; 3 = uma grande + duas; 4 = 2×2; 5+ = 3 colunas) */
 .mgrid { display: grid; gap: 4px; margin-top: 6px; max-width: min(550px, 100%); }
@@ -196,7 +201,7 @@ label.f input:focus, label.f textarea:focus { outline: 1px solid var(--brand); }
 .md-code { background: var(--bg-sec); border: 1px solid var(--bg-tert); color: var(--text-strong, var(--text)); border-radius: 4px; padding: 0 4px; font-family: Consolas, "Courier New", monospace; font-size: 85%; }
 pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color: var(--text); border-radius: 4px; padding: 8px; margin: 4px 0; font-family: Consolas, "Courier New", monospace; font-size: 14px; white-space: pre-wrap; max-width: 90%; }
 .md-quote { border-left: 4px solid #4e5058; padding-left: 12px; margin: 2px 0; display: block; }
-.spoiler { background: #1e1f22; color: transparent; border-radius: 3px; cursor: pointer; } .spoiler.shown { background: rgba(255,255,255,.1); color: inherit; }
+.spoiler { background: var(--c-bg-tert); color: transparent; border-radius: 3px; cursor: pointer; } .spoiler.shown { background: rgba(255,255,255,.1); color: inherit; }
 .msg h1.md, .msg h2.md, .msg h3.md { margin: 8px 0 4px; display: block; font-weight: 700; } h1.md { font-size: 1.5em; } h2.md { font-size: 1.25em; } h3.md { font-size: 1.1em; }
 .emoji-big { font-size: 2.6rem; line-height: 1.1; }
 .attach img, .attach video { max-width: min(400px, 100%); max-height: 300px; border-radius: 6px; display: block; margin-top: 6px; } .attach img { cursor: pointer; }
@@ -207,7 +212,7 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 .file { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px 12px; background: var(--bg-sec); border: 1px solid var(--bg-tert); border-radius: 6px; max-width: 420px; }
 .file .fn { color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .file .fs { font-size: 12px; color: var(--text-muted); }
 .reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.react { display: flex; align-items: center; gap: 6px; padding: 0 6px; height: 24px; border-radius: 8px; background: var(--bg-sec); border: 1px solid transparent; font-size: 14px; color: var(--interactive); cursor: pointer; } .react:hover { border-color: var(--text-muted); } .react.me { background: rgba(88,101,242,.15); border-color: var(--brand); color: #c9cdfb; }
+.react { display: flex; align-items: center; gap: 6px; padding: 0 6px; height: 24px; border-radius: 8px; background: var(--bg-sec); border: 1px solid transparent; font-size: 14px; color: var(--interactive); cursor: pointer; } .react:hover { border-color: var(--text-muted); } .react.me { background: rgba(88,101,242,.15); border-color: var(--brand); color: var(--c-mention-text); }
 .edit-box textarea { width: 100%; background: var(--bg-input); border: 0; border-radius: 8px; padding: 10px 12px; outline: none; resize: none; min-height: 44px; } .edit-hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 
 #composer-wrap { padding: 0 16px 24px; flex: none; position: relative; }
@@ -244,10 +249,10 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 /* ---------- Voice stage ---------- */
 #stage { flex: 1; background: var(--stage-bg, #0e0f12); display: flex; flex-direction: column; min-height: 0; }
 #stage .grid { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; align-items: center; justify-content: center; overflow: auto; }
-.tile { position: relative; background: #1e1f22; border-radius: 8px; min-width: 240px; flex: 1 1 320px; max-width: 640px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 2px solid transparent; } .tile.speaking { border-color: var(--green); }
+.tile { position: relative; background: var(--c-bg-tert); border-radius: 8px; min-width: 240px; flex: 1 1 320px; max-width: 640px; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 2px solid transparent; } .tile.speaking { border-color: var(--green); }
 .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; } .tile .label { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.65); padding: 2px 8px; border-radius: 4px; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .tile.screen { flex-basis: 640px; max-width: 960px; }
-#stage .bar { display: flex; justify-content: center; gap: 12px; padding: 16px; } .roundbtn { width: 52px; height: 52px; border-radius: 50%; background: #2b2d31; color: #fff; display: flex; align-items: center; justify-content: center; } .roundbtn:hover { background: #3a3c42; } .roundbtn.off { background: #fff; color: #111; } .roundbtn.red { background: var(--red); }
+#stage .bar { display: flex; justify-content: center; gap: 12px; padding: 16px; } .roundbtn { width: 52px; height: 52px; border-radius: 50%; background: var(--c-bg-sec); color: #fff; display: flex; align-items: center; justify-content: center; } .roundbtn:hover { background: #3a3c42; } .roundbtn.off { background: #fff; color: #111; } .roundbtn.red { background: var(--red); }
 
 /* ---------- Overlays ---------- */
 #layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; } #layer > * { pointer-events: auto; }
@@ -290,7 +295,7 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 .role-row .role-go { display: inline-flex; color: var(--text-muted); flex: none; } .role-row .role-go .icon { transform: rotate(-90deg); fill: currentColor; }
  .role-row:hover { background: var(--bg-mod-hover); } .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .perm { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--divider); } .switch { width: 40px; height: 24px; border-radius: 12px; background: #80848e; position: relative; cursor: pointer; flex: none; transition: .15s; } .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: .15s; } .switch.on { background: var(--green); } .switch.on::after { left: 19px; }
-.meter { height: 8px; background: #1e1f22; border-radius: 4px; overflow: hidden; margin-top: 8px; } .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .05s; }
+.meter { height: 8px; background: var(--c-bg-tert); border-radius: 4px; overflow: hidden; margin-top: 8px; } .meter i { display: block; height: 100%; width: 0; background: var(--green); transition: width .05s; }
 input[type=range] { width: 100%; accent-color: var(--brand); }
 
 @media (max-width: 900px) { #members, #results { display: none; } #side { width: 200px; } }
@@ -343,7 +348,7 @@ html.anim .skeleton i::after { content: ''; position: absolute; top: 0; bottom: 
 /* mensagem enviada aparecendo antes da confirmação do servidor */
 .msg.sending { opacity: .55; } .msg.sending .body { color: var(--text-muted); }
 /* voz reconectando sozinha (conexão de mídia caiu; public/voice.js → mediaReconnect) */
-#voice-panel .t.recovering { color: var(--yellow, #f0b232); }
+#voice-panel .t.recovering { color: var(--yellow, var(--c-yellow)); }
 #voice-panel .vp-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: vp-spin .8s linear infinite; flex: none; }
 @keyframes vp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #voice-panel .vp-spin { animation-duration: 2.4s; } }
