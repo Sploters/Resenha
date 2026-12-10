@@ -4,7 +4,7 @@ import { gifPicker } from './gifs.js';
 import { mediaFavPicker } from './mediafavs.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
-import { S, api, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
+import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions } from './plugins.js';
@@ -299,8 +299,11 @@ async function sendMsg(ta, ch) {
   if (/^\$[a-z]{2,3}(-[A-Z]{2})?\s/.test(content)) {
     try { const t = await translateOutgoing(content); if (t) content = t; } catch (e) { return toast('Não foi possível traduzir: ' + e.message, true); }
   }
+  // o mesmo texto de novo depois de uma falha: mesmo nonce (se a 1ª tinha chegado ao servidor, não duplica)
+  const again = ta._again; ta._again = null;
+  const nonce = again && again.cid === ch.id && again.text === typed ? again.nonce : newNonce();
   ta.value = ''; clearTimeout(ta._dt); saveDraft(ch.id, ''); $('.ac')?.remove();
-  const body = { content, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
+  const body = { content, nonce, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
   const sent = S.pending; S.replyTo = null; S.pending = []; renderReplyBar(); renderPendingPrev();
   const ghost = optimistic(ch.id, body); // aparece na hora, "enviando"; a definitiva entra quando o servidor confirma
   try {
@@ -310,7 +313,7 @@ async function sendMsg(ta, ch) {
     if (r?.slow_wait && ch.guild_id) { (S.slowUntil ||= {})[ch.guild_id] = Date.now() + r.slow_wait * 1000; renderSoftmute(); } // limitado: mostra quando pode mandar a próxima
   }
   catch (e) { // falhou: devolve o texto e os anexos (antes os anexos sumiam)
-    dropGhost(ghost); toast(e.message, true); ta.value = typed; saveDraft(ch.id, typed);
+    dropGhost(ghost); toast(e.message, true); ta.value = typed; saveDraft(ch.id, typed); ta._again = { cid: ch.id, text: typed, nonce };
     if (e.data?.slowmode) slowRefused(ch, e.data.retry_after); // modo lento: o texto já voltou ao campo (acima)
     if (e.data?.softmute && ch.guild_id) { (S.slowUntil ||= {})[ch.guild_id] = Date.now() + e.data.retry_after * 1000; renderSoftmute(); }
     if (S.view.cid === ch.id) { S.pending = [...sent, ...S.pending]; renderPendingPrev(); } else freePending(sent);

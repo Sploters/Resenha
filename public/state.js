@@ -258,6 +258,7 @@ export async function api(method, path, body) {
     return data;
   }
   short.clear();
+  if (method === 'POST' && SEND_RE.test(path) && body && typeof body === 'object' && !(body instanceof Blob)) return sendWithRetry(path, body.nonce ? body : { ...body, nonce: newNonce() });
   return request(method, path, body);
 }
 // id desta aba/janela (sobrevive ao F5): o servidor reconhece a conexão antiga da mesma aba (sai da sala de voz na hora)
@@ -272,6 +273,19 @@ export async function wsTicket() {
 }
 export const tabId = (() => { try { let t = sessionStorage.getItem('lc_tab'); if (!t) sessionStorage.setItem('lc_tab', t = Math.random().toString(36).slice(2, 12)); return t; } catch { return Math.random().toString(36).slice(2, 12); } })();
 const MSG_PATH = /^\/channels\/(\d+)\/messages(?:\/\d+)?$/;
+// id único de um envio (o servidor ignora a repetição do mesmo; server/routes/messages.js). Sem HTTPS não há randomUUID
+export const newNonce = () => (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''));
+const SEND_RE = /^\/channels\/\d+\/messages$/;
+// mandar mensagem: sem rede ou com o túnel respondendo 502/503/504, tenta de novo sozinho (até 3 vezes: 1 s, 2 s e 4 s
+// depois) com o MESMO nonce: se a 1ª tinha chegado e só a resposta se perdeu, o servidor devolve a mesma mensagem
+async function sendWithRetry(path, body) {
+  for (let i = 0; ; i++) {
+    try { return await request('POST', path, body); } catch (e) {
+      if (!(e.network || e.status === 502 || e.status === 503 || e.status === 504) || i >= 3) throw e;
+      await new Promise(r => setTimeout(r, 1000 * 2 ** i));
+    }
+  }
+}
 async function request(method, path, body) {
   // conversa direta protegida: o texto sai daqui já cifrado (public/e2ee.js); o que volta cifrado é aberto antes de usar
   const mp = (method === 'POST' || method === 'PATCH') && body && !(body instanceof Blob) && MSG_PATH.exec(path);
@@ -280,7 +294,7 @@ async function request(method, path, body) {
   if (body instanceof Blob) { opt.body = body; opt.headers['Content-Type'] = body.type || 'application/octet-stream'; }
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
   const t0 = performance.now();
-  const r = await fetch('/api' + path, opt);
+  const r = await fetch('/api' + path, opt).catch((e) => { e.network = true; throw e; }); // sem rede: o envio tenta de novo (sendWithRetry)
   const txt = await r.text().catch(() => '');
   let data; try { data = txt ? JSON.parse(txt) : {}; } catch { data = {}; }
   if (r.ok && txt.includes('"e2ee:1:')) await decryptDeep(data).catch(() => { });
