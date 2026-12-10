@@ -2,7 +2,7 @@
 // servidor, convidar e criar/entrar em servidor.
 import { lazy } from './lazy.js';
 import { openMyMessages } from './mymessages.js';
-import { h, icon, avatar, debounce, imgUrl, publicOrigin, logoImg } from './util.js';
+import { h, icon, avatar, debounce, imgUrl, publicOrigin } from './util.js';
 import { INV_DEFAULT, invPickers, invLinkText } from './invopts.js';
 import { S, api, tryApi, user, member, channelById, nameOf, can, canInvite, PERM, dmPeer, toast, modal, confirmBox, promptBox, menu, savePrefs, chVisible, serverMuted, MUTE_TIMES, muteValue, notifPolicy, alertAllowed } from './state.js';
 import { chName } from './chnames.js';
@@ -70,7 +70,7 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, logoImg(40)), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('resenha', 30)), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',
