@@ -19,13 +19,20 @@ self.addEventListener('activate', (e) => {
 
 // aviso mostrado por aqui (Android: a página não cria aviso direto; state.js notify): tocar abre o app e diz à página qual
 // aviso foi, para ela fazer o que ele pede (abrir a conversa, aceitar o convite…)
+// Aviso vindo do servidor (Web Push, server/webpush.js): iPhone com o site na Tela de Início e navegadores. Todo push
+// mostra um aviso (o iPhone corta a assinatura de quem recebe push sem mostrar nada). data.url: a conversa ou a sala.
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data?.json() || {}; } catch { d = { body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Resenha', { body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    ...(d.tag ? { tag: 'push-' + d.tag, renotify: true } : {}), data: { url: typeof d.url === 'string' && d.url.startsWith('/') ? d.url : '/' } }));
+});
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const id = e.notification.data?.lcId;
+  const id = e.notification.data?.lcId, url = e.notification.data?.url;
   e.waitUntil((async () => {
     const c = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(x => 'focus' in x);
-    if (c) { await c.focus(); if (id) c.postMessage({ type: 'lc-notif-click', id }); return; }
-    await self.clients.openWindow('/');
+    if (c) { await c.focus(); if (id) c.postMessage({ type: 'lc-notif-click', id }); if (url) c.postMessage({ type: 'lc-open', url }); return; }
+    await self.clients.openWindow(url || '/');
   })());
 });
 

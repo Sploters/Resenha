@@ -3,6 +3,8 @@
 // 2) Notificações: o ntfy em 3 passos numerados, botões de 44 px na largura toda, campo do tópico com 16 px.
 // 3) "Gerar e copiar o tópico" salva um tópico válido; depois disso a Caixa não oferece mais.
 // 4) Computador (1440x900): como antes (Gerar e copiar / Testar na mesma linha, sem passos, Caixa sem o botão).
+// 5) Web Push (public/avisosweb.js): no computador, "Ativar neste aparelho"; iPhone sem o site instalado (sem PushManager),
+//    o passo a passo da Tela de Início; o servidor entrega a chave pública (server/webpush.js).
 // Não toca em "Testar" (mandaria um aviso de verdade para o ntfy).
 // Uso: node scripts/mobile-push-test.mjs  (capturas em .testshots/mpush-*.png)
 import puppeteer from 'puppeteer-core';
@@ -18,8 +20,9 @@ const reg = async (n) => { const r = await call('', 'POST', '/register', { usern
 const ana = await reg('ana');
 await call(ana.tok, 'POST', '/guilds', { name: 'Turma' });
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
-async function page(phone) {
+async function page(phone, iphone) {
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage();
+  if (iphone) { await p.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'); await p.evaluateOnNewDocument(() => { delete window.PushManager; }); }
   await p.setViewport(phone ? { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true } : { width: 1440, height: 900 });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, ana.tok);
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap'); await sleep(800);
@@ -73,6 +76,15 @@ try {
   await d.evaluate(() => window.__lc.openSettings('notifications')); await sleep(1200);
   const c4b = await d.evaluate(() => ({ steps: !!document.querySelector('#settings .push-steps'), row: [...(document.querySelector('#settings .bora-topic')?.querySelectorAll('button') || [])].map(b => b.textContent) }));
   ok(c4a.empty && !c4a.cta && !c4b.steps && c4b.row.join() === 'Gerar e copiar,Testar', '4) computador: como antes', { ...c4a, ...c4b });
+  const c5a = await d.evaluate(() => document.querySelector('#settings .bora-web')?.textContent || '');
+  ok(/Ativar neste aparelho/.test(c5a), '5) computador: Web Push com "Ativar neste aparelho"', c5a);
   await D.ctx.close();
+  const I = await page(true, true);
+  await I.p.evaluate(() => window.__lc.openSettings('notifications')); await sleep(1500);
+  const c5b = await I.p.evaluate(() => document.querySelector('#settings .bora-web')?.textContent || '');
+  ok(/Adicionar à Tela de Início/.test(c5b) && !/Ativar neste aparelho/.test(c5b), '5) iPhone sem o site instalado: passo a passo da Tela de Início', c5b);
+  await I.ctx.close();
+  const k = await call(ana.tok, 'GET', '/push/web');
+  ok(Buffer.from(k.key || '', 'base64url').length === 65 && k.devices === 0, '5) servidor entrega a chave pública do Web Push', k);
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser.close(); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 200); }

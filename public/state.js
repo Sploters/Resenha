@@ -667,6 +667,7 @@ const openNotifs = new Map(); // tag (id do canal) -> Set<Notification>
 const swClicks = new Map(); // id -> onclick dos avisos mostrados pelo service worker
 let swSeq = 0;
 navigator.serviceWorker?.addEventListener?.('message', (e) => {
+  if (e.data?.type === 'lc-open') { const u = new URL(e.data.url, location.origin); if (u.origin === location.origin && u.hash) location.hash = u.hash; return; } // aviso do Web Push (sw.js)
   if (e.data?.type !== 'lc-notif-click') return;
   const f = swClicks.get(e.data.id); swClicks.delete(e.data.id); window.focus(); f?.();
 });

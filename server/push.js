@@ -11,11 +11,13 @@
 // - o servidor do ntfy é o da instalação (NTFY_URL, padrão https://ntfy.sh): a pessoa não escolhe endereço (o servidor
 //   do Resenha não faz pedido para um endereço qualquer digitado por alguém).
 // O conteúdo passa pelo servidor do ntfy: o texto é curto (quem, o jogo, a sala) e o tópico, aleatório, é a senha.
+// O mesmo aviso, com as mesmas regras e interruptores, vai também para os aparelhos que ativaram o Web Push (iPhone com o
+// site na Tela de Início, navegadores): server/webpush.js (web). A pessoa pode ter só um dos dois, ou os dois.
 import { quietNow } from '../public/quiet.js';
 export const PER_DAY = 8;
 export const TOPIC_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
-export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a) }) {
+export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a), web = null }) {
   const base = () => String(process.env.NTFY_URL || 'https://ntfy.sh').replace(/\/+$/, '');
   const sent = new Map(); // uid -> [instantes] das últimas 24 h
   const budgetOk = (uid) => { const t = now(), list = (sent.get(uid) || []).filter(x => t - x < 864e5); sent.set(uid, list); return list.length < PER_DAY; };
@@ -25,12 +27,16 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       body: JSON.stringify({ topic, title: String(title || 'Resenha').slice(0, 120), message: String(body || '').slice(0, 400), ...(tags ? { tags: String(tags).split(',') } : {}), ...(priority ? { priority } : {}), ...(click ? { click } : {}) }) });
     if (!r.ok) throw new Error('ntfy respondeu ' + r.status);
   }
+  const hasTopic = (p) => !!p.pushTopic && TOPIC_RE.test(String(p.pushTopic));
+  const webUrl = (path) => String(path || '/').replace(/^\/channels\/(.+)$/, '/#/$1'); // o app abre a conversa pelo #/servidor/canal
   const clickUrl = (path) => { const u = publicUrl(); return u ? String(u).replace(/\/+$/, '') + (path || '/') : undefined; }; // endereço oficial (server/siteurl.js)
   return {
+    // a pessoa recebe aviso no celular por algum caminho (tópico do ntfy ou aparelho com Web Push)?
+    has: (uid, p = prefsOf(uid) || {}) => hasTopic(p) || !!web?.has(uid),
     // kind: 'bora' | 'invite' | 'watch' | 'reminder'. Devolve true se mandou.
     send(uid, kind, msg) {
-      const p = prefsOf(uid) || {}, topic = p.pushTopic;
-      if (!topic || !TOPIC_RE.test(String(topic))) return false;
+      const p = prefsOf(uid) || {}, topic = hasTopic(p) && p.pushTopic, viaWeb = !!web?.has(uid);
+      if (!topic && !viaWeb) return false;
       if (kind === 'bora' && p.pushBora === false) return false;
       if (kind === 'invite' && p.pushInvites === false) return false;
       if (kind === 'watch' && p.pushWatch === false) return false; // sino na sala de voz (server/voicewatch.js)
@@ -43,7 +49,9 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       const free = kind === 'invite' || kind === 'reminder' || kind === 'mention'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;
       if (!free) sent.get(uid).push(now());
-      post(topic, { ...msg, click: msg.click || clickUrl(msg.path) }).catch(e => log(`[celular] aviso não enviado: ${e.message}`));
+      if (topic) post(topic, { ...msg, click: msg.click || clickUrl(msg.path) }).catch(e => log(`[celular] aviso não enviado: ${e.message}`));
+      // call e convite perdem o sentido em pouco tempo: o serviço de push não entrega depois de 15 min (Bora: 2 h)
+      if (viaWeb) web.send(uid, { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, { ttl: kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400 }).catch(e => log(`[celular] aviso web não enviado: ${e.message}`));
       return true;
     },
     // botão "Testar" das Configurações: manda na hora (sem as regras acima); erro volta para a pessoa ver

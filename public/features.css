@@ -2394,6 +2394,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .bora-foot .btn { display: inline-flex; align-items: center; gap: 6px; } .bora-foot .btn .icon { fill: currentColor; }
 .bora-banner .ib-btns { flex-wrap: wrap; }
 .bora-push { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
+.bora-web { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); } .bora-web:empty { display: none; }
+.bora-webbtns { display: flex; gap: 6px; flex-wrap: wrap; }
 .bora-topic { display: flex; gap: 6px; flex-wrap: wrap; } .bora-topic input { flex: 1 1 220px; min-width: 0; font-family: var(--font-code, monospace); }
 .bora-pushout { font-size: 12.5px; color: var(--text-muted); min-height: 16px; }
 /* campos soltos (fora de label.f) com o mesmo visual dos campos do app */
