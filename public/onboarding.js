@@ -7,7 +7,7 @@
 // Abre sozinha uma vez por sessão ao entrar num servidor em que a pessoa ainda não concluiu a central ligada (onbAutoOpen,
 // chamado pela navegação). O estado de cada servidor fica em ST (carregado sob demanda; a versão v diz quando recarregar).
 import { h, icon, imgUrl, avatar, thumbUrl } from './util.js';
-import { S, api, tryApi, toast, can, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH, confirmBox, modal } from './state.js';
+import { S, api, tryApi, toast, can, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH, confirmBox, modal, canViewGuild } from './state.js';
 import { chName } from './chnames.js';
 import { go, setLeaveGuard } from './nav.js';
 import { afterNav } from './backclose.js';
@@ -378,7 +378,9 @@ export function renderWelcome(main, gid) {
     const gamesSec = hub.pop && hub.card ? hub.card(hub.pop)
       : h('section.onb-sec', { 'aria-labelledby': 'onb-games-h' }, h('div.onb-sech', h('h2#onb-games-h', 'Jogos populares')), h('p.onb-muted', hub.pop === null ? 'Não deu para carregar os jogos.' : 'Carregando…'));
     // blocos: o conteúdo de cada um; null = o membro não vê (na edição fica um aviso no lugar)
+    const sees = canViewGuild(g); // servidor privado sem cargo (#135): jogos e pódio vêm do que rola nos canais, não aparecem
     const content = (b) => {
+      if (!sees && (b.type === 'games' || b.type === 'podium')) return null;
       if (b.type === 'games') return gamesSec;
       if (b.type === 'podium') return podiumCard(gid, hub.podium); // menos de 3 pessoas: o servidor manda vazio
       const img = b.img && !broken.has(b.img) && h('img', { src: imgUrl(b.img, b.w === 'half' ? 560 : 1080), alt: '', decoding: 'async', onerror: () => { broken.add(b.img); draw(); } });
@@ -436,7 +438,7 @@ export function renderWelcome(main, gid) {
   };
   draw();
   if (!st) loadOnb(gid, true).then(r => { st = r; draw(); });
-  if (!g) return;
+  if (!g || !canViewGuild(g)) return; // servidor privado sem cargo: o servidor recusa jogos, eventos e clipes (sem avisos de erro)
   podiumOf(gid, { fresh: true }).then(list => { hub.podium = list; draw(); });
   tryApi('GET', `/guilds/${gid}/popular-games`).then(async r => {
     hub.card = (await import('./activity.js').catch(() => null))?.popularGamesCard || null;

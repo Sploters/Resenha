@@ -241,6 +241,12 @@ try {
     ok(st0.chs === 0 && st0.note && !st0.tools && /ainda não vê os canais/.test(st0.main), `${w} px: sem cargo não vê canal nenhum, só o aviso`, st0);
     ok(!(await overflowX(p)), `${w} px: aviso sem rolagem para o lado`);
     await p.screenshot({ path: `.testshots/bloco1-semcargo-${w}.png` });
+    if (w > 700) { // a Boas-vindas abre sem avisos de erro (jogos, eventos e clipes ficam de fora)
+      await p.evaluate((id) => window.__lc.go(id, 'welcome'), g.id); await sleep(1500);
+      const wv = await p.evaluate(() => ({ hub: !!document.querySelector('#onbview .onb-hero'), toast: document.getElementById('toast')?.textContent || '' }));
+      ok(wv.hub && !/permiss/i.test(wv.toast), `${w} px: Boas-vindas abre sem aviso de erro`, wv);
+      await p.evaluate((id) => window.__lc.go(id), g.id); await sleep(600);
+    }
     await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${fe.id}`, { roles: [pv.role_id] });
     const shown = await p.waitForFunction(() => [...document.querySelectorAll('#side-list .ch')].some(x => x.textContent.includes('geral')) && !document.querySelector('#side-list .side-noview'), { timeout: 6000 }).then(() => true, () => false);
     ok(shown, `${w} px: ganhou o Membro, os canais aparecem sem recarregar`);
