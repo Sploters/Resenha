@@ -50,6 +50,11 @@ try {
   ok(!vip.id || hd.top.some(m => m.id === vip.id), 'o dono (que vê a sala) vê a mensagem da sala', hd.top.map(m => m.content));
   ok(hb.live.length === 1 && hb.live[0].channel_id === geral && hb.live[0].messages === 2 && hb.live[0].people === 2, 'acontecendo agora: #geral, 2 mensagens de 2 pessoas', hb.live);
   ok(!JSON.stringify(hb.live).includes(caio.id) && !JSON.stringify(hb.live).includes(dan.id), 'acontecendo agora não diz quem');
+  // #155: quem a pessoa ignorou não conta (o #geral fica só com 1 mensagem do caio: abaixo do mínimo, some)
+  await raw(bia.tok, 'PUT', '/me/settings', { patch: { ignored: { [dan.id]: 1 } } });
+  ok((await api(bia.tok, 'GET', `/guilds/${g.id}/highlights`)).live.length === 0, 'a bia ignorou o dan: o #geral sai do "Acontecendo agora" dela');
+  ok((await api(mod.tok, 'GET', `/guilds/${g.id}/highlights`)).live[0]?.messages === 2, 'para quem não ignorou, continua com 2 mensagens');
+  await raw(bia.tok, 'PUT', '/me/settings', { removed: ['ignored'] });
   ok(hb.can_feature === false && (await api(mod.tok, 'GET', `/guilds/${g.id}/highlights`)).can_feature === true, 'só a moderação pode destacar');
   ok(await st(out.tok, 'GET', `/guilds/${g.id}/highlights`) === 403, 'quem não é membro: 403');
 
@@ -110,6 +115,14 @@ try {
     const live = await p.waitForFunction(() => /Mais uma partida/.test(document.querySelector('#onb-feat-h')?.closest('section')?.textContent || ''), { timeout: 6000 }).then(() => true, () => false);
     ok(live, `${w} px: destaque novo aparece sem recarregar`);
     await raw(mod.tok, 'DELETE', `/channels/${geral}/messages/${m3.id}/highlight`);
+    // #154: destaque na sala que a bia não vê: o aviso chega a ela sem o id dessa mensagem
+    if (vip.id && w === 1280) {
+      await p.evaluate(() => { window.__hlIds = []; document.addEventListener('rs-highlights', (e) => window.__hlIds.push(e.detail.ids)); });
+      await raw(dono.tok, 'PUT', `/channels/${sala}/messages/${vip.id}/highlight`, { hours: 24 });
+      const got = await p.waitForFunction(() => window.__hlIds.length > 0, { timeout: 6000 }).then(() => p.evaluate(() => window.__hlIds), () => null);
+      ok(got && got.every(ids => !ids.includes(vip.id)) && got.some(ids => ids.includes(m2.id)), 'o aviso de destaque não leva à bia o id da mensagem da sala que ela não vê', got);
+      await raw(dono.tok, 'DELETE', `/channels/${sala}/messages/${vip.id}/highlight`);
+    }
     // tocar no cartão abre a mensagem no canal
     await p.evaluate((mid) => document.querySelector(`.onb-hl[data-k="hl:${mid}"]`)?.click(), m2.id);
     const opened = await p.waitForFunction((cid) => window.__lc.S.view.cid === cid, { timeout: 6000 }, geral).then(() => true, () => false);
