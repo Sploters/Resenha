@@ -62,6 +62,7 @@ import { mountOnboarding } from './onboarding.js';
 import { mountAdmin } from './admin.js';
 import { createPush } from './push.js';
 import { createPushAlerts } from './pushalerts.js';
+import { createWebPush } from './webpush.js';
 import { createSocial, mountSocial } from './social.js';
 import { createVoiceSessions } from './sessions.js';
 import { initSessions } from './accounts.js';
@@ -676,7 +677,10 @@ mountTemplates(app, { ...core, guildFull }); // modelos do Resenha: link com a e
 mountHighlights(app, { ...core, guildMemberIds: viewerIds }); // destaques na Boas-vindas (server/highlights.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)
 const prefsOfUser = (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}') || {}; } catch { return {}; } };
-const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl() });
+// Web Push (iPhone com o site na Tela de Início, navegadores): chaves VAPID em DATA_DIR/vapid.json (server/webpush.js)
+const webPush = createWebPush({ db, all, get, run, dataDir: DATA_DIR, subject: () => site.publicUrl() });
+webPush.mount(app, { auth, wrap, wrapA, bad });
+const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl(), web: webPush });
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
 const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)

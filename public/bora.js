@@ -182,9 +182,27 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       h('label.push-topic-l', h('span', 'Seu tópico'), topicIn), out]
     : [h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular; menções e calls chegam também com o app aberto em outra conversa. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
       h('div.bora-topic', topicIn, copy, test), out];
+  // Web Push (iPhone com o site na Tela de Início, navegadores): sem app extra, com os mesmos interruptores de baixo
+  const web = h('div.bora-web');
+  import('./avisosweb.js').then(async function draw(m) {
+    const out2 = h('div.bora-pushout'), btn = (t, fn, sel = 'button.btn.grey.sm') => h(sel, { onclick: async (e) => { const el = e.currentTarget; el.disabled = true; try { await fn(); } catch (er) { out2.textContent = er.message; } finally { el.disabled = false; } } }, t);
+    if (!m.webPushOk()) {
+      web.replaceChildren(...(m.isIOS() && !m.installed() ? [h('b', 'Avisos no iPhone sem app extra'), h('p.hintline', 'Com iOS 16.4 ou mais novo: no Safari, toque em Compartilhar → "Adicionar à Tela de Início", abra o Resenha pelo ícone e volte aqui para ativar.')] : []));
+      return;
+    }
+    const on = await m.refreshWebPush();
+    web.replaceChildren(h('b', 'Avisos neste aparelho'),
+      h('p.hintline', on ? 'Ativos. Menções, calls, Bora e convites chegam como aviso do sistema, com as opções de baixo.' : 'Sem app extra: menções, calls, Bora e convites chegam como aviso do sistema, com as opções de baixo.'),
+      h('div.bora-webbtns', ...(on
+        ? [btn('Mandar um aviso de teste', async () => { const r = await m.testWebPush(); out2.textContent = r.sent ? 'Mandei! Deve chegar em alguns segundos.' : 'Não consegui mandar. Desligue e ative de novo.'; }),
+          btn('Desligar neste aparelho', async () => { await m.disableWebPush(); draw(m); })]
+        : [btn('Ativar neste aparelho', async () => { await m.enableWebPush(); draw(m); }, 'button.btn.sm')])),
+      out2);
+  }).catch(() => { });
   box.append(
     row('Avisos de "Bora?"', 'Quando alguém do servidor chama a turma: aviso com som e as respostas Tô dentro / Mais tarde / Hoje não. "Formou!" chega sempre que você topou.',
       seg({ all: 'Avisar', off: 'Só o cartão' }, S.prefs.boraNotify === 'off' ? 'off' : 'all', (v) => { S.prefs.boraNotify = v; savePrefs(); })),
+    web,
     h('div.bora-push',
       h('b', 'Avisos no celular (ntfy)'),
       ...pushHelp,

@@ -37,7 +37,7 @@ export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lo
     for (const uid of new Set(ids)) {
       if (!uid || uid === msg.author_id || looking(uid, ch.id)) continue;
       const p = prefsOf(uid) || {};
-      if (!p.pushTopic || p.pushMentions === false || muted(p, ch.guild_id, ch.id) || !gapOk(`${uid}:m:${ch.id}`, MENTION_GAP)) continue;
+      if (!push.has(uid, p) || p.pushMentions === false || muted(p, ch.guild_id, ch.id) || !gapOk(`${uid}:m:${ch.id}`, MENTION_GAP)) continue;
       push.send(uid, 'mention', { title: `${nameOf(msg.author_id)} mencionou você`, body: `${where}: ${text}`, tags: 'speech_balloon', path });
     }
   }
@@ -49,7 +49,7 @@ export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lo
     for (const { user_id: to } of all('SELECT user_id FROM members WHERE guild_id=?', ch.guild_id)) {
       if (to === uid) continue;
       const p = prefsOf(to) || {};
-      if (!p.pushTopic || p.pushVoice === false || inCall(to) === ch.id || lookingGuild(to, ch.guild_id) || muted(p, ch.guild_id, ch.id)) continue;
+      if (!push.has(to, p) || p.pushVoice === false || inCall(to) === ch.id || lookingGuild(to, ch.guild_id) || muted(p, ch.guild_id, ch.id)) continue;
       if (!canJoin(to, ch) || !presenceVisible(to, uid) || !gapOk(`${to}:v:${ch.guild_id}`, VOICE_GAP)) continue;
       push.send(to, 'voice', { title: `${nameOf(uid)} entrou em ${ch.name}`, body: `Call em ${g.name} · toque para entrar`, tags: 'loud_sound', path: `/#/${ch.guild_id}/${ch.id}` });
     }
