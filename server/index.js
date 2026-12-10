@@ -85,6 +85,7 @@ import { mountGuilds } from './routes/guilds.js';
 import { mountChannels } from './routes/channels.js';
 import { mountDiscordImport } from './discordimport.js';
 import { mountTemplates } from './templates.js';
+import { mountHighlights } from './highlights.js';
 import { mountInvites } from './routes/invites.js';
 import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
@@ -528,7 +529,7 @@ const lim = createLimits({ get }); // limites de conta e de servidor (server/lim
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
 // servidor privado sem cargo (#135): quem não vê os canais também não recebe o que sai deles (clipes, eventos, arquivos,
 // wishlist, sessões…). Fica antes das rotas: vale para todos os métodos dessas páginas
-const PRIV_PATHS = ['events', 'event-art', 'wishlist', 'clips', 'clip-week', 'bora', 'games', 'popular-games', 'podium', 'pearls', 'retro', 'suggestions', 'msglog'].map(p => '/api/guilds/:id/' + p);
+const PRIV_PATHS = ['events', 'event-art', 'wishlist', 'clips', 'clip-week', 'bora', 'games', 'popular-games', 'podium', 'pearls', 'retro', 'suggestions', 'msglog', 'highlights'].map(p => '/api/guilds/:id/' + p);
 app.use(PRIV_PATHS, auth, (req, res, next) => (canView(req.params.id, req.uid) ? next() : bad(res, 'Sem permissão', 403)));
 app.use('/api/media', auth, (req, res, next) => (!req.query.guild || canView(String(req.query.guild), req.uid) ? next() : bad(res, 'Conversa não encontrada', 404)));
 // compressão da API, tempo de cada rota (lentas em <dados>/slow.log) e velocidade real de quem usa (server/perf.js)
@@ -670,6 +671,7 @@ mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSin
 mountChannels(app, { ...core, get forum() { return forum; }, get intents() { return intents; } }); // canais e permissões (server/routes/channels.js)
 mountDiscordImport(app, core); // estrutura de um servidor do Discord por link de modelo (server/discordimport.js)
 mountTemplates(app, { ...core, guildFull }); // modelos do Resenha: link com a estrutura do servidor (server/templates.js)
+mountHighlights(app, { ...core, guildMemberIds: viewerIds }); // destaques na Boas-vindas (server/highlights.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)
 const prefsOfUser = (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}') || {}; } catch { return {}; } };
 const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl() });

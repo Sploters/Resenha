@@ -9,7 +9,7 @@
 import { h, icon, imgUrl, avatar, thumbUrl } from './util.js';
 import { S, api, tryApi, toast, can, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH, confirmBox, modal, canViewGuild } from './state.js';
 import { chName } from './chnames.js';
-import { go, setLeaveGuard } from './nav.js';
+import { go, setLeaveGuard, mobileGo } from './nav.js';
 import { afterNav } from './backclose.js';
 import { toggle, row, section } from './ui.js';
 import { chIcon } from './side.js';
@@ -208,13 +208,17 @@ export function renderWelcome(main, gid) {
     draw();
   };
   // o que está rolando chega depois, sem segurar a página: jogos da turma, próximo evento, clipe da semana
-  const hub = { pop: undefined, card: null, event: null, clip: null, podium: null };
-  // quem está em call agora (só as salas que a pessoa vê), com o botão de entrar; vazio, o bloco some
+  const hub = { pop: undefined, card: null, event: null, clip: null, podium: null, hl: null };
+  // acontecendo agora: quem está em call (só as salas que a pessoa vê), com o botão de entrar, e os canais com conversa nos
+  // últimos 30 min (destaques, server/highlights.js: quantas mensagens e pessoas, sem nomes); vazio, o bloco some
   const callBlock = () => {
     if (!g) return null;
     const rooms = g.channels.filter(ch => ch.type === 2 && chVisible(ch)).map(ch => ({ ch, vs: roomVoice(ch.id) })).filter(x => x.vs.length);
-    return rooms.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-call-h' }, h('div.onb-sech', h('h2#onb-call-h', 'Em call agora')),
-      h('div.onb-calls', rooms.map(({ ch, vs }) => {
+    const live = (hub.hl?.live || []).map(x => ({ x, ch: channelById(x.channel_id) || S.posts.get(x.channel_id) })).filter(({ ch }) => ch && chVisible(ch));
+    return (rooms.length > 0 || live.length > 0) && h('section.onb-sec', { 'aria-labelledby': 'onb-call-h' }, h('div.onb-sech', h('h2#onb-call-h', 'Acontecendo agora')),
+      live.length > 0 && h('div.onb-live', live.map(({ x, ch }) => h('button.onb-ch', { type: 'button', 'data-k': 'live:' + ch.id, onclick: () => go(gid, ch.id) }, chIcon(ch, 18),
+        h('span.onb-cht', h('b', chLabel(ch.id)), h('small', { title: 'Nos últimos 30 minutos' }, `${people(x.messages, 'mensagem', 'mensagens')} · ${people(x.people, 'pessoa', 'pessoas')} · 30 min`)), icon('chevr', 16)))),
+      rooms.length > 0 && h('div.onb-calls', rooms.map(({ ch, vs }) => {
         const mine = voice?.channelId === ch.id, canJoin = chCan(ch, CH.CONNECT), ids = vs.map(v => v.user_id);
         return h('div.onb-call', h('span.onb-call-ic', chIcon(ch, 18)), h('span.onb-call-t', h('b', chName(ch)), h('small', names(ids))),
           h('span.onb-avs', { 'aria-hidden': 'true' }, ids.slice(0, 4).map(id => avatar(user(id), 24, { status: false }))),
@@ -229,6 +233,28 @@ export function renderWelcome(main, gid) {
     const slot = root.querySelector('.onb-callslot'); if (slot) keepFocus(slot, () => slot.replaceChildren(...[callBlock()].filter(Boolean)));
   };
   document.addEventListener('rs-voice-moved', onVoice);
+  // destaques (server/highlights.js): a moderação destacou ou tirou (HIGHLIGHTS_UPDATE) e, com a página aberta, a cada minuto
+  const loadHl = () => { if (!g || !canViewGuild(g) || !root.isConnected) return; api('GET', `/guilds/${gid}/highlights`).then(r => {
+    for (const m of [...r.featured, ...r.top]) if (m.author && !S.users.has(m.author_id)) S.users.set(m.author_id, m.author);
+    hub.hl = r; (S.hl ||= new Map()).set(gid, new Set(r.featured.map(x => x.id))); draw();
+  }, () => { }); };
+  const onHl = (e) => { if (!root.isConnected) return document.removeEventListener('rs-highlights', onHl); if (e.detail?.guild_id === gid) loadHl(); };
+  document.addEventListener('rs-highlights', onHl);
+  const hlTimer = setInterval(() => { if (!root.isConnected) clearInterval(hlTimer); else if (!edit && !document.hidden) loadHl(); }, 60e3);
+  // nome do canal (ou do post do fórum) e o texto da mensagem num cartão: menções e emojis viram texto, sem formatação
+  const chLabel = (cid) => { const ch = channelById(cid); if (ch) return chName(ch); const p = S.posts.get(cid); return p?.name || 'post do fórum'; };
+  const snippet = (m) => {
+    if (m.hidden) return 'Mensagem com spoiler: abra para ver';
+    let t = (m.content || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + user(id).display_name).replace(/<@&(\d+)>/g, (_, id) => '@' + (g.roles.find(r => r.id === id)?.name || 'cargo'))
+      .replace(/<#(\d+)>/g, (_, id) => '#' + (channelById(id)?.name || 'canal')).replace(/<a?:(\w+):\d+>/g, ':$1:').trim();
+    if (!t && m.attachments?.length) t = m.attachments.length === 1 ? 'Enviou 1 anexo' : `Enviou ${m.attachments.length} anexos`;
+    return t.length > 220 ? t.slice(0, 220) + '…' : t;
+  };
+  const openMsg = (m) => { const to = `#/${gid}/${m.channel_id}/${m.id}`; if (!mobileGo(to)) location.hash = to; };
+  const until = (t) => new Date(t).toLocaleString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const msgCard = (m, foot) => h('button.onb-hl', { type: 'button', 'data-k': 'hl:' + m.id, 'aria-label': `Abrir a mensagem de ${user(m.author_id).display_name} em ${chLabel(m.channel_id)}`, onclick: () => openMsg(m) },
+    h('span.onb-hl-av', avatar(user(m.author_id), 32, { status: false })),
+    h('span.onb-hl-b', h('span.onb-hl-h', h('b', user(m.author_id).display_name), h('small', 'em ' + chLabel(m.channel_id))), h('span.onb-hl-t', snippet(m)), foot && h('small.onb-hl-f', foot)));
   // o servidor mudou (banner, ícone, nome; gateway.js GUILD_UPDATE): a capa aberta acompanha, sem sair e voltar
   const onGuild = (e) => { if (!root.isConnected) return document.removeEventListener('rs-guild-updated', onGuild); if (e.detail?.id === gid) draw(); };
   document.addEventListener('rs-guild-updated', onGuild);
@@ -364,6 +390,11 @@ export function renderWelcome(main, gid) {
 
     // quem está em call agora: num espaço próprio, que se redesenha sozinho quando alguém entra ou sai (callBlock)
     const callSec = h('div.onb-callslot', callBlock());
+    // destaques: o que a moderação destacou (com o prazo) e as mais reagidas da semana; sem nada, as seções somem
+    const hl = hub.hl, featSec = hl?.featured.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-feat-h' }, h('div.onb-sech', h('h2#onb-feat-h', 'Em destaque'), h('small', 'Escolhido pela moderação')),
+      h('div.onb-hls', hl.featured.map(m => msgCard(m, 'Em destaque até ' + until(m.until)))));
+    const topSec = hl?.top.length > 0 && h('section.onb-sec', { 'aria-labelledby': 'onb-top-h' }, h('div.onb-sech', h('h2#onb-top-h', 'Mais reagidas da semana')),
+      h('div.onb-hls', hl.top.map(m => msgCard(m, people(m.score, 'reação', 'reações')))));
     // próximo evento, com Vou / Talvez / Não vou (events.js)
     const evSec = hub.event && h('section.onb-sec', { 'aria-labelledby': 'onb-ev-h' }, h('div.onb-sech', h('h2#onb-ev-h', 'Próximo evento'), h('button.btn.link.sm', { type: 'button', 'data-k': 'events', onclick: () => go(gid, 'events') }, 'Ver todos')),
       eventCard(hub.event, { compact: true }));
@@ -415,7 +446,7 @@ export function renderWelcome(main, gid) {
         h('button.btn.grey.wb-addbtn', { type: 'button', 'data-k': 'add', disabled: !missing.length, 'aria-expanded': String(addOpen && missing.length > 0), title: missing.length ? '' : 'Todos os blocos já estão na página', onclick: () => { addOpen = !addOpen; draw(); } }, icon('plus', 16), 'Adicionar bloco'),
         addOpen && missing.length > 0 && h('div.wb-addlist', { role: 'group', 'aria-label': 'Blocos para adicionar' }, missing.map(t => h('button.wb-addopt', { type: 'button', 'data-k': 'add:' + t, onclick: () => addBlock(t) },
           h('span.onb-res-ic', icon(BLOCKS[t].ic, 18)), h('span.wb-addt', h('b', BLOCKS[t].name), h('small', BLOCKS[t].desc)))))),
-      h('p.onb-muted.wb-note', 'Regras, perguntas e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
+      h('p.onb-muted.wb-note', 'Regras, perguntas, destaques e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
       h('div.wb-bar', { role: 'region', 'aria-label': 'Edição da página' },
         h('span.wb-state', { role: 'status' }, wSaving ? 'Salvando…' : wDirty() ? 'Alterações não salvas' : 'Tudo salvo'),
         h('button.btn.link', { type: 'button', 'data-k': 'undo', disabled: !wDirty() || wSaving, onclick: () => { edit.blocks = savedBlocks(st); addOpen = false; live = 'Voltou para a última versão salva'; draw(); } }, 'Desfazer'),
@@ -430,7 +461,7 @@ export function renderWelcome(main, gid) {
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
     // ordem: capa, blocos, regras e perguntas, o que está rolando. Editando: capa, blocos, "Adicionar bloco" e a barra de salvar
     keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub' + (editing ? '.wb-editing' : ''), adminBar, hero, grid,
-      ...(editing ? editArea : [...steps, callSec, evSec, clipSec])))));
+      ...(editing ? editArea : [...steps, featSec, callSec, topSec, evSec, clipSec])))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
     // sem perguntas e sem regras obrigatórias para aceitar não há o que escolher: ver a página já conta como concluída
     // (antes era o "Concluir"), senão ela reabriria sozinha a cada sessão
@@ -450,6 +481,7 @@ export function renderWelcome(main, gid) {
     hub.event = (r?.events || []).find(e => e.status === 'scheduled' || e.status === 'live') || null; if (hub.event) draw();
   });
   tryApi('GET', `/guilds/${gid}/clip-week`).then(r => { hub.clip = r?.clip || null; if (hub.clip) draw(); });
+  loadHl();
 }
 const editHere = (gid) => import('./nav.js').then(m => m.openSettings('server', { gid, page: 'onboarding', go }));
 

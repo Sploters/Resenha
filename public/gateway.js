@@ -429,6 +429,7 @@ export function onEvent(t, d) {
     }
 
     case 'GUILD_CREATE': ingestGuild(d); renderRail(); if (!S.view.gid || S.view.gid === 'new') go(d.id); else { renderSide(); } break;
+    case 'HIGHLIGHTS_UPDATE': (S.hl ||= new Map()).set(d.guild_id, new Set(d.ids || [])); document.dispatchEvent(new CustomEvent('rs-highlights', { detail: d })); break; // destaques na Boas-vindas (onboarding.js, msgactions.js)
     case 'GUILD_UPDATE': Object.assign(S.guilds.get(d.id) || {}, d); renderRail(); renderSide(); if (('everyone_perms' in d || 'everyone_view' in d) && S.view.gid === d.id) privRedraw(S.guilds.get(d.id)); /* @everyone mudou: o compositor confere de novo */ document.dispatchEvent(new CustomEvent('rs-guild-updated', { detail: { id: d.id } })); break; // Boas-vindas aberta redesenha a capa (onboarding.js)
     case 'GUILD_ONBOARDING_ME': import('./onboarding.js').then(m => m.onMeUpdate(d)); break; // liberado sem aceite pela moderação
     case 'GUILD_ONBOARDING_UPDATE': if (onbUpdated(d)) { renderSide(); if (S.view.kind === 'welcome' || S.view.kind === 'guild') renderMain(); } break; // central de boas-vindas mudou (onboarding.js)
