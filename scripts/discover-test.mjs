@@ -76,7 +76,7 @@ try {
   await P.goto(BASE); await P.waitForSelector('#rail');
   await P.evaluate(() => window.__lc.go('@me', 'discover')); // seção Jogos, aba Início
   await P.waitForSelector('#discoverview .dint'); await sleep(1500);
-  ok(await P.evaluate(() => [...document.querySelectorAll('.mtab')].map(x => x.textContent).join(',') === 'Amigos,Jogar,Descobrir' && [...document.querySelectorAll('.dtab')].map(x => x.textContent).join(',') === 'Para você,Conquistas,Notícias,Torneios'), 'abas: Amigos, Jogar, Descobrir no topo; Descobrir com Para você, Conquistas, Notícias e Torneios');
+  ok(await P.evaluate(() => [...document.querySelectorAll('.mtab')].map(x => x.textContent).join(',') === 'Amigos,Jogar,Descobrir' && [...document.querySelectorAll('.dtab')].map(x => x.textContent).join(',') === 'Para você,Notícias,Mais'), 'abas: Amigos, Jogar, Descobrir no topo; Descobrir com Para você, Notícias e Mais (Conquistas e Torneios)');
   const secs = () => P.evaluate(() => [...document.querySelectorAll('.dhsec')].map(s => ({ k: s.dataset.sec, cards: s.querySelectorAll('.dcard').length, rail: !!s.querySelector('.drail'), rows: s.querySelectorAll('.drow').length, more: s.querySelector('.dmore')?.textContent || '' })));
   const home = await secs();
   ok(['charts', 'deals', 'upcoming', 'tournaments', 'news'].every(k => home.some(x => x.k === k)), 'Início: Na Steam, Promoções, Lançamentos, Torneios e Notícias', home);
@@ -106,7 +106,7 @@ try {
   ok(up.length === 2 && /12 dez/.test(up[0]) && /RPG/.test(up[0]), 'lançamentos com data e gêneros', up);
   await P.evaluate(() => document.querySelector('.dbodywrap').scrollTo(0, 0)); await P.screenshot({ path: OUT + '/disc-inicio.png' });
 
-  const tab = async (name) => { await P.evaluate((n) => [...document.querySelectorAll('.dtab')].find(x => x.textContent === n).click(), name); await sleep(900); };
+  const tab = async (name) => { await (async (n) => { await P.evaluate((x) => { const b = [...document.querySelectorAll('.dtab')].find(t => t.textContent === x); if (b && !b.classList.contains('dtab-more')) { b.click(); return; } document.querySelector('.gtabs .dtab-more')?.click(); }, n); await sleep(300); await P.evaluate((x) => [...document.querySelectorAll('.menu .it')].find(t => t.textContent.trim() === x)?.click(), n); })(name); await sleep(900); };
   await tab('Notícias');
   const pg = await P.evaluate(() => ({ cards: document.querySelectorAll('.dcard').length, first: document.querySelector('.dcard .dtitle')?.textContent, href: document.querySelector('a.dcard')?.target, pages: [...document.querySelectorAll('.dpg.num')].map(x => x.textContent), note: document.querySelector('.dnote')?.textContent }));
   ok(pg.cards === 12 && /Estrela Cadente 2/.test(pg.first) && pg.href === '_blank' && pg.pages.join() === '1,2,3', 'notícias em páginas de 12, mais nova primeiro', pg);
