@@ -108,7 +108,9 @@ let sentView;
 export function syncView() {
   if (!ready || ws?.readyState !== 1) return;
   const want = document.hidden ? null : (S.view.gid && S.view.gid !== '@me' && S.guilds.has(S.view.gid) ? S.view.gid : null);
-  if (want !== sentView) { sentView = want; gwSend('VIEW', { guild_id: want }); }
+  // e o canal ou conversa na tela: quem está olhando não recebe o aviso no celular de menção ali (server/pushalerts.js)
+  const ch = document.hidden || !/^\d{1,24}$/.test(S.view.cid || '') ? null : S.view.cid, key = want + '|' + ch;
+  if (key !== sentView) { sentView = key; gwSend('VIEW', { guild_id: want, channel_id: ch }); }
 }
 document.addEventListener('visibilitychange', () => syncView());
 initMusic(gwSend);

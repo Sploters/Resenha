@@ -1,8 +1,10 @@
 // Aviso no celular pelo ntfy (https://ntfy.sh): cada pessoa escolhe um tópico próprio em Configurações → Notificações
 // (prefs.pushTopic, guardado nas preferências da conta) e assina esse tópico no app do ntfy (Android/iPhone).
 //
-// Só os avisos que importam: "Bora?" (chamaram a turma, formou, começou) e convite direto para a chamada. Regras:
-// - só quando a pessoa NÃO está com o Resenha aberto (no app ela já recebe o aviso na tela);
+// Só os avisos que importam: "Bora?" (chamaram a turma, formou, começou), convite direto para a chamada, menção e alguém
+// entrando numa call de um servidor dela (server/pushalerts.js). Regras:
+// - só quando a pessoa NÃO está com o Resenha aberto (no app ela já recebe o aviso na tela); menção e call vão mesmo com o
+//   app aberto em outra conversa (quem chama já pulou quem está olhando aquela conversa);
 // - Não perturbe: nada;
 // - cada tipo pode ser desligado (prefs.pushBora, prefs.pushInvites; ligados por padrão quando há tópico);
 // - orçamento: no máximo PER_DAY avisos por pessoa a cada 24 h (o convite direto não conta: é para ela);
@@ -33,9 +35,12 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       if (kind === 'invite' && p.pushInvites === false) return false;
       if (kind === 'watch' && p.pushWatch === false) return false; // sino na sala de voz (server/voicewatch.js)
       if (kind === 'reminder' && p.pushReminders === false) return false; // "Me lembre disso" (server/reminders.js)
-      if (isOnline(uid) || statusOf(uid) === 'dnd') return false;
-      if ((kind === 'bora' || kind === 'invite') && quietNow(p)) return false; // horário de silêncio (public/quiet.js); lembrete e sino foram pedidos pela pessoa
-      const free = kind === 'invite' || kind === 'reminder'; // pedidos da própria pessoa: não gastam o limite do dia
+      if (kind === 'mention' && p.pushMentions === false) return false; // marcaram você ou responderam a sua mensagem
+      if (kind === 'voice' && p.pushVoice === false) return false; // alguém entrou numa call de um servidor seu
+      const anyOpen = kind === 'mention' || kind === 'voice';
+      if ((!anyOpen && isOnline(uid)) || statusOf(uid) === 'dnd') return false;
+      if ((kind === 'bora' || kind === 'invite' || anyOpen) && quietNow(p)) return false; // horário de silêncio (public/quiet.js); lembrete e sino foram pedidos pela pessoa
+      const free = kind === 'invite' || kind === 'reminder' || kind === 'mention'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;
       if (!free) sent.get(uid).push(now());
       post(topic, { ...msg, click: msg.click || clickUrl(msg.path) }).catch(e => log(`[celular] aviso não enviado: ${e.message}`));

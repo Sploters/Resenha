@@ -223,6 +223,8 @@ export function mountMessages(app, d) {
     d.clips.recordClipShares(row, req.uid);
     const rep = row.reply_to && get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id);
     if (rep && rep.author_id !== req.uid) run('INSERT OR REPLACE INTO mentions VALUES(?,?,?)', id, rep.author_id, 'reply');
+    // aviso no celular de quem foi marcado pelo nome ou teve a mensagem respondida (o @everyone não; server/pushalerts.js)
+    d.pushAlerts?.onMention(row, ch, [...(mn.everyone ? [] : mn.ids), ...(rep && rep.author_id !== req.uid ? [rep.author_id] : [])], isE2ee(content));
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
     uxFirst(req.uid, 'message');

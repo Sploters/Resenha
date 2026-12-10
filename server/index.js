@@ -61,6 +61,7 @@ import { createSbLimiter } from './sblimit.js';
 import { mountOnboarding } from './onboarding.js';
 import { mountAdmin } from './admin.js';
 import { createPush } from './push.js';
+import { createPushAlerts } from './pushalerts.js';
 import { createSocial, mountSocial } from './social.js';
 import { createVoiceSessions } from './sessions.js';
 import { initSessions } from './accounts.js';
@@ -679,7 +680,7 @@ const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
 const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)
-const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
+const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; }, get pushAlerts() { return pushAlerts; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
 // ---------- Procurar jogadores (server/lfg.js) ----------
 // quem vê os anúncios de alguém: quem divide algum servidor com a pessoa ou é amigo dela, menos bloqueios (nos dois sentidos)
 function lfgAudience(uid) {
@@ -820,6 +821,14 @@ const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, di
   blocked: (a, b) => !!get('SELECT 1 x FROM relationships WHERE ((user_id=? AND other_id=?) OR (user_id=? AND other_id=?)) AND type=2', a, b, b, a),
   shareGuildOrFriend: (a, b) => !!get('SELECT 1 x FROM relationships WHERE user_id=? AND other_id=? AND type=1', a, b) || !!get('SELECT 1 x FROM members m1 JOIN members m2 ON m1.guild_id=m2.guild_id WHERE m1.user_id=? AND m2.user_id=? LIMIT 1', a, b),
   roomPeople: (cid) => voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : [], currentVoice });
+// avisos no celular de menção e de alguém entrando numa call (server/pushalerts.js); "olhando": tela visível mostrando o
+// canal (viewCh) ou o servidor (view), mandados pelo app no VIEW. Conexão que nunca mandou VIEW (app antigo): conta como
+// olhando tudo, para não tocar o celular de quem está com ele aberto
+const wsOf = (uid) => [...(conns.get(uid) || [])];
+const pushAlerts = createPushAlerts({ push, prefsOf: prefsOfUser, all, get, userPub,
+  looking: (uid, cid) => wsOf(uid).some(w => legacyConns.has(w) || w.viewCh === cid), lookingGuild: (uid, gid) => wsOf(uid).some(w => legacyConns.has(w) || w.view === gid),
+  inCall: (uid) => currentVoice(uid), canJoin: (uid, ch) => voiceSee(uid, ch), presenceVisible: (v, o) => privacy.presenceVisible(v, o),
+  isInvisible: (u) => getUser(u)?.status === 'invisible' });
 mountReminders(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, messageObj, canAccessChannel, push }); // "Me lembre disso" (server/reminders.js)
 mountDrafts(app, { auth, wrap, bad, db, all, get, run, dispatch, canAccessChannel }); // rascunho entre aparelhos (server/drafts.js)
 mountScheduled(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, canAccessChannel, sendAs: (uid, cid, body) => messagesApi.sendAs(uid, cid, body) }); // "Enviar mais tarde" (server/scheduled.js)
@@ -1264,6 +1273,7 @@ wss.on('connection', (ws) => {
         case 'VIEW': { // servidor que o app está mostrando (null: nenhum / janela escondida) — ver broadcastStatus
           const gid = d.guild_id ? String(d.guild_id) : null;
           const ok = gid && get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) ? gid : null;
+          ws.viewCh = typeof d.channel_id === 'string' && /^\d{1,24}$/.test(d.channel_id) ? d.channel_id : null; // canal na tela (avisos no celular)
           legacyConns.delete(ws);
           if (ws.view === ok) break;
           setView(ws, ok); if (ok) presenceSync(ws, ok);
@@ -1328,7 +1338,7 @@ wss.on('connection', (ws) => {
           dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(ch.id, uid, st), guild_id: ch.guild_id, ...(entry ? { entry_sound: 1 } : {}) });
           if (entry) for (const p of peers) { const ps = room.get(p); if (ps?.ws) send(ps.ws, 'SOUNDBOARD', { ...entry, channel_id: ch.id }); }
           uxFirst(uid, 'voice');
-          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid);
+          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid); pushAlerts.onVoiceJoin(ch, uid);
           activity.onVoice(uid); // horas de jogo só contam em call
           musicOnJoin(ch.id, ws);
           watch.onVoiceJoin(uid, ch.id);

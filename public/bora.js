@@ -174,13 +174,13 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
   const phone = isPhone();
   if (phone) { copy.textContent = 'Gerar e copiar o tópico'; test.textContent = 'Mandar um aviso de teste'; copy.className = test.className = 'btn push-go'; topicIn.setAttribute('autocapitalize', 'off'); topicIn.setAttribute('autocorrect', 'off'); }
   const pushHelp = phone
-    ? [h('p.hintline', 'Com o Resenha fechado, o "Bora?", os convites para a call e os lembretes chegam no celular pelo app ntfy. Com Não perturbe ligado, nada chega.'),
+    ? [h('p.hintline', 'Com o Resenha fechado, o "Bora?", os convites para a call e os lembretes chegam no celular pelo app ntfy. Menções e calls chegam também com o app aberto em outra conversa. Com Não perturbe ligado, nada chega.'),
       h('ol.push-steps',
         h('li', h('b', 'Instale o app ntfy'), h('span', 'É grátis, para Android e iPhone.'), h('a.btn.grey.push-go', { href: 'https://ntfy.sh/', target: '_blank', rel: 'noopener' }, 'Abrir o site do ntfy')),
         h('li', h('b', 'Copie o seu tópico'), h('span', 'No app ntfy, toque em + e cole o tópico. Ele funciona como uma senha: não compartilhe.'), copy),
         h('li', h('b', 'Teste'), h('span', 'Um aviso deve chegar no celular em alguns segundos.'), test)),
       h('label.push-topic-l', h('span', 'Seu tópico'), topicIn), out]
-    : [h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
+    : [h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular; menções e calls chegam também com o app aberto em outra conversa. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
       h('div.bora-topic', topicIn, copy, test), out];
   box.append(
     row('Avisos de "Bora?"', 'Quando alguém do servidor chama a turma: aviso com som e as respostas Tô dentro / Mais tarde / Hoje não. "Formou!" chega sempre que você topou.',
@@ -191,6 +191,8 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       row('No celular: Bora', 'Chamaram a turma, formou e começou (até 8 avisos por dia).', toggle(S.prefs.pushBora !== false, (v) => { S.prefs.pushBora = v; savePrefs(); })),
       row('No celular: convites para a call', 'Alguém chamou você para a sala ou para jogar.', toggle(S.prefs.pushInvites !== false, (v) => { S.prefs.pushInvites = v; savePrefs(); })),
       row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); })),
-      row('No celular: lembretes', 'O "Me lembre disso" das mensagens, na hora marcada.', toggle(S.prefs.pushReminders !== false, (v) => { S.prefs.pushReminders = v; savePrefs(); }))));
+      row('No celular: lembretes', 'O "Me lembre disso" das mensagens, na hora marcada.', toggle(S.prefs.pushReminders !== false, (v) => { S.prefs.pushReminders = v; savePrefs(); })),
+      row('No celular: menções', 'Marcaram você pelo nome ou responderam a sua mensagem. Chega mesmo com o app aberto em outra conversa; não chega se você está olhando a conversa.', toggle(S.prefs.pushMentions !== false, (v) => { S.prefs.pushMentions = v; savePrefs(); })),
+      row('No celular: alguém entrou numa call', 'Alguém entrou numa sala de voz de um servidor seu (no máximo um aviso por servidor a cada 10 min). Não chega se você já está na sala ou olhando o servidor.', toggle(S.prefs.pushVoice !== false, (v) => { S.prefs.pushVoice = v; savePrefs(); }))));
   return [section('Bora? e celular'), box];
 }
