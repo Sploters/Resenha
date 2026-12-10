@@ -37,7 +37,10 @@ public class SaidaAudioPlugin extends Plugin {
     private final Handler h = new Handler(Looper.getMainLooper());
     private AudioManager am;
     private PowerManager.WakeLock perto;
-    private boolean emChamada = false, scoNosso = false;
+    private boolean emChamada = false;
+    // Android 8 a 11: o que este app ligou (modo de ligação do fone Bluetooth, alto-falante forçado). Estáticas: a tela
+    // recriada no meio da chamada traz um plugin novo, que precisa saber o que desfazer ao sair (#160, #161)
+    private static boolean scoNosso = false, altoNosso = false;
     private String atual = null; // saída desta chamada (escolhida ou trocada sozinha ao conectar um fone)
     private List<String> antes = new ArrayList<>(); // aparelhos da última olhada: o que não estava lá acabou de conectar
     private final Runnable conf = this::conferir;
@@ -200,17 +203,22 @@ public class SaidaAudioPlugin extends Plugin {
                 if (bt && !am.isBluetoothScoOn()) { am.startBluetoothSco(); am.setBluetoothScoOn(true); scoNosso = true; }
                 if (!bt && am.isBluetoothScoOn()) { am.setBluetoothScoOn(false); if (scoNosso) am.stopBluetoothSco(); scoNosso = false; }
                 if (am.isSpeakerphoneOn() != alto) am.setSpeakerphoneOn(alto);
+                altoNosso = alto;
             }
         } catch (Exception ignored) { }
         proximidade(OUVIDO.equals(atual));
     }
 
-    // fim da chamada: a saída volta a ser do Android (o Bluetooth sai do modo de ligação)
+    // fim da chamada: a saída volta a ser do Android (o Bluetooth sai do modo de ligação; no Android 8 a 11, o alto-falante
+    // que o app ligou é desligado)
     private void devolver() {
         proximidade(false);
         try {
             if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
-            else if (scoNosso) { am.setBluetoothScoOn(false); am.stopBluetoothSco(); scoNosso = false; }
+            else {
+                if (scoNosso) { am.setBluetoothScoOn(false); am.stopBluetoothSco(); scoNosso = false; }
+                if (altoNosso) { am.setSpeakerphoneOn(false); altoNosso = false; } // #160: o alto-falante não fica forçado depois
+            }
         } catch (Exception ignored) { }
     }
 
