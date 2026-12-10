@@ -92,8 +92,8 @@ try {
   ok(on.status === 200 && on.config.enabled, 'admin liga a central', on);
   await sleep(1200);
   if (!(await P.$('#onb-rules'))) { await P.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await sleep(900); }
-  const s2 = await P.evaluate(() => ({ rules: document.querySelectorAll('.onb-rule').length, opts: document.querySelectorAll('.onb-opt').length, foot: !!document.querySelector('.onb-foot'), afterIntro: /Bem-vindo à Turma!/.test(document.querySelector('.wb-block[data-type="about"] .onb-intro')?.textContent || '') && document.querySelector('.wb-grid')?.nextElementSibling?.id === 'onb-rules' }));
-  ok(s2.rules === 2 && s2.opts === 2 && !s2.foot && s2.afterIntro, 'central ligada: a apresentação no bloco "Texto e imagem" e as regras logo abaixo dos blocos, e as perguntas, sem a barra do "Concluir" (salva sozinho)', s2);
+  const s2 = await P.evaluate(() => ({ rules: document.querySelectorAll('.onb-rule').length, opts: document.querySelectorAll('.onb-opt').length, foot: !!document.querySelector('.onb-foot'), afterIntro: /Bem-vindo à Turma!/.test(document.querySelector('.onb-about .onb-intro')?.textContent || '') && (document.querySelector('.wb-grid') || document.querySelector('.onb-top2'))?.nextElementSibling?.id === 'onb-rules' }));
+  ok(s2.rules === 2 && s2.opts === 2 && !s2.foot && s2.afterIntro, 'central ligada: a apresentação no cartão "Sobre nós" e as regras logo abaixo dos blocos, e as perguntas, sem a barra do "Concluir" (salva sozinho)', s2);
   await P.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await sleep(200);
   await P.screenshot({ path: `${SH}/03-central-ligada.png` });
   await P.focus('.onb-opt'); await P.keyboard.press('Enter'); await sleep(200);
@@ -102,7 +102,7 @@ try {
   // regras aceitas: cartão compacto logo abaixo da apresentação (não mais no topo, ao lado do pódio), que abre para reler, sem pedir aceite de novo
   const rulesState = (X) => X.evaluate(() => {
     const mini = document.querySelector('.onb-rules-mini'), btn = mini?.querySelector('[data-k="rules-toggle"]'), pod = document.querySelector('.onb-podium');
-    return { mini: !!mini, top: !!pod, afterIntro: !!document.querySelector('.wb-block[data-type="about"] .onb-intro') && document.querySelector('.wb-grid')?.nextElementSibling === mini, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
+    return { mini: !!mini, top: !!pod, afterIntro: !!document.querySelector('.onb-about .onb-intro') && (document.querySelector('.wb-grid') || document.querySelector('.onb-top2'))?.nextElementSibling === mini, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
       text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!pod,
       slotShown: !!pod?.offsetParent, lock: !!document.querySelector('.onb-lock') };
   });
@@ -146,7 +146,7 @@ try {
   // celular: uma coluna (todo bloco na largura toda)
   const M = await open(beto, { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await M.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await M.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
-  const col = await M.evaluate(() => { const a = document.querySelector('.onb-top2 > section:last-child').getBoundingClientRect(), b = document.querySelector('.wb-block[data-type="about"]').getBoundingClientRect(), gr = document.querySelector('.wb-grid').getBoundingClientRect(); return { gamesL: Math.round(a.left), aboutL: Math.round(b.left), gamesW: Math.round(a.width), gridW: Math.round(gr.width), aboutTop: Math.round(b.top), gamesBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
+  const col = await M.evaluate(() => { const a = document.querySelector('.onb-col > section').getBoundingClientRect(), b = document.querySelector('.onb-about').getBoundingClientRect(), gr = document.querySelector('.onb-top2').getBoundingClientRect(); return { gamesL: Math.round(a.left), aboutL: Math.round(b.left), gamesW: Math.round(a.width), gridW: Math.round(gr.width), aboutTop: Math.round(b.top), gamesBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(Math.abs(col.gamesL - col.aboutL) < 2 && Math.abs(col.gamesW - col.gridW) < 2 && col.aboutTop >= col.gamesBottom && col.wide, 'celular: uma coluna só (blocos na largura toda), sem rolar para o lado', col);
   const rm = await rulesState(M);
   ok(rm.mini && rm.rules === 0 && !rm.accept, 'em outro aparelho (celular): o mesmo cartão compacto, sem pedir aceite', rm);

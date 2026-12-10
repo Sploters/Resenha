@@ -112,12 +112,13 @@ function keepFocus(root, fn) {
 // inteira na tela estreita e quando fica sem par ao lado). Dono e admins (Gerenciar servidor) montam na própria página
 // ("Editar capa"); salvo por servidor (PUT …/onboarding/welcome, server/onboarding.js), todo mundo vê a mesma versão.
 // Sem nada salvo vale WELCOME_DEFAULT, a página de antes; "Texto e imagem" sem texto próprio mostra a apresentação da central
-// Pódio (coluna larga) e Jogos populares ficam fixos logo abaixo da capa, fora dos blocos (layouts salvos antes com eles: o
-// lugar salvo é ignorado); os blocos vêm sempre embaixo
+// Pódio (coluna larga) e, à direita, Jogos populares e o cartão "Sobre nós" (o bloco about: imagem opcional e o texto) ficam
+// fixos logo abaixo da capa, fora da grade (layouts salvos antes com eles: o lugar salvo é ignorado); os blocos vêm embaixo.
+// A imagem do "Sobre nós" também se troca em Config. do servidor › Boas-vindas
 export const WELCOME_DEFAULT = [{ type: 'about', w: 'full' }];
 const BLOCKS = {
   banner: { name: 'Banner próprio', ic: 'image', desc: 'Uma imagem só desta página (PNG, JPG ou WebP)', w: 'full' },
-  about: { name: 'Texto e imagem', ic: 'doc', desc: 'Apresentação do servidor, com uma imagem opcional em cima', w: 'full' },
+  about: { name: 'Sobre nós', ic: 'heart', desc: 'Apresentação do servidor, com um banner opcional em cima (coluna da direita)', w: 'full' },
 };
 const savedBlocks = (st) => (Array.isArray(st?.welcome) ? st.welcome : WELCOME_DEFAULT).filter(b => BLOCKS[b?.type]).map(b => ({ ...b }));
 // edição aberta: fica fora da tela para sobreviver ao redesenho (aviso do servidor, reconexão). base = o último salvo
@@ -167,8 +168,8 @@ function blockEditor(b, intro, apply) {
   const widths = h('div.wb-ed-w', { role: 'radiogroup', 'aria-label': 'Largura' }, [['full', 'Inteira'], ['half', 'Metade']].map(([k, label]) =>
     h('label', h('input', { type: 'radio', name: 'wb-w', value: k, checked: w === k, onchange: () => { w = k; } }), label)));
   const body = h('div.wb-ed',
-    h('div.f', h('b', 'Largura'), widths, h('small.onb-muted', 'No celular, todo bloco ocupa a largura toda.')),
-    hasImg && h('div.f', h('b', b.type === 'banner' ? 'Imagem' : 'Imagem (opcional, em cima do texto)'), prev, pick, h('small.onb-muted', 'PNG, JPG ou WebP, até 12 MB.')),
+    b.type !== 'about' && h('div.f', h('b', 'Largura'), widths, h('small.onb-muted', 'No celular, todo bloco ocupa a largura toda.')),
+    hasImg && h('div.f', h('b', b.type === 'banner' ? 'Imagem' : 'Banner (opcional, em cima do texto)'), prev, pick, h('small.onb-muted', 'PNG, JPG ou WebP, até 12 MB.')),
     ta && h('label.f', h('b', 'Texto'), ta),
     !hasImg && h('p.onb-muted', `O conteúdo do bloco "${info.name}" é automático: ${info.desc.toLowerCase()}.`));
   modal(info.name, 'Mudanças valem ao tocar em "Salvar alterações" na página.', body, [
@@ -262,7 +263,7 @@ export function renderWelcome(main, gid) {
   let addOpen = false, live = '', wSaving = false, dragging = false, drawLater = false;
   const broken = new Set(); // imagens de bloco que não abriram: o membro não vê o bloco
   const move = (i, d) => {
-    const j = i + d; if (!edit || j < 0 || j >= edit.blocks.length) return;
+    const j = i + d; if (!edit || j < 0 || j >= edit.blocks.length || edit.blocks[j].type === 'about' || edit.blocks[i].type === 'about') return;
     const [b] = edit.blocks.splice(i, 1); edit.blocks.splice(j, 0, b); live = `${BLOCKS[b.type].name}: posição ${j + 1} de ${edit.blocks.length}`; draw();
   };
   const penBlock = (t) => {
@@ -412,33 +413,41 @@ export function renderWelcome(main, gid) {
     const sees = canViewGuild(g); // servidor privado sem cargo (#135): jogos e pódio vêm do que rola nos canais, não aparecem
     const content = (b) => {
       const img = b.img && !broken.has(b.img) && h('img', { src: imgUrl(b.img, b.w === 'half' ? 560 : 1080), alt: '', decoding: 'async', onerror: () => { broken.add(b.img); draw(); } });
-      if (b.type === 'banner') return img ? h('div.wb-banner', img) : null;
-      const text = b.text ?? (on ? c.intro : '');
-      return img || text ? h('section.onb-sec.wb-about', img && h('div.wb-about-img', img), text && h('p.onb-intro', text)) : null;
+      return img ? h('div.wb-banner', img) : null;
     };
     const emptyNote = (b) => b.type === 'banner' ? (b.img ? 'A imagem não abre (o arquivo sumiu ou não é imagem). Use o lápis para escolher outra.' : 'Sem imagem: use o lápis para escolher uma PNG, JPG ou WebP. Até lá, os membros não veem este bloco.')
       : 'Sem texto nem imagem: use o lápis para escrever. Até lá, os membros não veem este bloco.';
-    const list = editing ? edit.blocks : savedBlocks(st), n = list.length;
-    const shown = list.map((b, i) => ({ b, i, el: content(b) })).filter(x => x.el || editing);
+    const list = editing ? edit.blocks : savedBlocks(st);
+    const shown = list.map((b, i) => ({ b, i, el: b.type !== 'about' && content(b) })).filter(x => x.b.type !== 'about' && (x.el || editing)), n = shown.length;
     // metade só com par ao lado; sem par, ocupa a linha toda (sem buraco na grade)
     for (let k = 0; k < shown.length; k++) { const x = shown[k], y = shown[k + 1]; if (x.b.w === 'half' && y?.b.w === 'half') { x.half = y.half = true; k++; } }
-    const blockEl = ({ b, i, el, half }) => {
+    const blockEl = ({ b, i, el, half }, gi) => {
       const info = BLOCKS[b.type];
       const tools = editing && h('div.wb-tools',
         h('button.wb-tool.wb-drag', { type: 'button', 'data-k': 'drag:' + b.type, 'aria-label': `Mover o bloco ${info.name} (setas para cima e para baixo)`, title: 'Arraste para mudar a posição', onpointerdown: (e) => startDrag(e, b.type), onkeydown: (e) => { const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); move(i, d); } } }, icon('drag', 18)),
-        h('button.wb-tool.wb-up', { type: 'button', 'data-k': 'up:' + b.type, disabled: i === 0, 'aria-label': `Subir o bloco ${info.name}`, onclick: () => move(i, -1) }, icon('chevup', 18)),
-        h('button.wb-tool.wb-down', { type: 'button', 'data-k': 'down:' + b.type, disabled: i === n - 1, 'aria-label': `Descer o bloco ${info.name}`, onclick: () => move(i, 1) }, icon('chevdown', 18)),
+        h('button.wb-tool.wb-up', { type: 'button', 'data-k': 'up:' + b.type, disabled: gi === 0, 'aria-label': `Subir o bloco ${info.name}`, onclick: () => move(i, -1) }, icon('chevup', 18)),
+        h('button.wb-tool.wb-down', { type: 'button', 'data-k': 'down:' + b.type, disabled: gi === n - 1, 'aria-label': `Descer o bloco ${info.name}`, onclick: () => move(i, 1) }, icon('chevdown', 18)),
         h('span.wb-name', icon(info.ic, 16), h('b', info.name), h('small', b.w === 'half' ? 'Metade' : 'Inteira')),
         h('button.wb-tool.wb-pen', { type: 'button', 'data-k': 'pen:' + b.type, 'aria-label': `Editar o bloco ${info.name}`, title: 'Editar', onclick: () => penBlock(b.type) }, icon('edit', 16)),
         h('button.wb-tool.wb-del', { type: 'button', 'data-k': 'del:' + b.type, 'aria-label': `Remover o bloco ${info.name}`, title: 'Remover', onclick: () => { edit.blocks.splice(i, 1); live = `Bloco ${info.name} removido`; draw(); root.querySelector('[data-k="add"]')?.focus(); } }, icon('trash', 16)));
       return h('div.wb-block' + (half ? '.half' : '') + (editing ? '.editing' : ''), { 'data-key': 'wb:' + b.type, 'data-type': b.type }, tools,
         el || h('div.wb-empty', icon(info.ic, 22), h('span', h('b', info.name), h('small', emptyNote(b)))));
     };
-    const grid = shown.length > 0 && h('div.wb-grid', shown.map(blockEl));
+    const grid = shown.length > 0 && h('div.wb-grid', shown.map((x, k) => blockEl(x, k)));
     // topo fixo: Pódio à esquerda (largo) e Jogos populares à direita; sozinho, ocupa a linha; tela estreita: um embaixo do outro
     // (menos de 3 pessoas: o servidor manda o pódio vazio e ele não aparece)
     const podSec = sees && podiumCard(gid, hub.podium, { gi: hub.gi, gt: hub.gt, redraw: draw });
-    const top2 = sees && h('div.onb-top2', podSec, gamesSec);
+    // "Sobre nós" embaixo dos Jogos populares: banner opcional (sem imagem, ou imagem que não abre, some) e o texto; sem os
+    // dois, o membro não vê o cartão (na edição fica o aviso e o lápis)
+    const ab = list.find(b => b.type === 'about'), abImg = ab?.img && !broken.has(ab.img) && h('img', { src: imgUrl(ab.img, 720), alt: '', decoding: 'async', onerror: () => { broken.add(ab.img); draw(); } });
+    const abText = ab ? ab.text ?? (on ? c.intro : '') : '';
+    const aboutSec = ab && (abImg || abText || editing) && h('section.onb-sec.onb-about', { 'aria-labelledby': 'onb-about-h', 'data-key': 'wb:about' },
+      h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('heart', 16)), h('h2#onb-about-h', 'Sobre nós'),
+        editing && h('button.wb-tool.wb-pen', { type: 'button', 'data-k': 'pen:about', 'aria-label': 'Editar o cartão Sobre nós', title: 'Editar', onclick: () => penBlock('about') }, icon('edit', 16))),
+      abImg && h('div.onb-about-img', abImg),
+      abText ? h('p.onb-intro', abText) : !abImg && h('p.onb-muted', 'Sem texto nem imagem: use o lápis para escrever. Até lá, os membros não veem este cartão.'));
+    const col = (sees && gamesSec) || aboutSec ? h('div.onb-col', sees && gamesSec, aboutSec) : null;
+    const top2 = (podSec || col) && h('div.onb-top2', podSec, col);
     // edição: "Adicionar bloco" (os tipos que não estão na página) e a barra de salvar, presa embaixo
     const missing = Object.keys(BLOCKS).filter(t => !list.some(b => b.type === t));
     const editArea = editing ? [
@@ -446,7 +455,7 @@ export function renderWelcome(main, gid) {
         h('button.btn.grey.wb-addbtn', { type: 'button', 'data-k': 'add', disabled: !missing.length, 'aria-expanded': String(addOpen && missing.length > 0), title: missing.length ? '' : 'Todos os blocos já estão na página', onclick: () => { addOpen = !addOpen; draw(); } }, icon('plus', 16), 'Adicionar bloco'),
         addOpen && missing.length > 0 && h('div.wb-addlist', { role: 'group', 'aria-label': 'Blocos para adicionar' }, missing.map(t => h('button.wb-addopt', { type: 'button', 'data-k': 'add:' + t, onclick: () => addBlock(t) },
           h('span.onb-res-ic', icon(BLOCKS[t].ic, 18)), h('span.wb-addt', h('b', BLOCKS[t].name), h('small', BLOCKS[t].desc)))))),
-      h('p.onb-muted.wb-note', 'O Pódio e os Jogos populares ficam fixos no topo. Regras, perguntas, destaques e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
+      h('p.onb-muted.wb-note', 'O Pódio, os Jogos populares e o Sobre nós ficam fixos no topo (o lápis do Sobre nós fica no cartão). Regras, perguntas, destaques e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
       h('div.wb-bar', { role: 'region', 'aria-label': 'Edição da página' },
         h('span.wb-state', { role: 'status' }, wSaving ? 'Salvando…' : wDirty() ? 'Alterações não salvas' : 'Tudo salvo'),
         h('button.btn.link', { type: 'button', 'data-k': 'undo', disabled: !wDirty() || wSaving, onclick: () => { edit.blocks = savedBlocks(st); addOpen = false; live = 'Voltou para a última versão salva'; draw(); } }, 'Desfazer'),
@@ -491,6 +500,33 @@ export function onboardingPage(gid) {
   const g = guild(gid), box = h('div.onbcfg', h('h2', 'Boas-vindas'), h('p.onb-muted', 'Carregando…'));
   let c = null, dirty = false;
   const set = (fn) => { fn(); dirty = true; draw(); };
+  // "Sobre nós": o banner fica no bloco about da página (PUT …/onboarding/welcome, salva na hora); o texto é a apresentação.
+  // Texto próprio salvo no bloco (lápis da página) aparece aqui e segue igual ao daqui ao salvar
+  let wel = null, abBusy = false;
+  const aboutOf = () => (Array.isArray(wel) ? wel : WELCOME_DEFAULT).find(b => b.type === 'about');
+  const putAbout = async (fn) => {
+    const blocks = (Array.isArray(wel) ? wel : WELCOME_DEFAULT).map(b => ({ ...b }));
+    let ab = blocks.find(b => b.type === 'about'); if (!ab) blocks.push(ab = { type: 'about', w: 'full' });
+    fn(ab); const r = await api('PUT', `/guilds/${gid}/onboarding/welcome`, { blocks }); wel = r.blocks; ST.delete(gid);
+  };
+  const abImg = async (img) => {
+    abBusy = true; draw();
+    try { await putAbout(ab => { if (img) ab.img = img; else delete ab.img; }); toast(img ? 'Banner do Sobre nós salvo' : 'Banner do Sobre nós removido'); } catch (e) { toast(e.message, true); }
+    abBusy = false; draw();
+  };
+  const abPick = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, 'data-k': 'about-file', onchange: async () => {
+    const f = abPick.files[0]; abPick.value = ''; if (!f || abBusy) return;
+    if (f.size > 12 * 1048576) return toast('Imagem muito grande (máx. 12 MB)', true);
+    if (!await isWelcomeImage(f)) return toast('A imagem precisa ser PNG, JPG ou WebP', true);
+    abBusy = true; draw();
+    let url = null; try { url = (await api('POST', `/upload?name=${encodeURIComponent(f.name)}`, f)).url; } catch (e) { toast(e.message, true); }
+    abBusy = false; if (url) await abImg(url); else draw();
+  } });
+  const aboutBanner = () => { const img = aboutOf()?.img; return h('div.onbcfg-ab',
+    h('div.onbcfg-abimg', img ? h('img', { src: imgUrl(img, 480), alt: '' }) : h('span.onb-muted', 'Sem banner')),
+    h('div.onbcfg-abbtns', h('button.btn.sm', { type: 'button', 'data-k': 'about-img', disabled: abBusy, onclick: () => abPick.click() }, icon('upload', 14), abBusy ? 'Enviando…' : img ? 'Trocar banner' : 'Escolher banner'),
+      img && h('button.btn.sm.grey', { type: 'button', 'data-k': 'about-img-del', disabled: abBusy, onclick: () => abImg('') }, 'Remover banner')),
+    abPick, h('small.onb-muted', 'PNG, JPG ou WebP, até 12 MB. Fica em cima do texto, no cartão "Sobre nós" da página Boas-vindas, e salva na hora. Sem banner, a imagem some.')); };
   const rid = () => Math.random().toString(36).slice(2, 10);
   // cargos que podem ser dados pelas respostas: abaixo do seu mais alto e sem moderação/administração
   const roleOk = (r) => roleBelow(gid, r) && !((r.perms | 0) & DANGER);
@@ -501,6 +537,7 @@ export function onboardingPage(gid) {
   const saveBtn = h('button.btn', { type: 'button', onclick: async () => {
     saveBtn.disabled = true;
     const r = await tryApi('PUT', `/guilds/${gid}/onboarding`, c);
+    if (r && aboutOf()?.text != null && aboutOf().text !== c.intro) await putAbout(ab => { ab.text = r.config.intro; }).catch(e => toast(e.message, true));
     if (r) { c = structuredClone(r.config); c.resources ||= []; dirty = false; ST.delete(gid); toast('Boas-vindas salva'); draw(); } else saveBtn.disabled = false;
   } }, 'Salvar');
   const draw = () => {
@@ -519,8 +556,9 @@ export function onboardingPage(gid) {
     box.replaceChildren(h('h2', 'Boas-vindas'),
       h('p.onb-muted', 'A entrada do servidor, no topo da lista de canais: capa e o que está rolando. Com a central ligada, também apresentação, regras e perguntas que dão cargos e canais recomendados, e a página abre sozinha na primeira visita.'),
       h('div.card2', row('Ligar a central de boas-vindas', 'Desligada, a página continua com a capa e o que está rolando, mas sem apresentação, regras e perguntas, e as regras não são exigidas.', toggle(c.enabled, v => set(() => { c.enabled = v; })))),
-      section('Apresentação'),
-      h('textarea.onbcfg-intro', { value: c.intro, maxLength: 1000, rows: 4, placeholder: 'Conte do que é o servidor, quando o pessoal joga, o que esperar…', oninput: (e) => { c.intro = e.target.value; dirty = true; saveBtn.disabled = false; } }),
+      section('Sobre nós'),
+      aboutBanner(),
+      h('textarea.onbcfg-intro', { 'aria-label': 'Texto do Sobre nós',  value: c.intro, maxLength: 1000, rows: 4, placeholder: 'Conte do que é o servidor, quando o pessoal joga, o que esperar…', oninput: (e) => { c.intro = e.target.value; dirty = true; saveBtn.disabled = false; } }),
       section('Regras'),
       h('div.onbcfg-rules', c.rules.map((r, i) => h('div.onbcfg-rule', h('span.onb-n', String(i + 1)), input(r, 'Regra', v => { c.rules[i] = v; }, 300),
         h('button.ibtn', { type: 'button', title: 'Apagar regra', 'aria-label': 'Apagar regra', onclick: () => set(() => c.rules.splice(i, 1)) }, icon('x', 16))))),
@@ -545,7 +583,7 @@ export function onboardingPage(gid) {
       chips(chans(), c.channels, ch => [chIcon(ch, 14), chName(ch)], id => set(() => flip(c.channels, id))),
       h('div.onbcfg-foot', h('button.btn.grey', { type: 'button', onclick: () => { document.getElementById('settings')?._close?.(); go(gid, 'welcome'); } }, icon('eye', 16), 'Ver como membro'), saveBtn));
   };
-  api('GET', `/guilds/${gid}/onboarding`).then(r => { c = structuredClone(r.config); c.resources ||= []; draw(); }).catch(e => box.replaceChildren(h('h2', 'Boas-vindas'), h('p.onb-muted', e.message)));
+  api('GET', `/guilds/${gid}/onboarding`).then(r => { c = structuredClone(r.config); c.resources ||= []; wel = r.welcome; if (aboutOf()?.text != null) c.intro = aboutOf().text; draw(); }).catch(e => box.replaceChildren(h('h2', 'Boas-vindas'), h('p.onb-muted', e.message)));
   return box;
 }
 // Para stage.js e userbar.js usarem as regras sem importar este arquivo (o import fixo prendia o activity.js a quase todo o app: static-vers-test).

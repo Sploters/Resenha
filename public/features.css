@@ -2545,6 +2545,13 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 /* topo fixo da Boas-vindas: Pódio (largo) à esquerda e Jogos populares à direita; um só ocupa a linha; estreito: empilhados */
 .onb-top2 { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .onb-top2 > :only-child { grid-column: 1 / -1; }
+/* coluna da direita: Jogos populares e, embaixo, o cartão "Sobre nós" (mesma largura) */
+.onb-col { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.onb-about .pg-head h2 { flex: 1; min-width: 0; }
+.onb-about-img { margin-bottom: 12px; border-radius: 10px; overflow: hidden; background: var(--bg-tert); }
+.onb-about-img img { display: block; width: 100%; aspect-ratio: 16 / 7; object-fit: cover; }
+.onb-about .onb-intro { margin: 0; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.onb-about > .onb-muted { margin: 0; font-size: 13px; }
 @container (max-width: 760px) { .onb-top2 { grid-template-columns: minmax(0, 1fr); } }
 /* pódio da turma (podium.js): lista com posição, pessoa e último jogo, tempo de jogo e os jogos mais jogados */
 .onb-podium { padding: 18px 20px 12px; }
@@ -2652,6 +2659,10 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-lock .btn { margin-left: auto; } .onb-lock > .icon { fill: var(--brand); flex: none; }
 /* editor nas configurações do servidor */
 .onbcfg .card2 { margin-bottom: 8px; }
+.onbcfg-ab { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.onbcfg-abimg { display: grid; place-items: center; width: min(100%, 360px); aspect-ratio: 16 / 7; border-radius: 10px; overflow: hidden; background: var(--bg-tert); }
+.onbcfg-abimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.onbcfg-abbtns { display: flex; gap: 8px; flex-wrap: wrap; }
 .onbcfg-intro { width: 100%; resize: vertical; min-height: 90px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--divider); background: var(--bg-input, var(--bg-tert)); color: var(--text); font: inherit; }
 .onbcfg input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--divider); background: var(--bg-input, var(--bg-tert)); color: var(--text); font: inherit; min-width: 0; }
 .onbcfg input:focus, .onbcfg-intro:focus { outline: 1px solid var(--brand); }
