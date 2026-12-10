@@ -247,7 +247,23 @@ function dispatch(userIds, type, d) {
   }
 }
 const guildMemberIds = (gid) => all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
-const channelAudience = (ch) => ch.guild_id ? guildMemberIds(ch.guild_id)
+// Servidor privado (server/routes/guilds.js "Deixar servidor privado"): com guilds.everyone_view = 0, só vê os canais (lê as
+// mensagens, recebe as novas, posts do fórum, documentos) quem é dono, administrador, gerencia canais ou tem um cargo com
+// "Ver os canais" (roles.ch_allow & CH_VIEW). O resto continua membro, mas não vê nada até ganhar um cargo.
+const CH_VIEW = 64;
+const viewAll = (gid) => get('SELECT everyone_view v FROM guilds WHERE id=?', gid)?.v !== 0;
+function canView(gid, uid) {
+  if (viewAll(gid)) return true;
+  if (memberPerms(gid, uid) & (P.ADMIN | P.MANAGE_CHANNELS)) return true;
+  return !!get('SELECT 1 x FROM member_roles mr JOIN roles r ON r.id=mr.role_id WHERE mr.guild_id=? AND mr.user_id=? AND (r.ch_allow & ?)<>0', gid, uid, CH_VIEW);
+}
+// quem recebe o conteúdo dos canais do servidor (todos os membros, ou só quem vê, no servidor privado)
+function viewerIds(gid) {
+  if (viewAll(gid)) return guildMemberIds(gid);
+  return all(`SELECT m.user_id FROM members m WHERE m.guild_id=? AND (m.user_id=(SELECT owner_id FROM guilds WHERE id=?) OR EXISTS (SELECT 1 FROM member_roles mr JOIN roles r ON r.id=mr.role_id
+    WHERE mr.guild_id=m.guild_id AND mr.user_id=m.user_id AND ((r.ch_allow & ?)<>0 OR (r.perms & ?)<>0)))`, gid, gid, CH_VIEW, P.ADMIN | P.MANAGE_CHANNELS).map(r => r.user_id);
+}
+const channelAudience = (ch) => ch.guild_id ? viewerIds(ch.guild_id)
   : all('SELECT user_id FROM dm_participants WHERE channel_id=?', ch.id).map(r => r.user_id);
 
 function memberPerms(gid, uid) {
@@ -408,7 +424,7 @@ function pollObj(p) {
 }
 function canAccessChannel(uid, ch) {
   if (!ch) return false;
-  if (ch.guild_id) return !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid);
+  if (ch.guild_id) return !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && canView(ch.guild_id, uid);
   return !!get('SELECT 1 x FROM dm_participants WHERE channel_id=? AND user_id=?', ch.id, uid);
 }
 // last_message: prévia e ordem da lista de Mensagens (só o começo do texto)
@@ -507,6 +523,11 @@ const wrapA = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).c
 const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
 const lim = createLimits({ get }); // limites de conta e de servidor (server/limits.js)
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
+// servidor privado sem cargo (#135): quem não vê os canais também não recebe o que sai deles (clipes, eventos, arquivos,
+// wishlist, sessões…). Fica antes das rotas: vale para todos os métodos dessas páginas
+const PRIV_PATHS = ['events', 'event-art', 'wishlist', 'clips', 'clip-week', 'bora', 'games', 'popular-games', 'podium', 'pearls', 'retro', 'suggestions', 'msglog'].map(p => '/api/guilds/:id/' + p);
+app.use(PRIV_PATHS, auth, (req, res, next) => (canView(req.params.id, req.uid) ? next() : bad(res, 'Sem permissão', 403)));
+app.use('/api/media', auth, (req, res, next) => (!req.query.guild || canView(String(req.query.guild), req.uid) ? next() : bad(res, 'Conversa não encontrada', 404)));
 // compressão da API, tempo de cada rota (lentas em <dados>/slow.log) e velocidade real de quem usa (server/perf.js)
 mountPerf(app, { auth, wrap, bad, dataDir: DATA_DIR, isAdmin: (uid) => reportAdmin()?.id === uid, notifyAdmin: (text) => { const a = reportAdmin(); if (a) dispatch([a.id], 'ADMIN_ALERT', { text }); } });
 // métricas sociais (server/social.js): encontros, retornos e convites; mesma regra de privacidade da telemetria
@@ -624,7 +645,7 @@ const core = {
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
   dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, ignoredJson, userPub, pubUser, messageObj, audit, timedOut, rateOk,
   conns, voice, leaveVoice, currentVoice, isFileUrl, cssColor, privacy, statusFor, platformsFor, social, sessions, reputation,
-  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR,
+  removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR, canView, viewerIds, CH_VIEW,
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
@@ -694,9 +715,9 @@ mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 reputation.mount(app, { auth, wrap, bad, channelFor });
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
-eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
-const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
-mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
+eventsSvc = mountEvents(app, { rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, can, P, userPub, clean, messageObj, timedOut, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
+const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run, db, newId, can, canView, P, dispatch, guildMemberIds: viewerIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend: (ch, uid) => chp.chCan(ch, uid, CH.SEND) });
+mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds: viewerIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
 mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channelAudience, canAccessChannel, can, P, userPub, clean, audit }); // histórico do Discord
 mountMyMessages(app, { auth, wrap, bad, all, get, run, db, dispatch, channelAudience, unlinkIfUnused, dropClipsOfMessage, clean });
@@ -892,7 +913,7 @@ function buildReadyRaw(uid, extra) {
   const small = gcs.filter(c => !big.has(c.obj.id)).map(c => c.obj.id), bigIds = [...new Set([...big.values()].flatMap(ms => ms.map(m => m.user_id)))];
   const users = all(`SELECT ${PUB_COLS} FROM users WHERE id IN (SELECT m.user_id FROM members m WHERE m.guild_id IN (SELECT value FROM json_each(?))) OR id IN (SELECT value FROM json_each(?))`, JSON.stringify(small), JSON.stringify(bigIds));
   const dms = all('SELECT c.* FROM channels c JOIN dm_participants p ON p.channel_id=c.id WHERE p.user_id=? AND c.type=1', uid).map(dmChannelObj);
-  const chIds = [...guilds.flatMap(g => g.channels.filter(c => [0, 2, 5, 16].includes(c.type)).map(c => c.id)), ...dms.map(d => d.id)];
+  const chIds = [...guilds.filter(g => canView(g.id, uid)).flatMap(g => g.channels.filter(c => [0, 2, 5, 16].includes(c.type)).map(c => c.id)), ...dms.map(d => d.id)]; // servidor privado sem cargo: nada não lido
   const dmVoice = [];
   for (const d of dms) for (const [uid, s] of voice.get(d.id) || []) dmVoice.push(vsObj(d.id, uid, s));
   // não lidas de todos os canais numa consulta só (antes: 2 consultas por canal)

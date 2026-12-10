@@ -222,3 +222,7 @@ html.anim :is(.popout, .modal, .pcard, .upbody, .mebody, .nstyle) .ne-pulse { an
 .pquick .pqrow button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--divider); padding: 0; cursor: pointer; transition: transform .12s; }
 .pquick .pqrow button:hover { transform: scale(1.1); }
 .pquick .pqrow .pqmore { background: var(--bg-tert); color: var(--text-strong); font-size: 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+/* servidor privado sem cargo (Deixar servidor privado): aviso no lugar dos canais (side.js) */
+.side-noview { display: flex; gap: 8px; align-items: flex-start; margin: 8px 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.12)); color: var(--text-muted, inherit); font-size: 13px; line-height: 1.35; }
+.side-noview svg { flex: none; margin-top: 1px; }
+.priv-warn { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border-left: 3px solid var(--red, #e5484d); background: rgba(229,72,77,.1); font-size: 14px; line-height: 1.4; }

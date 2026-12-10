@@ -8,6 +8,7 @@ export function mountGuilds(app, d) {
   const ACCESS_MODES = ['invite', 'apply', 'public']; // Config. do servidor › Acesso: "Só por convite" (o padrão) e "Pedir para entrar"
   const { auth, wrap, bad, clean, db, all, get, run, newId, tx, lim, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE, renumberRoles, dispatch, send, guildMemberIds, channelAudience, guildFull, memberObj, vsObj, getUser, userPub, audit, auditSince, AUDIT_DAYS, isFileUrl, cssColor, voice, leaveVoice, currentVoice, refreshVoicePerms, dropViewers, removeMember, allowMove, modStopStream } = d;
   const CH_ALL = chp.CH_ALL; // tudo nos canais (server/chperms.js)
+  const CH_VIEW = d.CH_VIEW || 64, ROLE_CH = CH_ALL | CH_VIEW; // "Ver os canais" do cargo (servidor privado, server/index.js canView)
   // /files/<arquivo>/<nome> -> os primeiros bytes do arquivo são de uma imagem (PNG, JPG, WebP, GIF ou AVIF)
   const isImageFile = (url) => !!fileImageType(d.UPLOAD_DIR, url);
   function createGuild(owner, name) {
@@ -58,7 +59,7 @@ export function mountGuilds(app, d) {
     if (qs) run('UPDATE guilds SET apply_questions=? WHERE id=?', JSON.stringify(qs), g.id);
     const n = get('SELECT * FROM guilds WHERE id=?', g.id);
     audit(g.id, req.uid, req.body.owner_id !== undefined ? 'guild_transfer' : 'guild_update', req.body.owner_id !== undefined ? String(req.body.owner_id) : null, n.name);
-    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, apply_questions: n.apply_questions, rivalries: n.rivalries, access_mode: n.access_mode, everyone_perms: n.everyone_perms });
+    dispatch(guildMemberIds(g.id), 'GUILD_UPDATE', { id: n.id, name: n.name, icon: n.icon, banner: n.banner, description: n.description, accent: n.accent, owner_id: n.owner_id, invite_all: n.invite_all, apply_questions: n.apply_questions, rivalries: n.rivalries, access_mode: n.access_mode, everyone_perms: n.everyone_perms, everyone_view: n.everyone_view });
     res.json({});
   }));
   app.delete('/api/guilds/:id', auth, wrap((req, res) => {
@@ -251,7 +252,7 @@ export function mountGuilds(app, d) {
     // ch_allow: o que o cargo devolve nos canais quando o @everyone não tem (servidor privado). Nunca passa do que todo
     // membro teria num servidor aberto, então basta poder gerenciar este cargo
     if (req.body.ch_allow !== undefined && !Number.isInteger(req.body.ch_allow)) return bad(res, 'Permissões nos canais inválidas');
-    const chAllow = req.body.ch_allow !== undefined ? req.body.ch_allow & CH_ALL : (r.ch_allow | 0);
+    const chAllow = req.body.ch_allow !== undefined ? req.body.ch_allow & ROLE_CH : (r.ch_allow | 0);
     run('UPDATE roles SET name=?,color=?,perms=?,ch_allow=? WHERE id=?', clean(req.body.name, 50) || r.name, clean(req.body.color, 9) || r.color, req.body.perms !== undefined ? Number(req.body.perms) | 0 : r.perms, chAllow, r.id);
     dispatch(guildMemberIds(r.guild_id), 'ROLE_UPDATE', { guild_id: r.guild_id, role: get('SELECT * FROM roles WHERE id=?', r.id) });
     audit(r.guild_id, req.uid, 'role_update', r.id, get('SELECT name FROM roles WHERE id=?', r.id).name);
@@ -262,7 +263,7 @@ export function mountGuilds(app, d) {
   // @everyone: o que todo membro faz nos canais (everyone_perms, bits CH) e se convida sem cargo (invite_all). Nos canais
   // precisa de Gerenciar cargos; o convite, de Gerenciar servidor (como na Visão geral). perms 0 + invite false = "Limpar
   // permissões do cargo"
-  const everyoneEvent = (gid) => { const g = get('SELECT id,everyone_perms,invite_all FROM guilds WHERE id=?', gid); dispatch(guildMemberIds(gid), 'GUILD_UPDATE', g); refreshVoicePerms(gid); };
+  const everyoneEvent = (gid) => { const g = get('SELECT id,everyone_perms,everyone_view,invite_all FROM guilds WHERE id=?', gid); dispatch(guildMemberIds(gid), 'GUILD_UPDATE', g); refreshVoicePerms(gid); };
   app.patch('/api/guilds/:id/everyone', auth, wrap((req, res) => {
     const gid = req.params.id, g = get('SELECT * FROM guilds WHERE id=?', gid), b = req.body || {};
     if (!g || !can(gid, req.uid, P.MANAGE_ROLES)) return bad(res, 'Sem permissão', 403);
@@ -270,10 +271,11 @@ export function mountGuilds(app, d) {
     if (b.perms !== undefined && !Number.isInteger(b.perms)) return bad(res, 'Permissões inválidas'); // texto não vira 0 (limparia tudo)
     const perms = b.perms !== undefined ? (Number(b.perms) | 0) & CH_ALL : g.everyone_perms ?? CH_ALL;
     const inv = b.invite !== undefined ? (b.invite ? 1 : 0) : g.invite_all;
-    run('UPDATE guilds SET everyone_perms=?, invite_all=? WHERE id=?', perms, inv, gid);
+    const view = b.view !== undefined ? (b.view ? 1 : 0) : (g.everyone_view ?? 1); // "Ver os canais": 0 = sem cargo não vê nada
+    run('UPDATE guilds SET everyone_perms=?, invite_all=?, everyone_view=? WHERE id=?', perms, inv, view, gid);
     audit(gid, req.uid, 'role_update', 'everyone', '@everyone' + (perms === 0 && !inv ? ' · permissões limpas' : ''));
     everyoneEvent(gid);
-    res.json({ everyone_perms: perms, invite_all: inv });
+    res.json({ everyone_perms: perms, invite_all: inv, everyone_view: view });
   }));
   // "Deixar servidor privado": tira tudo do @everyone (canais e convite), passa para o cargo Membro (cria; ou usa um "Membro"
   // abaixo de quem pede) e dá Membro a todos que já estão. Os "permitir" do @everyone nos canais vão para o Membro. Quem
@@ -284,12 +286,13 @@ export function mountGuilds(app, d) {
     const mine = rankOf(gid, req.uid), old = (g.everyone_perms ?? CH_ALL) & CH_ALL;
     let role = get("SELECT * FROM roles WHERE guild_id=? AND lower(name)='membro' AND position<? ORDER BY position DESC LIMIT 1", gid, mine);
     if (!role) { const why = lim.role(gid); if (why) return bad(res, why, 409); }
-    // @everyone já zerado (rodou antes): o Membro que existe fica como a moderação deixou (QA, #135: voltava para tudo);
-    // Membro novo nesse caso ganha tudo nos canais (senão ele não devolveria nada)
-    const give = old || CH_ALL, invPerm = g.invite_all !== 0 ? P.CREATE_INVITE : 0;
+    // @everyone já zerado e sem ver os canais (rodou antes): o Membro que existe fica como a moderação deixou (QA, #135:
+    // voltava para tudo); Membro novo nesse caso ganha tudo nos canais (senão ele não devolveria nada). Membro sempre vê
+    const already = old === 0 && g.everyone_view === 0;
+    const give = (old || CH_ALL) | CH_VIEW, invPerm = g.invite_all !== 0 ? P.CREATE_INVITE : 0;
     let moved = 0, added = 0;
     tx(() => {
-      if (role) { if (old) run('UPDATE roles SET ch_allow=ch_allow|?, perms=perms|? WHERE id=?', give, invPerm, role.id); }
+      if (role) { if (!already) run('UPDATE roles SET ch_allow=ch_allow|?, perms=perms|? WHERE id=?', give, invPerm, role.id); }
       else {
         const id = newId();
         run('UPDATE roles SET position=position+1 WHERE guild_id=?', gid);
@@ -303,7 +306,7 @@ export function mountGuilds(app, d) {
         else run("DELETE FROM channel_perms WHERE channel_id=? AND target='everyone'", o.channel_id);
         moved++;
       }
-      run('UPDATE guilds SET everyone_perms=0, invite_all=0 WHERE id=?', gid);
+      run('UPDATE guilds SET everyone_perms=0, invite_all=0, everyone_view=0 WHERE id=?', gid); // nem ver os canais (pedido do CMO, #135)
       added = run('INSERT OR IGNORE INTO member_roles(guild_id,user_id,role_id) SELECT guild_id, user_id, ? FROM members WHERE guild_id=?', role.id, gid).changes;
     });
     const ids = guildMemberIds(gid);

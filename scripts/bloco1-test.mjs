@@ -71,32 +71,37 @@ try {
   const pv = await api(dono.tok, 'POST', `/guilds/${g.id}/private`);
   ok(pv.role_id && pv.members === 4 && pv.channels === 1, 'dono deixa privado: Membro para os 4, 1 canal com "permitir" movido', pv);
   const dbq = (sql, ...a) => { const db = new DatabaseSync(DATA + '/resenha.db'); try { return db.prepare(sql).all(...a); } finally { db.close(); } };
-  const full = dbq('SELECT everyone_perms, invite_all FROM guilds WHERE id=?', g.id)[0], membro = dbq('SELECT * FROM roles WHERE id=?', pv.role_id)[0];
-  ok(full.everyone_perms === 0 && full.invite_all === 0 && membro?.name === 'Membro' && membro.ch_allow === 63 && (membro.perms & 32), '@everyone zerado; Membro com tudo nos canais e Criar convite', { ev: full.everyone_perms, inv: full.invite_all, membro });
+  const full = dbq('SELECT everyone_perms, invite_all, everyone_view FROM guilds WHERE id=?', g.id)[0], membro = dbq('SELECT * FROM roles WHERE id=?', pv.role_id)[0];
+  ok(full.everyone_perms === 0 && full.invite_all === 0 && full.everyone_view === 0 && membro?.name === 'Membro' && membro.ch_allow === 127 && (membro.perms & 32), '@everyone zerado (nem vê os canais); Membro com tudo nos canais, ver os canais e Criar convite', { full, membro });
   { const a = await say(bia, geral), b = await say(caio, aberto); ok(a === 200 && b === 200, 'quem já estava (com Membro): escreve no #geral e no mural', [a, b]); }
   ok(await say(caio, annCat) === 403, 'anúncios da categoria continuam só para a moderação (o Membro não libera)');
   ok(await st(bia.tok, 'POST', `/guilds/${g.id}/invites`, { new: true }) === 200, 'Membro ainda convida');
   const dan = await reg('dan'); await join(dan);
   const msg = (await api(dono.tok, 'GET', `/channels/${geral}/messages`))[0];
-  ok(await say(dan, geral) === 403 && await say(dan, aberto) === 403, 'quem entrou depois, sem cargo: não escreve (nem no mural)');
-  ok(await st(dan.tok, 'PUT', `/channels/${geral}/messages/${msg.id}/reactions/${encodeURIComponent('🔥')}`) === 403, 'sem cargo: não reage');
+  const no = (s) => s === 403 || s === 404; // sem cargo o canal nem aparece (404) ou não deixa (403)
+  ok(no(await say(dan, geral)) && no(await say(dan, aberto)), 'quem entrou depois, sem cargo: não escreve (nem no mural)');
+  ok(no(await st(dan.tok, 'PUT', `/channels/${geral}/messages/${msg.id}/reactions/${encodeURIComponent('🔥')}`)), 'sem cargo: não reage');
   ok(await st(dan.tok, 'POST', `/guilds/${g.id}/invites`, { new: true }) === 403, 'sem cargo: não convida');
-  ok((await api(dan.tok, 'GET', `/channels/${geral}/messages`)).length > 0, 'sem cargo: continua lendo');
+  // sem cargo não lê nada (pedido do CMO): mensagens, fórum, clipes, eventos e arquivos do servidor
+  { const r = [await st(dan.tok, 'GET', `/channels/${geral}/messages`), await st(dan.tok, 'GET', `/forums/${forum}/posts`), await st(dan.tok, 'GET', `/guilds/${g.id}/clips`), await st(dan.tok, 'GET', `/guilds/${g.id}/events`), await st(dan.tok, 'GET', `/media?guild=${g.id}`)];
+    ok(r.every(s => s === 403 || s === 404), 'sem cargo: não lê o #geral, o fórum, os clipes, os eventos nem os arquivos', r); }
+  ok(await st(bia.tok, 'GET', `/channels/${geral}/messages`) === 200 && await st(bia.tok, 'GET', `/forums/${forum}/posts`) === 200, 'com Membro: lê o #geral e o fórum');
   await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${dan.id}`, { roles: [pv.role_id] });
-  ok(await say(dan, geral) === 200, 'ganhou Membro: escreve');
-  ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 1 }) === 200, 'moderação reduz o Membro a só escrever');
+  ok(await say(dan, geral) === 200 && await st(dan.tok, 'GET', `/channels/${geral}/messages`) === 200, 'ganhou Membro: lê e escreve');
+  ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 65 }) === 200, 'moderação reduz o Membro a ver e escrever');
   const pv2 = await api(dono.tok, 'POST', `/guilds/${g.id}/private`);
-  ok(dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 1, 'rodar de novo (já privado) não devolve tudo ao Membro', dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0]);
-  await raw(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 63 });
-  ok(await st(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 'tudo' }) === 400 && await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 'x' }) === 400 && dbq('SELECT everyone_perms e FROM guilds WHERE id=?', g.id)[0].e === 0 && dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 63, 'permissões em texto são recusadas (não viram 0)');
+  ok(dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 65, 'rodar de novo (já privado) não devolve tudo ao Membro', dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0]);
+  await raw(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 127 });
+  ok(await st(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 'tudo' }) === 400 && await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 'x' }) === 400 && dbq('SELECT everyone_perms e FROM guilds WHERE id=?', g.id)[0].e === 0 && dbq('SELECT ch_allow FROM roles WHERE id=?', pv.role_id)[0].ch_allow === 127, 'permissões em texto são recusadas (não viram 0)');
   ok(pv2.role_id === pv.role_id && dbq("SELECT COUNT(*) n FROM roles WHERE guild_id=? AND name='Membro'", g.id)[0].n === 1, 'rodar de novo usa o mesmo Membro (não duplica)', pv2);
   // desfazer e "Limpar permissões do cargo" (@everyone)
   const eva = await reg('eva'); await join(eva);
-  ok(await st(mod.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 63 }) === 200 && await say(eva, geral) === 200, 'desfazer: @everyone com tudo de novo, quem não tem cargo escreve');
-  ok(await st(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 0, invite: false }) === 200 && await say(eva, geral) === 403, 'Limpar permissões do @everyone: sem cargo não escreve');
+  ok(await say(eva, geral) !== 200, 'entrou com o servidor privado: não escreve');
+  ok(await st(mod.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 63, view: true }) === 200 && await say(eva, geral) === 200, 'desfazer: @everyone com tudo e vendo de novo, quem não tem cargo escreve');
+  ok(await st(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 0, invite: false }) === 200 && await say(eva, geral) === 403 && await st(eva.tok, 'GET', `/channels/${geral}/messages`) === 200, 'Limpar permissões do @everyone: sem cargo não escreve, mas lê (ver os canais fica)');
   // "Limpar permissões do cargo" num cargo comum: zera ch_allow e as permissões
   ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { perms: 0, ch_allow: 0 }) === 200 && await say(bia, geral) === 403, 'Membro limpo: bia deixa de escrever');
-  { const a = await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 63, perms: 32 }), b = await say(bia, geral); ok(a === 200 && b === 200, 'Membro com tudo de novo: bia escreve', [a, b]); }
+  { const a = await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 127, perms: 32 }), b = await say(bia, geral); ok(a === 200 && b === 200, 'Membro com tudo de novo: bia escreve', [a, b]); }
   ok(await st(mod.tok, 'PATCH', `/roles/${roleMod.id}`, { ch_allow: 63 }) === 403, 'cargo do próprio nível não muda (hierarquia)');
 
   // ---------- tela ----------
@@ -218,10 +223,30 @@ try {
     ok(await p.evaluate(() => !!document.querySelector('[data-k="ev-clear"]') && /Enviar mensagens/.test(document.querySelector('[data-k="ev-clear"]').closest('.card2')?.textContent || '')), `${w} px: @everyone com as permissões dos canais e "Limpar permissões do cargo"`);
     await p.evaluate(() => document.querySelector('[data-k="make-private"]').click()); await sleep(400);
     const conf = await p.evaluate(() => document.querySelector('.modal')?.textContent || '');
-    ok(/@everyone perde tudo/.test(conf) && /Membro/.test(conf) && /Quem entrar depois/.test(conf) && /desfazer/i.test(conf), `${w} px: assistente explica o que muda antes de aplicar`, conf.slice(0, 200));
+    ok(/@everyone perde tudo, até ver os canais/.test(conf) && /Membro/.test(conf) && /quem entrar depois não vê nenhum canal/i.test(conf) && /não é dado sozinho a quem entra/.test(conf) && /desfazer/i.test(conf), `${w} px: assistente avisa que quem entrar não vê nada e que o Membro não é automático`, conf.slice(0, 300));
+    ok(await p.evaluate(() => { const e = document.querySelector('.modal [data-k="priv-warn"]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth + 1; }), `${w} px: aviso visível na confirmação`);
     ok(!(await overflowX(p)), `${w} px: confirmação sem rolagem para o lado`);
     await p.screenshot({ path: `.testshots/bloco1-privado-${w}.png` });
     await modalBtn(p, /^Cancelar$/); await sleep(200);
+    await p.close();
+  }
+  // quem entra no servidor privado sem cargo: não vê canal nenhum, só o aviso; ganhou o Membro, os canais aparecem na hora
+  console.log('Tela: sem cargo no servidor privado');
+  await raw(dono.tok, 'PATCH', `/guilds/${g.id}/everyone`, { perms: 0, view: false });
+  const fe = await reg('fe'); await join(fe);
+  for (const [w, hgt] of [[1280, 800], [360, 780]]) {
+    const p = await page(fe, w, hgt);
+    await p.evaluate((id) => window.__lc.go(id), g.id); await sleep(800); // no celular a tela do servidor fica por cima; a lista (gaveta) já está desenhada
+    const st0 = await p.evaluate(() => ({ view: window.__lc.S.view, side: document.querySelector('#side-list')?.textContent.slice(0, 120), chs: [...document.querySelectorAll('#side-list .ch, #side-list .cat')].filter(x => /geral|mural|ideias|Sala|Avisos/.test(x.textContent)).length, note: !!document.querySelector('#side-list .side-noview'), main: document.querySelector('#main .no-view')?.textContent || '', tools: !!document.querySelector('#side-list .side-tools') }));
+    ok(st0.chs === 0 && st0.note && !st0.tools && /ainda não vê os canais/.test(st0.main), `${w} px: sem cargo não vê canal nenhum, só o aviso`, st0);
+    ok(!(await overflowX(p)), `${w} px: aviso sem rolagem para o lado`);
+    await p.screenshot({ path: `.testshots/bloco1-semcargo-${w}.png` });
+    await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${fe.id}`, { roles: [pv.role_id] });
+    const shown = await p.waitForFunction(() => [...document.querySelectorAll('#side-list .ch')].some(x => x.textContent.includes('geral')) && !document.querySelector('#side-list .side-noview'), { timeout: 6000 }).then(() => true, () => false);
+    ok(shown, `${w} px: ganhou o Membro, os canais aparecem sem recarregar`);
+    await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${fe.id}`, { roles: [] });
+    const hid = await p.waitForFunction(() => ![...document.querySelectorAll('#side-list .ch')].some(x => x.textContent.includes('geral')) && !!document.querySelector('#side-list .side-noview'), { timeout: 6000 }).then(() => true, () => false);
+    ok(hid, `${w} px: perdeu o cargo, os canais somem`);
     await p.close();
   }
 } finally {

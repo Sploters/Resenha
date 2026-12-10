@@ -13,6 +13,7 @@ export const LAYOUTS = ['list', 'gallery'];
 
 export function mountForum(app, d) {
   const { auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend } = d;
+  const canView = d.canView || (() => true); // servidor privado: quem não vê os canais também não vê o fórum
   const slow = d.slow || { wait: () => 0, mark() { }, refuse: (res) => bad(res, 'Modo lento', 429) };
 
   db.exec(`
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
 
   const cfgOf = (f) => { try { return { tags: [], guidelines: '', ...JSON.parse(f?.forum || '{}') }; } catch { return { tags: [], guidelines: '' }; } };
   const isMod = (gid, uid) => can(gid, uid, P.MANAGE_MESSAGES);
-  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
+  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) && canView(gid, uid);
   const forumFor = (req, res) => {
     const f = get('SELECT * FROM channels WHERE id=? AND type=15', req.params.fid);
     if (!f || !member(f.guild_id, req.uid)) { bad(res, 'Fórum não encontrado', 404); return null; }
