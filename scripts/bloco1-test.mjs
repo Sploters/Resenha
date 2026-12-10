@@ -86,6 +86,12 @@ try {
   { const r = [await st(dan.tok, 'GET', `/channels/${geral}/messages`), await st(dan.tok, 'GET', `/forums/${forum}/posts`), await st(dan.tok, 'GET', `/guilds/${g.id}/clips`), await st(dan.tok, 'GET', `/guilds/${g.id}/events`), await st(dan.tok, 'GET', `/media?guild=${g.id}`)];
     ok(r.every(s => s === 403 || s === 404), 'sem cargo: não lê o #geral, o fórum, os clipes, os eventos nem os arquivos', r); }
   ok(await st(bia.tok, 'GET', `/channels/${geral}/messages`) === 200 && await st(bia.tok, 'GET', `/forums/${forum}/posts`) === 200, 'com Membro: lê o #geral e o fórum');
+  // busca, caixa de entrada e Bora? também não mostram nada (QA, #135)
+  await say(dono, geral, `palavrachave <@${dan.id}>`);
+  { const s1 = await api(dan.tok, 'GET', `/search?q=palavrachave&guild=${g.id}`), s2 = await api(dan.tok, 'GET', '/search?q=palavrachave&all=1'), s3 = await api(dan.tok, 'GET', '/search/groups?q=palavrachave'), s4 = await api(dan.tok, 'GET', `/search/groups?q=palavrachave&scope=${g.id}`), ib = await api(dan.tok, 'GET', '/inbox');
+    ok(s1.length === 0 && s2.length === 0 && s3.length === 0 && s4.length === 0, 'sem cargo: a busca (no servidor e em tudo) não acha nada', [s1.length, s2.length, s3.length, s4.length]);
+    ok(!ib.some(m => /palavrachave/.test(m.content || '')), 'sem cargo: a menção não vai para a caixa de entrada', ib.length); }
+  ok((await api(bia.tok, 'GET', `/search?q=palavrachave&guild=${g.id}`)).length === 1, 'com Membro: a busca acha');
   await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${dan.id}`, { roles: [pv.role_id] });
   ok(await say(dan, geral) === 200 && await st(dan.tok, 'GET', `/channels/${geral}/messages`) === 200, 'ganhou Membro: lê e escreve');
   ok(await st(dono.tok, 'PATCH', `/roles/${pv.role_id}`, { ch_allow: 65 }) === 200, 'moderação reduz o Membro a ver e escrever');
@@ -241,6 +247,12 @@ try {
     ok(st0.chs === 0 && st0.note && !st0.tools && /ainda não vê os canais/.test(st0.main), `${w} px: sem cargo não vê canal nenhum, só o aviso`, st0);
     ok(!(await overflowX(p)), `${w} px: aviso sem rolagem para o lado`);
     await p.screenshot({ path: `.testshots/bloco1-semcargo-${w}.png` });
+    if (w > 700) { // a Boas-vindas abre sem avisos de erro (jogos, eventos e clipes ficam de fora)
+      await p.evaluate((id) => window.__lc.go(id, 'welcome'), g.id); await sleep(1500);
+      const wv = await p.evaluate(() => ({ hub: !!document.querySelector('#onbview .onb-hero'), toast: document.getElementById('toast')?.textContent || '' }));
+      ok(wv.hub && !/permiss/i.test(wv.toast), `${w} px: Boas-vindas abre sem aviso de erro`, wv);
+      await p.evaluate((id) => window.__lc.go(id), g.id); await sleep(600);
+    }
     await raw(dono.tok, 'PATCH', `/guilds/${g.id}/members/${fe.id}`, { roles: [pv.role_id] });
     const shown = await p.waitForFunction(() => [...document.querySelectorAll('#side-list .ch')].some(x => x.textContent.includes('geral')) && !document.querySelector('#side-list .side-noview'), { timeout: 6000 }).then(() => true, () => false);
     ok(shown, `${w} px: ganhou o Membro, os canais aparecem sem recarregar`);

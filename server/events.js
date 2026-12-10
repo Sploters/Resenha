@@ -30,7 +30,7 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
+export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, canView = () => true, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -45,7 +45,8 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
   try { db.exec('ALTER TABLE event_rsvps ADD COLUMN role TEXT'); } catch { } // função escolhida no "Vou" (ou na espera)
   const art = uploadDir ? createArt({ uploadDir, allowPrivate: artPrivate, log }) : null;
 
-  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
+  // servidor privado sem cargo (#135): membro que ainda não vê os canais fica de fora dos eventos (canView, server/index.js)
+  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) && canView(gid, uid);
   const ends = (e) => e.starts_at + e.duration_min * 60e3;
   const status = (e) => (e.cancelled_at ? 'cancelled' : now() >= ends(e) ? 'ended' : now() >= e.starts_at ? 'live' : 'scheduled');
   const rolesOf = (e) => { try { const r = JSON.parse(e.roles || '[]'); return Array.isArray(r) ? r : []; } catch { return []; } };
