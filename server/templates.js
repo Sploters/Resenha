@@ -20,7 +20,7 @@ export function mountTemplates(app, d) {
   db.exec(`CREATE TABLE IF NOT EXISTS guild_templates(code TEXT PRIMARY KEY, guild_id TEXT NOT NULL UNIQUE REFERENCES guilds(id) ON DELETE CASCADE,
     creator_id TEXT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, uses INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);`);
-  const CH_ALL = chp.CH_ALL;
+  const CH_ALL = chp.CH_ALL, ROLE_CH = CH_ALL | 64; // 64: "Ver os canais" do cargo (servidor privado, server/index.js canView)
   const forumCfg = (s) => { try { const c = JSON.parse(s || '{}'); return { tags: Array.isArray(c.tags) ? c.tags : [], guidelines: String(c.guidelines || ''), ...(c.requireTag ? { requireTag: true } : {}), ...(+c.archiveAfter ? { archiveAfter: +c.archiveAfter } : {}), ...(c.layout ? { layout: c.layout } : {}) }; } catch { return { tags: [], guidelines: '' }; } };
 
   // a estrutura de agora, com chaves próprias (r0, c0…) no lugar dos ids do servidor
@@ -30,8 +30,8 @@ export function mountTemplates(app, d) {
     const chans = all('SELECT * FROM channels WHERE guild_id=? AND type<>11 ORDER BY position, created_at, id', gid);
     const rk = new Map(roles.map((r, i) => [r.id, 'r' + i])), ck = new Map(chans.map((c, i) => [c.id, 'c' + i]));
     return {
-      name: g.name, description: g.description || '', everyone_perms: (g.everyone_perms ?? CH_ALL) & CH_ALL, invite_all: g.invite_all !== 0,
-      roles: roles.map(r => ({ key: rk.get(r.id), name: r.name, color: r.color, perms: r.perms | 0, ch_allow: (r.ch_allow | 0) & CH_ALL })),
+      name: g.name, description: g.description || '', everyone_perms: (g.everyone_perms ?? CH_ALL) & CH_ALL, everyone_view: g.everyone_view !== 0, invite_all: g.invite_all !== 0,
+      roles: roles.map(r => ({ key: rk.get(r.id), name: r.name, color: r.color, perms: r.perms | 0, ch_allow: (r.ch_allow | 0) & ROLE_CH })),
       channels: chans.map(c => ({
         key: ck.get(c.id), type: c.type, name: c.name, topic: c.topic || '', parent: c.parent_id ? ck.get(c.parent_id) || null : null, perm_sync: c.perm_sync !== 0,
         ...(c.slowmode ? { slowmode: c.slowmode } : {}), ...(c.type === 2 && c.user_limit ? { user_limit: c.user_limit } : {}),
@@ -100,22 +100,22 @@ export function mountTemplates(app, d) {
   app.get('/api/templates/:code', auth, wrap((req, res) => {
     const t = byCode(req, res); if (!t) return;
     const s = dataOf(t) || { roles: [], channels: [] };
-    res.json({ ...view(t, false), private: s.everyone_perms === 0,
+    res.json({ ...view(t, false), private: s.everyone_perms === 0 || s.everyone_view === false,
       roles: s.roles.map(r => ({ name: r.name, color: r.color })),
       channels: s.channels.map(c => ({ key: c.key, type: c.type, name: c.name, parent: c.parent })) });
   }));
   app.post('/api/templates/:code/use', auth, wrap((req, res) => {
     const t = byCode(req, res); if (!t) return;
     const s = dataOf(t); if (!s) return bad(res, 'Modelo com defeito', 500);
-    const name = clean(req.body?.name, 100) || s.name || t.name;
+    const name = clean(req.body?.name, 100) || t.name || s.name; // sem nome: o do modelo (nota do QA, #150)
     { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
     const gid = newId(), now = Date.now(), uid = req.uid;
     tx(() => {
-      run('INSERT INTO guilds(id,name,owner_id,created_at,description,everyone_perms,invite_all) VALUES(?,?,?,?,?,?,?)', gid, name, uid, now, clean(s.description, 1024),
-        (+s.everyone_perms | 0) & CH_ALL, s.invite_all === false ? 0 : 1);
+      run('INSERT INTO guilds(id,name,owner_id,created_at,description,everyone_perms,invite_all,everyone_view) VALUES(?,?,?,?,?,?,?,?)', gid, name, uid, now, clean(s.description, 1024),
+        (+s.everyone_perms | 0) & CH_ALL, s.invite_all === false ? 0 : 1, s.everyone_view === false ? 0 : 1);
       run('INSERT INTO members(guild_id,user_id,joined_at) VALUES(?,?,?)', gid, uid, now);
       const roleId = new Map(), chanId = new Map(), roles = (Array.isArray(s.roles) ? s.roles : []).slice(0, 250);
-      roles.forEach((r, i) => { const id = newId(); roleId.set(r.key, id); run('INSERT INTO roles(id,guild_id,name,color,perms,position,ch_allow) VALUES(?,?,?,?,?,?,?)', id, gid, clean(r.name, 50) || 'cargo', clean(r.color, 9) || '#99aab5', (+r.perms | 0) & 0xffffff, roles.length - i, (+r.ch_allow | 0) & CH_ALL); });
+      roles.forEach((r, i) => { const id = newId(); roleId.set(r.key, id); run('INSERT INTO roles(id,guild_id,name,color,perms,position,ch_allow) VALUES(?,?,?,?,?,?,?)', id, gid, clean(r.name, 50) || 'cargo', clean(r.color, 9) || '#99aab5', (+r.perms | 0) & 0xffffff, roles.length - i, (+r.ch_allow | 0) & ROLE_CH); });
       const chans = (Array.isArray(s.channels) ? s.channels : []).filter(c => CH_TYPES.includes(+c.type)).slice(0, 500);
       chans.forEach(c => chanId.set(c.key, newId()));
       // categorias primeiro (o canal aponta para elas), na ordem do modelo

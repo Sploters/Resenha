@@ -66,7 +66,8 @@ try {
   const used = await api(eva.tok, 'POST', `/templates/${t.code}/use`, { name: 'Meu time' });
   ok(!!used.id, 'eva cria um servidor a partir do modelo', used);
   const ng = q('SELECT * FROM guilds WHERE id=?', used.id)[0];
-  ok(ng.name === 'Meu time' && ng.owner_id === eva.id && ng.everyone_perms === 0 && ng.invite_all === 0 && ng.access_mode === 'invite', 'servidor novo: nome, eva dona, @everyone como na origem, acesso padrão', ng);
+  ok(ng.name === 'Meu time' && ng.owner_id === eva.id && ng.everyone_perms === 0 && ng.everyone_view === 0 && ng.invite_all === 0 && ng.access_mode === 'invite', 'servidor novo: nome, eva dona, @everyone como na origem (nem vê os canais), acesso padrão', ng);
+  { const u2 = await api(eva.tok, 'POST', `/templates/${t.code}/use`, {}); ok(q('SELECT name FROM guilds WHERE id=?', u2.id)[0]?.name === 'Time de CS (modelo)', 'sem nome: o servidor novo leva o nome do modelo', u2); }
   ok(q('SELECT user_id FROM members WHERE guild_id=?', used.id).map(r => r.user_id).join() === eva.id, 'membros: só a eva');
   ok(q('SELECT COUNT(*) n FROM messages m JOIN channels c ON c.id=m.channel_id WHERE c.guild_id=?', used.id)[0].n === 0, 'nenhuma mensagem');
   ok(q('SELECT COUNT(*) n FROM forum_posts WHERE guild_id=?', used.id)[0].n === 0 && q('SELECT COUNT(*) n FROM invites WHERE guild_id=?', used.id)[0].n === 0 && q('SELECT COUNT(*) n FROM member_roles WHERE guild_id=?', used.id)[0].n === 0, 'nenhum post, convite nem cargo dado a alguém');
@@ -82,7 +83,7 @@ try {
   const fcfg = JSON.parse(by('estrategias').forum || '{}');
   ok(fcfg.requireTag === true && fcfg.archiveAfter === 864e5 && fcfg.layout === 'gallery' && fcfg.tags.length === 4, 'fórum com tags e ajustes', fcfg);
   ok(nch.some(c => c.name === 'avisos' && c.type === 5), 'canal de anúncios');
-  ok((await api(dono.tok, 'GET', `/guilds/${g.id}/template`)).uses === 1, 'o modelo conta 1 uso');
+  ok((await api(dono.tok, 'GET', `/guilds/${g.id}/template`)).uses === 2, 'o modelo conta os 2 usos');
   ok(q('SELECT COUNT(*) n FROM messages m JOIN channels c ON c.id=m.channel_id WHERE c.guild_id=?', g.id)[0].n >= 2, 'a origem continua com as mensagens dela');
 
   console.log('Apagar');
