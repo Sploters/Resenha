@@ -154,7 +154,7 @@ function bootReady() {
 }
 // tela de entrar que já vem no #auth do index.html (só sem conta logada): os estilos dela (html.preauth) saem quando a de
 // verdade monta no lugar (auth.js) ou quando o app abre (chegou logado pelo endereço antigo, public/official.js)
-const dropPreAuth = () => document.documentElement.classList.remove('preauth', 'preauth-reg', 'preauth-inv', 'preauth-conv');
+const dropPreAuth = () => document.documentElement.classList.remove('preauth', 'preauth-reg', 'preauth-inv', 'preauth-conv', 'preauth-ld');
 function releaseBoot() {
   dropPreAuth();
   const boot = document.getElementById('boot');
@@ -186,7 +186,7 @@ export function showAuth(mode = 'login') {
   clearSnap();
   // o campo em que a pessoa apertou Enter/Ir sai da tela focado: sem o blur, o WebKit não dispara o focusout e o celular
   // ficava sem as abas de baixo, achando que o teclado continuava aberto (mobile.js)
-  renderAuth(a, mode, { invited: !!pendingInvite, inviteCode: pendingInvite && !pendingInvite.startsWith('s:') ? pendingInvite : null, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } })
+  renderAuth(a, mode, { landing: !pendingInvite && !qrCode && !signupCode, invited: !!pendingInvite, inviteCode: pendingInvite && !pendingInvite.startsWith('s:') ? pendingInvite : null, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } })
     .finally(dropPreAuth); // o auth.js vem sob demanda: os estilos da casca só saem com a tela de verdade já montada
 }
 export function logout() {

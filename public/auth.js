@@ -119,6 +119,21 @@ function inviteCard(code) {
   return box;
 }
 
+// Apresentação para quem chega em resenha.io sem conta e sem convite: o que é o Resenha e o que tem de diferente. No
+// computador fica ao lado do cartão de entrar; no celular, embaixo dele (o entrar continua a 1 toque, como antes)
+function landingPanel(register, login) {
+  const item = (ic, t, d) => h('li', h('span.ld-ic', icon(ic, 20)), h('div', h('b', t), h('span', d)));
+  return h('section.landing', { 'aria-label': 'Sobre o Resenha' },
+    h('h2', 'A resenha da sua turma, num lugar só'),
+    h('p.ld-sub', 'Chat, voz, vídeo e transmissão de tela com os seus amigos, no seu servidor.'),
+    h('ul.ld-list',
+      item('headset', 'Salas de voz sempre abertas', 'Entra e sai quando quiser, sem ligar para ninguém.'),
+      item('screen', 'Transmissão de tela em até 60 fps', 'Mostre o jogo com o som dele, em até 1080p ou mais.'),
+      item('play', 'Assistir junto', 'Vídeos sincronizados para todo mundo, com a voz rolando.'),
+      item('gamepad', 'Bora jogar?', 'Chame a turma e veja na hora quem topa.')),
+    login && h('button.btn.ld-cta', { type: 'button', onclick: register }, 'Criar uma conta'));
+}
+
 export function renderAuth(root, mode, o) {
   const pre = takePre(root);
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
@@ -200,13 +215,20 @@ export function renderAuth(root, mode, o) {
     for (const c of [...form.children]) if (c !== pre.title) c.remove();
     pre.title.after(...kids.filter(Boolean));
     card.className = 'auth-card'; card.style.animation = 'none'; // já estava à vista: sem a animação de entrada
-    for (const c of [...root.children]) if (c !== card) c.remove();
+    for (const c of [...root.children]) if (c !== card && !(o.landing && c.matches('.landing'))) c.remove(); // a apresentação da casca fica (não pula)
     card.before(brand);
   } else {
     form = h('form.auth-form', { onsubmit: submit, novalidate: true }, h('h1', title), ...kids);
     card = h('div.auth-card', form);
     root.replaceChildren(brand, card);
   }
+  // apresentação do Resenha ao lado do cartão (sem convite, QR nem código de cadastro): o formulário não muda
+  const ldOn = !!o.landing && !o.qrPending, ldOld = root.querySelector(':scope > .landing');
+  root.classList.toggle('has-landing', ldOn);
+  if (ldOn && ldOld && pre) { // a da casca (index.html): ganha os ícones e o botão, sem trocar o elemento
+    for (const s of ldOld.querySelectorAll('.ld-ic[data-ic]:empty')) s.append(icon(s.dataset.ic, 20));
+    const cta = ldOld.querySelector('.ld-cta'); if (cta) { cta.hidden = !login; cta.onclick = () => renderAuth(root, 'register', o); }
+  } else { ldOld?.remove(); if (ldOn) root.append(landingPanel(() => renderAuth(root, 'register', o), login)); }
   const showQr = () => card.replaceChildren(h('div.auth-qrview',
     h('button.btn.link.auth-back', { type: 'button', onclick: () => renderAuth(root, 'login', o) }, icon('chevl', 18), 'Voltar'),
     qrPanel(o.onToken)));

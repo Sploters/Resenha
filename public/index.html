@@ -73,13 +73,26 @@ html.preauth #auth h1 { margin: 0 0 8px; font-size: 24px; font-weight: 700; line
   #auth .pa-card { width: 100%; min-height: 100%; border-radius: 0; padding: calc(88px + env(safe-area-inset-top)) 20px 32px; background: #0e1015; box-shadow: none; }
   #auth .pa-form > u, #auth .pa-form > b { height: 48px; }
 }
+/* apresentação (quem chega sem conta e sem convite; a mesma do auth.js landingPanel, medidas do extra2.css) */
+html.preauth #auth .landing { display: none; }
+html.preauth-ld #auth .landing { display: block; color: #e3e5ea; }
+html.preauth-ld #auth .landing h2 { margin: 0 0 10px; font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: #f4f5f8; }
+html.preauth-ld #auth .ld-sub { margin: 0 0 22px; font-size: 16px; line-height: 1.45; color: #9a9ea8; }
+html.preauth-ld #auth .ld-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 14px; }
+html.preauth-ld #auth .ld-list li { display: flex; gap: 12px; align-items: flex-start; }
+html.preauth-ld #auth .ld-list b { display: block; color: #f4f5f8; font-size: 15px; }
+html.preauth-ld #auth .ld-list span:not(.ld-ic) { font-size: 14px; color: #9a9ea8; line-height: 1.4; }
+html.preauth-ld #auth .ld-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; background: rgba(75, 139, 255, .18); }
+html.preauth-ld #auth .ld-cta { min-height: 44px; padding: 0 22px; border: 0; border-radius: 3px; background: #4b8bff; color: #fff; font: 600 14px system-ui, sans-serif; }
+@media (min-width: 1100px) { html.preauth-ld #auth { gap: 64px; } html.preauth-ld #auth .landing { order: -1; width: 440px; flex: none; } }
+@media (max-width: 1099px) { html.preauth-ld #auth { flex-direction: column; justify-content: safe center; } html.preauth-ld #auth .landing { width: 480px; max-width: 100%; margin-top: 28px; padding: 0 20px 24px; } html.preauth-ld #auth .landing h2 { font-size: 26px; } }
 </style>
 </head>
 <body>
 <!-- esqueleto do app enquanto o JavaScript carrega (só para quem já está logado); some quando o app fica pronto. Sem conta
      logada: a tela de entrar que já vem no #auth (abaixo); por um convite (/invite/…, /convite/…), já a de criar conta,
      como decide o app.js -->
-<script>try { var d = document.documentElement; if (localStorage.getItem('lc_token')) d.classList.add('boot'); else { d.classList.add('preauth'); var m = /^\/(invite|convite)\//.exec(location.pathname); if (m) d.classList.add('preauth-reg', m[1] === 'invite' ? 'preauth-inv' : 'preauth-conv'); } } catch (e) { }</script>
+<script>try { var d = document.documentElement; if (localStorage.getItem('lc_token')) d.classList.add('boot'); else { d.classList.add('preauth'); var m = /^\/(invite|convite)\//.exec(location.pathname); if (m) d.classList.add('preauth-reg', m[1] === 'invite' ? 'preauth-inv' : 'preauth-conv'); else if (!/^\/qr\//.test(location.pathname) && !sessionStorage.getItem('lc_signup')) d.classList.add('preauth-ld'); } } catch (e) { }</script>
 <div id="boot" aria-hidden="true">
   <div class="bt-tab"></div>
   <div class="bt-rail"><i></i><i></i><b></b><b></b><i></i></div>
@@ -95,7 +108,7 @@ html.preauth #auth h1 { margin: 0 0 8px; font-size: 24px; font-weight: 700; line
   </div><i class="bt-comp"></i></div>
   <div class="bt-mem"><b></b><u></u><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><u></u><p><i></i><em></em></p></div>
 </div>
-<div id="auth" class="hidden"><div class="pa-brand"><img src="/icons/icon-192.png" alt="" width="38" height="38"><span>Resenha</span></div><div class="pa-card"><form class="pa-form"><h1>Entrar no Resenha</h1><p>Sua turma está te esperando.</p><i></i><u></u><i></i><u></u><b></b></form></div></div>
+<div id="auth" class="hidden"><div class="pa-brand"><img src="/icons/icon-192.png" alt="" width="38" height="38"><span>Resenha</span></div><div class="pa-card"><form class="pa-form"><h1>Entrar no Resenha</h1><p>Sua turma está te esperando.</p><i></i><u></u><i></i><u></u><b></b></form></div><section class="landing" aria-label="Sobre o Resenha"><h2>A resenha da sua turma, num lugar só</h2><p class="ld-sub">Chat, voz, vídeo e transmissão de tela com os seus amigos, no seu servidor.</p><ul class="ld-list"><li><span class="ld-ic" data-ic="headset"></span><div><b>Salas de voz sempre abertas</b><span>Entra e sai quando quiser, sem ligar para ninguém.</span></div></li><li><span class="ld-ic" data-ic="screen"></span><div><b>Transmissão de tela em até 60 fps</b><span>Mostre o jogo com o som dele, em até 1080p ou mais.</span></div></li><li><span class="ld-ic" data-ic="play"></span><div><b>Assistir junto</b><span>Vídeos sincronizados para todo mundo, com a voz rolando.</span></div></li><li><span class="ld-ic" data-ic="gamepad"></span><div><b>Bora jogar?</b><span>Chame a turma e veja na hora quem topa.</span></div></li></ul><button class="btn ld-cta" type="button">Criar uma conta</button></section></div>
 <script>try { var d = document.documentElement, a = document.getElementById('auth'); if (d.classList.contains('preauth')) { a.classList.remove('hidden'); a.setAttribute('data-pre', '1'); if (d.classList.contains('preauth-reg')) { a.querySelector('h1').textContent = 'Criar uma conta'; a.querySelector('.pa-form > p').textContent = 'Junte-se ao servidor dos seus amigos.'; } } } catch (e) { }</script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/extra.css">

@@ -65,7 +65,7 @@ try {
     const m = await e.p.evaluate(() => ({ lcp: window.__lcp, cls: +window.__cls.toFixed(3), montou: Math.round(performance.now()) }));
     const last = m.lcp.at(-1);
     console.log(`   (${nome}: maior conteúdo ${JSON.stringify(m.lcp)}, tela de verdade montada antes de ${m.montou} ms, CLS ${m.cls})`);
-    ok(last && last.el === 'H1' && last.t < 2000, `${nome}, 4G: o título é o maior conteúdo e aparece em menos de 2 s`, m.lcp);
+    ok(last && ['H1', 'H2'].includes(last.el) && last.t < 2000, `${nome}, 4G: o maior conteúdo (o título ou, no computador, o da apresentação, os dois da casca) aparece em menos de 2 s`, m.lcp);
     ok(m.cls < 0.02, `${nome}, 4G: a tela não pula ao montar (CLS < 0,02)`, m.cls);
     await e.ctx.close();
   }
