@@ -8,6 +8,7 @@ import { VIDEO_KINDS } from '../thumbs.js';
 import { messageContent, isE2ee } from '../e2ee.js';
 import { uxFirst } from '../ux.js';
 import { linksOf } from '../media.js';
+import { tx } from '../db.js';
 
 export function mountMessages(app, d) {
   const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog, canView, viewAll, blindGuilds } = d;
@@ -146,12 +147,10 @@ export function mountMessages(app, d) {
     return { everyone: false, ids: sees ? [...ids].filter(sees) : [...ids] };
   }
   function saveMentions(m, ch, mn) { // grava quem deve ver esta mensagem na caixa de entrada (uma transação: 5.000 linhas levam ms, não segundos)
-    db.exec('BEGIN');
-    try {
+    tx(() => {
       run("DELETE FROM mentions WHERE message_id=? AND kind<>'reply'", m.id);
       for (const id of mn.ids) if (id !== m.author_id) run('INSERT OR IGNORE INTO mentions VALUES(?,?,?)', m.id, id, mn.everyone ? 'everyone' : 'mention');
-      db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    });
   }
   // envio idempotente: o app manda um nonce único por mensagem e o repete em cada nova tentativa (rede caiu, túnel
   // respondeu 502…). O par (autor, nonce) fica guardado por NONCE_MS; se vier de novo, devolve a mesma mensagem sem
@@ -231,22 +230,25 @@ export function mountMessages(app, d) {
     // resposta: só a uma mensagem que existe neste canal (antes qualquer texto era guardado, até 1 MB)
     const replyTo = req.body.reply_to && /^\d{1,24}$/.test(String(req.body.reply_to)) && get('SELECT 1 x FROM messages WHERE id=? AND channel_id=?', String(req.body.reply_to), ch.id) ? String(req.body.reply_to) : null;
     const id = newId();
-    run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
-      id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
+    // uma transação só para as gravações do envio (mensagem, nonce, lido, menções e a marca de resposta): ou entra tudo
+    // ou nada (antes, um erro no meio deixava a mensagem sem as menções ou sem o "lido")
+    const { row, mn, rep } = tx(() => {
+      run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
+        id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
+      if (nonce) run('INSERT OR REPLACE INTO message_nonces VALUES(?,?,?,?,?)', req.uid, nonce, id, ch.id, Date.now());
+      if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
+      const row = get('SELECT * FROM messages WHERE id=?', id);
+      const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
+      // resposta marca quem escreveu a original (como o "@ LIGADO" do Discord), a não ser que quem responde desligue (reply_ping: false)
+      if (row.reply_to && req.body.reply_ping !== false && !mn.everyone) { const ra = get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id)?.author_id; if (ra && ra !== req.uid && !mn.ids.includes(ra) && canAccessChannel(ra, ch)) mn.ids.push(ra); } // quem saiu do servidor não é marcado
+      saveMentions(row, ch, mn);
+      const rep = row.reply_to && get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id);
+      if (rep && rep.author_id !== req.uid) run('INSERT OR REPLACE INTO mentions VALUES(?,?,?)', id, rep.author_id, 'reply');
+      return { row, mn, rep };
+    });
     slow.mark(ch, req.uid); // no mesmo trecho síncrono da conferência: dois envios ao mesmo tempo não passam juntos
-    if (nonce) {
-      run('INSERT OR REPLACE INTO message_nonces VALUES(?,?,?,?,?)', req.uid, nonce, id, ch.id, Date.now());
-      if (Date.now() - noncePruned > 60e3) { noncePruned = Date.now(); run('DELETE FROM message_nonces WHERE at<?', Date.now() - NONCE_MS); }
-    }
-    if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
-    const row = get('SELECT * FROM messages WHERE id=?', id);
-    const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
-    // resposta marca quem escreveu a original (como o "@ LIGADO" do Discord), a não ser que quem responde desligue (reply_ping: false)
-    if (row.reply_to && req.body.reply_ping !== false && !mn.everyone) { const ra = get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id)?.author_id; if (ra && ra !== req.uid && !mn.ids.includes(ra) && canAccessChannel(ra, ch)) mn.ids.push(ra); } // quem saiu do servidor não é marcado
-    saveMentions(row, ch, mn);
+    if (nonce && Date.now() - noncePruned > 60e3) { noncePruned = Date.now(); run('DELETE FROM message_nonces WHERE at<?', Date.now() - NONCE_MS); }
     d.clips.recordClipShares(row, req.uid);
-    const rep = row.reply_to && get('SELECT author_id FROM messages WHERE id=? AND channel_id=?', row.reply_to, ch.id);
-    if (rep && rep.author_id !== req.uid) run('INSERT OR REPLACE INTO mentions VALUES(?,?,?)', id, rep.author_id, 'reply');
     // aviso no celular de quem foi marcado pelo nome ou teve a mensagem respondida (o @everyone não; server/pushalerts.js)
     d.pushAlerts?.onMention(row, ch, [...(mn.everyone ? [] : mn.ids), ...(rep && rep.author_id !== req.uid ? [rep.author_id] : [])], isE2ee(content));
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal

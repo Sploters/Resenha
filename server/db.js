@@ -101,6 +101,14 @@ const stmt = (sql) => {
 export const all = (sql, ...p) => stmt(sql).all(...p);
 export const get = (sql, ...p) => stmt(sql).get(...p);
 export const run = (sql, ...p) => stmt(sql).run(...p);
+// várias gravações juntas (tudo ou nada). SAVEPOINT em vez de BEGIN: funciona também dentro de outra transação
+// (uma rota que chama outra, a mensagem agendada que usa o envio normal)
+let txSeq = 0;
+export function tx(fn) {
+  const sp = 'tx' + (++txSeq);
+  db.exec(`SAVEPOINT ${sp}`);
+  try { const r = fn(); db.exec(`RELEASE ${sp}`); return r; } catch (e) { try { db.exec(`ROLLBACK TO ${sp}`); db.exec(`RELEASE ${sp}`); } catch { /* já desfeita */ } throw e; }
+}
 
 // ---- migrações incrementais (bancos já existentes continuam funcionando) ----
 const addCol = (t, c, d) => { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch { /* já existe */ } };
