@@ -1689,11 +1689,10 @@ h3.sec[hidden], .card2[hidden] { display: none !important; }
 .rs-logo { display: block; flex: none; border-radius: 50%; pointer-events: none; user-select: none; }
 .np-ic.logo { background: none; }
 .nb-ic.logo { background: var(--bg-pri); }
-/* botão Resenha da barra lateral: fundo dos outros itens, hover como eles (cor do tema) e, selecionado, o amarelo da marca
-   com a logo preta (public/rail.js railLogo) */
-#rail .rail-wrap .rail-item.rail-logo { background: var(--bg-pri); color: var(--header, #f2f3f5); box-shadow: none; filter: none; }
-#rail .rail-wrap:hover .rail-item.rail-logo { background: var(--brand); color: #fff; }
-#rail .rail-logo .rs-branca { display: block; width: 100%; height: 100%; background: currentColor; -webkit-mask: url(/icons/rail-branca-96.png) center / 100% 100% no-repeat; mask: url(/icons/rail-branca-96.png) center / 100% 100% no-repeat; }
-#rail .rail-wrap.active .rail-item.rail-logo { background: #FFE400; }
-#rail .rail-logo .rs-preta, #rail .rail-wrap.active .rail-logo .rs-branca { display: none; }
-#rail .rail-wrap.active .rail-logo .rs-preta { display: block; }
+/* botão Resenha da barra lateral (como o Home do Discord): só a boca da logo (util.js 'resenha'), branca sobre o fundo dos
+   outros itens, redondo; no hover vira quadrado de cantos arredondados; selecionado, fundo #FFE400 e a boca preta. O furo da
+   boca é vazado e mostra o fundo. Nos temas claros a boca segue o texto do tema (branca sumiria no fundo claro) */
+#rail .rail-wrap .rail-item.rail-logo { background: var(--bg-pri); color: var(--header, #f2f3f5); border-radius: 50%; box-shadow: none; filter: none; }
+#rail .rail-wrap:hover .rail-item.rail-logo { background: var(--bg-pri); color: var(--header, #f2f3f5); border-radius: var(--srv-r, 14px); }
+#rail .rail-wrap.active .rail-item.rail-logo { background: #FFE400; color: #000; border-radius: var(--srv-r, 14px); }
+html.anim #rail .rail-item.rail-logo { transition: border-radius .15s, background .18s, transform .12s; }

@@ -32,15 +32,7 @@ initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { g
 // até 3 e depois "+N" (abre as conversas). Menção direta ou resposta num canal: o avatar de quem mandou, preso ao ícone do
 // servidor (até 3; clicar abre o canal). Some ao ler. A mensagem comum de canal fica só no marcador do servidor.
 // Conversa, canal ou servidor silenciado e Não perturbe (e o modo foco, para servidores): sem avatar, fica só o número
-const newer = (a, b) => (b.length - a.length) || (b > a ? 1 : b < a ? -1 : 0); // ids numéricos em texto: mais novo primeiro
-// botão Resenha (como o Home do Discord): a logo quadrada branca sobre o fundo dos outros itens; selecionado, o fundo vira o
-// amarelo da marca e a logo fica preta (branca no amarelo não dá para ler). Imagens de scripts/logo.ps1
-// (a branca é uma máscara na cor do texto do tema: branca nos temas escuros, escura nos claros, onde o fundo é claro)
-function railLogo(cor) {
-  if (cor === 'branca') return h('span.rs-rail.rs-branca', { 'aria-hidden': 'true' });
-  const i = h('img.rs-rail.rs-preta', { src: '/icons/rail-preta-96.png', alt: '', loading: 'eager' }); i.setAttribute('draggable', 'false'); return i;
-}
-
+const newer = (a, b) => (b.length - a.length) || (b > a ? 1 : b < a ? -1 : 0); // ids numéricos em texto: mais novo primeiro
 export function unreadDMs() {
   if (!alertAllowed('dm')) return [];
   const pinned = new Set(pinnedDMs()), quiet = (d) => { const p = notifPolicy(d); return p.muted || p.level === 'none'; };
@@ -78,7 +70,7 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, railLogo('branca'), railLogo('preta')), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('resenha', 30)), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',
