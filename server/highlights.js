@@ -18,14 +18,25 @@ export function mountHighlights(app, d) {
   // canais do servidor que a pessoa lê: os de conversa e os posts dos fóruns que ela vê; sala de voz só com "Conectar"
   // (o chat dela). Os posts vêm pelo fórum (mesma regra de acesso), sem conferir um por um
   const readable = (gid, uid) => {
-    const chs = all('SELECT * FROM channels WHERE guild_id=? AND type IN (0,2,5,15,16)', gid).filter(ch => canAccessChannel(uid, ch) && (ch.type !== 2 || chp.chCan(ch, uid, CH.CONNECT)));
+    const chs = all('SELECT * FROM channels WHERE guild_id=? AND type IN (0,2,5,15,16)', gid).filter(ch => sees(uid, ch));
     const forums = chs.filter(c => c.type === 15).map(c => c.id);
     const posts = forums.length ? all('SELECT id FROM channels WHERE type=11 AND parent_id IN (SELECT value FROM json_each(?))', JSON.stringify(forums)) : [];
     return [...chs.filter(c => c.type !== 15), ...posts];
   };
   const clean = (rows) => rows.filter(m => !isE2ee(m.content) && !m.spoiler_by);
   const active = (gid) => all('SELECT * FROM highlights WHERE guild_id=? AND expires_at>? ORDER BY created_at DESC', gid, now());
-  const changed = (gid) => dispatch(guildMemberIds(gid), 'HIGHLIGHTS_UPDATE', { guild_id: gid, ids: active(gid).map(x => x.message_id) });
+  // o aviso leva a cada pessoa só os ids das mensagens de canais que ela vê (sala de voz só com "Conectar"), como o GET (#154)
+  const sees = (uid, ch) => !!ch && canAccessChannel(uid, ch) && (ch.type !== 2 || chp.chCan(ch, uid, CH.CONNECT));
+  const changed = (gid) => {
+    const hl = active(gid), chs = new Map(), groups = new Map();
+    for (const x of hl) if (!chs.has(x.channel_id)) chs.set(x.channel_id, get('SELECT * FROM channels WHERE id=?', x.channel_id));
+    for (const uid of guildMemberIds(gid)) {
+      const ids = hl.filter(x => sees(uid, chs.get(x.channel_id))).map(x => x.message_id), k = ids.join(',');
+      if (!groups.has(k)) groups.set(k, { ids, uids: [] });
+      groups.get(k).uids.push(uid);
+    }
+    for (const { ids, uids } of groups.values()) dispatch(uids, 'HIGHLIGHTS_UPDATE', { guild_id: gid, ids });
+  };
 
   app.get('/api/guilds/:id/highlights', auth, wrap((req, res) => {
     const gid = String(req.params.id), uid = req.uid;
@@ -43,10 +54,11 @@ export function mountHighlights(app, d) {
     const top = clean(all(`SELECT m.*, COUNT(*) n FROM messages m JOIN reactions r ON r.message_id=m.id
       WHERE m.channel_id IN (SELECT value FROM json_each(?)) AND m.created_at>? AND COALESCE(m.type,0)=0 AND m.author_id NOT IN (SELECT value FROM json_each(?))
       GROUP BY m.id ORDER BY n DESC, m.id DESC LIMIT 8`, ids, t - WEEK, ign)).slice(0, 5).map(m => out(m, { score: m.n }));
-    // acontecendo agora: canais com pelo menos 2 mensagens de 2 pessoas nos últimos 30 min (sem nomes)
+    // acontecendo agora: canais com pelo menos 2 mensagens de 2 pessoas nos últimos 30 min (sem nomes), sem contar quem
+    // a pessoa ignorou (#155)
     const live = all(`SELECT channel_id, COUNT(*) n, COUNT(DISTINCT author_id) people, MAX(created_at) last FROM messages
-      WHERE channel_id IN (SELECT value FROM json_each(?)) AND created_at>? AND COALESCE(type,0)=0 GROUP BY channel_id
-      HAVING n>=2 AND people>=2 ORDER BY last DESC LIMIT 4`, ids, t - NOW_WIN).map(r => ({ channel_id: r.channel_id, messages: r.n, people: r.people, last: r.last }));
+      WHERE channel_id IN (SELECT value FROM json_each(?)) AND created_at>? AND COALESCE(type,0)=0 AND author_id NOT IN (SELECT value FROM json_each(?))
+      GROUP BY channel_id HAVING n>=2 AND people>=2 ORDER BY last DESC LIMIT 4`, ids, t - NOW_WIN, ign).map(r => ({ channel_id: r.channel_id, messages: r.n, people: r.people, last: r.last }));
     res.set('Cache-Control', 'no-store').json({ featured, top, live, can_feature: can(gid, uid, P.MANAGE_MESSAGES), max: HL_MAX });
   }));
 
