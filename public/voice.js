@@ -167,7 +167,8 @@ export class Voice {
     this.channelId = null; this.peers = new Map(); this.micGraph = null; this.mic = null; this.cam = null; this.screen = null;
     this.closedStreams = new Set(); this.muted = false; this.deafened = false; this.ptt = false; this.speaking = new Set(); this.sbActive = new Set(); this.roomPass = {}; this.hand = false; this.prio = false; this.whisperTo = null;
     this.ctx = null; this.analysers = new Map(); this.timer = null; this.screenOpts = null; this._natLive = new Set();
-    document.addEventListener('visibilitychange', () => this.syncVoiceFlow());
+    document.addEventListener('visibilitychange', () => { this.syncVoiceFlow(); this.onReturn(); });
+    window.addEventListener('pageshow', () => this.onReturn()); // iPhone: o app volta da memória (bfcache) sem recarregar
     // a internet voltou (Wi-Fi trocou, cabo, 4G): não espera o navegador perceber que a mídia caiu
     // (só os transportes caídos: o de envio de quem está sem microfone fica 'new' e um reinício nele contava tentativa à
     // toa, até refazer a mídia inteira). Refazer a mídia que esperava a vez (até 30 s) também vai na hora.
@@ -184,6 +185,15 @@ export class Voice {
       this.ctx.addEventListener?.('statechange', () => { const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed' && (this.channelId || this._joinTo)) c.resume().catch(() => { }); });
     }
     this.ctx.resume?.(); return this.ctx;
+  }
+  // de volta ao app no meio da chamada (iPhone com o site na Tela de Início, celular): fora da tela o sistema pode parar o
+  // áudio (contexto "interrompido", <audio> das vozes pausado, captura do microfone encerrada). Religa o que parou; a
+  // conexão e a mídia têm a recuperação delas (gateway.js e watchMedia). Limite do iPhone: docs/IPHONE.md
+  onReturn() {
+    if (!this.channelId || document.hidden) return;
+    const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => { });
+    for (const p of this.peers.values()) for (const k of ['audioEl', 'screenAudioEl']) if (p[k]?.paused) p[k].play?.().catch(() => { });
+    if (this.micGraph?.rawTrack?.readyState === 'ended' && !this._rb) this.micRecover('volta'); // _rb: já montando de novo
   }
   // mouse em cima de uma sala de voz: deixa filtro de ruído e modelos prontos antes do clique (o contexto fica dormindo)
   prewarm() {
