@@ -32,7 +32,11 @@ function frameTimes(b) {
 }
 const stats = (t) => {
   const d = t.slice(1).map((x, i) => x - t[i]), dur = (t.at(-1) - t[0]) / 1000;
-  const med = [...d].sort((a, c) => a - c)[d.length >> 1] || 0, gaps = d.filter(x => x > med * 1.8).length;
+  // buraco: intervalo maior que 1,8× o intervalo médio (duração / quadros). Antes era 1,8× a mediana: com fonte que não
+  // divide certo pelo limite (144 → 60), os intervalos alternam 2 e 3 quadros da fonte (14 e 21 ms), a mediana fica no
+  // curto (14 ms) e o longo normal, com 4–5 ms de atraso da máquina do CI, passava de 25 ms e contava como buraco. Quadro
+  // perdido de verdade (35 ms ou mais, contra 30 ms de corte) continua contando
+  const med = [...d].sort((a, c) => a - c)[d.length >> 1] || 0, avg = d.length ? (t.at(-1) - t[0]) / d.length : 0, gaps = d.filter(x => x > Math.max(med, avg) * 1.8).length;
   return { frames: t.length, secs: +dur.toFixed(2), fps: +((t.length - 1) / dur).toFixed(1), medMs: med, gaps };
 };
 
