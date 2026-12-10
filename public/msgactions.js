@@ -56,6 +56,19 @@ function forwardModal(m) {
       if (ok) toast(ok === 1 ? 'Mensagem encaminhada' : `Encaminhada para ${ok} lugares`);
     } }]);
 }
+// destaque na Boas-vindas (moderação, server/highlights.js): 24 h, 3 dias ou 7 dias; S.hl guarda os destacados por servidor
+const HL = [[24, '24 horas'], [72, '3 dias'], [168, '7 dias']];
+function highlightItem(m, gid) {
+  // quem está em destaque chega pela Boas-vindas ou pelo aviso do servidor; sem isso ainda, busca agora. O submenu é montado
+  // ao abrir (getter), então a resposta já vale nele
+  if (!S.hl?.has(gid)) api('GET', `/guilds/${gid}/highlights`).then(r => (S.hl ||= new Map()).set(gid, new Set((r.featured || []).map(x => x.id))), () => { });
+  const put = (hours, label) => tryApi('PUT', `/channels/${m.channel_id}/messages/${m.id}/highlight`, { hours }).then(r => { if (r) toast(`Mensagem em destaque na Boas-vindas por ${label}`); });
+  return { label: 'Destaque na Boas-vindas', get sub() {
+    const on = !!S.hl?.get(gid)?.has(m.id);
+    return [...HL.map(([hours, label]) => ({ label: (on ? 'Mudar para ' : 'Por ') + label, fn: () => put(hours, label) })),
+      on && '-', on && { label: 'Tirar o destaque', danger: true, fn: () => tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}/highlight`).then(r => { if (r) toast('Destaque tirado'); }) }].filter(Boolean);
+  } };
+}
 export function msgMenu(e, m) {
   const ch = channelById(m.channel_id), gid = ch.guild_id, mine = m.author_id === S.me.id, mod = gid && can(gid, PERM.MANAGE_MESSAGES) || (!gid && false);
   // em grupos, com divisória entre eles (radar V22: eram 18 itens soltos): reagir | responder | copiar | guardar para
@@ -78,6 +91,7 @@ export function msgMenu(e, m) {
       isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) }],
     [m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
       (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
+      mod && m.type !== 1 && highlightItem(m, gid),
       ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
       m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => importerMod.call('undoImportModal', ch) }],
     // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)

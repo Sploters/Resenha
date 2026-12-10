@@ -3560,3 +3560,12 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .tpl-roles { display: flex; flex-direction: column; gap: 6px; }
 .tpl-roles .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .tpl-t { margin: 12px 0 4px; color: var(--header); }
+/* destaques na Boas-vindas (#142, onboarding.js + server/highlights.js): mensagens em destaque, mais reagidas e canais com conversa */
+.onb-hls, .onb-live { display: flex; flex-direction: column; gap: 6px; } .onb-live + .onb-calls { margin-top: 6px; }
+.onb-hl { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 10px; background: var(--bg-pri); color: var(--text); text-align: left; cursor: pointer; width: 100%; min-width: 0; }
+.onb-hl:hover { background: var(--bg-mod-hover); } .onb-hl-av { flex: none; }
+.onb-hl-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.onb-hl-h { display: flex; align-items: baseline; gap: 6px; min-width: 0; } .onb-hl-h b { font-weight: 600; font-size: 14px; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onb-hl-h small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.onb-hl-t { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.onb-hl-f { color: var(--text-muted); font-size: 12px; }
