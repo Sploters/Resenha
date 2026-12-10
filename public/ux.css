@@ -1574,6 +1574,8 @@ html.rtips .st-btn::after { display: none; }
 .nofriends p { margin: 0 0 18px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
 .nf-add { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 18px; font-weight: 600; }
 .nf-add .icon { fill: currentColor; }
+.nf-share { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.nf-wa { background: #25d366; color: #0b2e17; } .nf-wa:hover { background: #1fb457; }
 .nf-mine { margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }
 .nf-mine.nf-inline { margin-top: 20px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 400; }
 .nf-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 3px 3px 12px; border-radius: 999px; background: var(--bg-sec); border: 1px solid var(--divider); text-transform: none; letter-spacing: 0; }
