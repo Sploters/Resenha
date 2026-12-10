@@ -1,0 +1,35 @@
+# Confere de fora, a cada 10 min, se o site responde (https://resenha.io/healthz). Duas falhas seguidas (1 min entre elas):
+# aviso no celular pelo ntfy (tópico no segredo NTFY_ALERTA do repositório: Settings → Secrets and variables → Actions)
+# e o workflow fica vermelho (o GitHub manda e-mail para quem cuida do repositório). Sem o segredo, só o e-mail.
+# Enquanto o site estiver fora, avisa a cada rodada (10 min).
+name: Site no ar
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+permissions: {}
+concurrency:
+  group: site-no-ar
+  cancel-in-progress: false
+jobs:
+  healthz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Conferir /healthz
+        env:
+          NTFY_ALERTA: ${{ secrets.NTFY_ALERTA }}
+        run: |
+          ok() { curl -fsS --max-time 20 -o /dev/null -A 'resenha-saude' https://resenha.io/healthz; }
+          if ok; then echo "no ar"; exit 0; fi
+          sleep 60
+          if ok; then echo "voltou na 2ª tentativa"; exit 0; fi
+          echo "::error::https://resenha.io/healthz não respondeu 2 vezes seguidas"
+          if [ -n "$NTFY_ALERTA" ]; then
+            curl -fsS --max-time 15 -H "Title: Resenha fora do ar" -H "Priority: high" -H "Tags: rotating_light" \
+              -d "https://resenha.io/healthz não respondeu 2 vezes seguidas (1 min entre elas). Próxima conferência em 10 min." \
+              "https://ntfy.sh/$NTFY_ALERTA" > /dev/null || echo "::warning::não consegui avisar pelo ntfy"
+          else
+            echo "::warning::sem o segredo NTFY_ALERTA: só o e-mail do GitHub avisa"
+          fi
+          exit 1
