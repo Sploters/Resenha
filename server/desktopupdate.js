@@ -1,7 +1,9 @@
 // Atualizações do app desktop entregues pelo próprio servidor: o repositório no GitHub pode ser privado.
 // O servidor consulta a release mais nova com uma chave de acesso (somente leitura) e entrega o instalador aos apps.
 // - Chave: variável GITHUB_TOKEN ou o arquivo <pasta de dados>/github-token.txt (no Umbrel: ~/resenha-data/github-token.txt).
-//   Sem chave, funciona só se o repositório for público.
+//   Sem chave, funciona só se o repositório for público. Com o repositório público (hoje), a chave é opcional e só aumenta
+//   o limite de pedidos do GitHub (60/h sem chave, 5000/h com): o mínimo é um token fine-grained "Public repositories
+//   (read-only)", sem nenhuma permissão. Chave recusada (vencida ou revogada): o pedido é refeito sem chave.
 // - GET /api/desktop/update            -> { version, name, size, url, signature } da release mais nova (ou {} se não houver)
 //   signature: o conteúdo de Resenha-Setup-X.exe.sig (assinatura Ed25519 feita no GitHub Actions; scripts/update-sign.mjs).
 //   O servidor só repassa: quem confere é o app, com a chave pública embutida nele. Servidor invadido não consegue
@@ -28,10 +30,15 @@ export function mountDesktopUpdate(app, dataDir) {
     try { return fs.readFileSync(path.join(dataDir, 'github-token.txt'), 'utf8').trim(); } catch { return ''; }
   };
   // pedido ao GitHub (segue redirecionamentos; a chave só vai para api.github.com)
-  const get = (url, accept, hops = 5) => new Promise((resolve, reject) => {
-    const u = new URL(url), t = u.hostname === 'api.github.com' ? token() : '';
+  let warned = false;
+  const get = (url, accept, hops = 5, anon = false) => new Promise((resolve, reject) => {
+    const u = new URL(url), t = !anon && u.hostname === 'api.github.com' ? token() : '';
     const req = https.get(u, { headers: { 'User-Agent': 'Resenha', Accept: accept, ...(t ? { Authorization: `Bearer ${t}` } : {}) }, timeout: 15000 }, (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops > 0) { res.resume(); resolve(get(new URL(res.headers.location, u).href, accept, hops - 1)); return; }
+      if (t && res.statusCode === 401) { // chave vencida ou revogada: repete sem chave (repositório público)
+        res.resume(); if (!warned) { warned = true; L.warn('chave do GitHub recusada (vencida ou revogada): sigo sem chave'); }
+        resolve(get(url, accept, hops, true)); return;
+      }
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops > 0) { res.resume(); resolve(get(new URL(res.headers.location, u).href, accept, hops - 1, anon)); return; }
       resolve(res);
     });
     req.on('error', reject); req.on('timeout', () => req.destroy(new Error('tempo esgotado')));

@@ -18,10 +18,11 @@ on:
   pull_request:
   workflow_dispatch: {}
 
-# um envio novo na mesma branch cancela a verificação antiga dela (economiza minutos)
+# um envio novo num ramo de PR cancela a verificação antiga dele (economiza minutos); na main, a checagem em
+# andamento sempre termina (a junção nova espera na fila; se vier outra, só a mais nova espera)
 concurrency:
   group: testes-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

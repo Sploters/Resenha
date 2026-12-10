@@ -83,7 +83,7 @@ variável `KLIPY_API_KEY` / `GIPHY_API_KEY`. Com as duas, cada pessoa escolhe a 
 ## App desktop
 | Variável | O que faz |
 |---|---|
-| `GITHUB_TOKEN` | Chave somente leitura para o servidor consultar as releases com o repositório privado (ou o arquivo `github-token.txt` na pasta de dados). |
+| `GITHUB_TOKEN` | Chave para o servidor consultar as releases (ou o arquivo `github-token.txt` na pasta de dados). Com o repositório público, é opcional e só aumenta o limite de pedidos ao GitHub; o mínimo é um token fine-grained "Public repositories (read-only)", sem nenhuma permissão. Repositório privado: só `Contents: Read-only` nele. Chave vencida ou revogada: o servidor segue sem chave. |
 | `DESKTOP_MIN_VERSION` | Versão mínima do app para entrar nas calls (ou o arquivo `desktop-min-version.txt`). |
 | `DESKTOP_ASAR=1` | Liga a atualização por diferença (só o `app.asar`, ~200 KB, em vez do instalador de ~113 MB) para os apps que têm o mesmo Electron e os mesmos programas nativos da versão nova (ou o arquivo `desktop-asar.txt` com `1`). Desligada por padrão até o teste no Windows (`desktop/overlay.js`). |
 | `LC_ADMIN` | Nome de usuário do administrador da instalação, que recebe os relatórios de problema (sem ela, a conta mais antiga). |
