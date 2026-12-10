@@ -27,7 +27,7 @@ if (words.length) files = files.filter(f => words.some(w => f.includes(w)));
 // não pipocar janela na tela de quem usa o PC. TESTES_COM_JANELA=1 roda mesmo assim
 if (process.platform === 'win32' && process.env.TESTES_COM_JANELA !== '1') {
   const comJanela = files.filter(f => (cfg.xvfb || []).includes(f.replace(/\.mjs$/, '')));
-  if (comJanela.length) { console.log(`(Windows: ${comJanela.length} teste(s) com janela de fora: ${comJanela.join(', ')}. TESTES_COM_JANELA=1 roda.)`); files = files.filter(f => !comJanela.includes(f)); }
+  if (comJanela.length) { console.error(`(Windows: ${comJanela.length} teste(s) com janela de fora: ${comJanela.join(', ')}. TESTES_COM_JANELA=1 roda.)`); files = files.filter(f => !comJanela.includes(f)); }
 }
 const shard = opt('--shard');
 if (shard) {
