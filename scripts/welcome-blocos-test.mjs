@@ -1,6 +1,6 @@
 // Boas-vindas por blocos (public/onboarding.js; server/onboarding.js PUT /api/guilds/:id/onboarding/welcome): "Editar capa"
-// só para dono e admins; sem nada salvo vale a página de antes (Jogos populares e Pódio lado a lado, "Texto e imagem" com a
-// apresentação da central); edição na própria página: arrastar pela alça (mouse e toque), teclado, subir/descer a 360 px,
+// só para dono e admins; Pódio (largo, à esquerda) e Jogos populares fixos no topo, fora dos blocos, mesmo com um layout
+// salvo antes com eles; sem nada salvo, "Texto e imagem" com a apresentação da central; edição na própria página: arrastar pela alça (mouse e toque), teclado, subir/descer a 360 px,
 // lápis (largura, imagem, texto), lixeira e adicionar de novo, Desfazer, Salvar; pergunta antes de sair com alterações;
 // membro sem permissão: 403 ao salvar (com ou sem imagem) e sem o botão; imagem que não é PNG/JPG/WebP recusada; a página
 // aberta de quem está vendo muda sozinha. Capturas antes/depois a 1280 e 360 px, com banner escuro, claro e sem banner.
@@ -79,7 +79,7 @@ try {
   };
   const goW = async (X) => {
     await X.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await X.waitForSelector('.wb-grid', { timeout: 8000 });
-    await X.waitForSelector('.onb-podium .pod-pl', { timeout: 6000 }).catch(() => null); await X.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(400);
+    await X.waitForSelector('.onb-podium .pod-row', { timeout: 6000 }).catch(() => null); await X.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(400);
   };
   const L = (X) => X.evaluate(() => {
     const r = (e) => e.getBoundingClientRect(), grid = document.querySelector('.wb-grid'), bl = [...document.querySelectorAll('.wb-grid > .wb-block')];
@@ -92,7 +92,9 @@ try {
       wide: document.documentElement.scrollWidth <= innerWidth && (document.querySelector('#onbview .cbody')?.scrollWidth || 0) <= (document.querySelector('#onbview .cbody')?.clientWidth || 0) + 1,
       state: document.querySelector('.wb-state')?.textContent || '', save: document.querySelector('[data-k="save"]')?.disabled, undo: document.querySelector('[data-k="undo"]')?.disabled,
       rules: !!document.querySelector('#onb-rules'), add: [...document.querySelectorAll('.wb-addopt')].map(b => b.dataset.k), modal: document.querySelector('.backdrop:not(.leaving) .mh h2')?.textContent || '',
-      coverW: Math.round(document.querySelector('.pg .pg-cover')?.getBoundingClientRect().width || 0) };
+      coverW: Math.round(document.querySelector('.pg .pg-cover')?.getBoundingClientRect().width || 0),
+      fixed: (() => { const t = document.querySelector('.onb-top2'), pd = t?.querySelector('.onb-podium'), gm = t?.querySelector('.pg'), gr = document.querySelector('.wb-grid'); if (!pd || !gm) return null;
+        const a = r(pd), b = r(gm); return { podL: Math.round(a.left), podW: Math.round(a.width), podT: Math.round(a.top), podB: Math.round(a.bottom), gamesL: Math.round(b.left), gamesW: Math.round(b.width), gamesT: Math.round(b.top), above: !gr || r(t).bottom <= r(gr).top + 1, inBlocks: !!t.closest('.wb-block') }; })() };
   });
   const center = (X, sel) => X.evaluate((s) => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel);
   const boxOf = (X, sel) => X.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; }, sel);
@@ -115,47 +117,34 @@ try {
     await call(U.ana.tok, 'PATCH', `/guilds/${g.id}`, { banner: '' }); await sleep(400);
   };
 
-  // ---- padrão: a página de antes
+  // ---- padrão: Pódio e Jogos fixos no topo; o bloco "Texto e imagem" com a apresentação de antes
   await goW(A); await goW(B);
   let a = await L(A), b = await L(B);
-  ok(a.order.join() === 'games,podium,about' && a.half.join() === 'games,podium' && a.box.games.t === a.box.podium.t && a.box.games.l < a.box.podium.l && Math.abs(a.box.about.w - a.gridW) <= 1,
-    'sem nada salvo: Jogos populares e Pódio lado a lado (metade cada) e "Texto e imagem" na largura toda', a);
+  const side = (x) => x.fixed && x.fixed.podL < x.fixed.gamesL && x.fixed.podW > x.fixed.gamesW && Math.abs(x.fixed.podT - x.fixed.gamesT) <= 1 && x.fixed.above && !x.fixed.inBlocks;
+  ok(side(a) && a.order.join() === 'about' && Math.abs(a.box.about.w - a.gridW) <= 1, 'sem nada salvo: Pódio (largo, à esquerda) e Jogos populares fixos no topo; embaixo, "Texto e imagem" na largura toda', a);
   ok(/Bem-vindo à Turma!/.test(a.about), '"Texto e imagem" mostra a apresentação que já existia (nada se perde)', a.about);
-  ok(a.coverW >= 90, `capas dos jogos com ${a.coverW} px na metade da página (1280; 3 por linha)`, a.coverW);
+  ok(a.coverW >= 60, `capas dos jogos com ${a.coverW} px na coluna da direita (1280; 3 por linha)`, a.coverW);
   ok(a.editBtn && a.btnBg === 'rgb(88, 101, 242)' && a.btnFg === 'rgb(255, 255, 255)' && a.btnIconFirst && a.btnText === 'Editar capa', 'dona: "Editar capa" no topo da capa, fundo #5865F2, texto branco, lápis à esquerda', a);
-  ok(!b.editBtn && b.tools === 0 && b.order.join() === a.order.join(), 'membro: sem "Editar capa" e a mesma página', b);
+  ok(!b.editBtn && b.tools === 0 && b.order.join() === a.order.join() && side(b), 'membro: sem "Editar capa" e a mesma página', b);
   await shots('antes');
 
-  // ---- edição na própria página
+  // ---- edição na própria página (Pódio e Jogos ficam de fora: não se movem nem saem)
   await goW(A); await click(A, '[data-k="edit-page"]'); a = await L(A);
-  ok(a.editing && a.tools === 3 && !a.editBtn && a.state === 'Tudo salvo' && a.save && a.undo && !a.rules, 'Editar capa: alça, lápis e lixeira em cada bloco; Salvar e Desfazer só com mudança; regras e perguntas ficam fora da edição', a);
-  // arrastar com o mouse: o Pódio para antes dos Jogos (metade esquerda do bloco dos jogos)
-  let hd = await center(A, '[data-k="drag:podium"]'), tg = await boxOf(A, '.wb-block[data-type="games"]');
-  await A.mouse.move(hd.x, hd.y); await A.mouse.down(); await A.mouse.move(tg.l + 30, tg.t + 60, { steps: 10 });
-  const mark = await A.evaluate(() => !!document.querySelector('.wb-block[data-type="games"].drop-before') && !!document.querySelector('.wb-block[data-type="podium"].dragging'));
-  await A.mouse.up(); await sleep(300); a = await L(A);
-  ok(mark && a.order.join() === 'podium,games,about' && a.state === 'Alterações não salvas' && !a.save && !a.undo, 'mouse: arrastar o Pódio pela alça para antes dos Jogos (marca onde vai cair)', { mark, ...a });
-  await click(A, '[data-k="undo"]'); a = await L(A);
-  ok(a.order.join() === 'games,podium,about' && a.state === 'Tudo salvo' && a.save, 'Desfazer volta para a última versão salva', a);
-  // teclado: setas na alça
-  await A.focus('[data-k="drag:about"]'); await A.keyboard.press('ArrowUp'); await sleep(250); a = await L(A);
-  ok(a.order.join() === 'games,about,podium' && await A.evaluate(() => document.activeElement?.dataset.k === 'drag:about'), 'teclado: seta para cima na alça sobe o bloco e o foco continua nela', a);
-  await click(A, '[data-k="undo"]');
+  ok(a.editing && a.tools === 1 && !a.editBtn && a.state === 'Tudo salvo' && a.save && a.undo && !a.rules && side(a) && !(await A.$('[data-k="drag:podium"], [data-k="del:games"]')), 'Editar capa: alça, lápis e lixeira só nos blocos; Pódio e Jogos fixos, sem ferramentas; regras e perguntas fora da edição', a);
   // lixeira e adicionar de novo: o texto atual volta no lápis
   await click(A, '[data-k="del:about"]'); a = await L(A);
-  ok(a.order.join() === 'games,podium' && a.state === 'Alterações não salvas', 'lixeira tira o bloco "Texto e imagem"', a);
-  await click(A, '[data-k="add"]'); a = await L(A);
-  ok(a.add.join() === 'add:banner,add:about', '"Adicionar bloco" lista só o que não está na página', a.add);
+  ok(a.order.join() === '' && a.state === 'Alterações não salvas' && !a.save && !a.undo && side(a), 'lixeira tira o bloco "Texto e imagem" (o topo fixo continua)', a);
+  await click(A, '[data-k="undo"]'); a = await L(A);
+  ok(a.order.join() === 'about' && a.state === 'Tudo salvo' && a.save, 'Desfazer volta para a última versão salva', a);
+  await click(A, '[data-k="del:about"]'); await click(A, '[data-k="add"]'); a = await L(A);
+  ok(a.add.join() === 'add:banner,add:about', '"Adicionar bloco" lista só o que não está na página (sem Pódio e Jogos)', a.add);
   await click(A, '[data-k="add:about"]'); await A.waitForSelector('.wb-ed-text', { timeout: 4000 });
   const pre = await A.evaluate(() => document.querySelector('.wb-ed-text').value);
   ok(pre === 'Bem-vindo à Turma!', 'adicionado de novo, o lápis abre com o texto atual do servidor', pre);
   await A.evaluate(() => { const t = document.querySelector('.wb-ed-text'); t.value = 'Somos a Turma. Chega mais!'; t.dispatchEvent(new Event('input', { bubbles: true })); });
+  await A.evaluate(() => document.querySelector('.wb-ed-w input[value="half"]').click());
   await modalBtn(A, 'Aplicar'); await sleep(350); a = await L(A);
-  ok(a.order.join() === 'games,podium,about' && /Somos a Turma\. Chega mais!/.test(a.about), 'o texto novo aparece no bloco', a);
-  // lápis: largura inteira nos Jogos (o Pódio fica sem par e ocupa a linha também)
-  await click(A, '[data-k="pen:games"]'); await A.waitForSelector('.wb-ed-w', { timeout: 4000 });
-  await A.evaluate(() => document.querySelector('.wb-ed-w input[value="full"]').click()); await modalBtn(A, 'Aplicar'); await sleep(350); a = await L(A);
-  ok(a.half.length === 0 && Math.abs(a.box.games.w - a.gridW) <= 1 && Math.abs(a.box.podium.w - a.gridW) <= 1 && a.box.podium.t > a.box.games.t, 'lápis: Jogos na largura toda; o Pódio sem par também ocupa a linha', a);
+  ok(a.order.join() === 'about' && /Somos a Turma\. Chega mais!/.test(a.about) && a.half.length === 0 && Math.abs(a.box.about.w - a.gridW) <= 1, 'o texto novo aparece no bloco; metade sem par ocupa a linha', a);
   // banner próprio: arquivo que não é imagem é recusado; PNG entra
   await click(A, '[data-k="add"]'); await click(A, '[data-k="add:banner"]'); await A.waitForSelector('.wb-ed input[type=file]', { timeout: 4000 });
   let inp = await A.$('.wb-ed input[type=file]'); await inp.uploadFile(path.join(SHOT, 'nota.png')); await sleep(700);
@@ -164,60 +153,68 @@ try {
   inp = await A.$('.wb-ed input[type=file]'); await inp.uploadFile(path.join(SHOT, 'bloco.png'));
   await A.waitForSelector('.wb-ed-img img', { timeout: 6000 }); await modalBtn(A, 'Aplicar'); await sleep(400);
   await A.waitForFunction(() => document.querySelector('.wb-block[data-type="banner"] img')?.complete, { timeout: 5000 }).catch(() => null); a = await L(A);
-  ok(a.order.join() === 'games,podium,about,banner' && a.bannerImg, 'banner próprio entra no fim, com a imagem', a);
-  // arrastar o banner do fim para antes dos Jogos (rola a página perto da borda)
-  hd = await center(A, '[data-k="drag:banner"]'); await A.mouse.move(hd.x, hd.y); await A.mouse.down();
-  for (let i = 0; i < 40 && !(await A.evaluate(() => document.querySelector('.wb-block[data-type="games"]').getBoundingClientRect().top > 180)); i++) await A.mouse.move(hd.x, 30 + (i % 2));
+  ok(a.order.join() === 'about,banner' && a.bannerImg, 'banner próprio entra no fim, com a imagem', a);
+  // arrastar com o mouse: o banner para antes do "Texto e imagem" (marca onde vai cair)
+  let hd = await center(A, '[data-k="drag:banner"]'); await A.mouse.move(hd.x, hd.y); await A.mouse.down();
+  for (let i = 0; i < 40 && !(await A.evaluate(() => document.querySelector('.wb-block[data-type="about"]').getBoundingClientRect().top > 180)); i++) await A.mouse.move(hd.x, 30 + (i % 2));
   await A.mouse.move(hd.x, 420, { steps: 6 }); // sai da borda que rola a página antes de medir o alvo
-  tg = await boxOf(A, '.wb-block[data-type="games"]'); await A.mouse.move(tg.l + tg.w / 2, Math.max(tg.t + 30, 140), { steps: 3 }); await A.mouse.up(); await sleep(300); a = await L(A);
-  ok(a.order.join() === 'banner,games,podium,about', 'mouse: banner arrastado do fim para o topo dos blocos', a);
+  let tg = await boxOf(A, '.wb-block[data-type="about"]'); await A.mouse.move(tg.l + tg.w / 2, Math.max(tg.t + 20, 140), { steps: 3 });
+  const mark = await A.evaluate(() => !!document.querySelector('.wb-block[data-type="about"].drop-before') && !!document.querySelector('.wb-block[data-type="banner"].dragging'));
+  await A.mouse.up(); await sleep(300); a = await L(A);
+  ok(mark && a.order.join() === 'banner,about' && side(a), 'mouse: banner arrastado pela alça para antes do "Texto e imagem"; o topo fixo não muda', { mark, ...a });
+  // teclado: setas na alça
+  await A.focus('[data-k="drag:about"]'); await A.keyboard.press('ArrowUp'); await sleep(250); a = await L(A);
+  ok(a.order.join() === 'about,banner' && await A.evaluate(() => document.activeElement?.dataset.k === 'drag:about'), 'teclado: seta para cima na alça sobe o bloco e o foco continua nela', a);
+  await A.keyboard.press('ArrowDown'); await sleep(250);
   await A.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await A.screenshot({ path: `${SH}/edicao-1280.png` });
   // salvar: o servidor guarda e a página aberta do membro muda sozinha
   await click(A, '[data-k="save"]'); await A.waitForFunction(() => document.querySelector('.wb-state')?.textContent === 'Tudo salvo', { timeout: 6000 }).catch(() => null); a = await L(A);
   const sv = await call(U.ana.tok, 'GET', `/guilds/${g.id}/onboarding`);
-  ok(a.state === 'Tudo salvo' && a.save && sv.welcome?.map(x => x.type + ':' + x.w).join() === 'banner:full,games:full,podium:half,about:full' && sv.welcome[3].text === 'Somos a Turma. Chega mais!' && /^\/files\//.test(sv.welcome[0].img || ''), 'Salvar alterações guarda os blocos no servidor', sv.welcome);
-  const liveB = await B.waitForFunction(() => [...document.querySelectorAll('.wb-grid > .wb-block')].map(b => b.dataset.type).join() === 'banner,games,podium,about' && !!document.querySelector('.wb-block[data-type="banner"] img'), { timeout: 8000 }).then(() => true, () => false);
+  ok(a.state === 'Tudo salvo' && a.save && sv.welcome?.map(x => x.type + ':' + x.w).join() === 'banner:full,about:half' && sv.welcome[1].text === 'Somos a Turma. Chega mais!' && /^\/files\//.test(sv.welcome[0].img || ''), 'Salvar alterações guarda os blocos no servidor', sv.welcome);
+  const liveB = await B.waitForFunction(() => [...document.querySelectorAll('.wb-grid > .wb-block')].map(b => b.dataset.type).join() === 'banner,about' && !!document.querySelector('.wb-block[data-type="banner"] img'), { timeout: 8000 }).then(() => true, () => false);
   b = await L(B);
-  ok(liveB && /Somos a Turma/.test(b.about) && !b.editBtn && b.tools === 0, 'membro: a página aberta muda sozinha para a versão salva (sem ferramentas)', b);
+  ok(liveB && /Somos a Turma/.test(b.about) && !b.editBtn && b.tools === 0 && side(b), 'membro: a página aberta muda sozinha para a versão salva (sem ferramentas; topo fixo igual)', b);
   // sair com alterações não salvas: pergunta; Cancelar fica, "Sair sem salvar" segue
-  await click(A, '[data-k="del:podium"]');
+  await click(A, '[data-k="del:about"]');
   await A.evaluate((gid, c) => window.__lc.go(gid, c), g.id, chat); await sleep(600); a = await L(A);
   const held = await A.evaluate(() => ({ hash: location.hash, kind: window.__lc.S.view.kind }));
   ok(a.modal === 'Sair sem salvar?' && /welcome/.test(held.hash) && held.kind === 'welcome', 'trocar de canal com mudança não salva: pergunta antes e fica na página', { modal: a.modal, ...held });
   await modalBtn(A, 'Cancelar'); await sleep(300); a = await L(A);
-  ok(a.editing && a.order.join() === 'banner,games,about' && a.state === 'Alterações não salvas', 'Cancelar: continua editando, com a mudança', a);
+  ok(a.editing && a.order.join() === 'banner' && a.state === 'Alterações não salvas', 'Cancelar: continua editando, com a mudança', a);
   await A.evaluate((gid, c) => window.__lc.go(gid, c), g.id, chat); await sleep(600); await modalBtn(A, 'Sair sem salvar'); await sleep(700);
   const went = await A.evaluate(() => ({ hash: location.hash, kind: window.__lc.S.view.kind }));
   ok(went.kind === 'guild' && !/welcome/.test(went.hash), '"Sair sem salvar" segue para o canal', went);
   await goW(A); a = await L(A);
-  ok(!a.editing && a.order.join() === 'banner,games,podium,about', 'de volta à página: sem edição aberta e a versão salva (a mudança foi descartada)', a);
+  ok(!a.editing && a.order.join() === 'banner,about', 'de volta à página: sem edição aberta e a versão salva (a mudança foi descartada)', a);
   // "Sair da edição" com mudança: pergunta
   await click(A, '[data-k="edit-page"]'); await click(A, '[data-k="del:about"]'); await click(A, '[data-k="exit"]'); a = await L(A);
   ok(a.modal === 'Descartar as alterações?', '"Sair da edição" com mudança: pergunta antes', a.modal);
   await modalBtn(A, 'Descartar'); await sleep(350); a = await L(A);
-  ok(!a.editing && a.order.join() === 'banner,games,podium,about', 'Descartar: sai da edição com a versão salva', a);
+  ok(!a.editing && a.order.join() === 'banner,about', 'Descartar: sai da edição com a versão salva', a);
 
-  // ---- 360 px (toque): metade vira inteira, subir/descer e arrastar com o dedo
-  await W(U.ana.tok, [{ type: 'banner', w: 'full', img: sv.welcome[0].img }, { type: 'games', w: 'half' }, { type: 'podium', w: 'half' }, { type: 'about', w: 'full', text: 'Somos a Turma. Chega mais!' }], g.id);
+  // ---- layout salvo antes com Pódio e Jogos como blocos: eles ficam no topo fixo; 360 px (toque): metade vira inteira,
+  // topo fixo empilhado, subir/descer e arrastar com o dedo
+  await W(U.ana.tok, [{ type: 'games', w: 'half' }, { type: 'banner', w: 'half', img: sv.welcome[0].img }, { type: 'podium', w: 'half' }, { type: 'about', w: 'half', text: 'Somos a Turma. Chega mais!' }], g.id);
   await goW(A); a = await L(A);
-  ok(a.half.join() === 'games,podium' && a.box.games.t === a.box.podium.t, '1280: Jogos e Pódio lado a lado (metade)', a);
+  ok(a.order.join() === 'banner,about' && a.half.join() === 'banner,about' && a.box.banner.t === a.box.about.t && side(a), '1280: layout antigo com Pódio e Jogos: eles ficam no topo fixo; banner e texto lado a lado (metade)', a);
   await goW(M); let m = await L(M);
-  ok(m.half.join() === 'games,podium' && Math.abs(m.box.games.w - m.gridW) <= 1 && Math.abs(m.box.podium.w - m.gridW) <= 1 && m.box.podium.t > m.box.games.t && m.wide, '360 px: a metade vira largura toda, sem rolar para o lado', m);
+  ok(m.half.join() === 'banner,about' && Math.abs(m.box.banner.w - m.gridW) <= 1 && Math.abs(m.box.about.w - m.gridW) <= 1 && m.box.about.t > m.box.banner.t && m.wide, '360 px: a metade vira largura toda, sem rolar para o lado', m);
+  ok(m.fixed && m.fixed.gamesT >= m.fixed.podB && Math.abs(m.fixed.podW - m.fixed.gamesW) <= 1 && m.fixed.above, '360 px: Pódio e Jogos um embaixo do outro, acima dos blocos', m.fixed);
   const capOk = await M.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), b = r('[data-k="edit-page"]'), i = r('.onb-gicon'), hh = r('.onb-hero'); return b.right <= hh.right && b.top >= hh.top && (b.bottom <= i.top || b.left >= i.right); });
   ok(m.editBtn && capOk, '360 px: "Editar capa" dentro da capa, sem cobrir o ícone');
   await M.evaluate(() => document.querySelector('[data-k="edit-page"]').scrollIntoView({ block: 'center' })); await M.tap('[data-k="edit-page"]'); await sleep(300);
   const ud = await M.evaluate(() => [...document.querySelectorAll('.wb-up, .wb-down')].filter(e => e.offsetParent && e.getBoundingClientRect().width >= 32).length);
-  ok(ud === 8, '360 px: botões subir e descer em cada bloco (36 px)', ud);
-  await M.evaluate(() => document.querySelector('[data-k="down:games"]').scrollIntoView({ block: 'center' })); await M.tap('[data-k="down:games"]'); await sleep(300); m = await L(M);
-  ok(m.order.join() === 'banner,podium,games,about', '360 px: "descer" troca os Jogos com o Pódio', m);
+  ok(ud === 4, '360 px: botões subir e descer em cada bloco (36 px)', ud);
+  await M.evaluate(() => document.querySelector('[data-k="down:banner"]').scrollIntoView({ block: 'center' })); await M.tap('[data-k="down:banner"]'); await sleep(300); m = await L(M);
+  ok(m.order.join() === 'about,banner', '360 px: "descer" troca o banner com o texto', m);
   await M.tap('[data-k="undo"]').catch(() => M.click('[data-k="undo"]')); await sleep(300);
-  // dedo: os Jogos arrastados para antes do banner (o banner no meio da tela, longe da borda que rola a página)
+  // dedo: o texto arrastado para antes do banner (o banner no meio da tela, longe da borda que rola a página)
   await M.evaluate(() => { const sc = document.querySelector('#onbview .cbody'), b = document.querySelector('.wb-block[data-type="banner"]'); sc.scrollTop += b.getBoundingClientRect().top - sc.getBoundingClientRect().top - 200; }); await sleep(200);
-  hd = await M.evaluate(() => { const r = document.querySelector('[data-k="drag:games"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  hd = await M.evaluate(() => { const r = document.querySelector('[data-k="drag:about"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   tg = await boxOf(M, '.wb-block[data-type="banner"]');
   await M.touchscreen.touchStart(hd.x, hd.y); for (let i = 1; i <= 8; i++) { await M.touchscreen.touchMove(hd.x, hd.y + (tg.t + 12 - hd.y) * i / 8); await sleep(30); }
   await M.touchscreen.touchEnd(); await sleep(350); m = await L(M);
-  ok(m.order.join() === 'games,banner,podium,about' && m.state === 'Alterações não salvas' && m.wide, 'toque: arrastar os Jogos pela alça para antes do banner', m);
+  ok(m.order.join() === 'about,banner' && m.state === 'Alterações não salvas' && m.wide, 'toque: arrastar o texto pela alça para antes do banner', m);
   await M.evaluate(() => document.querySelector('#onbview .cbody').scrollTo({ top: 0 })); await M.screenshot({ path: `${SH}/edicao-360.png` });
   await M.tap('[data-k="undo"]').catch(() => M.click('[data-k="undo"]')); await sleep(250);
   await M.evaluate(() => document.querySelector('[data-k="exit"]').click()); await sleep(250);

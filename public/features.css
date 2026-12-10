@@ -2542,19 +2542,30 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .onb-mini-head .btn { flex: none; }
 .onb-rules-mini.open .onb-rules { margin: 14px 0 2px; }
 /* pódio da turma (podium.js): o bloco da Boas-vindas */
-.onb-podium { padding: 18px 20px; }
-.onb-podium .onb-sech h2 { font-size: 15px; }
-.pod-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; justify-content: center; align-items: flex-end; gap: 10px; }
-.pod-pl { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.pod-pl.p1 { order: 2; } .pod-pl.p2 { order: 1; } .pod-pl.p3 { order: 3; }
-.pod-who { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+/* topo fixo da Boas-vindas: Pódio (largo) à esquerda e Jogos populares à direita; um só ocupa a linha; estreito: empilhados */
+.onb-top2 { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.onb-top2 > :only-child { grid-column: 1 / -1; }
+@container (max-width: 760px) { .onb-top2 { grid-template-columns: minmax(0, 1fr); } }
+/* pódio da turma (podium.js): lista com posição, pessoa e último jogo, tempo de jogo e os jogos mais jogados */
+.onb-podium { padding: 18px 20px 12px; }
+.pod-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.pod-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 8px; border-radius: 10px; }
+.pod-row.mine { margin-top: 6px; background: color-mix(in srgb, var(--brand) 12%, var(--bg-pri)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 40%, transparent); }
+.pod-pos { flex: none; width: 22px; text-align: center; font-weight: 700; font-size: 14px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pod-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pod-who:hover { background: var(--bg-mod-hover); }
 .pod-who:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.pod-name { display: flex; align-items: center; max-width: 100%; min-width: 0; font-weight: 600; color: var(--header); }
-.pod-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pod-pts { color: var(--text-muted); font-size: 12px; }
-.pod-step { width: 100%; display: grid; place-items: center; border-radius: 6px 6px 0 0; background: var(--bg-tert); color: var(--text-muted); font-weight: 800; font-size: 13px; }
-.pod-pl.p1 .pod-step { height: 64px; } .pod-pl.p2 .pod-step { height: 46px; } .pod-pl.p3 .pod-step { height: 32px; font-size: 12px; }
+.pod-txt { min-width: 0; display: flex; flex-direction: column; }
+.pod-nm { font-weight: 600; color: var(--header); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod-last { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod-time { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; } .pod-time .icon { fill: var(--text-muted); }
+.pod-games { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; min-width: 112px; max-width: 132px; } /* largura fixa: o tempo fica alinhado em coluna */
+.pod-gi { display: grid; border-radius: 6px; overflow: hidden; }
+.pod-more { min-width: 28px; height: 24px; padding: 0 6px; border: 0; border-radius: 999px; background: var(--bg-mod-hover); color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.pod-more:hover { color: var(--text); } .pod-more:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.pod-foot { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--text-muted); } .pod-foot .icon { fill: var(--text-muted); }
+/* tela estreita: tempo e jogos numa segunda linha, embaixo do nome */
+@media (max-width: 420px) { .onb-podium { padding: 14px 10px 10px; } .pod-row { flex-wrap: wrap; gap: 2px 6px; padding: 4px; } .pod-who { flex: 1 1 calc(100% - 30px); } .pod-time { margin-left: 74px; font-size: 12px; } .pod-games { margin-left: auto; min-width: 0; max-width: none; } }
 @media (max-width: 420px) { .onb-mini-head { flex-wrap: wrap; } .onb-mini-head .btn { width: 100%; min-height: 40px; } }
 .onb-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .onb-opt { display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider); background: var(--bg-pri); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
@@ -2595,8 +2606,8 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pg-head h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--header); }
 .pg-ic { display: grid; place-items: center; } .pg-ic .icon { fill: var(--text-muted); }
-/* 3 capas por linha em qualquer largura (também a 360 px) */
-.pg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+/* 3 capas por linha em qualquer largura (também a 360 px), até 2 linhas; capas um pouco menores, com mais espaço entre elas */
+.pg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 18px; padding: 0 4px; }
 .pg-game { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .pg-cover { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text-muted) 14%, transparent); transition: transform .15s; }
 .pg-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -2606,14 +2617,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .pg-name > * { overflow: hidden; text-overflow: ellipsis; }
 .pg-n { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); } .pg-n .icon { fill: var(--text-muted); }
 .pg-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--text-muted); }
-/* destaque do mais jogado (arte deitada do IGDB) e o botão de trocar a capa (só o administrador; aparece no foco/hover) */
-.pg-feat-slot:empty { display: none; } .pg-feat-slot { margin-bottom: 12px; }
-.pg-feat { position: relative; display: block; width: 100%; aspect-ratio: 16 / 7; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--bg-tert); cursor: pointer; }
-.pg-feat img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pg-feat::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(0,0,0,.75)); }
-.pg-feat-t { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; display: flex; flex-direction: column; color: #fff; text-align: left; }
-.pg-feat-t small { font-size: 11px; opacity: .85; } .pg-feat-t b { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pg-feat:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* o botão de trocar a capa (só o administrador; aparece no foco/hover) */
 .pg-card { position: relative; }
 .pg-swap { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
 .pg-swap .icon { fill: currentColor; }

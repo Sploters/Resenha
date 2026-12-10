@@ -57,7 +57,7 @@ try {
   const s1 = await P.evaluate(() => {
     const t = (q) => document.querySelector(q)?.textContent || '';
     return { hero: t('.onb-hero'), facts: t('.onb-facts'), inHero: !!document.querySelector('.onb-hero-in .onb-facts') && !document.querySelector('section.onb-facts, .wb-block .onb-facts'),
-      factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.wb-block[data-type="games"]'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
+      factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.onb-top2'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
       call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), join: !!document.querySelector('.onb-join'), ic: (() => { const i = document.querySelector('.onb-gicon')?.getBoundingClientRect(), hh = document.querySelector('.onb-hero')?.getBoundingClientRect(); return i && hh && { w: Math.round(i.width), left: Math.round(i.left - hh.left), bottom: Math.round(hh.bottom - i.bottom) }; })(), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });
@@ -101,9 +101,9 @@ try {
 
   // regras aceitas: cartão compacto logo abaixo da apresentação (não mais no topo, ao lado do pódio), que abre para reler, sem pedir aceite de novo
   const rulesState = (X) => X.evaluate(() => {
-    const mini = document.querySelector('.onb-rules-mini'), btn = mini?.querySelector('[data-k="rules-toggle"]'), pod = document.querySelector('.wb-block[data-type="podium"]');
+    const mini = document.querySelector('.onb-rules-mini'), btn = mini?.querySelector('[data-k="rules-toggle"]'), pod = document.querySelector('.onb-podium');
     return { mini: !!mini, top: !!pod, afterIntro: !!document.querySelector('.wb-block[data-type="about"] .onb-intro') && document.querySelector('.wb-grid')?.nextElementSibling === mini, rules: document.querySelectorAll('.onb-rule').length, accept: !!document.querySelector('.onb-accept'),
-      text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!pod?.querySelector('.onb-podium'),
+      text: mini?.textContent || '', btn: btn?.textContent || '', exp: btn?.getAttribute('aria-expanded'), slot: !!pod,
       slotShown: !!pod?.offsetParent, lock: !!document.querySelector('.onb-lock') };
   });
   // marcar o aceite já salva (sem "Concluir"); nesta página a lista continua, e ao voltar à página vira o cartão compacto
@@ -146,7 +146,7 @@ try {
   // celular: uma coluna (todo bloco na largura toda)
   const M = await open(beto, { width: 390, height: 844, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
   await M.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await M.waitForSelector('.onb-hub', { timeout: 5000 }); await sleep(900);
-  const col = await M.evaluate(() => { const a = document.querySelector('.wb-block[data-type="games"]').getBoundingClientRect(), b = document.querySelector('.wb-block[data-type="about"]').getBoundingClientRect(), gr = document.querySelector('.wb-grid').getBoundingClientRect(); return { gamesL: Math.round(a.left), aboutL: Math.round(b.left), gamesW: Math.round(a.width), gridW: Math.round(gr.width), aboutTop: Math.round(b.top), gamesBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
+  const col = await M.evaluate(() => { const a = document.querySelector('.onb-top2 > section:last-child').getBoundingClientRect(), b = document.querySelector('.wb-block[data-type="about"]').getBoundingClientRect(), gr = document.querySelector('.wb-grid').getBoundingClientRect(); return { gamesL: Math.round(a.left), aboutL: Math.round(b.left), gamesW: Math.round(a.width), gridW: Math.round(gr.width), aboutTop: Math.round(b.top), gamesBottom: Math.round(a.bottom), wide: document.documentElement.scrollWidth <= innerWidth }; });
   ok(Math.abs(col.gamesL - col.aboutL) < 2 && Math.abs(col.gamesW - col.gridW) < 2 && col.aboutTop >= col.gamesBottom && col.wide, 'celular: uma coluna só (blocos na largura toda), sem rolar para o lado', col);
   const rm = await rulesState(M);
   ok(rm.mini && rm.rules === 0 && !rm.accept, 'em outro aparelho (celular): o mesmo cartão compacto, sem pedir aceite', rm);
