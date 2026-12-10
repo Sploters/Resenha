@@ -193,7 +193,8 @@ export function applyTheme() {
   // mundo, então ele conta como "padrão" e vira o novo; quem quiser o antigo escolhe o #5865f1 da lista (mesma cor).
   // O "Visual clássico" volta ao antigo.
   const classic = !!S.prefs.classicLayout, acc = String(S.prefs.accent || '').toLowerCase();
-  const a = (!acc || acc === '#5865f2') ? (classic ? '#5865f2' : '#4b8bff') : acc;
+  // no tema Brasa, sem cor escolhida, o destaque é o laranja-brasa
+  const a = (!acc || acc === '#5865f2') ? (r.dataset.theme === 'brasa' ? '#ff7a1a' : classic ? '#5865f2' : '#4b8bff') : acc;
   r.style.setProperty('--brand', a); r.style.setProperty('--brand-hover', `color-mix(in srgb, ${a} 80%, black)`);
   const rm = reduceMotionOn();
   r.classList.toggle('reduce-motion', rm); r.classList.toggle('anim', S.prefs.animations !== false && !rm && !systemReduceMotion()); // também o "reduzir movimento" do sistema

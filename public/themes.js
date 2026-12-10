@@ -1,7 +1,8 @@
 // Temas em gradiente: prontos e criados pelo usuário (compartilháveis por código).
 // Valores de S.prefs.theme: 'dark' | 'darker' | 'midnight' | 'light' (sólidos), 'g:<id>' (pronto) ou 'c:<id>' (do usuário).
 
-export const SOLID_THEMES = { dark: 'Escuro', darker: 'Preto (AMOLED)', midnight: 'Meia-noite', light: 'Claro' };
+// brasa: tema opcional de identidade própria (fundos escuros quentes e destaque laranja; v2.css). O padrão continua o Escuro
+export const SOLID_THEMES = { dark: 'Escuro', darker: 'Preto (AMOLED)', midnight: 'Meia-noite', light: 'Claro', brasa: 'Brasa' };
 export const GRADIENT_THEMES = {
   aurora: { name: 'Aurora', base: 'dark', colors: ['#0f5c4f', '#2a1f6b'], angle: 160 },
   ocean: { name: 'Oceano', base: 'dark', colors: ['#0a2a4a', '#0e5c6b'], angle: 180 },
