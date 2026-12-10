@@ -25,7 +25,13 @@ A notificação tem os botões **Mudo** (vira **Ativar microfone** no mudo) e **
 tela: o toque vai do `CallService` para a página (`window.__lc.voiceToggle('mute')` e `window.__lc.voice.leave()`), e a
 notificação acompanha o mudo feito na tela.
 
-Ainda não tem: aviso com o app fechado (precisa de um projeto no Firebase) e versão para iPhone.
+Aviso com o app fechado (Firebase): pronto no código, liga quando as duas pontas tiverem a configuração (nenhuma fica no
+repositório). O APK precisa do `google-services.json` (segredo `GOOGLE_SERVICES_JSON` do GitHub; o workflow grava o arquivo
+antes de montar) e o servidor, da conta de serviço em `<dados>/firebase-conta.json` (veja docs/ADMINISTRACAO.md). Com as
+duas, aparece em Configurações → Notificações → "Avisos neste aparelho". Sem elas, nada muda e o ntfy segue como está.
+`AvisosAppPlugin.java` diz à página se o APK tem o Firebase (o plugin de push fecharia o app sem ele).
+
+Ainda não tem: versão para iPhone (no iPhone, o site na Tela de Início recebe avisos pelo Web Push).
 
 ## APK assinado (chave fixa) e App Link verificado
 

@@ -41,6 +41,7 @@ function initNativeApp() {
     if ((u.origin !== location.origin || a.target === '_blank' || a.hasAttribute('download')) && openOutside(u.href)) e.preventDefault();
   });
   qrLinks();
+  appPushTaps();
 }
 
 // link de login /qr/<código> deste servidor aberto no app (QR lido pela câmera ou por outro leitor; AndroidManifest.xml):
@@ -60,6 +61,18 @@ function qrLinks() {
   };
   try { cap.nativeCallback?.('App', 'addListener', { eventName: 'appUrlOpen' }, (d) => d?.url && onUrl(d.url)); } catch { /* app sem o plugin App */ }
   cap.nativePromise('App', 'getLaunchUrl', {}).then((r) => r?.url && onUrl(r.url)).catch(() => { });
+}
+
+// toque num aviso do app Android (Firebase, public/avisosapp.js): abre a conversa ou a sala do aviso (data.url, deste site).
+// Com o app fechado, o plugin guarda o toque até a página ouvir
+function appPushTaps() {
+  const cap = window.Capacitor; if (!cap?.nativeCallback) return;
+  try {
+    cap.nativeCallback('PushNotifications', 'addListener', { eventName: 'pushNotificationActionPerformed' }, (d) => {
+      let u; try { u = new URL(d?.notification?.data?.url || '/', location.origin); } catch { return; }
+      if (u.origin === location.origin && u.hash) location.hash = u.hash;
+    });
+  } catch { /* APK sem o plugin de push */ }
 }
 
 let deferred = null, card = null;

@@ -7,6 +7,7 @@ import { S, api, tryApi, toast, notify, modal, savePrefs, alertAllowed } from '.
 import { playSound } from './sounds.js';
 import { gameIcon, activityOf, gameTitle } from './activity.js';
 import { isPhone } from './phone.js';
+import { nativeApp } from './pwa.js';
 
 const ctx = {}; // injetado por app.js: go, joinVoice, channelById, guild, redraw(), eventModal(gid, pre), voice()
 export const initBora = (c) => Object.assign(ctx, c);
@@ -182,11 +183,12 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       h('label.push-topic-l', h('span', 'Seu tópico'), topicIn), out]
     : [h('p.hintline', 'Com o Resenha fechado, o "Bora?" e os convites para a call chegam no celular; menções e calls chegam também com o app aberto em outra conversa. 1) Instale o app ntfy (Android ou iPhone). 2) Toque em "Gerar e copiar" e assine esse tópico no ntfy. 3) Toque em Testar. O tópico funciona como uma senha: não compartilhe. Com Não perturbe ligado, nada chega.'),
       h('div.bora-topic', topicIn, copy, test), out];
-  // Web Push (iPhone com o site na Tela de Início, navegadores): sem app extra, com os mesmos interruptores de baixo
+  // Web Push (iPhone com o site na Tela de Início, navegadores) ou, no app Android, o Firebase (public/avisosapp.js): sem
+  // app extra, com os mesmos interruptores de baixo
   const web = h('div.bora-web');
-  import('./avisosweb.js').then(async function draw(m) {
+  (nativeApp() ? import('./avisosapp.js') : import('./avisosweb.js')).then(async function draw(m) {
     const out2 = h('div.bora-pushout'), btn = (t, fn, sel = 'button.btn.grey.sm') => h(sel, { onclick: async (e) => { const el = e.currentTarget; el.disabled = true; try { await fn(); } catch (er) { out2.textContent = er.message; } finally { el.disabled = false; } } }, t);
-    if (!m.webPushOk()) {
+    if (!(await m.webPushOk())) {
       web.replaceChildren(...(m.isIOS() && !m.installed() ? [h('b', 'Avisos no iPhone sem app extra'), h('p.hintline', 'Com iOS 16.4 ou mais novo: no Safari, toque em Compartilhar → "Adicionar à Tela de Início", abra o Resenha pelo ícone e volte aqui para ativar.')] : []));
       return;
     }

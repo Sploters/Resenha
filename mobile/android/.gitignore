@@ -62,7 +62,8 @@ captures/
 .cxx/
 
 # Google Services (e.g. APIs or Firebase)
-# google-services.json
+# a configuração do Firebase fica fora do repositório (o CI cria do segredo GOOGLE_SERVICES_JSON)
+google-services.json
 
 # Freeline
 freeline.py

@@ -47,6 +47,14 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
+        <!-- avisos do app pelo Firebase (server/fcm.js): ícone pequeno e canal "Avisos" (public/avisosapp.js cria o canal) -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_aviso" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="avisos" />
+
         <!-- chamada em segundo plano: notificação fixa enquanto a pessoa está numa sala de voz (CallService.java) -->
         <service
             android:name=".CallService"

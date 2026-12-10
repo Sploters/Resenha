@@ -77,6 +77,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(SaidaAudioPlugin.class); // saída de áudio da chamada (#156): antes do super, que monta a ponte com a página
+        registerPlugin(AvisosAppPlugin.class); // o APK tem o Firebase? (avisos do app, public/avisosapp.js)
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // a página continua com prioridade alta mesmo fora da tela: sem isso o Android pode congelar ou matar o processo

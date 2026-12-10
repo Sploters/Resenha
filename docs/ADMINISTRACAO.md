@@ -69,6 +69,16 @@ conta excluída. Código, imagem e config do container (que tem segredos) ficam 
 Instalação com systemd: `systemctl stop resenha`, `sudo -u resenha DATA_DIR=/var/lib/resenha node server/backup.js restaurar …`
 em `/opt/resenha`, `systemctl start resenha`. Teste: `node scripts/backup-unit-test.mjs`.
 
+### Avisos do app Android (Firebase)
+- `server/fcm.js` manda os avisos (menções, calls, Bora, convites; mesmos interruptores do ntfy) para o app Android pela
+  API HTTP v1 do Firebase Cloud Messaging. Só liga com a conta de serviço do projeto no Firebase em
+  `<dados>/firebase-conta.json` (o JSON baixado em Configurações do projeto → Contas de serviço → Gerar nova chave
+  privada; `chmod 600`). O arquivo é relido em até 30 s, sem reiniciar. Sem ele, nada muda e o ntfy segue como está.
+- O APK precisa do `google-services.json` do mesmo projeto (app Android `io.resenha.app`): o conteúdo vai no segredo
+  `GOOGLE_SERVICES_JSON` do repositório e o workflow do app grava o arquivo antes de montar. Depois, um APK novo
+  (Actions → "App Android" → Run workflow) e a pessoa ativa em Configurações → Notificações no app.
+- Quem tem a conta de serviço consegue mandar aviso para os aparelhos do app: fica só no servidor (e na cópia segura).
+
 ### Cópia fora do servidor (diária, cifrada) e aviso de site fora do ar
 - Depois de cada cópia automática, `server/offsite.js` manda o banco compactado e cifrado (AES-256-GCM) para um
   armazenamento compatível com S3 (Cloudflare R2, Backblaze B2, Wasabi, AWS S3). Configuração em `<dados>/offsite.json`:

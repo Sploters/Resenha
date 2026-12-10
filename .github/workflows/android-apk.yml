@@ -1,8 +1,10 @@
 # App Android (mobile/): a cada PR que mexe no app (e na main), o GitHub monta o APK de teste (debug) e deixa para
 # baixar no resumo do run, em "Artifacts" → resenha-android-debug (fica 30 dias). Não publica release, não usa chave de
-# assinatura própria nem segredo: o APK de debug sai assinado com a chave de teste que o próprio build cria.
+# assinatura própria nem segredo (só o do Firebase, se existir): o APK de debug sai assinado com a chave de teste que o próprio build cria.
 # Instalar: baixar o .zip no celular, abrir o app-debug.apk de dentro dele e permitir "instalar apps desconhecidos"
 # para o navegador ou o app de arquivos. O app abre https://resenha.io (mobile/capacitor.config.json).
+# Avisos do app (Firebase): com o segredo GOOGLE_SERVICES_JSON (o conteúdo do google-services.json do projeto no
+# Firebase), os dois jobs gravam o arquivo antes de montar; sem ele, o APK sai sem os avisos do app e nada quebra.
 name: App Android — APK de teste
 
 on:
@@ -42,6 +44,16 @@ jobs:
       - run: npm ci
       - name: Copiar a configuração e os plugins para o projeto Android
         run: npx cap sync android
+      - name: Firebase (avisos do app), só se o segredo existir
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Firebase: ligado (avisos do app)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Firebase: sem o segredo GOOGLE_SERVICES_JSON; APK sem os avisos do app (o ntfy segue como está)." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Montar o APK (debug)
         working-directory: mobile/android
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
@@ -96,6 +108,17 @@ jobs:
           cache: gradle
       - if: env.BUILD == 'true'
         run: npm ci && npx cap sync android
+      - name: Firebase (avisos do app), só se o segredo existir
+        if: env.BUILD == 'true'
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Firebase: ligado (avisos do app)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Firebase: sem o segredo GOOGLE_SERVICES_JSON; APK sem os avisos do app (o ntfy segue como está)." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Montar e assinar o APK (release)
         if: env.BUILD == 'true'
         working-directory: mobile/android
