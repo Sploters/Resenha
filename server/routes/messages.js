@@ -10,7 +10,7 @@ import { uxFirst } from '../ux.js';
 import { linksOf } from '../media.js';
 
 export function mountMessages(app, d) {
-  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog } = d;
+  const { auth, wrap, bad, clean, db, all, get, run, newId, ignoredJson, P, CH, chp, can, timedOut, rateOk, reputation, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit, isFileUrl, unlinkIfUnused, UPLOAD_DIR, msglog, canView, viewAll, blindGuilds } = d;
   // Messages
   app.get('/api/channels/:id/messages', auth, wrap((req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
@@ -52,13 +52,15 @@ export function mountMessages(app, d) {
     const p = parseSearch(q), where = ['m.type = 0'], args = [];
     const gid = scope.guild || null;
     if (gid) {
-      if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid)) return null;
+      if (!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) || !canView(gid, uid)) return null; // servidor privado sem cargo: nada
       where.push('c.guild_id = ?'); args.push(gid);
     } else if (scope.channel) {
       if (!get('SELECT 1 x FROM dm_participants WHERE channel_id=? AND user_id=?', scope.channel, uid)) return null;
       where.push('m.channel_id = ?'); args.push(scope.channel);
     } else if (scope.all) {
       where.push('(m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?) OR c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?))'); args.push(uid, uid);
+      const blind = blindGuilds(uid); // servidores privados onde ainda não vê os canais
+      if (blind.length) { where.push('(c.guild_id IS NULL OR c.guild_id NOT IN (SELECT value FROM json_each(?)))'); args.push(JSON.stringify(blind)); }
     } else { where.push('m.channel_id IN (SELECT channel_id FROM dm_participants WHERE user_id=?)'); args.push(uid); }
     // sala de voz sem "Conectar" fica escondida da pessoa (public/state.js chVisible): o chat dela também fica fora da busca
     if (gid || scope.all) {
@@ -106,7 +108,8 @@ export function mountMessages(app, d) {
     const before = req.query.before ? String(req.query.before) : '99999999999999999999';
     const rows = all(`SELECT m.*, mm.kind, c.guild_id, c.name channel_name FROM mentions mm JOIN messages m ON m.id=mm.message_id JOIN channels c ON c.id=m.channel_id
     WHERE mm.user_id=? AND m.id<? AND m.author_id NOT IN (SELECT value FROM json_each(?)) AND (c.guild_id IN (SELECT guild_id FROM members WHERE user_id=?) OR c.id IN (SELECT channel_id FROM dm_participants WHERE user_id=?))
-    ORDER BY m.id DESC LIMIT 30`, req.uid, before, ignoredJson(req.uid), req.uid, req.uid); // quem a pessoa ignorou não aparece na Caixa de entrada
+    AND (c.guild_id IS NULL OR c.guild_id NOT IN (SELECT value FROM json_each(?)))
+    ORDER BY m.id DESC LIMIT 30`, req.uid, before, ignoredJson(req.uid), req.uid, req.uid, JSON.stringify(blindGuilds(req.uid))); // servidor privado sem cargo: fora // quem a pessoa ignorou não aparece na Caixa de entrada
     res.json(rows.map(r => {
       const rs = get('SELECT last_id FROM read_states WHERE user_id=? AND channel_id=?', req.uid, r.channel_id);
       return { ...messageObj(r), guild_id: r.guild_id, channel_name: r.channel_name, kind: r.kind, unread: !rs || rs.last_id < r.id };
@@ -138,7 +141,9 @@ export function mountMessages(app, d) {
         for (const r of all('SELECT user_id FROM member_roles WHERE guild_id=? AND role_id=?', ch.guild_id, rid)) ids.add(r.user_id);
       }
     }
-    return { everyone: false, ids: [...ids] };
+    // servidor privado: quem ainda não vê os canais não é marcado (nem caixa de entrada nem aviso)
+    const sees = ch.guild_id && !viewAll(ch.guild_id) ? (id) => canView(ch.guild_id, id) : null;
+    return { everyone: false, ids: sees ? [...ids].filter(sees) : [...ids] };
   }
   function saveMentions(m, ch, mn) { // grava quem deve ver esta mensagem na caixa de entrada (uma transação: 5.000 linhas levam ms, não segundos)
     db.exec('BEGIN');

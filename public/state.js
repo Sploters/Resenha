@@ -378,17 +378,29 @@ export function chPerms(ch) {
   const g = ch && guild(ch.guild_id); if (!g) return CH_ALL;
   if (can(g.id, PERM.ADMIN) || can(g.id, PERM.MANAGE_CHANNELS)) return CH_ALL;
   // anúncios (5) e documento (17): por padrão só quem gerencia mensagens escreve
-  const base = (ch.type === 5 || ch.type === 17) && !can(g.id, PERM.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL;
+  const mine = new Set(g.members.get(S.me.id)?.roles || []);
+  // servidor privado: o que o @everyone tem no servidor (everyone_perms) mais o que os cargos devolvem (ch_allow)
+  let gb = (g.everyone_perms ?? CH_ALL) & CH_ALL;
+  if (gb !== CH_ALL) for (const r of g.roles || []) if (mine.has(r.id)) gb |= (r.ch_allow | 0) & CH_ALL;
+  const base = ((ch.type === 5 || ch.type === 17) && !can(g.id, PERM.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL) & gb;
   const ows = g.channel_perms?.[permSource(g, ch)?.id] || []; if (!ows.length) return base;
   let p = base; const ev = ows.find(o => o.target === 'everyone'); if (ev) p = (p & ~ev.deny) | ev.allow;
-  const mine = new Set(g.members.get(S.me.id)?.roles || []); let a = 0, d = 0;
+  let a = 0, d = 0;
   for (const o of ows) if (mine.has(o.target)) { a |= o.allow; d |= o.deny; }
   return ((p & ~d) | a) & CH_ALL;
 }
 export const chCan = (ch, bit) => (chPerms(ch) & bit) !== 0;
 // sala de voz em que a pessoa não pode entrar nem aparece para ela; só fica visível enquanto ela está lá dentro (movida por
 // alguém com cargo) e some de novo quando ela sai. Quem gerencia canais vê todas.
-export const chVisible = (ch) => !ch || ch.type !== 2 || chCan(ch, CH.CONNECT) || S.voice.get(S.me?.id)?.channel_id === ch.id;
+export const chVisible = (ch) => !ch || ((!ch.guild_id || canViewGuild(guild(ch.guild_id))) && (ch.type !== 2 || chCan(ch, CH.CONNECT) || S.voice.get(S.me?.id)?.channel_id === ch.id));
+// servidor privado sem leitura (everyone_view 0, "Deixar servidor privado"): só vê os canais quem tem um cargo com "Ver os canais"
+// (ch_allow & CH_VIEW), o dono e quem gerencia canais (espelho de canView em server/index.js)
+export const CH_VIEW = 64;
+export function canViewGuild(g) {
+  if (!g || g.everyone_view !== 0 || can(g.id, PERM.ADMIN) || can(g.id, PERM.MANAGE_CHANNELS)) return true;
+  const mine = g.members.get(S.me.id)?.roles || [];
+  return (g.roles || []).some(r => mine.includes(r.id) && (r.ch_allow & CH_VIEW));
+}
 // tipos de canal (ideia "Kinds of Channels", Stoat #1027): texto, anúncios e galeria têm conversa; documento é uma página
 export const CH_KINDS = { 0: ['hash', 'Texto'], 2: ['voice', 'Voz'], 5: ['megaphone', 'Anúncios'], 15: ['forum', 'Fórum'], 16: ['image', 'Galeria'], 17: ['doc', 'Documento'] };
 export const isChatCh = (c) => !!c && (c.type === 0 || c.type === 5 || c.type === 16);

@@ -6,6 +6,9 @@
 // Conta como em qualquer servidor: dono, administrador e quem gerencia canais nunca são barrados. Ordem: tudo liberado →
 // @everyone (nega, depois permite) → cargos da pessoa (soma o que todos negam, depois soma o que algum permite: o permitir
 // de um cargo vence o negar de outro). Ver o canal continua livre para todo membro (canais privados ainda não existem).
+// Servidor privado: antes dos ajustes dos canais vem o que o @everyone tem no servidor (guilds.everyone_perms, 63 = tudo)
+// somado ao que os cargos da pessoa devolvem (roles.ch_allow). "Deixar servidor privado" zera o @everyone e cria o cargo
+// Membro com o que ele tinha (server/routes/guilds.js).
 // SPEAK e VIDEO (como no Discord: Conectar, Falar e Vídeo): sem Falar a pessoa entra na sala, mas o servidor não repassa a
 // voz dela; sem Vídeo não liga câmera nem transmite a tela. Ajustes gravados antes destes bits continuam valendo (liberados).
 export const CH = { SEND: 1, ATTACH: 2, REACT: 4, CONNECT: 8, SPEAK: 16, VIDEO: 32 };
@@ -31,13 +34,17 @@ export function createChPerms({ db, all, get, run, memberPerms, P }) {
     const gp = memberPerms(ch.guild_id, uid);
     if (gp & (P.ADMIN | P.MANAGE_CHANNELS)) return CH_ALL;
     // anúncios (5) e documento (17): por padrão só quem gerencia mensagens escreve; os ajustes do canal podem liberar
-    const base = (ch.type === 5 || ch.type === 17) && !(gp & P.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL;
+    const typeBase = (ch.type === 5 || ch.type === 17) && !(gp & P.MANAGE_MESSAGES) ? CH_ALL & ~(CH.SEND | CH.ATTACH) : CH_ALL;
+    let roles = null; const myRoles = () => (roles ||= all('SELECT mr.role_id, r.ch_allow FROM member_roles mr JOIN roles r ON r.id=mr.role_id WHERE mr.guild_id=? AND mr.user_id=?', ch.guild_id, uid));
+    let gb = (get('SELECT everyone_perms e FROM guilds WHERE id=?', ch.guild_id)?.e ?? CH_ALL) & CH_ALL;
+    if (gb !== CH_ALL) for (const r of myRoles()) gb |= (r.ch_allow | 0) & CH_ALL;
+    const base = typeBase & gb;
     const src = source(ch), ows = overwrites(src.id);
     if (!ows.length) return base;
     let p = base;
     const ev = ows.find(o => o.target === 'everyone');
     if (ev) p = (p & ~ev.deny) | ev.allow;
-    const mine = new Set(all('SELECT role_id FROM member_roles WHERE guild_id=? AND user_id=?', ch.guild_id, uid).map(r => r.role_id));
+    const mine = new Set(myRoles().map(r => r.role_id));
     let a = 0, d = 0;
     for (const o of ows) if (mine.has(o.target)) { a |= o.allow; d |= o.deny; }
     return ((p & ~d) | a) & CH_ALL;

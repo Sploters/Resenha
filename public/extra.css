@@ -67,6 +67,8 @@ body { background: var(--bg-tert); }
 @media (max-width: 1100px) { .pgrid { grid-template-columns: 1fr; } }
 
 .srv-banner { height: 130px; background-size: cover; background-position: center; background-color: var(--brand); }
+/* banner GIF parado (public/banneranim.js): o primeiro quadro por cima do GIF; sem quadro ainda, só a cor */
+.srv-banner.ban-still { background-image: var(--ban-still, none) !important; }
 .emoji-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; } .emoji-item { background: var(--bg-sec); border-radius: 8px; padding: 10px; display: flex; align-items: center; gap: 10px; } .emoji-item img { width: 36px; height: 36px; object-fit: contain; } .emoji-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 kbd { background: var(--bg-tert); border: 1px solid var(--divider); border-bottom-width: 2px; border-radius: 4px; padding: 2px 8px; font-size: 13px; font-family: inherit; }
 button.capturing { outline: 2px solid var(--yellow); }
@@ -220,3 +222,7 @@ html.anim :is(.popout, .modal, .pcard, .upbody, .mebody, .nstyle) .ne-pulse { an
 .pquick .pqrow button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--divider); padding: 0; cursor: pointer; transition: transform .12s; }
 .pquick .pqrow button:hover { transform: scale(1.1); }
 .pquick .pqrow .pqmore { background: var(--bg-tert); color: var(--text-strong); font-size: 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+/* servidor privado sem cargo (Deixar servidor privado): aviso no lugar dos canais (side.js) */
+.side-noview { display: flex; gap: 8px; align-items: flex-start; margin: 8px 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.12)); color: var(--text-muted, inherit); font-size: 13px; line-height: 1.35; }
+.side-noview svg { flex: none; margin-top: 1px; }
+.priv-warn { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border-left: 3px solid var(--red, #e5484d); background: rgba(229,72,77,.1); font-size: 14px; line-height: 1.4; }

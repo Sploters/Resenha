@@ -336,23 +336,24 @@ export function imgSrcset(url, w, hgt) {
 // é redesenhada a toda hora e a capa piscaria).
 const bgShown = new Map(); let bgIO = null;
 const cssUrl = (u) => `url("${String(u).replace(/["\\\n]/g, encodeURIComponent)}")`;
-export function lazyBg(el, url, size = 480) {
+// onSrc(src): avisa a URL que foi para o fundo (banneranim.js prepara o quadro parado do GIF com ela)
+export function lazyBg(el, url, size = 480, onSrc = null) {
   // a chave pela imagem: a lateral é redesenhada com morph(), que reaproveitava a capa do servidor anterior (mesma tag, mesma
   // posição) e só copiava os atributos — o elemento novo, o observado, nunca entrava na página e a capa ficava só no fundo
   // azul ao trocar para um servidor ainda não visto (com F5 aparecia). Com a chave, outra imagem = outro elemento
   if (!el.getAttribute('data-key')) el.setAttribute('data-key', 'bg:' + url);
-  if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); return el; }
-  if (typeof IntersectionObserver !== 'function') { el.style.backgroundImage = cssUrl(imgUrl(url, size)); return el; }
+  if (bgShown.has(url)) { el.style.backgroundImage = cssUrl(bgShown.get(url)); onSrc?.(bgShown.get(url)); return el; }
+  if (typeof IntersectionObserver !== 'function') { const s = imgUrl(url, size); el.style.backgroundImage = cssUrl(s); onSrc?.(s); return el; }
   bgIO ||= new IntersectionObserver((es) => {
     for (const e of es) {
       const t = e.target; if (!t.isConnected) { bgIO.unobserve(t); continue; }
       if (!e.isIntersecting) continue;
       bgIO.unobserve(t);
       const max = +t.dataset.bgs || 480, src = imgUrl(t.dataset.bg, Math.min(max, Math.ceil(e.boundingClientRect.width) || max));
-      bgShown.set(t.dataset.bg, src); t.style.backgroundImage = cssUrl(src);
+      bgShown.set(t.dataset.bg, src); t.style.backgroundImage = cssUrl(src); t.__bgSrc?.(src);
     }
   }, { rootMargin: '100px' });
-  el.dataset.bg = url; el.dataset.bgs = size; bgIO.observe(el); return el;
+  el.dataset.bg = url; el.dataset.bgs = size; if (onSrc) el.__bgSrc = onSrc; bgIO.observe(el); return el;
 }
 // foto no tamanho de verdade (com o zoom do enquadramento); sem foto, a inicial do nome
 // nome do status no passar do mouse (a forma da bolinha já diferencia sem depender da cor)

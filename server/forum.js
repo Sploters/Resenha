@@ -6,9 +6,14 @@
 
 const TITLE_MAX = 120, BODY_MAX = 8000, TAGS_MAX = 5, FORUM_TAGS_MAX = 20, PAGE = 25;
 const TAG_COLORS = ['#5865f2', '#23a55a', '#f0b232', '#da373c', '#eb459e', '#00a8fc', '#9b59b6', '#e67e22'];
+// "Posts antigos": post sem atividade (nem post nem comentário) há mais que isto sai da lista principal (fixado nunca sai).
+// 0 = nunca (o padrão: fórum que já existia continua igual até a moderação escolher)
+export const ARCHIVE_AFTER = [0, 3600e3, 864e5, 3 * 864e5, 7 * 864e5];
+export const LAYOUTS = ['list', 'gallery'];
 
 export function mountForum(app, d) {
   const { auth, wrap, bad, all, get, run, db, newId, can, P, dispatch, guildMemberIds, userPub, clean, audit, isFileUrl, timedOut, rateOk, canSend } = d;
+  const canView = d.canView || (() => true); // servidor privado: quem não vê os canais também não vê o fórum
   const slow = d.slow || { wait: () => 0, mark() { }, refuse: (res) => bad(res, 'Modo lento', 429) };
 
   db.exec(`
@@ -26,7 +31,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
 
   const cfgOf = (f) => { try { return { tags: [], guidelines: '', ...JSON.parse(f?.forum || '{}') }; } catch { return { tags: [], guidelines: '' }; } };
   const isMod = (gid, uid) => can(gid, uid, P.MANAGE_MESSAGES);
-  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid);
+  const member = (gid, uid) => !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', gid, uid) && canView(gid, uid);
   const forumFor = (req, res) => {
     const f = get('SELECT * FROM channels WHERE id=? AND type=15', req.params.fid);
     if (!f || !member(f.guild_id, req.uid)) { bad(res, 'Fórum não encontrado', 404); return null; }
@@ -38,8 +43,9 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     return p;
   };
   // comentários e última atividade contados na hora (sem contador para manter em dia quando apagam em massa)
+  const LAST = 'COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.channel_id=p.id), p.created_at)';
   const STATS = `(SELECT COUNT(*) FROM messages m WHERE m.channel_id=p.id) replies,
-    COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.channel_id=p.id), p.created_at) last_at`;
+    ${LAST} last_at`;
   const atts = (list) => (Array.isArray(list) ? list : []).slice(0, 10).filter(a => a && isFileUrl(a.url))
     .map(a => ({ url: a.url, name: clean(a.name, 200), size: +a.size || 0, type: clean(a.type, 100), ...(+a.width > 0 ? { width: +a.width, height: +a.height } : {}) }));
   const cleanTags = (list, cfg, mod) => [...new Set((Array.isArray(list) ? list : []).map(String))]
@@ -65,6 +71,18 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     if (q) { w.push("(lower(p.title) LIKE ? ESCAPE '\\' OR lower(p.content) LIKE ? ESCAPE '\\')"); const like = '%' + q.replace(/[%_\\]/g, '\\$&') + '%'; args.push(like, like); }
     const range = { day: 864e5, week: 7 * 864e5, month: 30 * 864e5 }[req.query.range];
     if (sort === 'top' && range) { w.push('p.created_at>=?'); args.push(Date.now() - range); }
+    // posts parados: na lista principal só os com atividade recente (e os fixados); old=1 mostra só os parados. A busca
+    // procura em todos
+    const cfg = cfgOf(f), after = ARCHIVE_AFTER.includes(+cfg.archiveAfter) ? +cfg.archiveAfter : 0, old = req.query.old === '1';
+    const cut = Date.now() - after, oldW = `p.pinned=0 AND ${LAST}<?`;
+    let oldCount = 0;
+    if (after && !q) {
+      if (old) { w.push(oldW); args.push(cut); }
+      else {
+        if (!(+req.query.offset > 0)) oldCount = get(`SELECT COUNT(*) n FROM forum_posts p WHERE ${[...w, oldW].join(' AND ')}`, ...args, cut).n;
+        w.push(`(p.pinned=1 OR ${LAST}>=?)`); args.push(cut);
+      }
+    }
     // Em alta: (votos + comentários/2 + 1) / (horas + 2)^1.5 — post novo com conversa sobe, velho desce devagar
     const now = Date.now();
     const order = { new: 'p.created_at DESC', top: 'p.score DESC, p.created_at DESC', activity: 'last_at DESC',
@@ -72,7 +90,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     const off = Math.max(0, Math.min(10000, +req.query.offset || 0));
     const rows = all(`SELECT p.*, ${STATS} FROM forum_posts p WHERE ${w.join(' AND ')} ORDER BY p.pinned DESC, ${order} LIMIT ? OFFSET ?`, ...args, PAGE + 1, off);
     const voted = new Set(rows.length ? all(`SELECT post_id FROM forum_votes WHERE user_id=? AND post_id IN (${rows.map(() => '?').join(',')})`, req.uid, ...rows.map(r => r.id)).map(r => r.post_id) : []);
-    res.json({ posts: rows.slice(0, PAGE).map(r => ({ ...postObj(r), voted: voted.has(r.id) })), next: rows.length > PAGE ? off + PAGE : null, forum: { id: f.id, ...cfgOf(f) } });
+    res.json({ posts: rows.slice(0, PAGE).map(r => ({ ...postObj(r), voted: voted.has(r.id) })), next: rows.length > PAGE ? off + PAGE : null, old_count: oldCount, forum: { id: f.id, ...cfg } });
   }));
 
   // ---------- criar ----------
@@ -122,6 +140,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     if (!title) return bad(res, 'Dê um título ao post');
     const content = b.content !== undefined ? String(b.content).slice(0, BODY_MAX).trim() : p.content;
     const tags = b.tags !== undefined ? JSON.stringify(cleanTags(b.tags, cfg, mod)) : p.tags;
+    if (b.tags !== undefined && cfg.requireTag && cfg.tags.length && tags === '[]') return bad(res, 'Este fórum exige pelo menos uma tag em cada post');
     const edited = b.title !== undefined || b.content !== undefined ? Date.now() : p.edited_at;
     run('UPDATE forum_posts SET title=?,content=?,tags=?,edited_at=?,pinned=?,locked=? WHERE id=?', title, content, tags, edited,
       b.pinned !== undefined ? (b.pinned ? 1 : 0) : p.pinned, b.locked !== undefined ? (b.locked ? 1 : 0) : p.locked, p.id);
@@ -168,6 +187,8 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     })).filter(t => t.name);
     if (b.guidelines !== undefined) cfg.guidelines = String(b.guidelines || '').slice(0, 2000);
     if (b.requireTag !== undefined) cfg.requireTag = !!b.requireTag;
+    if (b.archiveAfter !== undefined) { if (!ARCHIVE_AFTER.includes(+b.archiveAfter)) return bad(res, 'Tempo inválido para esconder posts parados'); cfg.archiveAfter = +b.archiveAfter; }
+    if (b.layout !== undefined) { if (!LAYOUTS.includes(b.layout)) return bad(res, 'Visual inválido: use lista ou galeria'); cfg.layout = b.layout; }
     run('UPDATE channels SET forum=? WHERE id=?', JSON.stringify(cfg), f.id);
     audit(f.guild_id, req.uid, 'channel_update', f.id, f.name);
     dispatch(guildMemberIds(f.guild_id), 'CHANNEL_UPDATE', get('SELECT * FROM channels WHERE id=?', f.id));

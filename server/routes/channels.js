@@ -43,6 +43,9 @@ export function mountChannels(app, d) {
       slowSet = slowValue(req.body.slowmode);
       if (slowSet === null) return bad(res, 'Modo lento inválido: use 0 (desligado) ou de 5 segundos a 6 horas');
     }
+    // texto (0) <-> anúncios (5): as mensagens ficam; muda só quem escreve por padrão (anúncios: a moderação)
+    const toType = req.body.type !== undefined ? +req.body.type : ch.type;
+    if (toType !== ch.type && !([0, 5].includes(ch.type) && [0, 5].includes(toType))) return bad(res, 'Só dá para trocar entre canal de texto e canal de anúncios');
     const roomCfg = req.body.user_limit !== undefined || typeof req.body.password === 'string';
     if (roomCfg) { const why = d.vrooms.configure(ch, { user_limit: req.body.user_limit, password: req.body.password }); if (why) return bad(res, why); }
     run('UPDATE channels SET name=?,topic=?,position=? WHERE id=?', clean(req.body.name, 100) || ch.name, req.body.topic !== undefined ? clean(req.body.topic, 1024) : ch.topic, Number.isFinite(+req.body.position) && req.body.position !== undefined ? +req.body.position : ch.position, ch.id);
@@ -51,12 +54,14 @@ export function mountChannels(app, d) {
     if (moved) run('UPDATE channels SET parent_id=? WHERE id=?', np, ch.id);
     const slowChanged = slowSet !== undefined && slowSet !== (ch.slowmode || 0);
     if (slowChanged) run('UPDATE channels SET slowmode=? WHERE id=?', slowSet, ch.id);
+    if (toType !== ch.type) run('UPDATE channels SET type=? WHERE id=?', toType, ch.id);
     if (ch.type === 4 && req.body.color !== undefined) run('UPDATE channels SET color=? WHERE id=?', catColor(req.body.color), ch.id);
     if (ch.type === 4 && req.body.emoji !== undefined) run('UPDATE channels SET emoji=? WHERE id=?', catEmoji(req.body.emoji), ch.id);
     dispatch(guildMemberIds(ch.guild_id), 'CHANNEL_UPDATE', get('SELECT * FROM channels WHERE id=?', ch.id));
     if (moved && ch.type === 2) refreshVoicePerms(ch.guild_id); // sala sincronizada passa a seguir a categoria nova: quem está nela é reconferido
     if (roomCfg) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · ${typeof req.body.password === 'string' ? (req.body.password.trim() ? 'senha da sala trocada' : 'senha da sala tirada') : 'limite da sala: ' + ((+req.body.user_limit | 0) || 'sem limite')}`);
     if (slowChanged) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · modo lento: ${slowSet ? slowLabel(slowSet) : 'desligado'}`);
+    if (toType !== ch.type) audit(ch.guild_id, req.uid, 'channel_update', ch.id, `${ch.name} · virou ${toType === 5 ? 'canal de anúncios' : 'canal de texto'}`);
     if (req.body.name !== undefined || req.body.topic !== undefined) audit(ch.guild_id, req.uid, 'channel_update', ch.id, get('SELECT name FROM channels WHERE id=?', ch.id).name);
     res.json({});
   }));
