@@ -31,6 +31,27 @@
   --divider: #2a2c33; --scroll: #33363e;
   --mention-bg: color-mix(in srgb, var(--brand) 18%, transparent); --mention-text: color-mix(in srgb, var(--brand) 55%, #fff);
 }
+/* ---------- tema "Brasa" (opcional, Aparência › Tema): resenha de noite, em volta do fogo ----------
+   Fundos escuros com tom quente e destaque laranja-brasa, com a mesma claridade do Escuro de hoje (só muda o tom). O
+   laranja (--brand, posto por applyTheme quando não há cor escolhida) só aparece em ações e destaques; perigo e os sinais
+   de online/ausente/ocupado ficam como estão. As cores que estavam escritas direto (--c-*, style.css) vêm junto. */
+:root[data-theme="brasa"] {
+  --bg-float: #0e0c0a; --bg-tert: #141210; --bg-user: #181512; --bg-sec: #1b1815; --bg-pri: #221e1a;
+  --bg-input: #2c2722; --bg-mod-hover: #2a2520; --bg-mod-sel: #352f28; --divider: #3a332c; --scroll: #2c2722;
+  --text: #ece6df; --text-strong: #faf6f1; --header: #faf6f1; --text-muted: #a39a90; --interactive: #c2b8ad; --interactive-hover: #ece6df;
+  --link: #ffa45c; --mention-bg: rgba(255, 122, 26, .16); --mention-text: #ffb27a;
+  --c-blurple: #ff7a1a; --c-blurple-hover: #e8650a; --c-bg-pri: #221e1a; --c-bg-sec: #1b1815; --c-bg-tert: #141210; --c-bg-float: #0e0c0a;
+  --c-bg-hover: #2a2520; --c-bg-sel: #352f28; --c-divider: #3a332c; --c-text: #ece6df; --c-text-strong: #faf6f1; --c-text-muted: #a39a90;
+  --c-interactive: #c2b8ad; --c-link: #ffa45c; --c-mention-text: #ffb27a;
+}
+:root[data-theme="brasa"].high-contrast { --text-muted: #d8cfc5; --divider: #6e6458; --interactive: #ece6df; }
+:root[data-theme="brasa"] body { -webkit-font-smoothing: antialiased; }
+:root[data-theme="brasa"] :is(h1, h2) { font-weight: 700; letter-spacing: -.02em; }
+/* botão principal: laranja com texto escuro (branco no laranja ficava com contraste baixo). :where deixa a regra com o peso
+   do .btn: qualquer botão que escolhe a própria cor de texto continua com ela; cinza, vermelho e verde seguem brancos */
+:where(:root[data-theme="brasa"]) .btn { color: #17120e; }
+:where(:root[data-theme="brasa"]) .btn:is(.grey, .red, .green) { color: #fff; }
+
 /* contraste alto: a paleta acima tem mais especificidade que .high-contrast (extra2.css) e anulava a opção no tema Escuro */
 :root[data-theme="dark"].high-contrast:not(.classic):not(.grad) { --text-muted: #d0d4da; --divider: #6b6f78; --interactive: #e6e8ec; }
 :root:not(.classic) body { -webkit-font-smoothing: antialiased; }
