@@ -89,7 +89,7 @@ try {
   });
   await p.evaluate((gid) => window.__lc.go(gid, 'welcome'), g.id); await p.waitForSelector('.pg .pg-grid', { timeout: 6000 }).catch(() => null); await sleep(300);
   let ps = await pgState(p);
-  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 90 && /Marvel Rivals/.test(ps.first) && ps.n === '4', 'Boas-vindas: 3 capas por linha; capa, nome e 4 pessoas no 1º jogo', ps);
+  ok(ps.cards === 4 && ps.cols === 3 && ps.coverW >= 60 && ps.coverW <= 110 && /Marvel Rivals/.test(ps.first) && ps.n === '4', 'Boas-vindas: 3 capas por linha na coluna da direita (capas um pouco menores); capa, nome e 4 pessoas no 1º jogo', ps);
   ok(/Jogos populares/.test(ps.head) && ps.icon && ps.amb, 'cabeçalho com o controle e o título; arte de fundo', ps);
   ok(/^7 membros jogaram 3 jogos nos últimos 7 dias$/.test(ps.sum) && ps.faces === 3 && ps.more === '+4', 'resumo com 3 rostos e "+4"', ps);
   ok(ps.sumOne?.ok, 'resumo numa linha só (fonte de 11 px ou mais; o texto inteiro no title)', ps.sumOne);
