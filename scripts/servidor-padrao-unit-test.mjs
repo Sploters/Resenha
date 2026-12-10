@@ -421,7 +421,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
   const old = process.env.PUBLIC_URL; process.env.PUBLIC_URL = 'https://resenha.io';
   ok(createSiteUrl({ get: () => null, run: () => { } }).publicUrl() === 'https://resenha.io', 'PUBLIC_URL=https://resenha.io: endereço oficial dos links (server-info.public_url)');
   if (old === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = old;
-  for (const [f, re] of [['public/rail.js', /\$\{publicOrigin\(\)\}\/invite\//], ['public/settings.js', /\$\{publicOrigin\(\)\}\/invite\//], ['public/adminusers.js', /\$\{publicOrigin\(\)\}\/convite\//]]) ok(re.test(read(f)), `${f}: convite gerado com o endereço oficial`);
+  for (const [f, re] of [['public/rail.js', /\$\{publicOrigin\(\)\}\/invite\//], ['public/serversettings.js', /\$\{publicOrigin\(\)\}\/invite\//], ['public/adminusers.js', /\$\{publicOrigin\(\)\}\/convite\//]]) ok(re.test(read(f)), `${f}: convite gerado com o endereço oficial`);
 }
 
 // ---------- deploy/servidor.sh: PUBLIC_URL a partir do link fixo (docker falso) ----------
