@@ -126,7 +126,7 @@ export async function loadChannel(cid) {
     list.forEach(m => mergeUser(m.author));
     S.messages.set(cid, list); S.loaded.set(cid, list.length < 50);
   }
-  if (S.view.cid !== cid) return;
+  if (S.view.cid !== cid || !channelById(cid)) return; // o canal sumiu enquanto a lista vinha (ex.: perdeu o cargo no servidor privado)
   const tr = performance.now(); renderMessages(false); ack(cid); renderTyping(); const drawMs = performance.now() - tr;
   if (un) resumeBar(cid, un);
   requestAnimationFrame(() => { const ms = stopTimer('channel_switch', cid); if (ms > 1000) slowSwitch(ms, netMs, drawMs, cid); }); // telemetria: do clique até as mensagens na tela
@@ -226,7 +226,8 @@ function heroImgs(frag) {
 }
 export function renderMessages(keepPos) {
   const box = $('#msgs'); if (!box) return;
-  const ch = channelById(S.view.cid), list = S.messages.get(ch.id) || [];
+  const ch = channelById(S.view.cid); if (!ch) return; // canal que sumiu da lista (perdeu o acesso): nada a desenhar
+  const list = S.messages.get(ch.id) || [];
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120, old = box.scrollTop;
   // monta tudo fora da página e entra de uma vez (antes: um append por mensagem direto no chat)
   const frag = document.createDocumentFragment(); frag.append(h('div.grow')); if (S.loaded.get(ch.id)) frag.append(welcomeBlock(ch));
