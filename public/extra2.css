@@ -319,6 +319,16 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .pcrow b .icon { fill: var(--green, #23a55a); vertical-align: -2px; margin-left: 4px; }
 /* .role-row: regra única em style.css (radar V4) */
 #auth p.sub.invited { color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; } #auth p.sub.invited .icon { fill: currentColor; }
+/* convite aberto sem conta: o servidor (capa, ícone, nome e quantos online) antes do cadastro (auth.js inviteCard) */
+#auth .auth-inv.on { border-radius: 12px; overflow: hidden; background: var(--bg-sec); margin: 4px 0 12px; text-align: left; }
+#auth .auth-inv-cover { height: 72px; background: linear-gradient(135deg, var(--brand), var(--bg-tert)) center/cover; }
+#auth .auth-inv-row { display: flex; align-items: center; gap: 12px; padding: 0 14px 12px; margin-top: -22px; }
+#auth .auth-inv-ic { width: 56px; height: 56px; border-radius: 16px; flex: none; object-fit: cover; border: 4px solid var(--bg-sec); background: var(--bg-pri); display: grid; place-items: center; font-weight: 700; color: var(--header); }
+#auth .auth-inv-t { display: flex; flex-direction: column; min-width: 0; padding-top: 22px; }
+#auth .auth-inv-t small { color: var(--text-muted); font-size: 12px; }
+#auth .auth-inv-t b { color: var(--header); font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#auth .auth-inv-n { color: var(--text-muted); font-size: 13px; display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+#auth .auth-inv-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
 .sbflash .e .icon, .srow2 .e .icon, .sbitem .e .icon, .sbtile .e .icon { fill: currentColor; }
 
 /* ---------- popup do jogo (clicar num jogo no "Ativo agora" / perfil) ---------- */

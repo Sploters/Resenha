@@ -2,7 +2,7 @@
 // Entrar: cartão em duas colunas, com o formulário à esquerda e o QR Code à direita (some em telas estreitas).
 // O QR leva ao endereço /qr/<código> deste servidor: o celular já logado abre, confirma e o computador entra sozinho
 // (server/qrlogin.js). Criar conta: só o formulário.
-import { h, icon, avatar, loadPublicOrigin } from './util.js';
+import { h, icon, avatar, loadPublicOrigin, imgUrl } from './util.js';
 import { api, modal, loginDevice } from './state.js';
 import { isPhone } from './phone.js';
 import { nativeApp } from './pwa.js';
@@ -101,6 +101,24 @@ function takePre(root) {
   return title ? { card, form, title } : null;
 }
 // mode: 'login' | 'register'; o: { invited, onToken(token) }
+// convite aberto sem conta: o servidor para onde a pessoa vai (capa, ícone, nome, online), pela mesma consulta pública do
+// cartão de convite (GET /api/invites/:código?peek=1). Enquanto carrega, ou se o convite não vale, fica o aviso de antes
+function inviteCard(code) {
+  const note = h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.');
+  if (!code) return note;
+  const box = h('div.auth-inv', note);
+  api('GET', `/invites/${encodeURIComponent(code)}?peek=1`).then((r) => {
+    const g = r?.guild; if (!g || r.gone) return;
+    const ic = g.icon ? h('img.auth-inv-ic', { src: imgUrl(g.icon, 56), alt: '' }) : h('div.auth-inv-ic', (g.name || '?').slice(0, 2).toUpperCase());
+    box.replaceChildren(
+      h('div.auth-inv-cover', { style: g.banner ? { backgroundImage: `url("${imgUrl(g.banner, 420, true)}")` } : g.accent ? { background: g.accent } : null }),
+      h('div.auth-inv-row', ic, h('div.auth-inv-t', h('small', 'Você foi convidado para'), h('b', g.name),
+        h('span.auth-inv-n', h('i.auth-inv-dot'), `${r.online || 0} online`, h('span', ' · ' + (r.members === 1 ? '1 membro' : `${r.members || 0} membros`))))));
+    box.classList.add('on');
+  }, () => { });
+  return box;
+}
+
 export function renderAuth(root, mode, o) {
   const pre = takePre(root);
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
@@ -160,7 +178,7 @@ export function renderAuth(root, mode, o) {
   const title = login ? 'Entrar no Resenha' : 'Criar uma conta';
   const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
-    o.invited && h('p.sub.invited', icon('invite', 18), 'Você foi convidado! Entre para aceitar o convite.'),
+    o.invited && inviteCard(o.inviteCode),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
     o.qrPending && openInApp(),
     req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
