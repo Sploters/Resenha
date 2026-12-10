@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { createCallInvites } from '../callinvites.js';
 import { pruneHits } from '../limits.js';
 import { clientIp } from '../clientip.js';
+import { tx } from '../db.js';
 
 export function mountInvites(app, d) {
   const { auth, wrap, bad, clean, all, get, run, lim, P, can, audit, dispatch, userPub, pubUser, statusFor, platformsFor, conns, voice, sessions, privacy, social, joinGuild, postDm, ensureDm, guildMemberIds } = d;
@@ -90,9 +91,12 @@ export function mountInvites(app, d) {
       { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
       // o uso é contado antes de entrar, numa instrução só que confere validade e limite: com várias pessoas entrando ao
       // mesmo tempo, o último uso vai para uma só (as outras recebem "já foi usado")
-      const took = run('UPDATE invites SET uses=uses+1 WHERE code=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', i.code, Date.now()).changes;
+      // uso e entrada numa transação só: se a entrada falhar, o uso volta junto (antes era desfeito à mão)
+      const took = tx(() => {
+        if (!run('UPDATE invites SET uses=uses+1 WHERE code=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', i.code, Date.now()).changes) return false;
+        joinGuild(i.guild_id, req.uid); return true;
+      });
       if (!took) return bad(res, GONE[goneWhy(get('SELECT * FROM invites WHERE code=?', i.code) || i) || 'used'], 410);
-      try { joinGuild(i.guild_id, req.uid); } catch (e) { run('UPDATE invites SET uses=uses-1 WHERE code=? AND uses>0', i.code); throw e; }
     }
     res.json({ id: i.guild_id });
   }));
@@ -192,10 +196,17 @@ export function mountInvites(app, d) {
       answers.push({ q: qs[k], a });
     }
     // o uso do convite conta ao enviar o pedido, na mesma instrução que confere validade e limite
-    if (!run('UPDATE invites SET uses=uses+1 WHERE code=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', inv.code, now).changes) return bad(res, GONE.used, 410);
+    // uso e pedido numa transação só: pedido repetido (dois envios ao mesmo tempo) desfaz o uso junto
     const id = crypto.randomBytes(9).toString('base64url');
-    try { run('INSERT INTO applications(id,guild_id,user_id,state,answers,invite_code,created_at) VALUES(?,?,?,?,?,?,?)', id, gid, req.uid, 'pending', JSON.stringify(answers), inv.code, now); }
-    catch { run('UPDATE invites SET uses=uses-1 WHERE code=? AND uses>0', inv.code); return bad(res, 'Você já tem um pedido esperando resposta neste servidor.', 409); } // dois envios ao mesmo tempo
+    let r = 'ok';
+    try {
+      tx(() => {
+        if (!run('UPDATE invites SET uses=uses+1 WHERE code=? AND (expires_at IS NULL OR expires_at>?) AND (COALESCE(max_uses,0)=0 OR uses<max_uses)', inv.code, now).changes) { r = 'used'; return; }
+        run('INSERT INTO applications(id,guild_id,user_id,state,answers,invite_code,created_at) VALUES(?,?,?,?,?,?,?)', id, gid, req.uid, 'pending', JSON.stringify(answers), inv.code, now);
+      });
+    } catch { r = 'dup'; }
+    if (r === 'used') return bad(res, GONE.used, 410);
+    if (r === 'dup') return bad(res, 'Você já tem um pedido esperando resposta neste servidor.', 409);
     pushCount(gid);
     res.json({ application: appPub(appGet(id), { answers: true }) });
   }));

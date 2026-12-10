@@ -1,5 +1,7 @@
 // Enquetes: criar (vira uma mensagem 📊), votar e encerrar; o prazo avisa todo mundo na hora em que acaba.
 // O cartão da enquete (pollObj) fica no index.js porque faz parte do messageObj.
+import { tx } from '../db.js';
+
 export function mountPolls(app, d) {
   const { auth, wrap, bad, clean, all, get, run, newId, P, can, slow, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, pollObj } = d;
   // ---------- Enquetes ----------
@@ -27,11 +29,13 @@ export function mountPolls(app, d) {
     { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal
     const hours = Number(req.body.duration_h || 0); if (!POLL_DURATIONS.has(hours) && !(process.env.POLL_TEST_FAST === '1' && hours > 0 && hours < 0.01)) return bad(res, 'Prazo inválido'); // POLL_TEST_FAST: prazo de segundos, só nos testes
     const now = Date.now(), mid = newId(), pid = newId();
-    run('INSERT INTO messages(id,channel_id,author_id,content,created_at) VALUES(?,?,?,?,?)', mid, ch.id, req.uid, '📊 ' + question, now);
+    tx(() => { // mensagem, lido e enquete: tudo ou nada
+      run('INSERT INTO messages(id,channel_id,author_id,content,created_at) VALUES(?,?,?,?,?)', mid, ch.id, req.uid, '📊 ' + question, now);
+      run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, mid);
+      run('INSERT INTO polls(id,message_id,channel_id,author_id,question,options,multi,ends_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+        pid, mid, ch.id, req.uid, question, JSON.stringify(texts.map((text, i) => ({ id: String(i + 1), text }))), req.body.multi ? 1 : 0, hours ? now + hours * 3600e3 : null, now);
+    });
     slow.mark(ch, req.uid);
-    run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, mid);
-    run('INSERT INTO polls(id,message_id,channel_id,author_id,question,options,multi,ends_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
-      pid, mid, ch.id, req.uid, question, JSON.stringify(texts.map((text, i) => ({ id: String(i + 1), text }))), req.body.multi ? 1 : 0, hours ? now + hours * 3600e3 : null, now);
     schedulePollEnd(get('SELECT * FROM polls WHERE id=?', pid));
     const msg = { ...messageObj(get('SELECT * FROM messages WHERE id=?', mid)), guild_id: ch.guild_id, mentions: [] };
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
@@ -52,8 +56,9 @@ export function mountPolls(app, d) {
     const pick = [...new Set((Array.isArray(req.body.options) ? req.body.options : []).map(String))];
     if (pick.some(o => !valid.has(o))) return bad(res, 'Opção inválida');
     if (!p.multi && pick.length > 1) return bad(res, 'Esta enquete aceita só uma resposta');
-    run('DELETE FROM poll_votes WHERE poll_id=? AND user_id=?', p.id, req.uid);
-    const now = Date.now(); for (const o of pick) run('INSERT INTO poll_votes VALUES(?,?,?,?)', p.id, req.uid, o, now);
+    // troca os votos da pessoa numa transação só; a chave (enquete, pessoa, opção) não deixa contar duas vezes
+    const now = Date.now();
+    tx(() => { run('DELETE FROM poll_votes WHERE poll_id=? AND user_id=?', p.id, req.uid); for (const o of pick) run('INSERT OR IGNORE INTO poll_votes VALUES(?,?,?,?)', p.id, req.uid, o, now); });
     pollUpdate(p);
     res.json(pollObj(get('SELECT * FROM polls WHERE id=?', p.id)));
   }));
@@ -61,7 +66,7 @@ export function mountPolls(app, d) {
     const f = pollFor(req, res); if (!f) return;
     const { p, ch } = f;
     if (p.author_id !== req.uid && !(ch.guild_id && can(ch.guild_id, req.uid, P.MANAGE_MESSAGES))) return bad(res, 'Só quem criou (ou um moderador) pode encerrar', 403);
-    if (!p.closed_at && !(p.ends_at && p.ends_at <= Date.now())) { run('UPDATE polls SET closed_at=? WHERE id=?', Date.now(), p.id); clearTimeout(pollTimers.get(p.id)); pollTimers.delete(p.id); }
+    if (!p.closed_at && !(p.ends_at && p.ends_at <= Date.now())) { run('UPDATE polls SET closed_at=? WHERE id=? AND closed_at IS NULL', Date.now(), p.id); clearTimeout(pollTimers.get(p.id)); pollTimers.delete(p.id); }
     const n = get('SELECT * FROM polls WHERE id=?', p.id); pollUpdate(n);
     res.json(pollObj(n));
   }));

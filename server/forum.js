@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     const p = postFor(req, res); if (!p) return;
     const had = !!get('SELECT 1 x FROM forum_votes WHERE post_id=? AND user_id=?', p.id, req.uid);
     if (on !== had) {
-      if (on) run('INSERT INTO forum_votes VALUES(?,?,?)', p.id, req.uid, Date.now()); else run('DELETE FROM forum_votes WHERE post_id=? AND user_id=?', p.id, req.uid);
+      if (on) run('INSERT OR IGNORE INTO forum_votes VALUES(?,?,?)', p.id, req.uid, Date.now()); else run('DELETE FROM forum_votes WHERE post_id=? AND user_id=?', p.id, req.uid);
       run('UPDATE forum_posts SET score=(SELECT COUNT(*) FROM forum_votes WHERE post_id=?) WHERE id=?', p.id, p.id);
       const np = withStats(p.id);
       dispatch(guildMemberIds(p.guild_id), 'FORUM_POST_UPDATE', { ...postObj(np), voter: req.uid, vote: on });
