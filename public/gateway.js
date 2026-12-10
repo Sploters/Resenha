@@ -190,9 +190,11 @@ export function showAuth(mode = 'login') {
     .finally(dropPreAuth); // o auth.js vem sob demanda: os estilos da casca só saem com a tela de verdade já montada
 }
 export async function logout() {
-  // avisos do Web Push deste aparelho eram desta conta: saem junto (no máximo 1,5 s de espera)
+  // avisos do Web Push (e do app Android, public/avisosapp.js) deste aparelho eram desta conta: saem junto (no máximo 1,5 s de espera)
   const off = navigator.serviceWorker?.getRegistration?.().then(r => r?.pushManager?.getSubscription()).then(s => s && api('POST', '/push/web/off', { endpoint: s.endpoint }).finally(() => s.unsubscribe())).catch(() => { });
-  await Promise.race([off, new Promise(r => setTimeout(r, 1500))]);
+  const appTok = localStorage.getItem('lc_app_push'); localStorage.removeItem('lc_app_push');
+  const offApp = appTok && api('POST', '/push/app/off', { token: appTok }).catch(() => { });
+  await Promise.race([Promise.all([off, offApp]), new Promise(r => setTimeout(r, 1500))]);
   api('POST', '/logout').catch(() => { });
   localStorage.removeItem('lc_token'); S.token = null; voice?.leave(); ws?.close(); location.hash = '';
   clearSnap().finally(() => location.reload());
