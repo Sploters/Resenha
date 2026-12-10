@@ -69,7 +69,7 @@ export function createPreview({ get, uploadDir, publicUrl = () => '', ffmpeg = p
   const make = (src, out) => new Promise((ok) => {
     const tmp = out + '.tmp.jpg';
     const p = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-frames:v', '1',
-      '-vf', 'scale=1200:630:force_original_aspect_ratio=increase,crop=1200:630', '-q:v', '5', tmp], { stdio: 'ignore' });
+      '-vf', 'scale=1200:630:force_original_aspect_ratio=increase,crop=1200:630', '-q:v', '5', tmp], { stdio: 'ignore', windowsHide: true });
     const t = setTimeout(() => p.kill('SIGKILL'), 20000);
     p.on('error', () => { clearTimeout(t); ok(false); });
     p.on('close', (code) => { clearTimeout(t); if (code === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); ok(true); } else { try { fs.unlinkSync(tmp); } catch { } ok(false); } });
