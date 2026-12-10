@@ -153,9 +153,29 @@ export function mountMessages(app, d) {
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
   }
+  // envio idempotente: o app manda um nonce único por mensagem e o repete em cada nova tentativa (rede caiu, túnel
+  // respondeu 502…). O par (autor, nonce) fica guardado por NONCE_MS; se vier de novo, devolve a mesma mensagem sem
+  // duplicar. A conferência e a gravação rodam no mesmo trecho síncrono: dois pedidos iguais ao mesmo tempo não passam juntos.
+  const NONCE_MS = 10 * 60e3, NONCE_RE = /^[\w-]{8,64}$/;
+  db.exec(`CREATE TABLE IF NOT EXISTS message_nonces(user_id TEXT NOT NULL, nonce TEXT NOT NULL, message_id TEXT NOT NULL, channel_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, nonce)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS message_nonces_at ON message_nonces(at);`);
+  let noncePruned = 0;
+  const nonceOf = (req) => (typeof req.body?.nonce === 'string' && NONCE_RE.test(req.body.nonce) ? req.body.nonce : null);
+  function repeated(req, res, ch, nonce) {
+    const hit = get('SELECT message_id, channel_id FROM message_nonces WHERE user_id=? AND nonce=? AND at>?', req.uid, nonce, Date.now() - NONCE_MS);
+    if (!hit) return false;
+    if (hit.channel_id !== ch.id) { bad(res, 'Este envio já foi usado em outra conversa', 409); return true; }
+    const row = get('SELECT * FROM messages WHERE id=?', hit.message_id);
+    if (!row) { res.json({ id: hit.message_id, channel_id: ch.id, deleted: true, repeated: true }); return true; } // apagada nesse meio-tempo: não volta
+    const mentions = all("SELECT user_id FROM mentions WHERE message_id=? AND kind<>'reply'", row.id).map(x => x.user_id);
+    res.json({ ...messageObj(row), guild_id: ch.guild_id, mentions, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}), repeated: true });
+    return true;
+  }
   // enviar: a rota e a mensagem agendada (server/scheduled.js, sendAs abaixo) passam pelas mesmas regras
   const sendMessage = (req, res) => {
     const ch = channelFor(req, res); if (!ch) return;
+    const nonce = nonceOf(req);
+    if (nonce && repeated(req, res, ch, nonce)) return; // tentativa repetida de um envio que já entrou
     if (ch.type === 4 || ch.type === 15 || ch.type === 17) return bad(res, 'Canal não aceita mensagens');
     if (!d.forum.canReply(ch, req.uid)) return bad(res, 'Este post está trancado: só a moderação comenta', 403);
     if (timedOut(ch.guild_id, req.uid)) return bad(res, 'Você está de castigo neste servidor', 403);
@@ -214,6 +234,10 @@ export function mountMessages(app, d) {
     run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
       id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
     slow.mark(ch, req.uid); // no mesmo trecho síncrono da conferência: dois envios ao mesmo tempo não passam juntos
+    if (nonce) {
+      run('INSERT OR REPLACE INTO message_nonces VALUES(?,?,?,?,?)', req.uid, nonce, id, ch.id, Date.now());
+      if (Date.now() - noncePruned > 60e3) { noncePruned = Date.now(); run('DELETE FROM message_nonces WHERE at<?', Date.now() - NONCE_MS); }
+    }
     if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
     const row = get('SELECT * FROM messages WHERE id=?', id);
     const mn = fwd ? { everyone: false, ids: [] } : resolveMentions(content, ch, req.uid); // encaminhada não marca ninguém de novo
