@@ -68,3 +68,18 @@ conta excluída. Código, imagem e config do container (que tem segredos) ficam 
 
 Instalação com systemd: `systemctl stop resenha`, `sudo -u resenha DATA_DIR=/var/lib/resenha node server/backup.js restaurar …`
 em `/opt/resenha`, `systemctl start resenha`. Teste: `node scripts/backup-unit-test.mjs`.
+
+### Cópia fora do servidor (diária, cifrada) e aviso de site fora do ar
+- Depois de cada cópia automática, `server/offsite.js` manda o banco compactado e cifrado (AES-256-GCM) para um
+  armazenamento compatível com S3 (Cloudflare R2, Backblaze B2, Wasabi, AWS S3). Configuração em `<dados>/offsite.json`:
+  `{ "endpoint": "https://<conta>.r2.cloudflarestorage.com", "region": "auto", "bucket": "<balde>", "accessKeyId": "…",
+  "secretAccessKey": "…" }` (opcional: `"prefix"`, padrão `resenha/`). Sem o arquivo, nada sai.
+- A chave da cifra é criada na primeira vez em `<dados>/offsite.key`. **Guarde uma cópia dela fora do servidor**: sem ela,
+  nenhuma cópia abre.
+- Nomes que se repetem: `diario-<0..6>.enc` (dia da semana) e, no dia 1, `mensal-<01..12>.enc`. Os anexos (`uploads/`) não vão.
+- Na hora: `docker exec resenha node server/offsite.js enviar /data`. Abrir uma cópia baixada:
+  `node server/offsite.js abrir diario-3.enc resenha.db offsite.key` e depois `node server/backup.js verificar resenha.db`.
+- Falha no envio: alerta do administrador (no máximo 1 a cada 6 h).
+- Site fora do ar: o workflow `.github/workflows/site-no-ar.yml` confere `https://resenha.io/healthz` a cada 10 min; duas
+  falhas seguidas avisam pelo ntfy (segredo `NTFY_ALERTA` do repositório: o tópico) e deixam o workflow vermelho (e-mail
+  do GitHub).

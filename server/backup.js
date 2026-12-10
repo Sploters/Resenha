@@ -101,7 +101,8 @@ export function pruneDeployCopies(dir, days = 7, now = Date.now()) {
 }
 
 // servidor: cópias automáticas e checkpoint periódico (chamado por server/index.js depois de montar o health)
-export function startBackups(db, dataDir, { dbProblem } = {}) {
+// after(arquivo): roda depois de cada cópia automática que deu certo (a cópia fora do servidor, server/offsite.js)
+export function startBackups(db, dataDir, { dbProblem, after } = {}) {
   if (dbProblem) console.error(`Banco com problema de integridade na abertura: ${dbProblem.errors.slice(0, 3).join('; ')}. Cópia do estado: ${dbProblem.aside || '-'}. Restaure com node server/backup.js restaurar`);
   const hours = Math.max(0, +(process.env.BACKUP_HOURS ?? 24) || 0), keep = Math.max(1, +process.env.BACKUP_KEEP || 7), dir = backupDirOf(dataDir);
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(PASSIVE)'); } catch { } }, 3600e3).unref();
@@ -115,7 +116,7 @@ export function startBackups(db, dataDir, { dbProblem } = {}) {
   const tick = async () => {
     if (!due()) return;
     const r = await makeBackup(db, dir, { keep });
-    if (r.ok) console.log(`  Cópia do banco: ${path.basename(r.file)} (${(r.size / 1048576).toFixed(1)} MB, ${r.ms} ms)`);
+    if (r.ok) { console.log(`  Cópia do banco: ${path.basename(r.file)} (${(r.size / 1048576).toFixed(1)} MB, ${r.ms} ms)`); await after?.(r.file); }
     else console.error('Cópia automática do banco falhou:', r.error);
   };
   setTimeout(tick, +process.env.BACKUP_FIRST_MS || 10 * 60e3).unref(); // a primeira espera o servidor assentar

@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { db, all, get, run, newId, UPLOAD_DIR, DATA_DIR, closeDb, dbProblem } from './db.js';
 import { startBackups } from './backup.js';
+import { offsiteJob } from './offsite.js';
+import { sendAlert } from './alerts.js';
 import './parentwatch.js'; // testes: encerra junto com quem abriu (EXIT_WITH_PARENT)
 // SFU no processo da voz (server/voz.js, quando o app roda como filho dele) ou neste mesmo processo: server/sfuapi.js
 import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuLastVoice, sfuSplit, sfuRestore, sfuAdopt, sfuSnapshot } from './sfuapi.js';
@@ -1784,6 +1786,7 @@ process.on('SIGHUP', () => {
   } catch (e) { console.log('  SIGHUP: falha ao recarregar a interface', e.message); }
 });
 // cópias automáticas do banco e checkpoint do WAL (server/backup.js)
-startBackups(db, DATA_DIR, { dbProblem });
+// cópia diária também fora do servidor, cifrada (DATA_DIR/offsite.json e offsite.key, server/offsite.js)
+startBackups(db, DATA_DIR, { dbProblem, after: offsiteJob(DATA_DIR, { alert: (text) => sendAlert('offsite', text, { every: 6 * 3600e3 }) }) });
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
