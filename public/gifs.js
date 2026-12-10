@@ -123,7 +123,7 @@ export async function gifPicker(anchor, onPick) {
   function credit(r) {
     if (!hasProv) return foot.replaceChildren(h('span', 'Busca de GIFs desligada no servidor (falta a chave do serviço de GIFs)'));
     const used = r?.source || src;
-    foot.replaceChildren(used === 'klipy' ? h('span.gpowered', 'Powered by ', h('b', 'KLIPY')) : h('span', 'GIFs por ', h('b', labelOf(used))), // crédito pedido pela KLIPY
+    foot.replaceChildren(h('span.gpowered', 'Powered by ', h('b', labelOf(used))), // crédito pedido pela KLIPY e pelo GIPHY: o do serviço que respondeu
       r?.fallback && h('span.gwarn', { title: r.reason || '' }, ` · ${labelOf(r.fallback)} fora do ar agora`),
       provs.length > 1 && h('span.gsrc', provs.map(p => h('button' + (p.name === src ? '.on' : ''), { type: 'button', title: `Buscar na ${p.label}`, onclick: (e) => {
         e.stopPropagation(); if (p.name === src) return; src = p.name; S.prefs.gifSource = src; savePrefs(); if (q || view !== 'favs' && view !== 'group') load(true); else credit(); } }, p.label))));
