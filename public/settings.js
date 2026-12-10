@@ -1,4 +1,4 @@
-import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, cleanLinks } from './util.js';
+import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, cleanLinks, logoImg } from './util.js';
 import { onboardingPage } from './onboarding.js';
 import { recoveryCard } from './recovery.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
@@ -1017,7 +1017,7 @@ function notificationsPage() {
           tile(false, '.nt-link', icon('vol', 26), 'Sons', 'Abrir a página de sons', () => document.querySelector('#settings .ni[data-k="sounds"]')?.click(), 'Sons de mensagem, menção, chamada e voz')),
         // prévia: como o aviso aparece
         h('div.np-preview', { 'aria-hidden': 'true' }, h('small', 'Prévia'),
-          h('div.np-toast' + (S.prefs.desktopNotif ? '' : '.off'), h('div.np-ic', icon('dm', 18)), h('div', h('b', 'Ana Clara'), h('span', preview ? 'bora jogar hoje? 🎮' : 'Nova mensagem')))))),
+          h('div.np-toast' + (S.prefs.desktopNotif ? '' : '.off'), h('div.np-ic.logo', logoImg(32)), h('div', h('b', 'Ana Clara'), h('span', preview ? 'bora jogar hoje? 🎮' : 'Nova mensagem')))))),
       card(h('label.f.np-vol', 'Volume das notificações', h('small.mut', 'Mensagens, menções, mensagens diretas, chamadas e pedidos de amizade. Os sons da chamada têm o volume deles, em Sons.'),
         slider(0, 100, S.prefs.notifVolume ?? 100, 5, v => { S.prefs.notifVolume = v; save(); }, v => v + '%', () => playSound('mention', { force: true })))),
       // ideia "notification settings" (Stoat #1254): número no ícone e o ícone piscando na barra de tarefas
@@ -1025,13 +1025,13 @@ function notificationsPage() {
       card(h('div.np-badge',
         h('p.mut', 'O que aparece no ícone da Resenha (aba do navegador, app instalado e barra de tarefas do app desktop) quando há algo novo.'),
         choiceCards([
-          ['mentions', 'Número de menções', h('span.nb-prev', h('span.nb-ic', icon('dm', 22)), h('b.nb-num', '3'))],
-          ['unread', 'Menções e ponto para não lidas', h('span.nb-prev', h('span.nb-ic', icon('dm', 22)), h('b.nb-dot'))],
-          ['off', 'Nada no ícone', h('span.nb-prev', h('span.nb-ic', icon('dm', 22)))]], S.prefs.badgeMode || 'mentions',
+          ['mentions', 'Número de menções', h('span.nb-prev', h('span.nb-ic.logo', logoImg(28)), h('b.nb-num', '3'))],
+          ['unread', 'Menções e ponto para não lidas', h('span.nb-prev', h('span.nb-ic.logo', logoImg(28)), h('b.nb-dot'))],
+          ['off', 'Nada no ícone', h('span.nb-prev', h('span.nb-ic.logo', logoImg(28)))]], S.prefs.badgeMode || 'mentions',
         (v) => { S.prefs.badgeMode = v; save(); window.__lc?.updateTitle?.(); }),
         toggleCards([
           { on: S.prefs.taskbarFlash !== false, label: 'Piscar quando chamarem você', desc: 'Menção, mensagem direta ou chamada com a Resenha em segundo plano: o ícone pisca na barra de tarefas (app desktop) ou o título da aba alterna (navegador) até você voltar.',
-            prev: h('span.nb-prev.blink', h('span.nb-ic', icon('dm', 22))), fn: (v) => { S.prefs.taskbarFlash = v; save(); } },
+            prev: h('span.nb-prev.blink', h('span.nb-ic.logo', logoImg(28))), fn: (v) => { S.prefs.taskbarFlash = v; save(); } },
           { on: S.prefs.notifSound !== false, label: 'Som com o aviso', desc: 'Toca o som de menção junto com o aviso (volume acima; os sons de cada tipo ficam em Sons).',
             prev: h('span.nb-prev', icon('vol', 24)), fn: (v) => { S.prefs.notifSound = v; save(); } }]))),
       ...boraPrefsBlock({ section, row, seg, toggle }), // "Bora?" e avisos no celular pelo ntfy (public/bora.js)

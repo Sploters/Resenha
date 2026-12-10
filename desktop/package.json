@@ -8,8 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "icon": "node make-icon.mjs",
-    "dist": "npm run native && node make-icon.mjs && electron-builder --win",
+    "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/logo.ps1",
+    "dist": "npm run native && electron-builder --win",
     "native": "node build-native.mjs"
   },
   "build": {
@@ -30,7 +30,8 @@
       "connect.html",
       "splash.html",
       "build/icon.png",
-      "build/tray.png",
+      "build/tray.ico",
+      "build/tray-*.png",
       "remote.js",
       "build/icon.ico",
       "native.js",
