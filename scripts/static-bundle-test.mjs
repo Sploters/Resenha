@@ -43,7 +43,9 @@ try {
   ok(HASHED.test(a.app || '') && a.app.startsWith('app.'), 'a página carrega o pacote app.<hash>.js', a.app);
   ok(a.css.length === 1 && HASHED.test(a.css[0]), 'um CSS só (ui.<hash>.css) no lugar dos vários', a.css);
   ok(a.pre.length >= 1 && a.pre.every(f => HASHED.test(f)), 'modulepreload só de pacotes', a.pre.length);
-  ok(a.pre.length + 2 <= 25, `abertura com poucos arquivos (${a.pre.length + 2})`);
+  // até 28: cada tela que baixa sob demanda (Watch Together, controle remoto...) faz o esbuild separar uns pedaços pequenos
+  // a mais na abertura, mas o total de bytes cai (o objetivo é não voltar aos ~130 módulos soltos)
+  ok(a.pre.length + 2 <= 28, `abertura com poucos arquivos (${a.pre.length + 2})`);
   ok(/^\/lc-mods\.[A-Z0-9]{8}\.js$/.test(a.mods || '') && a.files.includes(a.app) && a.files.includes(a.css[0]), 'lc-mods e lc-files na página', { mods: a.mods, files: a.files.length });
   const r = await fetch(`${BASE}/${a.app}`);
   ok(r.status === 200 && /immutable/.test(r.headers.get('cache-control') || '') && /javascript/.test(r.headers.get('content-type') || ''), 'pacote: 200, JS, cache longo');
