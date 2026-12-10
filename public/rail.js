@@ -223,6 +223,12 @@ export async function joinInvite(code, room, o = {}) {
   }
 }
 
+// link /s/<id> de servidor público: já é membro, abre; senão entra (como o link de convite) e abre
+export async function joinPublicLink(gid) {
+  if (S.guilds.has(gid)) return go(gid);
+  try { await api('POST', `/public-guilds/${gid}/join`); toast('Você entrou no servidor!'); setTimeout(() => go(gid), 150); } catch (e) { toast(e.message, true); }
+}
+
 const openRep = (gid) => repModal(gid, (m) => { go(gid, m.channel_id); setTimeout(() => jumpTo(m.id), 600); });
 // ---------- amigos neste servidor ----------
 const ONLINE_FIRST = { online: 0, idle: 1, dnd: 2 };
@@ -261,6 +267,7 @@ export function guildMenu(e, g, opts = {}) {
   ].filter(Boolean);
   return menu(e, [
     canInvite(g) && { icon: 'invite', brand: true, label: 'Convidar pessoas', fn: () => inviteModal(g) },
+    g.access_mode === 'public' && { icon: 'link', label: 'Copiar link do servidor', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/s/${g.id}`); toast('Link do servidor copiado: no WhatsApp e no Discord ele mostra a prévia do servidor'); } },
     { icon: 'users', label: fr.length ? `Amigos neste servidor (${fr.length})` : 'Amigos neste servidor', hint: fr.length ? friendNames(fr) : 'Nenhum ainda', fn: () => friendsInServer(g) },
     { icon: 'radar', label: 'Procurar jogadores', fn: () => { setLfgGuild(g.id); S.favMode = false; go('@me', 'lfg'); } },
     { icon: 'check', label: 'Marcar tudo como lido', fn: () => g.channels.forEach(c => ack(c.id, true)) },

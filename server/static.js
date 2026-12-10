@@ -24,7 +24,7 @@ import zlib from 'node:zlib';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8' };
+const TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 // minificador: server/minify.mjs (esbuild) num processo à parte; sem esbuild (instalação antiga), entrega sem minificar
 let minOff = process.env.STATIC_MINIFY === '0';
 const minWorker = fileURLToPath(new URL('./minify.mjs', import.meta.url));
@@ -248,6 +248,8 @@ export function mountStatic(app, dir) {
     get version() { return V; },
     // a página da interface (a de produção, com os pacotes), para a rota final do server/index.js
     sendIndex: (req, res) => send(req, res, 'index.html', false),
+    // texto da página montada (a prévia dos links põe as tags og: nela; server/preview.js)
+    indexHtml: () => entry('index.html', path.join(root, 'index.html'))?.body?.toString('utf8') || null,
     // public/ mudou no disco: versão nova, tudo montado de novo. Devolve true se a versão mudou
     reload() {
       const before = V, beforeVers = vers, old = new Map([...cache].filter(([rel]) => !rel.includes('/') && /\.(js|css)$/.test(rel)));

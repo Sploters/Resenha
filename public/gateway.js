@@ -45,7 +45,7 @@ import { warnOutdated, scanOutdated, outdatedModal } from './appver.js';
 import { onUiVersion } from './uiupdate.js';
 import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
-import { renderRail, joinInvite } from './rail.js';
+import { renderRail, joinInvite, joinPublicLink } from './rail.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
 import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
@@ -402,7 +402,7 @@ export function onEvent(t, d) {
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
       }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
-      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
+      if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); if (c.startsWith('s:')) joinPublicLink(c.slice(2)); else joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
       else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
       // esquecidos e carregam de novo ao abrir; o aberto busca o que falta (scripts/tab-lifecycle-test.mjs)
