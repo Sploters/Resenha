@@ -83,6 +83,8 @@ export function renderSide() {
         'data-keepfloat': '', onclick: (e) => gdOpen(e.currentTarget), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); gdOpen(e.currentTarget); } } },
         h('span.gd-name', g.name), h('span.gd-chev', icon('chevdown', 16))),
         canInvite(g) && h('button.sh-btn', { type: 'button', title: 'Convidar pessoas', 'aria-label': 'Convidar pessoas para o servidor', onclick: () => inviteModal(g) }, icon('invite', 20))),
+      // selo "N na resenha": quantas pessoas estão em call neste servidor agora (só aparece no tema Brasa; v2.css)
+      (() => { const ids = new Set(g.channels.map(c => c.id)); let n = 0; for (const v of S.voice.values()) if (v?.channel_id && !v.bot && ids.has(v.channel_id)) n++; return n > 0 && h('span.live-chip', { title: 'Pessoas em call neste servidor agora' }, `${n} na resenha`); })(),
       (() => { const fr = friendsIn(g); return fr.length > 0 && h('button.srv-friends', { type: 'button', title: 'Ver os amigos neste servidor', onclick: () => friendsInServer(g) }, avStack(fr, 18), h('span', fr.length === 1 ? `${fr[0].display_name} está aqui` : `${fr.length} amigos aqui`)); })(),
       srvCta(g));
     // salas escondidas (sem permissão de entrar) ficam de fora; categoria que só tinha essas some junto

@@ -20,7 +20,7 @@ export function publicSearch(onJoined) {
       const why = await promptBox('Denunciar servidor', `O que há de errado com ${g.name}? A denúncia vai para a administração do site.`, '', 'Denunciar');
       if (why?.trim() && await tryApi('POST', `/public-guilds/${g.id}/report`, { reason: why.trim() })) toast('Denúncia enviada. Obrigado!');
     } }, icon('warn', 14), 'Denunciar');
-    return h('div.pub-row', { 'data-id': g.id }, gIcon(g), h('div.pub-info', h('b', g.name), g.description && h('p', g.description), h('small', people(g.members))), h('div.pub-acts', enter, report));
+    return h('div.pub-row' + (g.banner ? '.has-cover' : ''), { 'data-id': g.id, style: g.banner ? { '--cover': `url("${imgUrl(g.banner, 480, true)}")` } : null }, gIcon(g), h('div.pub-info', h('b', g.name), g.description && h('p', g.description), h('small', people(g.members))), h('div.pub-acts', enter, report));
   };
   const load = async (reset) => {
     const my = ++seq; if (reset) page = 0;

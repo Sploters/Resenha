@@ -51,6 +51,24 @@
    do .btn: qualquer botão que escolhe a própria cor de texto continua com ela; cinza, vermelho e verde seguem brancos */
 :where(:root[data-theme="brasa"]) .btn { color: #17120e; }
 :where(:root[data-theme="brasa"]) .btn:is(.grey, .red, .green) { color: #fff; }
+:root[data-theme="brasa"] #resume-bar .btn { color: #17120e; } /* "Retomar de onde parou": o único botão laranja que escolhia texto branco */
+
+/* Brasa: botões em pílula, selo "N na resenha" com o ponto de brasa e cartões com capa grande (jogos populares e
+   servidores públicos), com o nome sobre um degradê. Fora do Brasa o selo não aparece e os cartões ficam como sempre */
+:where(:root[data-theme="brasa"]) .btn { border-radius: 999px; font-weight: 600; }
+.live-chip { display: none; }
+:root[data-theme="brasa"] .live-chip { display: inline-flex; align-self: flex-start; gap: 6px; align-items: center; margin: 2px 16px 6px; padding: 2px 10px; border-radius: 999px;
+  background: rgba(255, 122, 26, .12); color: #ffb27a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+:root[data-theme="brasa"] .live-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff7a1a; box-shadow: 0 0 0 0 rgba(255, 122, 26, .6); animation: brasa 1.8s ease-out infinite; }
+@keyframes brasa { to { box-shadow: 0 0 0 8px rgba(255, 122, 26, 0); } }
+:root.reduce-motion .live-chip::before { animation: none; }
+@media (prefers-reduced-motion: reduce) { .live-chip::before { animation: none !important; } }
+:root[data-theme="brasa"] .pg-game { position: relative; }
+:root[data-theme="brasa"] .pg-cover { position: relative; border-radius: var(--r-l); }
+:root[data-theme="brasa"] .pg-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(20, 18, 16, .92)); pointer-events: none; }
+:root[data-theme="brasa"] .pg-name { position: absolute; left: 8px; right: 8px; bottom: 22px; color: #faf6f1; font-weight: 700; z-index: 1; }
+:root[data-theme="brasa"] .pg-n { position: absolute; left: 8px; bottom: 6px; color: #d9cfc4; z-index: 1; } :root[data-theme="brasa"] .pg-n .icon { fill: #d9cfc4; }
+:root[data-theme="brasa"] .pub-row.has-cover { background: linear-gradient(180deg, rgba(20, 18, 16, .55), rgba(20, 18, 16, .94) 70%), var(--cover) center / cover; border-radius: var(--r-l); padding-top: 56px; }
 
 /* contraste alto: a paleta acima tem mais especificidade que .high-contrast (extra2.css) e anulava a opção no tema Escuro */
 :root[data-theme="dark"].high-contrast:not(.classic):not(.grad) { --text-muted: #d0d4da; --divider: #6b6f78; --interactive: #e6e8ec; }
