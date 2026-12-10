@@ -61,6 +61,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SaidaAudioPlugin.class); // saída de áudio da chamada (#156): antes do super, que monta a ponte com a página
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // a página continua com prioridade alta mesmo fora da tela: sem isso o Android pode congelar ou matar o processo
@@ -119,6 +120,7 @@ public class MainActivity extends BridgeActivity {
             if (hiddenAt > 0) { hiddenChecks++; if (on) hiddenInCall++; if (CallService.running) hiddenService++; }
             offCount = on ? 0 : offCount + 1;
             if (on) saindo = false;
+            SaidaAudioPlugin.chamada(on); // começa, confere ou devolve a saída de áudio escolhida (#156)
             // o serviço do microfone só liga com a permissão do microfone dada (senão o Android derruba o app)
             boolean mic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
             if (on && mic && canStart && (!CallService.running || (!CallService.micOk && !micTentado))) {

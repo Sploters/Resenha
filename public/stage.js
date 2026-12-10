@@ -35,6 +35,7 @@ import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
 import { muteIco, userMenu } from './usermenu.js';
 import { sheet } from './sheet.js';
+import { saidaAudio, saidaBotao } from './saidaaudio.js';
 import { backCloses } from './backclose.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
@@ -438,6 +439,7 @@ export function renderVoiceUI(speakOnly) {
     btn(voice.muted ? 'micoff' : 'mic', voice.muted ? 'Ativar microfone (clique direito: redução de ruído)' : 'Silenciar (clique direito: redução de ruído)', voice.muted, () => voiceToggle('mute'), '.mic.solo-narrow'),
     btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.solo-narrow'),
     ctxOpts(btn('video', 'Câmera (clique direito: escolher a câmera)', !!voice.cam, () => voiceAct(() => voice.toggleCam()), '.solo-narrow'), async () => camOptItems(await mediaDevs())),
+    inRoom && saidaAudio(renderVoiceUI) && saidaBotao(), // app Android: alto-falante, celular, fone com fio ou Bluetooth (saidaaudio.js, #156)
     !noShare && ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
     more(fxButton(24, true, '.solo-narrow')),
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
