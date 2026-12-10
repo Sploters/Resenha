@@ -89,7 +89,8 @@ export function showCard(force) {
 }
 
 export function initPwa() {
-  if (window.lcDesktop) return; // app desktop: já é um app
+  if (window.lcDesktop || initPwa.done) return; // app desktop: já é um app. done: a tela de entrar (preauth.js) já chamou
+  initPwa.done = true;
   const app = nativeApp(); if (app) initNativeApp();
   // HTTPS com certificado autoassinado (:3443 na VPN): o Chrome nunca registra o service worker ("SSL certificate error
   // when fetching the script"). Lembra a falha por 1 dia para não repetir a tentativa (e o aviso) a cada abertura.

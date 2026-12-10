@@ -8,7 +8,8 @@
 // - nomes com hash do conteúdo (app.ABCD1234.js, c.WXYZ5678.js): pedaço que não mudou num deploy mantém o nome e sai do
 //   cache. Ficam na raiz para new URL('./x-worker.js', import.meta.url) continuar achando os workers.
 // Entrada (JSON): { root, entries: ['app.js', ...], mods: ['state.js', ...], minify }. Saída (JSON):
-// { files: { nome: texto }, entries: { 'app.js': nome, ... }, boot: [nomes que a abertura baixa], mods: nome }
+// { files: { nome: texto }, entries: { 'app.js': nome, ... }, boot: [nomes que a abertura baixa], preBoot: [os da abertura
+// sem conta logada, public/preauth.js], mods: nome }
 // ou { error }. Roda e termina, então a memória do esbuild não fica presa no servidor.
 import path from 'node:path';
 import { build } from 'esbuild';
@@ -40,9 +41,8 @@ process.stdin.setEncoding('utf8').on('data', (d) => { input += d; }).on('end', a
     const outs = r.metafile.outputs, byEntry = {};
     // chaves do metafile: relativas a absWorkingDir (= root = outdir), então já são o nome do arquivo
     for (const [o, m] of Object.entries(outs)) if (m.entryPoint) byEntry[m.entryPoint.replace(/^lc:/, '').replace(/^\.\//, '')] = o;
-    const app = byEntry['app.js'], boot = new Set();
-    const walk = (o) => { if (boot.has(o) || !outs[o]) return; boot.add(o); for (const i of outs[o].imports || []) if (i.kind === 'import-statement' && !i.external) walk(i.path); };
-    walk(app);
-    process.stdout.write(JSON.stringify({ files, entries: byEntry, boot: [...boot], mods: byEntry['lc-mods'] }));
+    const bootOf = (start) => { const boot = new Set(), walk = (o) => { if (boot.has(o) || !outs[o]) return; boot.add(o); for (const i of outs[o].imports || []) if (i.kind === 'import-statement' && !i.external) walk(i.path); }; walk(start); return [...boot]; };
+    const pre = byEntry['preauth.js'];
+    process.stdout.write(JSON.stringify({ files, entries: byEntry, boot: bootOf(byEntry['app.js']), preBoot: pre ? bootOf(pre) : [], mods: byEntry['lc-mods'] }));
   } catch (e) { process.stdout.write(JSON.stringify({ error: String(e?.message || e).slice(0, 2000) })); }
 });

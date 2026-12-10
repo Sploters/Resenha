@@ -1,5 +1,7 @@
 // Pacotes da interface (server/bundle.mjs + server/static.js): a abertura em poucos arquivos em vez de ~130 módulos.
-// - a página aponta para app.<hash>.js, um CSS só (ui.<hash>.css) e o modulepreload só dos pedaços da abertura;
+// - a página aponta para app.<hash>.js, um CSS só (ui.<hash>.css) e o modulepreload só dos pedaços da abertura (metas
+//   lc-app e lc-boot, que o script do começo do <body> transforma em modulepreload e <script type="module">);
+// - sem conta logada, na raiz: só o pacote da tela de entrar (lc-pre, public/preauth.js), sem o app inteiro;
 // - os pacotes respondem com cache longo; a abertura tem poucos arquivos; não sobra import de módulo solto (./x.js);
 // - num navegador: o app abre só com os pacotes (nenhum módulo solto pedido) e o __lc.import pega a MESMA instância do
 //   state.js que o app usa;
@@ -28,9 +30,10 @@ const page = async () => {
   const meta = (n) => new RegExp(`<meta name="${n}" content="([^"]*)">`).exec(html)?.[1];
   return {
     html, ui: meta('lc-ui'), mods: meta('lc-mods'), files: (meta('lc-files') || '').split(' ').filter(Boolean),
-    app: /<script type="module" src="\/([^"]+)">/.exec(html)?.[1],
+    app: (meta('lc-app') || '').slice(1),
+    preauth: (meta('lc-pre') || '').split(' ').filter(Boolean).map(f => f.slice(1)),
     css: [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+)">/g)].map(m => m[1]),
-    pre: [...html.matchAll(/<link rel="modulepreload" href="\/([^"]+)">/g)].map(m => m[1]),
+    pre: (meta('lc-boot') || '').split(' ').filter(Boolean).map(f => f.slice(1)),
   };
 };
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
@@ -51,8 +54,19 @@ try {
   for (const f of [a.app, ...a.pre]) { const t = await (await fetch(`${BASE}/${f}`)).text(); for (const m of t.matchAll(/(?:from|import)\s*\(?\s*["']\.\/([\w.-]+\.js)["']/g)) if (!HASHED.test(m[1])) loose.push(`${f} -> ${m[1]}`); }
   ok(!loose.length, 'pacotes não importam módulos soltos', loose.slice(0, 5));
 
-  // no navegador: abre só com pacotes, sem erro, e o __lc.import é a mesma instância do app
+  ok(a.preauth[0]?.startsWith('preauth.') && a.preauth.every(f => HASHED.test(f)) && a.preauth.length < a.pre.length, 'tela de entrar com pacote próprio, menor que o do app', a.preauth.length);
+  // sem conta logada: baixa só os pacotes da tela de entrar
+  const q = await bA.newPage(); const qreqs = [];
+  q.on('request', x => { const u = new URL(x.url()); if (/\.js$/.test(u.pathname) && u.origin === BASE) qreqs.push(u.pathname.slice(1)); });
+  await q.goto(BASE); await q.waitForSelector('#auth input[autocomplete=username]', { timeout: 15000 }).catch(() => { });
+  const extra = qreqs.filter(f => !a.preauth.includes(f) && !/worker|worklet|^sw\.js$|^vendor\//.test(f));
+  ok(qreqs.includes(a.preauth[0]) && !qreqs.includes(a.app) && !extra.length, 'sem conta logada: só os pacotes da tela de entrar', extra.slice(0, 5));
+  await q.close();
+
+  // no navegador, logado: abre só com pacotes, sem erro, e o __lc.import é a mesma instância do app
+  const tok = (await (await fetch(BASE + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'pacotes', password: 'Teste.senha-123' }) })).json()).token;
   const p = await bA.newPage(); const errs = [], reqs = [];
+  await p.evaluateOnNewDocument((x) => { localStorage.lc_token = x; }, tok);
   p.on('pageerror', e => errs.push(e.message)); p.on('request', q => { const u = new URL(q.url()); if (/\.js$/.test(u.pathname) && u.origin === BASE) reqs.push(u.pathname.slice(1)); });
   await p.goto(BASE); await sleep(2500);
   const looseReq = reqs.filter(f => !HASHED.test(f) && !/worker|worklet|^sw\.js$|^vendor\//.test(f));

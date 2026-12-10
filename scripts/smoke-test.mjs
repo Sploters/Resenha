@@ -25,7 +25,10 @@ for (let i = 0; ; i++) {
 
 console.log('— página');
 const r = await fetch(BASE + '/'), html = await r.text(), csp = r.headers.get('content-security-policy') || '';
-ok(r.status === 200 && html.includes('<script type="module"'), 'página abre');
+// com os pacotes, o <script type="module"> e o modulepreload são postos pelo script do começo do <body> (lc-app, lc-boot e
+// lc-pre: a tela de entrar sem conta logada, public/preauth.js)
+const meta = (n) => (html.match(new RegExp(`<meta name="${n}" content="([^"]*)"`)) || [])[1] || '';
+ok(r.status === 200 && (html.includes('<script type="module"') || /^\/app\.\w+\.js$/.test(meta('lc-app'))), 'página abre');
 ok(/script-src 'self'/.test(csp) && /object-src 'none'/.test(csp) && /frame-ancestors 'self'/.test(csp), 'CSP na página', csp);
 ok(!/script-src[^;]*'unsafe-inline'/.test(csp) && !/script-src[^;]*'unsafe-eval'/.test(csp), 'CSP sem script inline/eval liberado');
 const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
@@ -35,7 +38,8 @@ const deep = await fetch(BASE + '/channels/1/2');
 ok(deep.status === 200 && !!deep.headers.get('content-security-policy'), 'rota da interface (sem extensão) também leva a CSP');
 
 console.log('— módulos');
-const mods = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(m => m[1]);
+const mods = [...[...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(m => m[1]), ...['lc-app', 'lc-boot', 'lc-pre'].flatMap(n => meta(n).split(' ').filter(Boolean))];
+if (meta('lc-app')) ok(meta('lc-pre').split(' ').length >= 2 && meta('lc-pre').split(' ').every(f => !meta('lc-boot').includes(f) || f.startsWith('/c.')), 'tela de entrar com pacote próprio (lc-pre)', meta('lc-pre'));
 ok(mods.length >= 3, `modulepreload na página (${mods.length})`);
 const bad = [];
 for (const m of mods) { const x = await fetch(BASE + m); await x.arrayBuffer(); if (x.status !== 200 || x.headers.get('content-security-policy')) bad.push(m + ' ' + x.status); }

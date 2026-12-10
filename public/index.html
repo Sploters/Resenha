@@ -89,6 +89,9 @@ html.preauth-ld #auth .ld-cta { min-height: 44px; padding: 0 22px; border: 0; bo
 </style>
 </head>
 <body>
+<!-- pacotes ligados (server/static.js): sem conta logada, na raiz do site, baixa só a tela de entrar (public/preauth.js);
+     senão o app inteiro (lc-app). Os pedaços da abertura vão em modulepreload, para o navegador baixar tudo em paralelo -->
+<script>try { (function () { var m = function (n) { var e = document.querySelector('meta[name="' + n + '"]'); return e ? e.content : ''; }, app = m('lc-app'), pre = m('lc-pre').split(' ').filter(Boolean), boot = m('lc-boot').split(' ').filter(Boolean), sig = ''; if (!app) return; try { sig = sessionStorage.getItem('lc_signup') || ''; } catch (e) { } var first = pre.length > 0 && !localStorage.getItem('lc_token') && location.pathname === '/' && !/handoff=/.test(location.hash) && !sig && !window.lcDesktop, list = first ? pre : boot; window.__lcEntry = first ? pre[0] : app; for (var i = first ? 1 : 0; i < list.length; i++) { var l = document.createElement('link'); l.rel = 'modulepreload'; l.href = list[i]; document.head.appendChild(l); } })(); } catch (e) { }</script>
 <!-- esqueleto do app enquanto o JavaScript carrega (só para quem já está logado); some quando o app fica pronto. Sem conta
      logada: a tela de entrar que já vem no #auth (abaixo); por um convite (/invite/…, /convite/…), já a de criar conta,
      como decide o app.js -->
@@ -123,5 +126,6 @@ html.preauth-ld #auth .ld-cta { min-height: 44px; padding: 0 22px; border: 0; bo
 <div id="app" class="hidden"></div>
 <div id="layer"></div>
 <script type="module" src="/app.js"></script>
+<script>(function () { var e = window.__lcEntry || (document.querySelector('meta[name="lc-app"]') || {}).content, s; if (!e) return; s = document.createElement('script'); s.type = 'module'; s.src = e; document.body.appendChild(s); })();</script>
 </body>
 </html>

@@ -106,15 +106,19 @@ export function mountStatic(app, dir) {
     // lc-lazy: versão dos módulos fora da abertura (telas sob demanda), para o window.__lc.import dos testes (public/app.js)
     .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-lazy" content="${[...mods].filter(f => !graph.has(f)).map(f => f + ':' + vers.get(f)).join(' ')}">\n` + [...graph].map(f => `<link rel="modulepreload" href="/${f}?v=${vers.get(f)}">`).join('\n') + '\n</head>'));
   // com os pacotes (server/bundle.mjs): app.<hash>.js no lugar do app.js, um CSS só no lugar dos 9, e o modulepreload só
-  // dos pedaços da abertura. lc-mods: o pacote com todos os módulos (window.__lc.import dos testes); lc-files: os arquivos
+  // dos pedaços da abertura. Quem põe o modulepreload e o <script type="module"> é o script do começo do <body>
+  // (index.html), com a lista certa: lc-pre (sem conta logada, na raiz: só a tela de entrar, public/preauth.js) ou
+  // lc-boot (o app inteiro, lc-app). lc-mods: o pacote com todos os módulos (window.__lc.import dos testes); lc-files: os arquivos
   // desta versão (o service worker apaga do cache os pacotes de versões antigas que não estão mais na lista)
   const bundledIndex = () => {
     let css = false;
     return fs.readFileSync(path.join(root, 'index.html'), 'utf8')
       .replace(/<link rel="stylesheet" href="\/([\w.-]+\.css)">\n?/g, (m, f) => (!bun.cssList.includes(f) ? m : css ? '' : (css = true, `<link rel="stylesheet" href="/${bun.css}">\n`)))
-      .replace(/src="\/app\.js"/, `src="/${bun.app}"`)
+      .replace(/<script type="module" src="\/app\.js"><\/script>\r?\n?/, '')
       .replace(/(href|src)="\/([\w.-]+\.(?:js|css))"/g, (m, a, f) => (bunFiles.has(f) ? m : `${a}="/${f}?v=${vers.get(f) || V}"`))
-      .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-mods" content="/${bun.mods}">\n<meta name="lc-files" content="${[...bun.names].join(' ')}">\n` + bun.boot.filter(f => f !== bun.app).map(f => `<link rel="modulepreload" href="/${f}">`).join('\n') + '\n</head>');
+      .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-mods" content="/${bun.mods}">\n<meta name="lc-files" content="${[...bun.names].join(' ')}">\n<meta name="lc-app" content="/${bun.app}">\n`
+        + `<meta name="lc-boot" content="${bun.boot.filter(f => f !== bun.app).map(f => '/' + f).join(' ')}">\n`
+        + (bun.pre ? `<meta name="lc-pre" content="${[bun.pre, ...bun.preBoot.filter(f => f !== bun.pre)].map(f => '/' + f).join(' ')}">\n` : '') + '</head>');
   };
 
   const cache = new Map(); // caminho -> { mtime, body, br, gz, etag, type }
@@ -216,6 +220,8 @@ export function mountStatic(app, dir) {
     const reach = new Set(), walk = (f) => { if (reach.has(f) || !mods.has(f)) return; reach.add(f); for (const d of deps.get(f).all) walk(d); };
     walk('app.js');
     const lazy = new Set(); for (const f of reach) for (const d of deps.get(f).all) if (!deps.get(f).st.includes(d)) lazy.add(d);
+    // preauth.js: a abertura sem conta logada (só a tela de entrar), entrada à parte que ninguém do app importa
+    if (mods.has('preauth.js')) lazy.add('preauth.js');
     const input = JSON.stringify({ root, entries: ['app.js', ...[...lazy].filter(f => f !== 'app.js').sort()], mods: [...reach].filter(f => f !== 'app.js').sort(), minify: !minOff });
     return new Promise((res) => {
       const c = execFile(process.execPath, [bundleWorker], { windowsHide: true, maxBuffer: 256 << 20, encoding: 'utf8' }, (err, out) => {
@@ -241,7 +247,7 @@ export function mountStatic(app, dir) {
     // guarda as 3 últimas versões; arquivo que só as mais antigas usavam sai da memória
     bunBuilds.push(names);
     while (bunBuilds.length > 3) { const gone = bunBuilds.shift(); for (const n of gone) if (!bunBuilds.some(s => s.has(n))) bunFiles.delete(n); }
-    return { app: b.entries['app.js'], boot: b.boot, mods: b.mods, css, cssList, names };
+    return { app: b.entries['app.js'], boot: b.boot, pre: b.entries['preauth.js'], preBoot: b.preBoot || [], mods: b.mods, css, cssList, names };
   }
   prewarm();
   return {
