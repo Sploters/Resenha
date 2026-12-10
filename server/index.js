@@ -79,6 +79,7 @@ import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLe
 import { mountAuth } from './routes/auth.js';
 import { mountRecovery } from './recovery.js';
 import { createSignup, mountSignup } from './signup.js';
+import { createPreview } from './preview.js';
 import { createSiteUrl, mountSiteUrl } from './siteurl.js';
 import { mountAccount } from './routes/account.js';
 import { mountGuilds } from './routes/guilds.js';
@@ -870,6 +871,15 @@ mountDesktopUpdate(app, DATA_DIR); // atualizações do app desktop pelo servido
 // política de privacidade e de segurança desta instalação (o dono pode editar os arquivos na raiz do projeto)
 for (const [route, file] of [['/privacidade', 'PRIVACIDADE.md'], ['/seguranca', 'SECURITY.md']])
   app.get(route, (req, res) => res.type('text/plain; charset=utf-8').sendFile(path.join(__dirname, '..', file), (e) => e && !res.headersSent && res.status(404).end()));
+// prévia dos links de convite e de servidor público no WhatsApp/Discord: a página com as tags og: (server/preview.js)
+const preview = createPreview({ get, uploadDir: UPLOAD_DIR, publicUrl: () => site.publicUrl() });
+app.get('/og/:f', preview.image);
+// antes da interface (server/static.js), que responde a página em qualquer caminho sem extensão; ui só é lida no pedido
+app.get(/^\/(invite|convite|s)\//, (req, res, next) => {
+  const x = preview.info(req.path), html = x && ui?.indexHtml();
+  if (!html) return next();
+  res.set('Cache-Control', 'no-cache'); res.type('html').send(preview.inject(html, req, x));
+});
 const ui = process.env.STATIC_OFF !== '1' ? mountStatic(app, process.env.PUBLIC_DIR || path.join(__dirname, '..', 'public')) : null; // PUBLIC_DIR: só testes (scripts/uiupdate-test.mjs) // comprimido, versionado e com modulepreload (server/static.js)
 // sem a interface montada (STATIC_OFF=1, só testes): os arquivos como estão no disco. Com ela, nada cru de public/ (o
 // server/static.js entrega tudo, minificado; antes isto servia pastas e o index.html do disco; pentest ARTEX, achado 6)
