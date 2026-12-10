@@ -5,11 +5,13 @@
 // Uso: node scripts/gtcrn-pause-test.mjs
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
+import path from 'node:path';
 import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const BASE = await ownServer('gtcrnpause', 3435, 41800);
-const WAV = './.testdata-gtcrnpause.wav';
+// caminho absoluto: com caminho relativo, o Chrome do Windows não acha o arquivo e o microfone falso fica mudo
+const WAV = path.resolve('./.testdata-gtcrnpause.wav');
 {
   const rate = 48000, n = rate * 11, pcm = new Int16Array(n);
   let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296) * 2 - 1;
