@@ -62,6 +62,9 @@ export function mountGifs(app, d) {
   const prov = provs[0] || null; // padrão: KLIPY se houver, senão GIPHY
   if (provs.length) console.log(`  GIFs: ${provs.map(p => p.label).join(' + ')}`);
   const cache = new Map(); // url -> { t, data }
+  // buscas iguais ao mesmo tempo dividem UMA consulta em andamento ao serviço (como nas capas: e.p ||= …); se ela falhar,
+  // sai daqui na hora e a próxima busca tenta de novo
+  const inflight = new Map(); // chave -> Promise
   const hits = new Map(); pruneHits(hits, 60e3); // uid -> [tempos] (limite por pessoa)
   const limited = (uid) => { const now = Date.now(), a = (hits.get(uid) || []).filter(t => now - t < 60000); a.push(now); hits.set(uid, a); return a.length > 40; };
 
@@ -69,12 +72,17 @@ export function mountGifs(app, d) {
     const cust = crypto.createHash('sha256').update('lc:' + uid).digest('hex').slice(0, 24); // id anônimo por pessoa (pedido do serviço)
     const url = pv.url(pv.key, kind, q, page, cust), ck = pv.name + '|' + kind + '|' + q + '|' + page;
     const c = cache.get(ck); if (c && Date.now() - c.t < 10 * 60000) return c.data;
-    const r = await fetch(url, { signal: AbortSignal.timeout(7000), headers: { accept: 'application/json' } });
-    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? `chave da ${pv.label} recusada` : `${pv.label} respondeu ${r.status}`);
-    const { list, more } = pv.items(await r.json());
-    const data = { gifs: list.map(it => { try { return pv.norm(it); } catch { return null; } }).filter(Boolean), more: !!more, page, source: pv.name };
-    cache.set(ck, { t: Date.now(), data }); if (cache.size > 300) cache.delete(cache.keys().next().value);
-    return data;
+    if (inflight.has(ck)) return inflight.get(ck);
+    const p = (async () => {
+      const r = await fetch(url, { signal: AbortSignal.timeout(7000), headers: { accept: 'application/json' } });
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? `chave da ${pv.label} recusada` : `${pv.label} respondeu ${r.status}`);
+      const { list, more } = pv.items(await r.json());
+      const data = { gifs: list.map(it => { try { return pv.norm(it); } catch { return null; } }).filter(Boolean), more: !!more, page, source: pv.name };
+      cache.set(ck, { t: Date.now(), data }); if (cache.size > 300) cache.delete(cache.keys().next().value);
+      return data;
+    })().finally(() => inflight.delete(ck));
+    inflight.set(ck, p);
+    return p;
   }
   // a fonte escolhida primeiro; se falhar, as outras (a resposta diz qual respondeu e por que trocou)
   async function fetchList(kind, q, page, uid, want) {
