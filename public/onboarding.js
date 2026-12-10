@@ -112,11 +112,11 @@ function keepFocus(root, fn) {
 // inteira na tela estreita e quando fica sem par ao lado). Dono e admins (Gerenciar servidor) montam na própria página
 // ("Editar capa"); salvo por servidor (PUT …/onboarding/welcome, server/onboarding.js), todo mundo vê a mesma versão.
 // Sem nada salvo vale WELCOME_DEFAULT, a página de antes; "Texto e imagem" sem texto próprio mostra a apresentação da central
-export const WELCOME_DEFAULT = [{ type: 'games', w: 'half' }, { type: 'podium', w: 'half' }, { type: 'about', w: 'full' }];
+// Pódio (coluna larga) e Jogos populares ficam fixos logo abaixo da capa, fora dos blocos (layouts salvos antes com eles: o
+// lugar salvo é ignorado); os blocos vêm sempre embaixo
+export const WELCOME_DEFAULT = [{ type: 'about', w: 'full' }];
 const BLOCKS = {
   banner: { name: 'Banner próprio', ic: 'image', desc: 'Uma imagem só desta página (PNG, JPG ou WebP)', w: 'full' },
-  games: { name: 'Jogos populares', ic: 'gamepad', desc: 'O que a turma mais jogou na semana', w: 'half' },
-  podium: { name: 'Pódio', ic: 'trophy', desc: 'Quem mais movimenta o servidor', w: 'half' },
   about: { name: 'Texto e imagem', ic: 'doc', desc: 'Apresentação do servidor, com uma imagem opcional em cima', w: 'full' },
 };
 const savedBlocks = (st) => (Array.isArray(st?.welcome) ? st.welcome : WELCOME_DEFAULT).filter(b => BLOCKS[b?.type]).map(b => ({ ...b }));
@@ -411,16 +411,12 @@ export function renderWelcome(main, gid) {
     // blocos: o conteúdo de cada um; null = o membro não vê (na edição fica um aviso no lugar)
     const sees = canViewGuild(g); // servidor privado sem cargo (#135): jogos e pódio vêm do que rola nos canais, não aparecem
     const content = (b) => {
-      if (!sees && (b.type === 'games' || b.type === 'podium')) return null;
-      if (b.type === 'games') return gamesSec;
-      if (b.type === 'podium') return podiumCard(gid, hub.podium); // menos de 3 pessoas: o servidor manda vazio
       const img = b.img && !broken.has(b.img) && h('img', { src: imgUrl(b.img, b.w === 'half' ? 560 : 1080), alt: '', decoding: 'async', onerror: () => { broken.add(b.img); draw(); } });
       if (b.type === 'banner') return img ? h('div.wb-banner', img) : null;
       const text = b.text ?? (on ? c.intro : '');
       return img || text ? h('section.onb-sec.wb-about', img && h('div.wb-about-img', img), text && h('p.onb-intro', text)) : null;
     };
     const emptyNote = (b) => b.type === 'banner' ? (b.img ? 'A imagem não abre (o arquivo sumiu ou não é imagem). Use o lápis para escolher outra.' : 'Sem imagem: use o lápis para escolher uma PNG, JPG ou WebP. Até lá, os membros não veem este bloco.')
-      : b.type === 'podium' ? 'O Pódio aparece quando 3 pessoas ou mais movimentarem o servidor.'
       : 'Sem texto nem imagem: use o lápis para escrever. Até lá, os membros não veem este bloco.';
     const list = editing ? edit.blocks : savedBlocks(st), n = list.length;
     const shown = list.map((b, i) => ({ b, i, el: content(b) })).filter(x => x.el || editing);
@@ -439,6 +435,10 @@ export function renderWelcome(main, gid) {
         el || h('div.wb-empty', icon(info.ic, 22), h('span', h('b', info.name), h('small', emptyNote(b)))));
     };
     const grid = shown.length > 0 && h('div.wb-grid', shown.map(blockEl));
+    // topo fixo: Pódio à esquerda (largo) e Jogos populares à direita; sozinho, ocupa a linha; tela estreita: um embaixo do outro
+    // (menos de 3 pessoas: o servidor manda o pódio vazio e ele não aparece)
+    const podSec = sees && podiumCard(gid, hub.podium, { gi: hub.gi, gt: hub.gt, redraw: draw });
+    const top2 = sees && h('div.onb-top2', podSec, gamesSec);
     // edição: "Adicionar bloco" (os tipos que não estão na página) e a barra de salvar, presa embaixo
     const missing = Object.keys(BLOCKS).filter(t => !list.some(b => b.type === t));
     const editArea = editing ? [
@@ -446,7 +446,7 @@ export function renderWelcome(main, gid) {
         h('button.btn.grey.wb-addbtn', { type: 'button', 'data-k': 'add', disabled: !missing.length, 'aria-expanded': String(addOpen && missing.length > 0), title: missing.length ? '' : 'Todos os blocos já estão na página', onclick: () => { addOpen = !addOpen; draw(); } }, icon('plus', 16), 'Adicionar bloco'),
         addOpen && missing.length > 0 && h('div.wb-addlist', { role: 'group', 'aria-label': 'Blocos para adicionar' }, missing.map(t => h('button.wb-addopt', { type: 'button', 'data-k': 'add:' + t, onclick: () => addBlock(t) },
           h('span.onb-res-ic', icon(BLOCKS[t].ic, 18)), h('span.wb-addt', h('b', BLOCKS[t].name), h('small', BLOCKS[t].desc)))))),
-      h('p.onb-muted.wb-note', 'Regras, perguntas, destaques e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
+      h('p.onb-muted.wb-note', 'O Pódio e os Jogos populares ficam fixos no topo. Regras, perguntas, destaques e o que está rolando (call, evento e clipe) ficam embaixo dos blocos e não mudam aqui.'),
       h('div.wb-bar', { role: 'region', 'aria-label': 'Edição da página' },
         h('span.wb-state', { role: 'status' }, wSaving ? 'Salvando…' : wDirty() ? 'Alterações não salvas' : 'Tudo salvo'),
         h('button.btn.link', { type: 'button', 'data-k': 'undo', disabled: !wDirty() || wSaving, onclick: () => { edit.blocks = savedBlocks(st); addOpen = false; live = 'Voltou para a última versão salva'; draw(); } }, 'Desfazer'),
@@ -460,7 +460,7 @@ export function renderWelcome(main, gid) {
     // redesenhar não pode levar a página para o topo (marcar o aceite das regras ou uma opção pulava a tela) nem tirar o foco
     const keep = root.querySelector('.cbody')?.scrollTop || 0;
     // ordem: capa, blocos, regras e perguntas, o que está rolando. Editando: capa, blocos, "Adicionar bloco" e a barra de salvar
-    keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub' + (editing ? '.wb-editing' : ''), adminBar, hero, grid,
+    keepFocus(root, () => root.replaceChildren(top, h('div.cbody', h('div.onb.onb-hub' + (editing ? '.wb-editing' : ''), adminBar, hero, top2, grid,
       ...(editing ? editArea : [...steps, featSec, callSec, topSec, evSec, clipSec])))));
     if (keep) root.querySelector('.cbody').scrollTop = keep;
     // sem perguntas e sem regras obrigatórias para aceitar não há o que escolher: ver a página já conta como concluída
@@ -470,9 +470,10 @@ export function renderWelcome(main, gid) {
   draw();
   if (!st) loadOnb(gid, true).then(r => { st = r; draw(); });
   if (!g || !canViewGuild(g)) return; // servidor privado sem cargo: o servidor recusa jogos, eventos e clipes (sem avisos de erro)
-  podiumOf(gid, { fresh: true }).then(list => { hub.podium = list; draw(); });
+  const act = import('./activity.js').catch(() => null); // os ícones e nomes dos jogos (pódio e Jogos populares)
+  podiumOf(gid, { fresh: true }).then(async data => { const m = await act; hub.gi = m?.gameIcon; hub.gt = m?.gameTitle; hub.podium = data; draw(); });
   tryApi('GET', `/guilds/${gid}/popular-games`).then(async r => {
-    hub.card = (await import('./activity.js').catch(() => null))?.popularGamesCard || null;
+    hub.card = (await act)?.popularGamesCard || null;
     hub.pop = r || null; draw();
   });
 

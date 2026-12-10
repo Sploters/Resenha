@@ -282,7 +282,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
       for (const u of y.now) x.now.add(u);
       for (const [uid, q] of y.people) {
         const p = x.people.get(uid); if (!p) { x.people.set(uid, q); continue; }
-        p.recent ||= q.recent; if (q.first < p.first) p.first = q.first;
+        p.recent ||= q.recent; if (q.first < p.first) p.first = q.first; if (q.last > p.last) p.last = q.last;
         for (const [pl, b] of q.plat) { const a = p.plat.get(pl); if (!a) { p.plat.set(pl, b); continue; } a.open += b.open; for (const [dk, sv] of b.day) a.day.set(dk, (a.day.get(dk) || 0) + sv); }
       }
       for (const [k, v] of games) if (v === y) games.set(k, x);
@@ -299,8 +299,8 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
       if (d && t >= x.art) { x.art = t; x.platform = platform; const ng = gameOf(gameId, title, d, platform); x.game = { ...ng, ...(!ng.icon && x.game.icon ? { icon: x.game.icon } : {}), ...(!ng.steam && x.game.steam && platform !== 'steam' ? { steam: x.game.steam } : {}) }; }
       else if (d) { if (!x.game.icon && d.icon) x.game.icon = d.icon; if (!x.game.steam && d.steam && x.platform !== 'steam') x.game.steam = String(d.steam); } // partida mais antiga lida depois: completa a arte que faltou
       if (t > x.at) x.at = t;
-      let p = x.people.get(uid); if (!p) x.people.set(uid, p = { plat: new Map(), recent: false, first: Infinity });
-      if (t < p.first) p.first = t; // primeira vez que jogou na janela (desempate do pódio: quem chegou primeiro)
+      let p = x.people.get(uid); if (!p) x.people.set(uid, p = { plat: new Map(), recent: false, first: Infinity, last: 0 });
+      if (t < p.first) p.first = t; if (t > p.last) p.last = t; // last: o "Último jogo" da lista do pódio // primeira vez que jogou na janela (desempate do pódio: quem chegou primeiro)
       let b = p.plat.get(platform); if (!b) p.plat.set(platform, b = { day: new Map(), open: 0 });
       return { x, p, b };
     };
@@ -346,7 +346,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
         for (const [dk, sv] of day) { secs += sv; capped += Math.min(sv, GG_DAY_CAP); if (sv >= GG_PAIR && pair.get(dk) >= 2) dj++; }
         if (Math.max(open, secs) < minOpen) continue; // abriu e fechou: não conta
         const h = capped / 3600;
-        people.push({ uid, pts: ggContrib(p.recent, h, dj), h, dj, recent: p.recent, first: p.first });
+        people.push({ uid, pts: ggContrib(p.recent, h, dj), h, dj, recent: p.recent, first: p.first, last: p.last, play: Math.round(Math.max(open, secs)) }); // play: segundos de jogo (aberto ou em call, o maior)
       }
       if (!people.length) continue;
       const week7 = people.filter(p => p.recent).length, hours = people.reduce((n, p) => n + p.h, 0);
@@ -369,10 +369,13 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
     const day = dayKey(now()), hit = podCache.get(gid); if (hit && hit.day === day) return hit.rank;
     const per = new Map();
     for (const x of guildScores(gid).filter(x => x.players >= minPlayers).slice(0, 30)) for (const p of x.people) {
-      const o = per.get(p.uid) || { uid: p.uid, pts: 0, dj: 0, h: 0, first: Infinity };
-      o.pts += p.pts; o.dj += p.dj; o.h += p.h; if (p.first < o.first) o.first = p.first; per.set(p.uid, o);
+      const o = per.get(p.uid) || { uid: p.uid, pts: 0, dj: 0, h: 0, first: Infinity, play: 0, games: [] };
+      o.pts += p.pts; o.dj += p.dj; o.h += p.h; o.play += p.play || 0; if (p.first < o.first) o.first = p.first; per.set(p.uid, o);
+      o.games.push({ platform: x.platform, game: x.game, play: p.play || 0, last: p.last || 0 });
     }
-    const rank = [...per.values()].map(o => ({ ...o, pts: r2(o.pts), h: Math.round(o.h * 10) / 10 }))
+    // lista do pódio: tempo de jogo somado, os jogos do mais jogado para o menos e o último jogo (o jogado mais recentemente)
+    const rank = [...per.values()].map(o => ({ ...o, pts: r2(o.pts), h: Math.round(o.h * 10) / 10, games: o.games.sort((a, b) => b.play - a.play),
+      lastGame: o.games.reduce((m, g) => (!m || g.last > m.last ? g : m), null) }))
       .sort((a, b) => b.pts - a.pts || b.dj - a.dj || b.h - a.h || a.first - b.first || (a.uid < b.uid ? -1 : 1));
     podCache.set(gid, { day, rank });
     if (podCache.size > 500) for (const [k, v] of podCache) if (v.day !== day) podCache.delete(k);

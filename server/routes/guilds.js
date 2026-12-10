@@ -124,17 +124,22 @@ export function mountGuilds(app, d) {
     const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
     if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
     const mem = new Set(ids);
-    res.json(d.activity.popularGames(gid, { open: (u) => mem.has(u), me: req.uid }));
+    res.json(d.activity.popularGames(gid, { open: (u) => mem.has(u), me: req.uid, limit: 6 })); // até 6: 2 linhas de 3 na Boas-vindas
   }));
-  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): top 3 de quem ainda é membro (quem sai some na
-  // hora; o 4º sobe). A atividade é sempre visível: a privacidade da presença vale só para o status online. Com menos de
-  // 3 pessoas, vazio: o bloco some
+  // pódio da turma (server/activity.js → guildRanking, 1 vez por dia): lista dos 5 primeiros que ainda são membros (quem
+  // sai some na hora; o de baixo sobe), com o tempo de jogo, o último jogo e os jogos do mais jogado para o menos; me: a
+  // linha de quem pede, quando está no ranking fora dos 5. A atividade é sempre visível: a privacidade da presença vale só
+  // para o status online. Com menos de 3 pessoas, vazio: o bloco some
   app.get('/api/guilds/:id/podium', auth, wrap((req, res) => {
     const gid = String(req.params.id), ids = all('SELECT user_id FROM members WHERE guild_id=?', gid).map(r => r.user_id);
     if (!ids.includes(req.uid)) return bad(res, 'Sem permissão', 403);
     const mem = new Set(ids);
     const list = d.activity.guildRanking(gid).filter(p => mem.has(p.uid));
-    res.json({ podium: list.length >= 3 ? list.slice(0, 3).map((p, i) => ({ user_id: p.uid, place: i + 1, pts: p.pts })) : [], min: 3 });
+    if (list.length < 3) return res.json({ podium: [], me: null, min: 3 });
+    const row = (p, i) => ({ user_id: p.uid, place: i + 1, pts: p.pts, play: p.play || 0, last: p.lastGame ? { platform: p.lastGame.platform, game: p.lastGame.game } : null,
+      games: (p.games || []).map(x => ({ platform: x.platform, game: x.game, play: x.play })) });
+    const mi = list.findIndex(p => p.uid === req.uid);
+    res.json({ podium: list.slice(0, 5).map(row), me: mi >= 5 ? row(list[mi], mi) : null, min: 3 });
   }));
   app.get('/api/guilds/:id/audit', auth, wrap((req, res) => {
     if (!can(req.params.id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
