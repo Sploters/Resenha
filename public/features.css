@@ -118,6 +118,8 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 #lightbox.viewer .vimg { position: relative; flex: none; line-height: 0; transition: transform .2s; cursor: zoom-in; touch-action: none; }
 #lightbox.viewer .vimg img { max-width: 90vw; max-height: calc(100vh - 140px); border-radius: 4px; user-select: none; box-shadow: 0 8px 40px rgba(0,0,0,.5); }
 #lightbox.viewer .vimg.lensing { cursor: none; }
+#lightbox.viewer:not(.real) { touch-action: none; } /* toque: deslizar e pinça são do visualizador (public/viewer.js) */
+#lightbox.viewer .vimg.touching { transition: none; }
 .vlens { display: none; position: absolute; border-radius: 50%; border: 3px solid rgba(255,255,255,.85); box-shadow: 0 6px 24px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.4); background-repeat: no-repeat; background-color: #000; pointer-events: none; z-index: 2; }
 .vimg.lensing .vlens { display: block; }
 .vlens.pixel { image-rendering: pixelated; }
