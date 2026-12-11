@@ -527,14 +527,14 @@ export function promptBox(title, label, value = '', okLabel = 'Salvar') {
 }
 // havia menu/emoji aberto quando o Esc foi apertado? (lido antes de closeFloating fechar; aí o Esc é só do menu)
 let escFloat = false;
-addEventListener('keydown', (e) => { if (e.key === 'Escape') escFloat = !!layer()?.querySelector('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)'); }, true); // .pinned: painel que abriu uma janela por cima (ex.: soundboard → atalho de um som) e fica até ela fechar
+addEventListener('keydown', (e) => { if (e.key === 'Escape') escFloat = !!layer()?.querySelector('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.pinned):not(.leaving)'); }, true); // .pinned: painel que abriu uma janela por cima (ex.: soundboard → atalho de um som; seletor de emoji → nome do emoji novo) e fica até ela fechar
 // fecha só os menus abertos por cima de um painel flutuante (keepFloat: soundboard, mídia favorita), deixando o painel; true se fechou
 function closeMenusOnly(esc = false) {
   const ms = [...(layer()?.querySelectorAll('.menu:not(.leaving):not(.sbvolmenu)') || [])], pane = layer()?.querySelector('.popout:not(.static):not(.leaving)');
   if (!ms.length || !pane || (esc && !escFloat)) return false;
   ms.forEach(m => { m.__unBack?.(); leave(m, 120); }); return true;
 }
-export function closeFloating() { layer().querySelectorAll('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.leaving)').forEach(e => { e.__unBack?.(); leave(e, e.classList.contains('menu') ? 120 : 160); }); } // voltam para onde foram abertos (folha do celular: sai do histórico na hora, sheet.js)
+export function closeFloating() { layer().querySelectorAll('.menu:not(.leaving),.popout:not(.static):not(.pinned):not(.leaving),.emoji-picker:not(.pinned):not(.leaving)').forEach(e => { e.__unBack?.(); leave(e, e.classList.contains('menu') ? 120 : 160); }); } // voltam para onde foram abertos (folha do celular: sai do histórico na hora, sheet.js)
 document.addEventListener('mousedown', (e) => {
   if (!e.target.closest('.menu,.popout:not(.static):not(.pinned),.emoji-picker,[data-keepfloat]')) closeFloating();
   else if (!e.target.closest('.menu')) closeMenusOnly(); // clique no painel, fora do menu aberto por cima dele: fecha só o menu
@@ -613,12 +613,14 @@ export function popout(anchor, node, side = 'right') {
 // Emojis do painel em blocos de 5 linhas com content-visibility: só o que aparece é diagramado e desenhado. Antes,
 // abrir montava e media o painel inteiro de uma vez: 144 ms de layout + 118 ms desenhando as letras coloridas no 1º
 // clique (INP 280–330 ms no trace). EMOJI_COLS: 336 px úteis ÷ 40 px por emoji.
-const EMOJI_COLS = 8, EMOJI_CHUNK = EMOJI_COLS * 5;
-function emojiChunks(nodes) {
-  const out = [];
-  for (let i = 0; i < nodes.length; i += EMOJI_CHUNK) {
-    const part = nodes.slice(i, i + EMOJI_CHUNK);
-    out.push(h('div.emoji-chunk', { style: { containIntrinsicSize: `auto ${Math.ceil(part.length / EMOJI_COLS) * 40}px` } }, ...part));
+// Seletor grande (aba Emoji, big): grade de 9 colunas de 48 px no computador e 7 no celular (features.css); blocos de 63
+// emojis (múltiplo de 9 e de 7), senão um bloco terminaria no meio da linha e a grade sairia desalinhada.
+const EMOJI_COLS = 8, EMOJI_CHUNK = EMOJI_COLS * 5, BIG = { cols: 9, per: 63, row: 48 };
+function emojiChunks(nodes, big) {
+  const out = [], per = big ? BIG.per : EMOJI_CHUNK, cols = big ? BIG.cols : EMOJI_COLS, row = big ? BIG.row : 40;
+  for (let i = 0; i < nodes.length; i += per) {
+    const part = nodes.slice(i, i + per);
+    out.push(h('div.emoji-chunk', { style: { containIntrinsicSize: `auto ${Math.ceil(part.length / cols) * row}px` } }, ...part));
   }
   return out;
 }
@@ -633,39 +635,58 @@ function toggleEmojiFav(code) {
   toast(on ? 'Emoji tirado dos favoritos' : 'Emoji nos favoritos');
 }
 function emojiParts(onPick, opts) {
-  const grid = h('div.emoji-grid'), q = h('input', { placeholder: 'Pesquisar emoji ou categoria' });
-  const customs = () => (opts.noCustom ? [] : allEmojis());
+  const grid = h('div.emoji-grid'), q = h('input', { placeholder: 'Pesquisar emoji ou categoria' }), big = !!opts.big;
+  const customs = () => (opts.noCustom ? [] : allEmojis()), chunks = (nodes) => emojiChunks(nodes, big);
   const pick = (code, e) => { noteEmojiUse(code); onPick(code, e); closeFloating(); };
   // um emoji (unicode ou <:nome:id>) como botão: clique escolhe, clique direito favorita
   const cell = (code) => {
     const m = /^<:(\w+):(\d+)>$/.exec(code), ce = m && customs().find(e => e.id === m[2]);
     if (m && !ce) return null;
     const fav = emojiFavs().includes(code), tip = (ce ? ':' + ce.name + ':' : code) + (fav ? ' · ★ favorito' : '') + ' — clique direito: ' + (fav ? 'tirar dos favoritos' : 'favoritar');
-    return h('span' + (fav ? '.efav' : ''), { title: tip, onclick: () => pick(code, ce || undefined), oncontextmenu: (ev) => { ev.preventDefault(); toggleEmojiFav(code); draw(); } },
-      ce ? h('img', { src: ce.url, loading: 'lazy', decoding: 'async', style: { width: '32px', height: '32px', objectFit: 'contain' } }) : code);
+    return h('span' + (fav ? '.efav' : ''), { title: tip, ...(ce ? { 'data-eid': ce.id } : {}), onclick: () => pick(code, ce || undefined), oncontextmenu: (ev) => { ev.preventDefault(); toggleEmojiFav(code); draw(); } },
+      ce ? h('img', { src: ce.url, loading: 'lazy', decoding: 'async', style: { width: big ? '40px' : '32px', height: big ? '40px' : '32px', objectFit: 'contain' } }) : code);
   };
   const draw = () => {
     grid.replaceChildren(); const f = q.value.toLowerCase();
     if (!f) {
       const favs = emojiFavs().map(cell).filter(Boolean), rec = emojiRecent().filter(c => !emojiFavs().includes(c)).map(cell).filter(Boolean).slice(0, 16);
-      grid.append(h('div.cap', 'Favoritos'), ...(favs.length ? emojiChunks(favs) : [h('div.emoji-hint', 'Clique com o botão direito num emoji para favoritar')]));
-      if (rec.length) grid.append(h('div.cap', 'Usados recentemente'), ...emojiChunks(rec));
+      grid.append(h('div.cap', 'Favoritos'), ...(favs.length ? chunks(favs) : [h('div.emoji-hint', 'Clique com o botão direito num emoji para favoritar')]));
+      if (rec.length) grid.append(h('div.cap', 'Usados recentemente'), ...chunks(rec));
     }
     if (!opts.noCustom) {
       const byGuild = new Map();
       for (const e of allEmojis()) if (!f || e.name.toLowerCase().includes(f)) (byGuild.get(e.guild) || byGuild.set(e.guild, []).get(e.guild)).push(e);
-      for (const [g, list] of byGuild) grid.append(h('div.cap', g), ...emojiChunks(list.map(e => cell(`<:${e.name}:${e.id}>`)).filter(Boolean)));
+      for (const [g, list] of byGuild) grid.append(h('div.cap', g), ...chunks(list.map(e => cell(`<:${e.name}:${e.id}>`)).filter(Boolean)));
     }
     for (const [cat, list] of Object.entries(EMOJIS)) {
       if (f && !cat.toLowerCase().includes(f)) continue;
-      grid.append(h('div.cap', cat), ...emojiChunks(list.map(cell)));
+      grid.append(h('div.cap', cat), ...chunks(list.map(cell)));
     }
   };
   q.oninput = draw; draw();
-  return [q, grid];
+  if (!('addIn' in opts)) return [q, grid];
+  // "Adicionar Emoji" ao lado da busca (aba Emoji do seletor grande): o mesmo envio das configurações do servidor
+  // (serversettings.js). No servidor que a pessoa gerencia, vai direto para ele; em DM ou num servidor sem permissão, ela
+  // escolhe entre os servidores que gerencia (com um só, vai direto). Sem nenhum, o botão não aparece. O emoji novo
+  // entra na grade na hora, sem recarregar.
+  const mine = [...S.guilds.values()].filter(g => can(g.id, PERM.MANAGE_GUILD));
+  if (!mine.length) return [q, grid];
+  const addTo = async (gid) => {
+    const { addCustomEmoji } = await import('./serversettings.js');
+    const em = await addCustomEmoji(gid, grid.closest('.emoji-picker'));
+    if (!em || !grid.isConnected) return;
+    q.value = ''; draw();
+    grid.querySelector(`[data-eid="${em.id}"]`)?.scrollIntoView({ block: 'nearest' });
+  };
+  const add = h('button.btn.grey.sm.emo-add', { type: 'button', title: 'Enviar um emoji personalizado para um servidor', onclick: (e) => {
+    const here = mine.find(g => g.id === opts.addIn) || (mine.length === 1 && mine[0]);
+    if (here) return addTo(here.id);
+    menu(e, mine.map(g => ({ label: 'Adicionar em ' + g.name, fn: () => addTo(g.id) })), { keepFloat: true });
+  } }, 'Adicionar Emoji');
+  return [h('div.emo-head', q, add), grid];
 }
-// aba "Emoji" do seletor de expressões do campo de mensagem (exprpicker.js)
-export const emojiPanel = (onPick, opts = {}) => h('div.xp-body.xp-emoji', ...emojiParts(onPick, opts));
+// aba "Emoji" do seletor de expressões do campo de mensagem (exprpicker.js): emojis maiores e o "Adicionar Emoji"
+export const emojiPanel = (onPick, opts = {}) => h('div.xp-body.xp-emoji', ...emojiParts(onPick, { big: true, addIn: null, ...opts }));
 // painel solto (reações, status, soundboard)
 export function emojiPicker(anchor, onPick, opts = {}) {
   closeFloating();

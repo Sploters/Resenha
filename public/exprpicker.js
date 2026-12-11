@@ -8,8 +8,9 @@ import { favPanel } from './mediafavs.js';
 
 const TABS = [['gif', 'GIFs'], ['fav', 'Favoritos'], ['emoji', 'Emoji']];
 let last = 'emoji'; // abre na última aba usada (nesta sessão)
-// gif(url) manda o GIF; emoji(code) insere o emoji no campo; fav: { pick, emoji } (mediafavs.js)
-export function exprPicker(anchor, { tab, gif, emoji, fav }) {
+// gif(url) manda o GIF; emoji(code) insere o emoji no campo; fav: { pick, emoji } (mediafavs.js); gid: servidor do canal
+// (null na DM), para onde vai o "Adicionar Emoji" da aba Emoji
+export function exprPicker(anchor, { tab, gif, emoji, fav, gid = null }) {
   closeFloating();
   let cur = '', seq = 0;
   const panel = h('div.xp-panel', { role: 'tabpanel' });
@@ -26,7 +27,7 @@ export function exprPicker(anchor, { tab, gif, emoji, fav }) {
     cur = last = k; const my = ++seq;
     for (const b of btns) { const on = b.dataset.tab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     panel.setAttribute('aria-labelledby', 'xp-tab-' + k); panel.replaceChildren();
-    const body = k === 'gif' ? await gifPanel(gif) : k === 'fav' ? await favPanel(fav) : emojiPanel(emoji);
+    const body = k === 'gif' ? await gifPanel(gif) : k === 'fav' ? await favPanel(fav) : emojiPanel(emoji, { addIn: gid });
     if (my !== seq || !el.isConnected) return;
     panel.replaceChildren(body);
     if (focus && !matchMedia('(pointer: coarse)').matches) body.querySelector('input')?.focus(); // toque: o teclado cobriria metade do painel

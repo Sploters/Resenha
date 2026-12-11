@@ -1140,6 +1140,16 @@ select.gpucompat:focus { outline: 2px solid var(--brand, var(--c-blurple)); outl
 .expr-picker .xp-panel, .expr-picker .xp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: auto; }
 .expr-picker .mf-body { flex: 1; min-height: 0; max-height: none; }
 .emoji-picker.expr-picker.as-sheet .xp-tab { min-height: 44px; padding: 0 14px; }
+/* aba Emoji: busca + "Adicionar Emoji" numa linha; emojis grandes (48 px, como no Discord) numa grade alinhada de 9 colunas
+   no computador e 7 no celular (os blocos de emojis têm 63, múltiplo dos dois: state.js BIG) */
+.expr-picker .emo-head { display: flex; align-items: center; gap: 8px; padding-right: 12px; flex: none; }
+.expr-picker .emo-head input { flex: 1; min-width: 0; margin-right: 0; }
+.expr-picker .emo-add { flex: none; white-space: nowrap; }
+.expr-picker .xp-emoji .emoji-chunk { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.emoji-picker.expr-picker .xp-emoji .emoji-chunk > span { width: auto; min-width: 0; height: 48px; min-height: 48px; font-size: 34px; border-radius: 8px; }
+.emoji-picker.expr-picker.as-sheet .xp-emoji .emoji-chunk { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.emoji-picker.expr-picker.as-sheet .xp-emoji .emoji-chunk > span { height: 52px; min-height: 52px; }
+.emoji-picker.expr-picker.as-sheet .emo-add { min-height: 40px; }
 .gifpicker .gnotice { display: flex; gap: 8px; align-items: flex-start; margin: 0 12px 10px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--yellow, var(--c-yellow)) 14%, var(--bg-tert)); color: var(--text); font-size: 13px; line-height: 1.4; }
 .gifpicker .gnotice[hidden] { display: none; } .gifpicker .gnotice .icon { flex: none; margin-top: 1px; fill: var(--yellow, var(--c-yellow)); }
 .gifpicker .gtabs { display: flex; gap: 6px; padding: 0 12px 8px; } .gifpicker .gtabs button { border: 0; background: var(--bg-tert); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; } .gifpicker .gtabs button.on { background: var(--brand); color: #fff; }

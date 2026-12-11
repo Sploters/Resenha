@@ -2,8 +2,13 @@
 // grande com as abas GIFs, Favoritos e Emoji (sem a janelinha intermediária de antes). Trocar de aba troca o conteúdo
 // sem fechar; escolher um emoji do servidor põe :nome: no campo e fecha; outro clique no botão fecha.
 // Vale no servidor e na DM, no computador e no celular (lá o painel é uma folha). A mensagem de voz foi para o menu do "+".
+// Aba Emoji: emojis de 48 px numa grade alinhada (9 colunas no computador, 7 no celular) e o "Adicionar Emoji" ao lado da
+// busca (só para quem gerencia algum servidor): o emoji enviado entra na grade na hora, com o painel aberto.
 // Uso: node scripts/seletor-expressoes-test.mjs
 import puppeteer from 'puppeteer-core';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || (process.platform === 'win32' ? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' : '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
@@ -21,6 +26,13 @@ const state = (p) => p.evaluate(() => {
     on: e?.querySelector('.xp-tab.on')?.dataset.tab, sel: e?.querySelector('.xp-tab[aria-selected="true"]')?.dataset.tab,
     gif: !!e?.querySelector('.xp-panel .gifpicker:not(.mfpicker)'), fav: !!e?.querySelector('.xp-panel .mfpicker'), emoji: !!e?.querySelector('.xp-panel .emoji-grid'),
     mini: !!document.querySelector('.cx-pop, .cx-popout'), w: e?.offsetWidth || 0, h: e?.offsetHeight || 0 }; // tamanho de layout (a entrada começa encolhida)
+});
+// grade da aba Emoji: tamanho da célula, colunas na 1ª linha e se a 2ª linha começa alinhada com a 1ª
+const gridOf = (pg) => pg.evaluate(() => {
+  const ch = [...document.querySelectorAll('.expr-picker .emoji-chunk')].find(c => c.children.length >= 20); if (!ch) return null;
+  ch.scrollIntoView({ block: 'start' });
+  const cs = [...ch.children].map(x => x.getBoundingClientRect()), cols = cs.filter(r => Math.abs(r.top - cs[0].top) < 1).length;
+  return { w: Math.round(cs[0].width), h: Math.round(cs[0].height), cols, aligned: Math.abs(cs[cols].left - cs[0].left) < 1, font: parseFloat(getComputedStyle(ch.children[0]).fontSize) };
 });
 try {
   const ta = await reg('ana'), tb = await reg('beto');
@@ -74,6 +86,23 @@ try {
   ok((await state(p)).on === 'gif', 'reabre na última aba usada (GIFs)');
   await p.keyboard.press('Escape'); await sleep(400);
   ok((await state(p)).n === 0, 'Esc fecha o painel');
+  // aba Emoji: emojis maiores e "Adicionar Emoji" (ana gerencia o servidor: vai direto para ele)
+  await p.click('#composer .extras-btn'); await sleep(300);
+  await p.click('.expr-picker [data-tab="emoji"]'); await until(p, () => document.querySelector('.expr-picker .emo-add'));
+  const head = await p.evaluate(() => { const i = document.querySelector('.expr-picker .emo-head input'), b = document.querySelector('.expr-picker .emo-add'); if (!i || !b) return null; const a = i.getBoundingClientRect(), c = b.getBoundingClientRect(); return { txt: b.textContent, row: Math.abs(a.top + a.height / 2 - c.top - c.height / 2) < 4, right: c.left >= a.right }; });
+  ok(head?.txt === 'Adicionar Emoji' && head.row && head.right, 'botão "Adicionar Emoji" ao lado da busca', head);
+  const gd = await gridOf(p);
+  ok(gd && gd.w >= 48 && gd.h >= 48 && gd.font >= 32 && gd.cols === 9 && gd.aligned, 'emojis maiores (48 px) numa grade alinhada de 9 colunas', gd);
+  const png = path.join(os.tmpdir(), 'kekw_novo.png'); fs.writeFileSync(png, PNG);
+  const [fc] = await Promise.all([p.waitForFileChooser({ timeout: 5000 }), p.click('.expr-picker .emo-add')]); await fc.accept([png]);
+  await p.waitForSelector('.backdrop:not(.leaving) .modal input', { timeout: 8000 }); await sleep(300);
+  await p.evaluate(() => { document.querySelector('.backdrop:not(.leaving) .modal input').value = 'kekw_novo'; });
+  await p.click('.backdrop:not(.leaving) .modal .mf .btn:not(.link)'); // clique de verdade: a janela do nome fica por cima do painel
+  const novo = await until(p, () => [...document.querySelectorAll('.expr-picker:not(.leaving) .emoji-grid [data-eid]')].some(x => x.title.startsWith(':kekw_novo:')));
+  ok(novo, 'emoji novo aparece na grade na hora, com o painel aberto (sem recarregar)');
+  ok((await api(ta, 'GET', `/guilds/${g.id}/emojis`)).some(x => x.name === 'kekw_novo'), 'o emoji foi salvo no servidor');
+  await p.keyboard.press('Escape'); await sleep(400);
+  ok((await state(p)).n === 0, 'depois de adicionar, o painel volta a fechar com Esc');
   // mensagem de voz: agora no menu do "+"
   await p.click('#composer > .ibtn'); await sleep(400);
   ok(await p.evaluate(() => [...document.querySelectorAll('.menu .it')].some(i => i.textContent.includes('Gravar mensagem de voz'))), 'menu do "+": Gravar mensagem de voz');
@@ -87,7 +116,15 @@ try {
   ok(s.n === 1 && s.tabs.length === 3 && !s.mini, 'DM: o mesmo painel com as abas', s);
   await p.click('.expr-picker [data-tab="emoji"]'); await until(p, () => document.querySelector('.expr-picker .emoji-grid'));
   ok((await state(p)).emoji, 'DM: aba Emoji');
+  ok(await p.evaluate(() => !!document.querySelector('.expr-picker .emo-add')), 'DM: "Adicionar Emoji" aparece para quem gerencia um servidor');
   await p.keyboard.press('Escape'); await sleep(300);
+  // beto não gerencia nenhum servidor: sem o botão
+  const pb = await (await browser.createBrowserContext()).newPage(); await pb.setViewport({ width: 1280, height: 800 });
+  await pb.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, tb);
+  await pb.goto(`${BASE}/#/${g.id}/${cid}`); await pb.waitForSelector('#composer .extras-btn'); await sleep(800);
+  await pb.click('#composer .extras-btn'); await until(pb, () => document.querySelector('.expr-picker .emoji-grid'));
+  ok(await pb.evaluate(() => !document.querySelector('.expr-picker .emo-add') && !!document.querySelector('.expr-picker .emo-head, .expr-picker .xp-emoji > input')), 'sem permissão de gerenciar: o botão não aparece');
+  await pb.close();
 
   // ---------- celular, DM e servidor ----------
   const m = await (await browser.createBrowserContext()).newPage();
@@ -103,6 +140,7 @@ try {
     await m.tap('#composer .extras-btn'); await until(m, () => document.querySelector('.expr-picker.as-sheet .xp-panel > *')); await sleep(500); // a folha termina de subir
     s = await state(m);
     ok(s.n === 1 && s.sheet && s.tabs.length === 3 && !s.mini, `celular (${label}): um toque abre o painel com as abas, como folha`, s);
+    if (label === 'DM') { const gm = await gridOf(m); ok(gm && gm.cols === 7 && gm.h >= 48 && gm.aligned, 'celular: emojis grandes numa grade alinhada de 7 colunas', gm); }
     await m.tap('.expr-picker [data-tab="gif"]'); await until(m, () => document.querySelector('.expr-picker .gifpicker'));
     s = await state(m);
     ok(s.n === 1 && s.on === 'gif' && s.gif, `celular (${label}): trocar de aba não fecha`, s);
