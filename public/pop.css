@@ -1,0 +1,95 @@
+/* ---------- Estilo Pop do Resenha (pedido do usuário, 11/12/2026) ----------
+   Base minimalista como a de hoje (cinza, plana); a paleta Pop e a "assinatura" (borda preta grossa + sombra dura preta, sem
+   desfoque) aparecem SÓ nos pontos abaixo, numerados como na lista de toques aprovados. Sobre amarelo, texto e ícone pretos.
+   Nos temas claros, linhas e anéis amarelos viram --pop-line (amarelo escuro legível no fundo claro). Carregado por último
+   (index.html) para valer em todos os temas. Não mexe no cartão de perfil (12) nem na prévia de link (17). */
+:root { --pop-y: #FFE400; --pop-pink: #FF2E88; --pop-red: #ED4245; --pop-line: #FFE400; --pop-ink: #000; }
+:root[data-theme="light"] { --pop-line: #8a7400; }
+
+/* 1. servidor ativo: ícone amarelo (letras pretas) + tracinho amarelo ao lado */
+#rail .rail-wrap.active > .rail-item:not(.rail-tool) { background: var(--pop-y); color: var(--pop-ink); }
+#rail .rail-wrap.active::before { background: var(--pop-line); }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  #rail .rail-wrap.active > .rail-item:not(.rail-tool) { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--pop-line); }
+}
+
+/* 2. contador de não lidas: rosa choque */
+#rail .badge, .ch .pill, .qs-it .pill, .ct-pill, .ibadge { background: var(--pop-pink); color: #fff; }
+
+/* 3. quem fala: anel amarelo fino no avatar, sem brilho espalhado */
+.avatar.speaking, .wt-person.speaking .avatar, .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--pop-line); }
+.tile .avatar.speaking { box-shadow: none; }
+
+/* 4. menção a você: fundo amarelo bem leve + linha amarela à esquerda */
+.msg.mentioned { background: color-mix(in srgb, var(--pop-y) 9%, transparent); box-shadow: inset 2px 0 0 var(--pop-line); }
+.msg.mentioned.cont::before { background: color-mix(in srgb, var(--pop-y) 45%, transparent); }
+:root[data-theme="light"] .msg.mentioned { background: #FFF7B8; }
+
+/* 5. ação principal da tela (entrar na sala, assistir): o único botão com a assinatura; no máximo 1 por tela (stage.js) */
+.btn.hero { background: var(--pop-y); color: var(--pop-ink); font-weight: 700; border: 2px solid var(--pop-ink); box-shadow: 4px 4px 0 var(--pop-ink); }
+.btn.hero:hover:not(:disabled) { background: var(--pop-y); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pop-ink); }
+.btn.hero:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--pop-ink); }
+.btn.hero .icon { fill: currentColor; }
+
+/* 6. "Novas mensagens": linha e selo rosa choque */
+.newsep { color: var(--pop-pink); }
+.newsep span { background: var(--pop-pink); color: #fff; border-radius: 4px; padding: 1px 6px; }
+
+/* 7. botão enviar: cinza; amarelo (ícone preto) só com texto digitado */
+#composer:has(textarea:not(:placeholder-shown)) .send-btn,
+#composer:has(textarea:not(:placeholder-shown)) .send-btn:hover { background: var(--pop-y); color: var(--pop-ink); border-radius: 8px; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+  #composer .send-btn { background: var(--bg-mod-sel, #4e5058); color: var(--interactive, #b5bac1); }
+  #composer:has(textarea:not(:placeholder-shown)) .send-btn { border-radius: 50%; }
+}
+
+/* 8a. sua reação: amarelo cheio, número preto, contorno preto forte e sombra dura preta */
+.reactions .react.me { background: var(--pop-y); color: var(--pop-ink); border: 2px solid var(--pop-ink); box-shadow: 2px 2px 0 var(--pop-ink); font-weight: 700; }
+.reactions .react.me span, .reactions .react.me .combo-tag { color: var(--pop-ink); }
+.reactions .react.me:hover { border-color: var(--pop-ink); }
+
+/* 9. texto selecionado: fundo amarelo, texto preto */
+::selection { background: var(--pop-y); color: var(--pop-ink); }
+
+/* 10. dica ao passar o mouse: amarela com texto preto (as dicas desenhadas pelo Resenha; a do navegador não muda) */
+.rail-wrap[data-tip]:hover::after, .st-btn:hover::after, .st-btn:focus-visible::after { background: var(--pop-y); color: var(--pop-ink); }
+
+/* 13. aviso rápido: escuro com linha de cor na lateral (amarela; vermelha no erro) */
+#toast { background: #1F1F1F; color: #fff; border-left-color: var(--pop-y); }
+#toast.err { border-left-color: var(--pop-red); }
+
+/* 14. janela de confirmação: botão de ação com borda preta e sombra dura; vermelho #ED4245 quando é perigoso */
+.modal .mf .btn.red { background: var(--pop-red); color: #fff; border: 2px solid var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); font-weight: 700; }
+
+/* 15a. separador de data: datas antigas em pílula discreta; "HOJE" em pílula amarela com texto preto */
+#msgs .daysep span { background: var(--bg-mod-hover, rgba(78, 80, 88, .3)); color: var(--text-muted); border-radius: 999px; box-shadow: none; border: 2px solid transparent; }
+#msgs .daysep.today span { background: var(--pop-y); color: var(--pop-ink); text-transform: uppercase; letter-spacing: .05em; font-weight: 800; }
+/* 15b. ao rolar, a pílula grudada no topo: fundo escuro, contorno preto grosso e sombra dura preta */
+@container scroll-state(stuck: top) {
+  #msgs.rolando .daysep span { background: #1F1F1F; color: #fff; border-color: var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); }
+}
+
+/* 16. tela da call: quem fala com moldura amarela (não verde); quem está mudo com selo rosa */
+.tile.speaking { border-color: var(--pop-y); }
+.tile.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y); }
+.tile.hasvid.speaking::after, .tile.screen.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y), inset 0 0 0 3px rgba(0, 0, 0, .55); }
+.tile:fullscreen, .tile:fullscreen.speaking { border-color: transparent; }
+.tile .label .mico.lmute { background: var(--pop-pink); color: #fff; border-radius: 50%; padding: 2px; }
+
+/* 19. configurações: item aberto com tracinho amarelo; chave ligada amarela com bolinha preta */
+#settings .ni.active { box-shadow: inset 3px 0 0 var(--pop-line); }
+.switch.on { background: var(--pop-y); }
+.switch.on::after { background: var(--pop-ink); }
+:root[data-theme="light"] .switch.on { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
+
+/* 20a. enquete: vencedora em amarelo com 👑; seu voto com contorno preto grosso e "✓ seu voto", mesmo se perder */
+.pollcard .popt.win { background: var(--pop-y); border-color: var(--pop-y); }
+.pollcard .popt.win .pfill { background: transparent; }
+.pollcard .popt.win .ptext, .pollcard .popt.win .pnum, .pollcard .popt.win .pnum small { color: var(--pop-ink); }
+.pollcard .popt.mine { border: 3px solid var(--pop-ink); }
+.pollcard .popt.mine .pfill { background: color-mix(in srgb, var(--interactive, #b5bac1) 14%, transparent); }
+.pollcard .popt.win.mine .pfill { background: transparent; }
+.pollcard .popt.mine .pmark { background: var(--pop-ink); border-color: var(--pop-ink); color: #fff; }
+.pollcard .pwin { margin-left: 6px; font-size: 15px; line-height: 1; }
+.pollcard .pyours { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--pop-ink); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
+:root[data-theme="light"] .pollcard .popt.mine:not(.win) .pfill { background: color-mix(in srgb, #000 6%, transparent); }
