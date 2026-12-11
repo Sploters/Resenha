@@ -64,7 +64,7 @@ export const isHost = () => W.sess?.host === me();
 const gid = () => ctx.channelById(W.cid)?.guild_id;
 export const nm = (uid) => (gid() ? nameOf(uid, gid()) : user(uid).display_name);
 export const levelOf = (it) => (it ? effectiveLevel(it.service, W.env) : null);
-const external = (it = W.sess?.current) => !!it && SERVICES[it.service]?.level === 'assisted';
+export const external = (it = W.sess?.current) => !!it && SERVICES[it.service]?.level === 'assisted';
 
 // ---------- rede ----------
 let rid = 0; const waiting = new Map();

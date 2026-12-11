@@ -4,7 +4,7 @@ import { SERVICES, LEVELS, SERVICE_IDS, ERRORS } from './watchsvc.js';
 import { user, menu, toast, closeFloating } from './state.js';
 import { fmtTime, expectedPos, waitingStart, parseTime, syncState } from './watchsync.js';
 import { QUALITY_LABEL } from './watchplayers.js';
-import { togglePlay, doSearch, W, store, seekTo, setVol, setCc, minimizeWatch, ctx, isHost, setMode, canCtl, nm, setLiveKey, liveBtn, openWatch, leaveWatch, act, grant, liveNow, goLive, askControl, resync, lockedHint, BEHIND_LIVE, levelOf, desk, bridgeFor, report, openServiceWindow, watchCmd, me, addItem } from './watch.js';
+import { togglePlay, doSearch, W, store, seekTo, setVol, setCc, minimizeWatch, ctx, isHost, setMode, canCtl, nm, setLiveKey, liveBtn, openWatch, leaveWatch, act, grant, liveNow, goLive, askControl, resync, lockedHint, BEHIND_LIVE, levelOf, desk, bridgeFor, report, openServiceWindow, watchCmd, me, addItem, external } from './watch.js'; // external: também é global do navegador (window.external), o eslint não acusava a falta
 
 // ---------- interface ----------
 export let ui = null;
