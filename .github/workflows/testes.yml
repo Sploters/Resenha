@@ -26,7 +26,9 @@ on:
 # andamento sempre termina (a junção nova espera na fila; se vier outra, só a mais nova espera)
 concurrency:
   group: testes-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # pull_request sempre cancela (no evento "closed" de um PR juntado o github.ref já é a main, e sem isto ele esperava
+  # a verificação antiga terminar em vez de cancelá-la)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
