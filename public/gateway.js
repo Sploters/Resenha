@@ -9,7 +9,7 @@ import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
 import { h, icon, inviteText } from './util.js';
-import { S, wsTicket, isIgnored, api, guild, channelById, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
+import { S, wsTicket, isIgnored, api, guild, channelById, mentionText, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
 import { initMusic, onState as musicOnState, onRes as musicOnRes, musicState } from './music.js';
@@ -58,7 +58,7 @@ import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { voiceUpdate, renderVoiceUI, hasScreenOf } from './stage.js';
 import { initReadyCheck, onReadyCheck } from './readycheck.js';
-import { initVoiceRooms, onRoomDenied, onWhisperEvent, onTeamEvent, clearWhisperState } from './voicerooms.js';
+import { initVoiceRooms, onRoomDenied, onTeamEvent } from './voicerooms.js';
 import { wsPings, wsPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
@@ -521,7 +521,6 @@ export function onEvent(t, d) {
       if (d.channel_id && d.channel_id === voice.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
       if (d.user_id !== S.me.id && (prevVs?.fx || null) !== (d.fx || null)) voice?.setPeerFx(d.user_id);
       if (!!prevVs?.prio !== !!d.prio) voice?.prioCheck(); // orador prioritário ligou/desligou
-      if (d.user_id === S.me.id && !d.channel_id) clearWhisperState();
       if (d.user_id === S.me.id && d.channel_id && d.channel_id === voice?.channelId) {
         if (!!d.mod_mute !== !!prevVs?.mod_mute && prevVs?.channel_id === d.channel_id) toast(d.mod_mute ? 'A moderação mutou você nas salas deste servidor' : 'A moderação liberou o seu microfone');
         if (!!d.mod_deaf !== !!prevVs?.mod_deaf && prevVs?.channel_id === d.channel_id) toast(d.mod_deaf ? 'A moderação ensurdeceu você nas salas deste servidor' : 'A moderação liberou o seu áudio');
@@ -604,7 +603,6 @@ export function onEvent(t, d) {
     }
     case 'VOICE_DENIED': if (voice.channelId === d.channel_id) { track('voice_fail', /^[a-z_]{1,24}$/.test(d.code || '') ? d.code : 'denied'); cancelTimer('voice_connect'); voice.leave(); if (d.code === 'outdated') outdatedModal(d); else if (d.code === 'rules') import('./onboarding.js').then(m => m.rulesModal(d.guild_id, () => joinVoice(d.channel_id))); else onRoomDenied(d, (cid) => joinVoice(cid)).then(done => { if (!done) toast(d.reason, true); }); } break;
     case 'VOICE_TEAM_SET': case 'VOICE_TEAM_ERR': onTeamEvent(t, d); break; // times da sala (public/voicerooms.js)
-    case 'VOICE_WHISPER': case 'VOICE_WHISPER_OK': case 'VOICE_WHISPER_ERR': case 'VOICE_HAND_LOWERED': onWhisperEvent(t, d); break; // sussurro e pedir a vez (public/voicerooms.js)
     case 'VOICE_PEER_LEFT': voice.onPeerLeft(d); break;
     case 'VOICE_SIGNAL': voice.onSignal(d); break;
     case 'SFU_RES': voice.onSfuRes(d); break;
@@ -680,7 +678,7 @@ function onMessage(m) {
     if (S.view.cid === m.channel_id && document.hasFocus()) return ack(m.channel_id);
     if ((m.mentions || []).includes(S.me.id) && !quietHere() && alertAllowed('server')) {
       const pc = channelById(m.channel_id); playSound('mention');
-      notify(`${m.author.display_name} (comentário em ${pc?.name || 'um post'})`, S.prefs.notifPreview === false ? 'Nova mensagem' : (m.content || 'Anexo'), () => go(m.guild_id, m.channel_id), m.channel_id);
+      notify(`${m.author.display_name} (comentário em ${pc?.name || 'um post'})`, S.prefs.notifPreview === false ? 'Nova mensagem' : (mentionText(m.content, m.guild_id) || 'Anexo'), () => go(m.guild_id, m.channel_id), m.channel_id);
     }
     return;
   }
@@ -701,7 +699,7 @@ function onMessage(m) {
       if (!isDM && (text.includes(`<@${S.me.id}>`) || m.reply?.author?.id === S.me.id)) { const f = (S.mentionFrom ||= {})[m.channel_id] = (S.mentionFrom[m.channel_id] || []).filter(x => x !== m.author.id); f.unshift(m.author.id); f.length = Math.min(f.length, 4); }
       if (!quiet) playSound('mention');
       if (!quiet) attention(isDM ? shownName(m.author.id) : `${nameOf(m.author.id, ch?.guild_id)} em #${ch?.name}`);
-      if (!quiet) notify(isDM ? shownName(m.author.id) : `${nameOf(m.author.id, ch?.guild_id)} (#${ch?.name})`, S.prefs.notifPreview === false ? 'Nova mensagem' : (inviteText(themeText(text)) || 'Anexo'), () => go(ch.guild_id || '@me', ch.id), m.channel_id);
+      if (!quiet) notify(isDM ? shownName(m.author.id) : `${nameOf(m.author.id, ch?.guild_id)} (#${ch?.name})`, S.prefs.notifPreview === false ? 'Nova mensagem' : (inviteText(themeText(mentionText(text, ch?.guild_id))) || 'Anexo'), () => go(ch.guild_id || '@me', ch.id), m.channel_id);
     } else if (counts && !isDM && !quiet) playSound('message');
     renderRail(); renderSide(); updateTitle();
   } else ack(m.channel_id);

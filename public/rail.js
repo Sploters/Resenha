@@ -24,6 +24,8 @@ import { openBoraModal } from './bora.js';
 import { notifCard, inboxBadge, showInbox } from './inbox.js';
 import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refreshFolder, closeFolder, canJoin, join } from './gfolders.js';
 import { isPhone } from './phone.js';
+// boca da logo na posição da Resenha-Rounded.png (vb = o círculo inteiro): desce e vai à direita, já inclinada
+const logoMark = () => { const s = icon('resenha'); s.style.width = s.style.height = '100%'; return s; };
 const discordImpMod = lazy('discordimport', () => import('./discordimport.js')); // carregado só quando usado (lazy.js)
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
@@ -70,7 +72,7 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, icon('resenha', 30)), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, logoMark()), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',

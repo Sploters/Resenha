@@ -15,7 +15,7 @@ import { canMoveVoice, canMoveTo, moveVoice } from './mod.js';
 import { voiceGameIcon } from './activity.js';
 import { voice, $, syncView, deferRender, roomVoice } from './gateway.js';
 import { botRow } from './botmusic.js';
-import { roomBadge, handBadge, TEAMS } from './voicerooms.js';
+import { roomBadge, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
 import { go } from './nav.js';
 import { callTimer, friendsIn, avStack, friendsInServer, guildMenu, inviteModal } from './rail.js';
@@ -436,6 +436,6 @@ function vuserRow(g, v) {
   return h('div.vuser' + (v.hold ? '.hold' : '') + (drag ? '.vdraggable' : ''), { 'data-uid': v.user_id, oncontextmenu: (e) => userMenu(e, v.user_id, g.id), onclick: (e) => profile(e.currentTarget, v.user_id, g.id), ...hov,
     ...(drag ? { draggable: true, title: 'Arraste para outra sala para mover', ondragstart: (e) => vDragStart(e, g, v), ondragend: vDragEnd } : {}) },
     (() => { const a = avatar(u, 24, { status: false }); if (voice?.speaking.has(v.user_id)) a.classList.add('speaking'); if (voice?.sbActive.has(v.user_id)) a.classList.add('sbplay'); a.dataset.uid = v.user_id; return a; })(),
-    h('span.nm', nameOf(v.user_id, g.id), fxBadge(v.fx), v.rpg && h('span.vu-rpg', { title: 'Jogando na Mesa de RPG' }, icon('dice', 13))), handBadge(v), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), voiceGameIcon(v.user_id), appBadge(v), v.screen && h('span.live', { title: v.screen_title ? 'Transmitindo ' + v.screen_title : 'Transmitindo' }, 'Ao vivo'), v.clips && h('span.vu-clip', { title: 'Gravando clipes: os últimos segundos da call (com as vozes) ficam no aparelho dessa pessoa. Para não entrar: Configurações → Clipes.' }, icon('clip', 14)), v.hold && h('span.vu-hold', { title: 'Em espera: volta já (não ouve nem fala até voltar)' }, 'Em espera'),
+    h('span.nm', nameOf(v.user_id, g.id), fxBadge(v.fx), v.rpg && h('span.vu-rpg', { title: 'Jogando na Mesa de RPG' }, icon('dice', 13))), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), voiceGameIcon(v.user_id), appBadge(v), v.screen && h('span.live', { title: v.screen_title ? 'Transmitindo ' + v.screen_title : 'Transmitindo' }, 'Ao vivo'), v.clips && h('span.vu-clip', { title: 'Gravando clipes: os últimos segundos da call (com as vozes) ficam no aparelho dessa pessoa. Para não entrar: Configurações → Clipes.' }, icon('clip', 14)), v.hold && h('span.vu-hold', { title: 'Em espera: volta já (não ouve nem fala até voltar)' }, 'Em espera'),
     h('span.ico', v.wt && h('span.vu-wt', { title: 'Assistindo no Watch Together' }, icon('tv', 14)), v.watching && h('span.vu-watch', { title: 'Assistindo a uma transmissão' }, icon('eye', 14)), v.video && icon('video', 14), muteIco(v), v.mod_deaf ? h('span.mico.lmute', { title: 'Ensurdecido pela moderação' }, icon('headoff', 14)) : v.deaf && icon('headoff', 14)));
 }

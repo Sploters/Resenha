@@ -243,19 +243,16 @@ export function sfuLeave(cid, uid) {
 
 // Moderação de voz: mutado não tem a voz repassada (o producer do microfone fica pausado no servidor); ensurdecido não
 // recebe as vozes dos outros (os consumers de microfone ficam pausados e não voltam a pedido do app)
-// Sussurro: a voz de quem sussurra só chega a alguns da sala. O consumer do microfone dela fica pausado no servidor para os
-// outros (wBlocked); não volta a pedido do app enquanto o sussurro durar. whisper: lista de uids, ou null para acabar.
 // Times da sala ("Separar por times", server/index.js VOICE_TEAM): quem está num time não recebe nada de quem está no
 // outro (voz, câmera, transmissão e o áudio dela); quem está sem time recebe todos e é recebido por todos. Fica fora da
 // sala do mediasoup (sobrevive a um worker recriado); server/index.js limpa quando a sala esvazia.
 const teamsOf = new Map(); // cid -> Map(uid -> 'blue' | 'red')
 const otherTeam = (cid, a, b) => { const t = teamsOf.get(cid), x = t?.get(a), y = t?.get(b); return !!x && !!y && x !== y; };
 const blockedFor = (r, listenerUid, fromUid, source = 'mic') => {
-  if (r?.cid && otherTeam(r.cid, listenerUid, fromUid)) return true;
-  const w = source === 'mic' && r?.peers.get(fromUid)?.whisperTo; return !!w && !w.has(listenerUid);
+  return !!r?.cid && otherTeam(r.cid, listenerUid, fromUid);
 };
 const micMayPlay = (listener, c) => !c.appData.wBlocked && !(listener.modDeaf && c.appData.source === 'mic');
-// recalcula o bloqueio (time/sussurro) de cada consumer da sala: pausa o que passou a ser bloqueado e devolve o que o app
+// recalcula o bloqueio (times) de cada consumer da sala: pausa o que passou a ser bloqueado e devolve o que o app
 // queria tocar (clientPaused === false: pediu resume) quando o bloqueio acaba
 function refreshBlocks(r) {
   for (const x of r.peers.values()) for (const c of x.consumers.values()) {
@@ -273,12 +270,8 @@ export function sfuSetTeams(cid, teams) {
   if (m.size) teamsOf.set(cid, m); else teamsOf.delete(cid);
   const r = rooms.get(cid); if (r) refreshBlocks(r);
 }
-export function sfuModerate(cid, uid, { mute, deaf, whisper }) {
+export function sfuModerate(cid, uid, { mute, deaf }) {
   const r = rooms.get(cid), peer = r?.peers.get(uid); if (!peer) return;
-  if (whisper !== undefined) {
-    peer.whisperTo = Array.isArray(whisper) && whisper.length ? new Set(whisper.map(String)) : null;
-    refreshBlocks(r);
-  }
   if (typeof mute === 'boolean' && peer.modMute !== mute) {
     peer.modMute = mute;
     const p = peer.producers.get('mic'); if (p && !p.closed) (mute ? p.pause() : p.resume()).catch(() => { });

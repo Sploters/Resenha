@@ -337,6 +337,9 @@ export function loadMembers(gid) {
 export const myNick = (uid) => (S.prefs.nicks && typeof S.prefs.nicks[uid] === 'string' && S.prefs.nicks[uid]) || '';
 export const shownName = (uid) => myNick(uid) || user(uid).display_name || user(uid).username;
 export function setMyNick(uid, v) { const n = (S.prefs.nicks ||= {}); v = String(v || '').trim().slice(0, 32); if (v) n[uid] = v; else delete n[uid]; S.prefs.nicks = { ...n }; savePrefs(); }
+// texto sem markdown (resposta citada, notificação, prévias): <@id> → @Nome, <@&id> → @cargo, <#id> → #canal, <:nome:id> → :nome:
+export const mentionText = (s, gid) => String(s || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + (nameOf(id, gid) || 'desconhecido'))
+  .replace(/<@&(\d+)>/g, (_, id) => '@' + (guild(gid)?.roles?.find(r => r.id === id)?.name || 'cargo')).replace(/<#(\d+)>/g, (_, id) => '#' + (channelById(id)?.name || 'canal')).replace(/<a?:(\w+):\d+>/g, ':$1:');
 export function nameOf(uid, gid) { return myNick(uid) || member(gid, uid)?.nickname || user(uid).display_name || user(uid).username; }
 // Cores dos cargos (Acessibilidade): 'name' pinta o nome, 'dot' põe uma bolinha da cor ao lado do nome (o nome fica na cor
 // do texto, sempre legível em qualquer tema), 'off' não mostra. roleColors=false é a opção antiga (liga/desliga).

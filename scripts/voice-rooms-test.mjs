@@ -1,6 +1,6 @@
-// Salas de voz para gamers (server/voicerooms.js, public/voicerooms.js): limite de pessoas, senha, orador prioritário,
-// pedir a vez e sussurro. Parte 1 pelo gateway (regras do servidor); parte 2 com 3 navegadores: o sussurro da alice chega
-// ao bruno e NÃO chega à carla (kbps recebidos), e com "Falar com prioridade" as outras vozes abaixam no app do bruno.
+// Salas de voz para gamers (server/voicerooms.js, public/voicerooms.js): limite de pessoas, senha e orador prioritário
+// ("Pedir a vez" e "Sussurrar" saíram: o servidor ignora). Parte 1 pelo gateway (regras do servidor); parte 2 com 3
+// navegadores: todos se ouvem pelo SFU e, com "Falar com prioridade", as outras vozes abaixam no app do bruno.
 // Uso: node scripts/voice-rooms-test.mjs
 import WebSocket from 'ws';
 import puppeteer from 'puppeteer-core';
@@ -96,7 +96,7 @@ r = await tryJoin(a, room.id); ok(!r.ok && r.d.code === 'need_password', 'senha 
 await call(own.tok, 'PATCH', `/channels/${room.id}`, { password: '' });
 ok((await tryJoin(a, room.id)).ok, 'senha tirada: entra sem nada');
 
-// orador prioritário e pedir a vez (ana na sala; bia e caio entram)
+// orador prioritário (ana na sala; bia e caio entram)
 await tryJoin(b, room.id); await tryJoin(c, room.id);
 let s = b.gw.wait('VOICE_STATE', d => d.user_id === a.id && d.prio === true);
 a.gw.send('VOICE_STATE', { prio: true });
@@ -104,30 +104,14 @@ ok(!!(await s.catch(() => null)), 'ana (cargo com Orador prioritário) liga a pr
 b.gw.flush(); c.gw.send('VOICE_STATE', { prio: true }); await sleep(400);
 s = b.gw.wait('VOICE_STATE', d => d.user_id === c.id && d.prio === true, 800);
 ok(!(await s.catch(() => null)), 'caio (sem a permissão) não consegue');
-s = b.gw.wait('VOICE_STATE', d => d.user_id === c.id && d.hand > 0);
-c.gw.send('VOICE_STATE', { hand: true });
-const hc = await s.catch(() => null); ok(hc?.hand > 0, 'caio pede a vez (hand com o momento)');
-s = b.gw.wait('VOICE_STATE', d => d.user_id === b.id && d.hand > 0);
-b.gw.send('VOICE_STATE', { hand: true }); const hb = await s.catch(() => null);
-ok(hb?.hand >= hc?.hand, 'a fila guarda a ordem (bia depois do caio)');
-a.gw.flush(); b.gw.send('VOICE_HAND', { user_id: c.id }); await sleep(400);
-s = a.gw.wait('VOICE_STATE', d => d.user_id === c.id && !d.hand, 800);
-ok(!(await s.catch(() => null)), 'bia (sem Moderar voz) não baixa a mão do caio');
-await tryJoin(mod, room.id); a.gw.flush();
-const lowered = c.gw.wait('VOICE_HAND_LOWERED');
-s = a.gw.wait('VOICE_STATE', d => d.user_id === c.id && !d.hand);
-mod.gw.send('VOICE_HAND', { user_id: c.id });
-ok(!!(await s.catch(() => null)) && (await lowered.catch(() => null))?.by === mod.id, 'quem modera voz baixa a mão do caio e ele é avisado');
-
-// sussurro (eventos; o áudio é conferido na parte 2)
-const wIn = b.gw.wait('VOICE_WHISPER', d => d.from === a.id && d.on === true), wOk = a.gw.wait('VOICE_WHISPER_OK');
-a.gw.send('VOICE_WHISPER', { to: [b.id, 'ninguem', a.id] });
-ok((await wOk.catch(() => null))?.to?.join() === b.id, 'sussurro só para quem está na sala (ignora quem não está e a própria pessoa)');
-ok(!!(await wIn.catch(() => null)), 'bia é avisada de que a ana está sussurrando para ela');
-const wOff = b.gw.wait('VOICE_WHISPER', d => d.from === a.id && d.on === false);
+// pedir a vez e sussurro saíram: o servidor ignora (nada de hand no estado, nenhuma resposta ao sussurro)
+b.gw.flush(); c.gw.send('VOICE_STATE', { hand: true, mute: true });
+const hs = await b.gw.wait('VOICE_STATE', d => d.user_id === c.id && d.mute === true).catch(() => null);
+ok(!!hs && hs.hand === undefined, 'VOICE_STATE com hand: o estado não leva a mão', hs && { hand: hs.hand });
+a.gw.flush(); a.gw.send('VOICE_WHISPER', { to: [b.id] }); await sleep(400);
+ok(!(await a.gw.first([['VOICE_WHISPER_OK', () => true], ['VOICE_WHISPER_ERR', () => true]], 600).then(m => m.t !== 'timeout')), 'VOICE_WHISPER não tem resposta (sussurro saiu)');
 await leave(a);
-ok(!!(await wOff.catch(() => null)), 'ana sai da sala: o sussurro acaba para a bia');
-for (const u of [b, c, mod]) await leave(u);
+for (const u of [b, c]) await leave(u);
 for (const u of [own, mod, a, b, c]) u.gw.ws.close();
 
 // ---------- parte 2: o áudio de verdade (3 navegadores) ----------
@@ -165,18 +149,8 @@ try {
   await sleep(3000);
   const ready = await Promise.all([A, B, C].map(p => p.evaluate(() => !!window.__lc.voice.sfu?.ready)));
   ok(ready.every(Boolean), 'os três na sala pelo SFU', ready);
-  ok((await audioFrom(C, ra.id)) > 10, 'antes do sussurro, a carla ouve a alice (kbps > 10)');
-  await A.evaluate((bid) => window.__lc.voice.send('VOICE_WHISPER', { to: [bid] }), rb.id);
-  await sleep(1500);
-  const kb = await audioFrom(B, ra.id), kc = await audioFrom(C, ra.id);
-  ok(kb > 10, 'sussurrando para o bruno: ele continua ouvindo (kbps)', kb);
-  ok(kc < 2, 'a carla não recebe nada da alice (kbps)', kc);
-  const bar = await B.waitForFunction(() => document.querySelector('#vr-wbar')?.textContent.includes('sussurrando para você'), { timeout: 4000 }).then(() => true, () => false);
-  ok(bar, 'o bruno vê "… está sussurrando para você"');
-  await A.evaluate(() => window.__lc.voice.send('VOICE_WHISPER', { to: null }));
-  await sleep(1500);
-  ok((await audioFrom(C, ra.id)) > 10, 'parou de sussurrar: a carla volta a ouvir');
-  ok(!(await B.evaluate(() => !!document.querySelector('#vr-wbar'))), 'a faixa do sussurro some no bruno');
+  ok((await audioFrom(C, ra.id)) > 10, 'a carla ouve a alice (kbps > 10)');
+  ok((await audioFrom(B, ra.id)) > 10, 'o bruno ouve a alice (kbps > 10)');
   // prioridade: a alice é dona (tem tudo); com ela falando, a voz da carla fica a 25% no app do bruno
   await A.evaluate(() => { window.__lc.voice.prio = true; window.__lc.voice.sendState(); });
   const duck = await B.waitForFunction((cid) => window.__lc.voice.duckOf(cid) < 1, { timeout: 5000 }, rc.id).then(() => B.evaluate((cid) => window.__lc.voice.duckOf(cid), rc.id), () => 1);

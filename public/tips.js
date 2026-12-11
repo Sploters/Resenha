@@ -21,7 +21,6 @@ const EXPLAIN = {
   'Câmera': 'Liga ou desliga a sua câmera',
   'Sair da chamada': 'Você sai da sala; dá para voltar quando quiser',
   'Ficar em espera': 'Desliga microfone e áudio sem sair da sala',
-  'Pedir a vez': 'Levanta a mão: a sala vê que você quer falar',
   'Configurações do usuário': 'Conta, aparência, voz, notificações e mais',
 };
 
