@@ -371,6 +371,15 @@ export function namesForEdit(ta, text, gid) {
     return emojiShown(ta, all);
   });
 }
+// combo de reação (server/routes/messages.js): 1 = esquentou (5+ em 1 min), 2 = COMBO (10+). Subiu de nível com a
+// mensagem na tela: anima uma vez (.combo-up); ao abrir o chat, só mostra o nível guardado
+const comboSeen = new Map(); // 'mensagem|emoji' -> nível já mostrado
+function comboCls(mid, r) {
+  const k = mid + '|' + r.emoji, lv = r.combo || 0, was = comboSeen.get(k);
+  if (comboSeen.size > 5000) comboSeen.clear();
+  if (lv) comboSeen.set(k, lv);
+  return lv ? '.combo' + lv + (was !== undefined && lv > was ? '.combo-up' : '') : (comboSeen.set(k, 0), '');
+}
 export function msgEl(m, prev) {
   const ch = channelById(m.channel_id), gid = ch?.guild_id, mine = m.author_id === S.me.id;
   const grouped = prev && prev.author_id === m.author_id && (prev.imported?.n || '') === (m.imported?.n || '') && m.created_at - prev.created_at < 600000 && !m.reply && !S.prefs.compact && prev.type !== 1;
@@ -435,7 +444,7 @@ export function msgEl(m, prev) {
   if (m.forwarded) { const f = m.forwarded, src = channelById(f.channel_id); // de onde veio: abre a original se você também vê aquele canal
     el.append(h(src ? 'button.fwd-from' : 'div.fwd-from', src ? { type: 'button', title: 'Ir para a mensagem original', onclick: () => { go(src.guild_id || '@me', src.id); setTimeout(() => jumpTo(f.message_id), 600); } } : null, f.from || 'Outra conversa', ' · ', shortWhen(f.created_at))); }
   if (S.editing !== m.id && spoiled(m) && !spoilShown.has(m.id)) coverSpoiler(el, spoilFrom, m);
-  if (m.reactions?.length) el.append(h('div.reactions', m.reactions.map(r => h('div.react' + (r.users.includes(S.me.id) ? '.me' : ''), { title: r.users.map(u => nameOf(u, gid)).join(', '), onclick: () => react(m, r.emoji, !r.users.includes(S.me.id)) }, reactionFace(r.emoji), h('span', r.users.length)))));
+  if (m.reactions?.length) el.append(h('div.reactions', m.reactions.map(r => h('div.react' + (r.users.includes(S.me.id) ? '.me' : '') + comboCls(m.id, r), { title: r.users.map(u => nameOf(u, gid)).join(', '), onclick: () => react(m, r.emoji, !r.users.includes(S.me.id)) }, reactionFace(r.emoji), h('span', r.users.length), r.combo >= 2 && h('b.combo-tag', 'COMBO')))));
   // reações rápidas (os 3 emojis que você mais usou; 👍 😂 🔥 até ter): montadas só quando o mouse passa na mensagem, para
   // não somar centenas de botões no chat. Desligam em Aparência (prefs.quickReacts === false)
   const quick = S.prefs.quickReacts !== false && m.type !== 1 && h('span.tq');
