@@ -4,6 +4,8 @@
 // Vale no servidor e na DM, no computador e no celular (lá o painel é uma folha). A mensagem de voz foi para o menu do "+".
 // Aba Emoji: emojis de 48 px numa grade alinhada (9 colunas no computador, 7 no celular) e o "Adicionar Emoji" ao lado da
 // busca (só para quem gerencia algum servidor): o emoji enviado entra na grade na hora, com o painel aberto.
+// Coluna à esquerda com um ícone por seção (cada servidor e as categorias padrão): o clique leva à seção e o destaque
+// acompanha a rolagem; cada seção recolhe/expande pelo cabeçalho e o estado fica guardado; a busca acha em todos os servidores.
 // Uso: node scripts/seletor-expressoes-test.mjs
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -41,6 +43,7 @@ try {
   const inv = await api(ta, 'POST', `/guilds/${g.id}/invites`); await api(tb, 'POST', `/invites/${inv.code}`);
   const up = await (await fetch(`${BASE}/api/upload?name=omega.png`, { method: 'POST', headers: { authorization: 'Bearer ' + ta, 'content-type': 'image/png' }, body: PNG })).json();
   const em = await api(ta, 'POST', `/guilds/${g.id}/emojis`, { name: 'OMEGALUL', url: up.url });
+  const g2 = await api(ta, 'POST', '/guilds', { name: 'Outra' }); await api(ta, 'POST', `/guilds/${g2.id}/emojis`, { name: 'PEPEJAM', url: up.url }); // 2º servidor com emoji
   const me = await api(tb, 'PATCH', '/me', {}), dm = await api(ta, 'POST', '/dms', { user_id: me.id });
 
   // ---------- computador, canal do servidor ----------
@@ -93,6 +96,31 @@ try {
   ok(head?.txt === 'Adicionar Emoji' && head.row && head.right, 'botão "Adicionar Emoji" ao lado da busca', head);
   const gd = await gridOf(p);
   ok(gd && gd.w >= 48 && gd.h >= 48 && gd.font >= 32 && gd.cols === 9 && gd.aligned, 'emojis maiores (48 px) numa grade alinhada de 9 colunas', gd);
+  // coluna à esquerda: um ícone por seção; o clique leva à seção e o destaque acompanha a rolagem
+  const rail = await p.evaluate(() => [...document.querySelectorAll('.expr-picker .emo-rail .emo-rb')].map(b => b.dataset.k));
+  ok(['fav', 'g' + `${g.id}`, 'g' + `${g2.id}`, 'uRostos', 'uObjetos'].every(k => rail.includes(k)), 'coluna com favoritos, cada servidor e as categorias padrão', rail);
+  const secTop = (k) => p.evaluate((k) => { const gr = document.querySelector('.expr-picker .emoji-grid'), s = [...gr.querySelectorAll('.emo-sec')].find(x => x.dataset.sec === k); return s && Math.round(s.getBoundingClientRect().top - gr.getBoundingClientRect().top); }, k);
+  const onK = () => p.evaluate(() => document.querySelector('.expr-picker .emo-rb.on')?.dataset.k);
+  await p.click(`.expr-picker .emo-rb[data-k="g${g2.id}"]`); await sleep(900);
+  ok(Math.abs(await secTop('g' + g2.id)) <= 2 && await onK() === 'g' + g2.id, 'clicar no ícone do servidor leva à seção dele (e marca o ícone)', { top: await secTop('g' + g2.id), on: await onK() });
+  await p.evaluate(() => { const gr = document.querySelector('.expr-picker .emoji-grid'), s = [...gr.querySelectorAll('.emo-sec')].find(x => x.dataset.sec === 'uGestos'); gr.scrollTop += s.getBoundingClientRect().top - gr.getBoundingClientRect().top + 4; }); await sleep(300);
+  ok(await onK() === 'uGestos', 'rolando a grade, o destaque acompanha a seção visível', await onK());
+  // cabeçalho recolhe/expande; o estado fica guardado
+  await p.evaluate((k) => [...document.querySelectorAll('.expr-picker .emo-sec')].find(x => x.dataset.sec === k).querySelector('.emo-sec-h').click(), 'g' + g.id); await sleep(300);
+  const shut = () => p.evaluate((k) => { const s = [...document.querySelectorAll('.expr-picker .emo-sec')].find(x => x.dataset.sec === k); return s && { open: s.querySelector('.emo-sec-h').getAttribute('aria-expanded'), cells: s.querySelectorAll('.emoji-chunk > span').length }; }, 'g' + g.id);
+  let sh = await shut();
+  ok(sh?.open === 'false' && sh.cells === 0, 'o cabeçalho do servidor recolhe a seção', sh);
+  await p.keyboard.press('Escape'); await sleep(300); await p.click('#composer .extras-btn'); await until(p, () => document.querySelector('.expr-picker .emo-sec'));
+  sh = await shut();
+  ok(sh?.open === 'false' && sh.cells === 0 && await p.evaluate((k) => window.__lc.S.prefs.emojiClosed?.[k] === true, 'g' + g.id), 'reabrindo o painel, a seção continua recolhida (guardado na conta)', sh);
+  // busca acha emojis de todos os servidores, mesmo com a seção recolhida
+  await p.type('.expr-picker .emo-head input', 'pepe'); await sleep(300);
+  const busca1 = await p.evaluate(() => [...document.querySelectorAll('.expr-picker .emoji-grid [data-eid]')].map(x => x.title.split(' ')[0]));
+  await p.evaluate(() => { const i = document.querySelector('.expr-picker .emo-head input'); i.value = ''; }); await p.type('.expr-picker .emo-head input', 'omega'); await sleep(300);
+  const busca2 = await p.evaluate(() => [...document.querySelectorAll('.expr-picker .emoji-grid [data-eid]')].map(x => x.title.split(' ')[0]));
+  ok(busca1.includes(':PEPEJAM:') && busca2.includes(':OMEGALUL:'), 'a busca acha emojis dos dois servidores (com a seção recolhida também)', { busca1, busca2 });
+  await p.evaluate(() => { const i = document.querySelector('.expr-picker .emo-head input'); i.value = ''; i.dispatchEvent(new Event('input')); }); await sleep(200);
+  // o "Adicionar Emoji" abaixo vai para o servidor recolhido: a seção abre e mostra o novo
   const png = path.join(os.tmpdir(), 'kekw_novo.png'); fs.writeFileSync(png, PNG);
   const [fc] = await Promise.all([p.waitForFileChooser({ timeout: 5000 }), p.click('.expr-picker .emo-add')]); await fc.accept([png]);
   await p.waitForSelector('.backdrop:not(.leaving) .modal input', { timeout: 8000 }); await sleep(300);
@@ -140,7 +168,11 @@ try {
     await m.tap('#composer .extras-btn'); await until(m, () => document.querySelector('.expr-picker.as-sheet .xp-panel > *')); await sleep(500); // a folha termina de subir
     s = await state(m);
     ok(s.n === 1 && s.sheet && s.tabs.length === 3 && !s.mini, `celular (${label}): um toque abre o painel com as abas, como folha`, s);
-    if (label === 'DM') { const gm = await gridOf(m); ok(gm && gm.cols === 7 && gm.h >= 48 && gm.aligned, 'celular: emojis grandes numa grade alinhada de 7 colunas', gm); }
+    if (label === 'DM') {
+      const gm = await gridOf(m); ok(gm && gm.cols === 7 && gm.h >= 48 && gm.aligned, 'celular: emojis grandes numa grade alinhada de 7 colunas', gm);
+      await m.tap(`.expr-picker .emo-rb[data-k="g${g2.id}"]`); await sleep(900);
+      ok(await m.evaluate((k) => { const gr = document.querySelector('.expr-picker .emoji-grid'), s = [...gr.querySelectorAll('.emo-sec')].find(x => x.dataset.sec === k); return document.querySelector('.expr-picker .emo-rb.on')?.dataset.k === k && Math.abs(s.getBoundingClientRect().top - gr.getBoundingClientRect().top) <= 2; }, 'g' + g2.id), 'celular: tocar no ícone do servidor leva à seção dele');
+    }
     await m.tap('.expr-picker [data-tab="gif"]'); await until(m, () => document.querySelector('.expr-picker .gifpicker'));
     s = await state(m);
     ok(s.n === 1 && s.on === 'gif' && s.gif, `celular (${label}): trocar de aba não fecha`, s);
