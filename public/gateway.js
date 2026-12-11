@@ -51,6 +51,7 @@ import { streamEnded } from './livepip.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
 import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl, showUnreadOnReturn } from './chat.js';
+import { onSeen, seenSent } from './seen.js';
 import { onImported, updateClipEmbeds } from './msgcards.js';
 import { seenLoss, noticeFriendLosses, refreshInboxRequests } from './inbox.js';
 import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js';
@@ -620,13 +621,14 @@ export function onEvent(t, d) {
       let m = S.typing.get(d.channel_id); if (!m) S.typing.set(d.channel_id, m = new Map());
       m.set(d.user_id, Date.now() + 8000); renderTyping(); previewTyping(); setTimeout(() => { renderTyping(); previewTyping(); }, 8100); break;
     }
-    case 'MESSAGE_CREATE': onMessage(d); onKindsEvent(t, d); break;
+    case 'MESSAGE_CREATE': seenSent(d); onMessage(d); onKindsEvent(t, d); break;
     case 'MEDIA_FAVS': onMediaFavs(d); break;
     case 'CHANNEL_DOC': onKindsEvent(t, d); break;
     case 'MESSAGES_IMPORTED': onImported(d); break;
     case 'FORUM_POST_CREATE': case 'FORUM_POST_UPDATE': case 'FORUM_POST_DELETE': onForumEvent(t, d); break;
     case 'E2EE_KEY': onE2eeKey(d); break;
     case 'UNREAD_STATE': if (!(d.tab && d.tab === tabId)) applyUnread(d, false); break; // marcada como não lida em outro aparelho
+    case 'SEEN': onSeen(d); break; // "quem já viu": alguém da conversa leu mais (public/seen.js)
     case 'READ_STATE': onReadState(d); break; // lido em outro aparelho (ou nesta conta por outra aba)
     case 'SETTINGS_UPDATE': onSettingsSync(d); break;
     case 'DEVICES': S.devices = (d.active || []).filter(x => x.tab !== tabId); break;

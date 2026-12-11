@@ -4,6 +4,7 @@ import { recoveryCard } from './recovery.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
 import { S, api, tryApi, savePrefs, muteOn, setDevice, focusOn, setFocus, user, guild, can, PERM, toast, confirmBox, promptBox, modal, menu, nameOf, desktop, applyTheme, emojiPicker, channelById, roleColorMode, systemContrast, systemReduceMotion } from './state.js';
+import { resetSeen } from './seen.js';
 import { createMic, newAudioContext, NOISE_MODES, VOICE_BITRATES, CAPTURE_METHODS, captureMode } from './voice.js';
 import { profileCard } from './card.js';
 import { overviewPage, channelsPage, emojisPage, serverSoundsPage, invitesPage, accessPage, rolesPage, membersPage } from './serversettings.js';
@@ -466,6 +467,12 @@ function presenceCard() {
 }
 // memória do grupo (server/sessions.js): suas passagens pelas salas de voz entram no "Desde a última vez" de quem estava fora.
 // Ligado por padrão; desligado, você não aparece nas sessões novas (só conta no número de pessoas, sem nome)
+// "quem já viu" (public/seen.js): desligado, ninguém vê até onde você leu e você não vê o dos outros
+function seenCard() {
+  const on = priv().reads?.seen !== false;
+  return card(vrow('Mostrar quem já viu', 'Em conversas diretas, grupos e canais com até 10 pessoas, mostra embaixo da mensagem a foto de quem já leu até ali. Desligado, ninguém vê até onde você leu e você também não vê o dos outros.',
+    toggle(on, async (v) => { if (await savePrivacy({ reads: { seen: v } })) { resetSeen(); toast(v ? 'Quem já viu: ligado' : 'Quem já viu: desligado. Ninguém vê até onde você leu'); } })));
+}
 function memoryCard() {
   const on = priv().memory?.sessions !== false;
   return card(vrow('Guardar minhas sessões no histórico do grupo', 'Quem esteve na chamada, quando e por quanto tempo, para a galera ver o que perdeu. Conversas diretas (DMs) nunca entram.',
@@ -529,6 +536,7 @@ function privacyPage(reg) {
     section('Pedidos de amizade'), card(choiceCards([['all', 'Qualquer pessoa pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-ok', icon('check', 14)))], ['none', 'Ninguém pode enviar', h('span.pv-fr', icon('users', 28), h('b.pv-no', icon('x', 14)))]], S.friendPolicy || 'all', (v) => { S.friendPolicy = v; api('PUT', '/me/settings', { friend_policy: v }).catch(e => toast(e.message, true)); })),
     section('Ligações'), callsCard(),
     section('Quem vê seu status online'), presenceCard(),
+    section('Quem já viu'), seenCard(),
     section('Histórico do grupo'), memoryCard(),
     section('Criptografia de ponta a ponta'), e2eeCard(reg),
     section('Suas mensagens'), card(row('Apagar minhas mensagens', 'Apaga de uma vez as mensagens que você enviou.', h('button.btn.red', { onclick: () => openMyMessages() }, 'Abrir')),

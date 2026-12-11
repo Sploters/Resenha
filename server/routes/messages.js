@@ -349,7 +349,7 @@ export function mountMessages(app, d) {
 }
 
 export function mountMessageActions(app, d) {
-  const { auth, wrap, bad, clean, get, run, ignoredJson = () => '[]', P, CH, chp, can, timedOut, dispatch, channelAudience, channelFor, messageObj, audit } = d;
+  const { auth, wrap, bad, clean, get, all, run, ignoredJson = () => '[]', P, CH, chp, can, timedOut, dispatch, channelAudience, channelFor, canAccessChannel, messageObj, audit } = d;
   function setPin(req, res, v) {
     const ch = channelFor(req, res); if (!ch) return;
     if (ch.guild_id && !can(ch.guild_id, req.uid, P.MANAGE_MESSAGES)) return bad(res, 'Sem permissão', 403);
@@ -407,6 +407,22 @@ export function mountMessageActions(app, d) {
   // lido: grava e avisa NA HORA os outros aparelhos da mesma conta (READ_STATE): o celular tira a não lida, apaga o
   // número do ícone e fecha a notificação daquela conversa — sem "notificação fantasma" do que já foi lido no PC.
   // message_id (opcional): lido até ali (nunca volta para trás); sem ele, até a última mensagem do canal.
+  // "quem já viu" (public/seen.js): em DM, grupo e canal com até SEEN_MAX pessoas, cada um vê até onde os outros leram.
+  // Quem desliga em Privacidade (privacy.reads.seen) não aparece para os outros e não recebe o dos outros
+  const SEEN_MAX = 10;
+  function seenAudience(ch) { // quem está na conversa; null se for grande demais
+    if (ch.guild_id && get('SELECT COUNT(*) n FROM members WHERE guild_id=?', ch.guild_id).n > 50) return null; // servidor com mais de 50: nem confere canal por canal (o lido é frequente)
+    const ids = channelAudience(ch), vis = ch.guild_id ? ids.filter(u => canAccessChannel(u, ch)) : ids;
+    return vis.length <= SEEN_MAX ? vis : null;
+  }
+  app.get('/api/channels/:id/seen', auth, wrap((req, res) => {
+    const ch = channelFor(req, res); if (!ch) return;
+    if (!d.privacy.seenOn(req.uid)) return res.json({ off: true, seen: [] });
+    const aud = seenAudience(ch); if (!aud) return res.json({ big: true, max: SEEN_MAX, seen: [] });
+    const others = aud.filter(u => u !== req.uid && d.privacy.seenOn(u));
+    const rows = others.length ? all(`SELECT user_id, last_id FROM read_states WHERE channel_id=? AND user_id IN (${others.map(() => '?').join(',')})`, ch.id, ...others) : [];
+    res.json({ max: SEEN_MAX, seen: rows });
+  }));
   function markRead(uid, ch, upTo, tab) {
     const last = get('SELECT MAX(id) m FROM messages WHERE channel_id=?', ch.id).m; if (!last) return null;
     let id = upTo && upTo < last ? upTo : last;
@@ -414,6 +430,7 @@ export function mountMessageActions(app, d) {
     if (cur && cur >= id) id = cur;
     else run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', uid, ch.id, id);
     dispatch([uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: id === last, tab: tab || null });
+    if (id !== cur && d.privacy.seenOn(uid)) { const aud = seenAudience(ch); if (aud) { const to = aud.filter(u => u !== uid && d.privacy.seenOn(u)); if (to.length) dispatch(to, 'SEEN', { channel_id: ch.id, user_id: uid, last_id: id }); } }
     return id;
   }
   // "Marcar como não lida" (clique direito numa mensagem): o lido volta para logo antes dela, nos aparelhos todos

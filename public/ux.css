@@ -1699,3 +1699,10 @@ html.anim #rail .rail-item.rail-logo { transition: border-radius .15s, backgroun
 .combo-tag { font-size: 10px; font-weight: 800; letter-spacing: .06em; }
 html.anim .reactions .react.combo-up { animation: combo-up .45s cubic-bezier(.2, .9, .3, 1.2); }
 @keyframes combo-up { 0% { transform: scale(1); } 45% { transform: scale(1.22); box-shadow: 0 0 0 4px rgba(255, 228, 0, .35); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 228, 0, 0); } }
+
+/* ---------- quem já viu (public/seen.js): mini avatares empilhados à direita, abaixo da última mensagem lida ---------- */
+#msgs > .seen-row { display: flex; justify-content: flex-end; align-items: center; padding: 0 16px 2px; min-height: 16px; }
+#msgs > .seen-row > * { margin-left: -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg, var(--c-bg)); flex: none; }
+#msgs > .seen-row > :first-child { margin-left: 0; }
+#msgs > .seen-row .seen-more { margin-left: 4px; box-shadow: none; font-size: 10px; color: var(--text-muted); }
+html.anim #msgs > .seen-row { animation: lc-fade .2s ease-out; }
