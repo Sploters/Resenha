@@ -82,13 +82,11 @@ export async function gifPicker(anchor, onPick) {
   async function drawHome() {
     const my = seq, favCover = [...favs.values()][0], tiles = h('div.gtiles');
     const base = () => [tile('Favoritos', favCover && (favCover.preview || favCover.url), () => open('favs'), 'star'),
-      hasProv && tile('GIFs em alta', coverCache?.data?.trending?.preview, () => open('trend'), 'fire'),
-      tile('Do grupo', group?.[0]?.url, () => open('group'), 'users')].filter(Boolean);
+      hasProv && tile('GIFs em alta', coverCache?.data?.trending?.preview, () => open('trend'), 'fire')].filter(Boolean); // o bloco "Do grupo" saiu (pedido do usuário); a busca continua olhando os GIFs do grupo
     const cats = () => hasProv ? (coverCache?.data?.cats || []).map(c => tile(capital(c.q), c.preview, () => open('cat', c.q))) : [];
     const paint = () => { if (my === seq && view === 'home' && !q) tiles.replaceChildren(...base(), ...cats()); };
     home.replaceChildren(notice, tiles); paint();
     const jobs = [];
-    if (!group) jobs.push(api('GET', '/gifs/group').then(r => { group = r.gifs; }, () => { group = []; }));
     if (hasProv && !(coverCache?.src === src && Date.now() - coverCache.t < 30 * 60000))
       jobs.push(api('GET', `/gifs/categories?src=${src}`).then(d => { if (d?.error && !d.trending) warn('Não deu para carregar os GIFs agora (o serviço de GIFs não respondeu). Tente de novo daqui a pouco.'); else coverCache = { src, t: Date.now(), data: d }; },
         (e) => warn('Não deu para carregar os GIFs agora: ' + (e?.message || 'erro no servidor') + '. Tente de novo daqui a pouco.')));
