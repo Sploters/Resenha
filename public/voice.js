@@ -362,6 +362,9 @@ export function frameMax(f, buf, layout) {
   return Math.max(0, Math.min(255, Math.round(mx)));
 }
 
+// celular: iPhone, iPad (também o que se diz Mac com toque) e Android
+const returnFixUA = () => { const n = globalThis.navigator || {}; return /iPhone|iPad|iPod|Android/i.test(n.userAgent || '') || (n.maxTouchPoints > 1 && /Mac/.test(n.platform || '')); };
+
 export class Voice {
   constructor({ send, ice, myId, onUpdate, prefs, serverRoom, token, ticket }) {
     this.token = token || (() => null); // login (voz pelo túnel: só para saber se há sessão)
@@ -395,7 +398,9 @@ export class Voice {
   // áudio (contexto "interrompido", <audio> das vozes pausado, captura do microfone encerrada). Religa o que parou; a
   // conexão e a mídia têm a recuperação delas (gateway.js e watchMedia). Limite do iPhone: docs/IPHONE.md
   onReturn() {
-    if (!this.channelId || document.hidden) return;
+    // só no celular (iPhone/Android), que é quem para o áudio fora da tela; no computador nada muda (transmissões travando
+    // depois de 10/12: a voz do computador volta a ser exatamente a de antes)
+    if (!this.channelId || document.hidden || !returnFixUA()) return;
     const c = this.ctx; if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => { });
     for (const p of this.peers.values()) for (const k of ['audioEl', 'screenAudioEl']) if (p[k]?.paused) p[k].play?.().catch(() => { });
     if (this.micGraph?.rawTrack?.readyState === 'ended' && !this._rb) this.micRecover('volta'); // _rb: já montando de novo

@@ -9,6 +9,8 @@ class CallQuality { drop() { } summary() { return null; } } class VoiceGov { } c
 const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^(import .*|export \* from .*)$/gm, '');
 const docH = {}, winH = {};
 globalThis.document = { addEventListener: (t, f) => { (docH[t] ||= []).push(f); }, dispatchEvent() { }, hidden: false };
+const ua = (userAgent) => Object.defineProperty(globalThis, 'navigator', { value: { userAgent, maxTouchPoints: 0, platform: '' }, configurable: true });
+ua('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
 globalThis.window = { addEventListener: (t, f) => { (winH[t] ||= []).push(f); } };
 const { Voice } = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'));
 console.warn = () => { };
@@ -38,6 +40,11 @@ ok(resumed === 1 && rebuilt === 0, 'voltou da memória (pageshow): religa o áud
 v._rb = null;
 setup(); v.ctx.state = 'running'; v.micGraph.rawTrack.readyState = 'live'; v.peers = new Map(); v.onReturn();
 ok(resumed + played + rebuilt === 0, 'nada parado: nada a fazer');
+
+// computador: nada muda (só o celular para o áudio fora da tela)
+ua('Mozilla/5.0 (Windows NT 10.0; Win64; x64) resenha-desktop/1.0.71'); v.channelId = 'sala'; v._rb = null;
+setup(); v.onReturn();
+ok(resumed + played + rebuilt === 0, 'computador: voltar à janela não mexe no áudio nem no microfone', { resumed, played, rebuilt });
 
 console.log(fails ? `\n${fails} falha(s)` : '\nvolta-app: tudo ok');
 process.exit(fails ? 1 : 0);
