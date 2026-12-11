@@ -27,6 +27,7 @@ import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
 import { TONES, toneCls } from './tone.js';
+import { loadSeen, paintSeen, seenSent } from './seen.js';
 import { renderMembers } from './members.js';
 const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- mensagens ----------
@@ -245,6 +246,7 @@ export function renderMessages(keepPos) {
   if (S.pending.length) renderPending();
   box.stick = stick;
   box.scrollTop = box.stick ? box.scrollHeight : old;
+  paintSeen(); loadSeen(ch.id); // "quem já viu" (public/seen.js)
   if (ch.type === 11 && postTop === ch.id) { box.stick = false; box.scrollTop = 0; } // post aberto agora: fica no topo (o post) até a pessoa rolar ou comentar // post aberto agora: começa pelo post (como no Reddit), não pelo último comentário
 }
 // Histórico mais antigo chegou (rolou até o topo): põe só as mensagens novas no começo. Antes o chat inteiro era montado de
@@ -282,6 +284,7 @@ export function appendMessage(m) {
   if (m.author_id === S.me.id) { mel.classList.add('fresh'); setTimeout(() => mel.classList.remove('fresh'), 700); }
   box.append(mel);
   const wp = box.querySelector(':scope > .welcome p.wl-empty'); if (wp) { wp.classList.remove('wl-empty'); wp.textContent = chStart(channelById(m.channel_id)); }
+  seenSent(m); paintSeen(); // quem mandou leu até a própria mensagem: o "visto" dele anda (public/seen.js)
   if (near) { box.stick = true; trimChat(m.channel_id); box.scrollTop = box.scrollHeight; }
 }
 // Canal aberto por horas: as mensagens que chegam iam se acumulando no chat e na memória para sempre (~900 por hora num
