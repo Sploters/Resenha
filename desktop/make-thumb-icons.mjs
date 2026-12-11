@@ -1,5 +1,5 @@
 // Gera os ícones dos botões da miniatura na barra de tarefas (desktop/thumbar.js) a partir dos mesmos desenhos do app
-// (public/util.js): build/thumb-<nome>.png (16 px) e @2x (32 px, telas com escala). Claro com contorno escuro, ou vermelho
+// (public/icones.js): build/thumb-<nome>.png (16 px) e @2x (32 px, telas com escala). Claro com contorno escuro, ou vermelho
 // para "desligado" e "sair": legível com a barra no tema claro e no escuro.
 //   node desktop/make-thumb-icons.mjs        (BROWSER=<caminho do Chrome/Edge> se não for o Edge padrão do Windows)
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const util = fs.readFileSync(path.join(here, '..', 'public', 'util.js'), 'utf8');
+const util = fs.readFileSync(path.join(here, '..', 'public', 'icones.js'), 'utf8');
 const pathOf = (n) => { const m = new RegExp(`^\\s+${n}: '([^']+)'`, 'm').exec(util); if (!m) throw new Error('ícone não encontrado: ' + n); return m[1]; };
 const RED = '#f23f43', LIGHT = '#f2f3f5';
 const ICONS = { mic: LIGHT, micoff: RED, headset: LIGHT, headoff: RED, phoneoff: RED };
