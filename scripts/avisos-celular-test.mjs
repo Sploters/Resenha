@@ -1,4 +1,4 @@
-// Avisos no celular de menção e de call (server/pushalerts.js, server/push.js), com um ntfy de mentira:
+// Avisos no celular de menção, DM, ligação e call (server/pushalerts.js, server/push.js), com um ntfy de mentira:
 // - menção pelo nome e resposta avisam, mesmo com o app aberto em outra conversa; quem está olhando o canal não recebe;
 //   o @everyone não vai; no máximo um por canal a cada 30 s; servidor silenciado e o botão desligado não recebem;
 // - alguém entrou numa call: avisa quem não está olhando o servidor nem na sala; um por servidor a cada 10 min; quem
@@ -83,5 +83,24 @@ ana.gw.send('VOICE_LEAVE', {}); await sleep(200);
 await call(beto.tok, 'PATCH', '/me', { status: 'invisible' });
 beto.gw.send('VOICE_JOIN', { channel_id: room.id }); await sleep(500);
 ok(to(caio).length === n0, 'quem está invisível não gera aviso');
+
+console.log('mensagem direta e ligação');
+beto.gw.send('VOICE_LEAVE', {}); await call(beto.tok, 'PATCH', '/me', { status: 'online' }); await sleep(200);
+await view(ana, null, null); await view(beto, null, null);
+const dm = (await call(ana.tok, 'POST', '/dms', { user_id: beto.id })).data;
+got.length = 0;
+await call(ana.tok, 'POST', `/channels/${dm.id}/messages`, { content: 'oi beto' }); await sleep(300);
+ok(to(beto).length === 1 && /^ana$/.test(to(beto)[0].title) && /oi beto/.test(to(beto)[0].message) && /@me/.test(to(beto)[0].click || ''), 'DM: beto recebe a mensagem e o toque abre a conversa', to(beto));
+ok(to(ana).length === 0, 'DM: o autor não recebe');
+await call(ana.tok, 'POST', `/channels/${dm.id}/messages`, { content: 'de novo' }); await sleep(300);
+ok(to(beto).length === 1, 'DM: segunda mensagem em menos de 30 s não repete');
+ana.gw.send('VOICE_JOIN', { channel_id: dm.id }); await ana.gw.wait('VOICE_STATE', d => d.user_id === ana.id && d.channel_id === dm.id); await sleep(400);
+ok(to(beto).some(x => /ana está ligando/.test(x.title)), 'ligação na DM: beto recebe "ana está ligando"', to(beto));
+ana.gw.send('VOICE_LEAVE', {}); await sleep(200);
+await call(caio.tok, 'PUT', '/me/settings', { patch: { pushDms: false, pushCalls: false } });
+const dm2 = (await call(ana.tok, 'POST', '/dms', { user_id: caio.id })).data;
+await call(ana.tok, 'POST', `/channels/${dm2.id}/messages`, { content: 'oi caio' }); await sleep(300);
+ana.gw.send('VOICE_JOIN', { channel_id: dm2.id }); await ana.gw.wait('VOICE_STATE', d => d.user_id === ana.id && d.channel_id === dm2.id); await sleep(400);
+ok(!to(caio).some(x => /oi caio|ligando/.test(x.message + x.title)), 'botões de DM e ligação desligados: nada', to(caio));
 console.log(fails ? `\n${fails} FALHA(S)` : '\navisos-celular-test: tudo ok');
 process.exit(fails ? 1 : 0);

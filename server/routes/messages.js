@@ -254,6 +254,7 @@ export function mountMessages(app, d) {
     d.clips.recordClipShares(row, req.uid);
     // aviso no celular de quem foi marcado pelo nome ou teve a mensagem respondida (o @everyone não; server/pushalerts.js)
     d.pushAlerts?.onMention(row, ch, [...(mn.everyone ? [] : mn.ids), ...(rep && rep.author_id !== req.uid ? [rep.author_id] : [])], isE2ee(content));
+    d.pushAlerts?.onDm(row, ch, isE2ee(content)); // DM e grupo: aviso de mensagem nova (o marcado já recebeu o da menção)
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
     uxFirst(req.uid, 'message');

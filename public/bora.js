@@ -213,6 +213,8 @@ export function boraPrefsBlock({ section, row, seg, toggle }) {
       row('No celular: sino das salas', 'O aviso que você pediu no clique direito de uma sala ("Me avise quando…") ou de uma pessoa ("Avisar quando entrar numa call").', toggle(S.prefs.pushWatch !== false, (v) => { S.prefs.pushWatch = v; savePrefs(); })),
       row('No celular: lembretes', 'O "Me lembre disso" das mensagens, na hora marcada.', toggle(S.prefs.pushReminders !== false, (v) => { S.prefs.pushReminders = v; savePrefs(); })),
       row('No celular: menções', 'Marcaram você pelo nome ou responderam a sua mensagem. Chega mesmo com o app aberto em outra conversa; não chega se você está olhando a conversa.', toggle(S.prefs.pushMentions !== false, (v) => { S.prefs.pushMentions = v; savePrefs(); })),
+      row('No celular: mensagens diretas', 'Mensagem nova numa DM ou num grupo. Não chega se você está olhando a conversa.', toggle(S.prefs.pushDms !== false, (v) => { S.prefs.pushDms = v; savePrefs(); })),
+      row('No celular: ligações', 'Alguém começou uma call numa DM ou num grupo seu.', toggle(S.prefs.pushCalls !== false, (v) => { S.prefs.pushCalls = v; savePrefs(); })),
       row('No celular: alguém entrou numa call', 'Alguém entrou numa sala de voz de um servidor seu (no máximo um aviso por servidor a cada 10 min). Não chega se você já está na sala ou olhando o servidor.', toggle(S.prefs.pushVoice !== false, (v) => { S.prefs.pushVoice = v; savePrefs(); }))));
   return [section('Bora? e celular'), box];
 }

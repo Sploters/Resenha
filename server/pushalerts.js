@@ -1,6 +1,6 @@
-// Avisos no celular (pelo ntfy, server/push.js) de menção e de alguém entrando numa call num servidor da pessoa.
-// Cada tipo liga e desliga em Configurações › Bora? e celular (prefs.pushMentions, prefs.pushVoice; ligados por padrão
-// quando há tópico). Regras, além das do push.js (Não perturbe, horário de silêncio):
+// Avisos no celular (ntfy, Web Push e o app Android pelo Firebase; server/push.js) de menção, mensagem direta, ligação
+// numa conversa direta e alguém entrando numa call num servidor da pessoa. Cada tipo liga e desliga em Configurações ›
+// Bora? e celular (prefs.pushMentions, pushDms, pushCalls, pushVoice; ligados por padrão). Regras, além das do push.js (Não perturbe, horário de silêncio):
 // - não avisa quem está com o app aberto na mesma conversa: menção, se alguma tela da pessoa mostra aquele canal agora;
 //   call, se ela já está na sala ou alguma tela dela mostra aquele servidor (a lista da sala já aparece ali). Tela
 //   escondida (app em segundo plano, aba minimizada) não conta: o app manda VIEW sem canal (public/gateway.js syncView);
@@ -8,9 +8,12 @@
 // - menção: só quem foi marcado pelo nome ou teve a mensagem respondida (o @everyone não vai para o celular); no máximo
 //   um aviso por canal a cada 30 s;
 // - call: quem entrou precisa estar visível para a pessoa (invisível e presença escondida não avisam); no máximo um aviso
-//   por servidor a cada 10 min, e conta no limite do dia do push.js.
+//   por servidor a cada 10 min, e conta no limite do dia do push.js;
+// - mensagem direta (DM e grupo): todos da conversa menos o autor, com o mesmo intervalo da menção (30 s por conversa;
+//   quem foi marcado recebe um aviso só);
+// - ligação: quem começa a call numa conversa direta (sala vazia) avisa os outros da conversa que não estão nela.
 const muteOn = (v, t) => v === true || (typeof v === 'number' && v > t); // o mesmo de public/state.js
-const MENTION_GAP = 30e3, VOICE_GAP = 10 * 60e3;
+const MENTION_GAP = 30e3, VOICE_GAP = 10 * 60e3, CALL_GAP = 60e3;
 
 export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lookingGuild, inCall, canJoin, presenceVisible, isInvisible, now = () => Date.now() }) {
   const last = new Map(); // "<uid>:<tipo>:<onde>" -> instante do último aviso
@@ -42,8 +45,21 @@ export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lo
     }
   }
 
-  // uid acabou de entrar na sala ch (de servidor)
-  function onVoiceJoin(ch, uid) {
+  // mensagem nova numa conversa direta (sem servidor): avisa quem participa, menos o autor
+  function onDm(msg, ch, e2ee) {
+    if (!ch || ch.guild_id) return;
+    const g = ch.name ? ch.name : null, text = e2ee ? 'Mensagem protegida' : plain(msg.content).slice(0, 300) || 'Mensagem com anexo';
+    for (const { user_id: uid } of all('SELECT user_id FROM dm_participants WHERE channel_id=?', ch.id)) {
+      if (!uid || uid === msg.author_id || looking(uid, ch.id)) continue;
+      const p = prefsOf(uid) || {};
+      if (!push.has(uid, p) || p.pushDms === false || muted(p, null, ch.id) || !gapOk(`${uid}:m:${ch.id}`, MENTION_GAP)) continue;
+      push.send(uid, 'dm', { title: g ? `${nameOf(msg.author_id)} em ${g}` : nameOf(msg.author_id), body: text, tags: 'speech_balloon', path: `/#/@me/${ch.id}` });
+    }
+  }
+
+  // uid acabou de entrar na sala ch; peers: quantos já estavam (0 = começou a call)
+  function onVoiceJoin(ch, uid, peers = 1) {
+    if (ch && !ch.guild_id) { if (!peers) onDmCall(ch, uid); return; }
     if (!ch?.guild_id || ch.type !== 2 || isInvisible(uid)) return;
     const g = get('SELECT name FROM guilds WHERE id=?', ch.guild_id); if (!g) return;
     for (const { user_id: to } of all('SELECT user_id FROM members WHERE guild_id=?', ch.guild_id)) {
@@ -54,5 +70,14 @@ export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lo
       push.send(to, 'voice', { title: `${nameOf(uid)} entrou em ${ch.name}`, body: `Call em ${g.name} · toque para entrar`, tags: 'loud_sound', path: `/#/${ch.guild_id}/${ch.id}` });
     }
   }
-  return { onMention, onVoiceJoin };
+  // ligação numa conversa direta: avisa quem não está na call nem olhando a conversa
+  function onDmCall(ch, uid) {
+    for (const { user_id: to } of all('SELECT user_id FROM dm_participants WHERE channel_id=?', ch.id)) {
+      if (to === uid || inCall(to) === ch.id || looking(to, ch.id)) continue;
+      const p = prefsOf(to) || {};
+      if (!push.has(to, p) || p.pushCalls === false || muted(p, null, ch.id) || !gapOk(`${to}:c:${ch.id}`, CALL_GAP)) continue;
+      push.send(to, 'call', { title: `${nameOf(uid)} está ligando`, body: ch.name ? `Call no grupo ${ch.name} · toque para entrar` : 'Toque para atender', tags: 'telephone_receiver', priority: 5, path: `/#/@me/${ch.id}` });
+    }
+  }
+  return { onMention, onDm, onVoiceJoin };
 }
