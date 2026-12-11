@@ -1,6 +1,8 @@
 // Watch Together: players. Interface comum usada pelo motor de sincronização (public/watch.js):
 //   load(item, { pos, play }) · play() · pause() · seek(s) · time() · duration() · state() · buffering()
 //   setVolume(0–100) · setMuted(bool) · destroy() — e callbacks onState(estado), onError(código), onEnded(), onDuration(s)
+//   Live: live() (é transmissão ao vivo agora?) · goLive() (vai para a borda ao vivo) · behindLive() (segundos atrás dela) e
+//   o callback onLive(ao vivo?, duração), quando o player descobre que é live ou quando a live acaba de verdade
 // estado: 'loading' | 'playing' | 'paused' | 'buffering' | 'ended' | 'idle'
 // Os eventos do player só servem para relatar e detectar problemas; nunca viram comandos para a sala (anti-eco).
 import { h } from './util.js';
@@ -13,6 +15,9 @@ class Base {
   state() { return this.st; }
   buffering() { return this.st === 'buffering' || this.st === 'loading'; }
   get controllable() { return true; }
+  live() { return false; }
+  goLive() { }
+  behindLive() { return 0; }
   // ajuste fino pela velocidade (sincronia sem pulos): os players que aceitam sobrescrevem
   get canRate() { return false; }
   setRate() { }
@@ -55,7 +60,7 @@ export class YouTubePlayer extends Base {
     if (this.p && this.ready) { // mesmo iframe para o próximo vídeo (troca mais rápida, sem recriar)
       // até o vídeo novo assumir, o iframe ainda relata o ANTERIOR (posição, duração, "acabou"): esses valores eram
       // usados como se fossem do novo — a duração do anterior ia para a sala e o tempo de um misturava com o do outro
-      this.lastDur = 0; this.switching = { ref: item.ref, pos, t: performance.now() };
+      this.lastDur = 0; this.wasLive = false; this.switching = { ref: item.ref, pos, t: performance.now() };
       const q = this.wantQuality();
       play ? this.p.loadVideoById({ videoId: item.ref, startSeconds: pos, suggestedQuality: q }) : this.p.cueVideoById({ videoId: item.ref, startSeconds: pos, suggestedQuality: q });
       this.qKey = '';
@@ -153,7 +158,12 @@ export class YouTubePlayer extends Base {
   }
   state() { return this.switching && !this.current() ? 'loading' : this.st; }
   buffering() { const st = this.state(); return st === 'buffering' || st === 'loading'; }
-  dur() { if (!this.current()) return; const d = this.duration(); if (d > 0 && d !== this.lastDur) { this.lastDur = d; this.cb.onDuration(d); } }
+  // live do YouTube: a duração cresce sem parar, então não vira a duração do item; avisa só quando vira live e quando deixa
+  // de ser (a live acabou: segue como vídeo normal, com a duração que o player der)
+  live() { try { return !!(this.ready && this.current() && this.p?.getVideoData?.()?.isLive); } catch { return false; } }
+  goLive() { const d = this.duration(); if (d > 0) this.seek(d); }
+  behindLive() { const d = this.duration(); return d > 0 ? Math.max(0, d - this.time()) : 0; }
+  dur() { if (!this.current()) return; const lv = this.live(); if (lv !== !!this.wasLive) { this.wasLive = lv; this.cb.onLive?.(lv, this.duration()); } if (lv) return; const d = this.duration(); if (d > 0 && d !== this.lastDur) { this.lastDur = d; this.cb.onDuration(d); } }
   play() { this.ready && this.p.playVideo(); }
   pause() { this.ready && this.p.pauseVideo(); }
   seek(s) { if (!this.ready) return; if (this.switching) this.switching.pos = Math.max(0, s); this.p.seekTo(Math.max(0, s), true); }
@@ -182,7 +192,7 @@ export class Html5Player extends Base {
     this.item = item; this.set('loading');
     const v = this.v || (this.v = h('video.wt-v', { playsInline: true, preload: 'auto' }));
     if (v.parentNode !== this.host) this.host.replaceChildren(v);
-    v.onloadedmetadata = () => { if (v.duration && isFinite(v.duration)) this.cb.onDuration(v.duration); if (pos) v.currentTime = pos; if (play) this.play(); else this.set('paused'); this.cb.onReady(); };
+    v.onloadedmetadata = () => { if (v.duration && isFinite(v.duration)) this.cb.onDuration(v.duration); else if (v.duration === Infinity) this.cb.onLive?.(true, 0); if (pos) v.currentTime = pos; if (play) this.play(); else this.set('paused'); this.cb.onReady(); };
     v.onplaying = () => this.set('playing');
     v.onpause = () => { if (!v.ended) this.set('paused'); };
     v.onwaiting = () => this.set('buffering');
@@ -199,6 +209,9 @@ export class Html5Player extends Base {
   get canRate() { return true; }
   setRate(r) { if (this.v) { this.v.preservesPitch = true; this.v.playbackRate = r; } }
   duration() { const d = this.v?.duration; return d && isFinite(d) ? d : 0; }
+  live() { return this.v?.duration === Infinity; }
+  goLive() { const s = this.v?.seekable; if (s?.length) this.v.currentTime = s.end(s.length - 1); }
+  behindLive() { const s = this.v?.seekable; return s?.length ? Math.max(0, s.end(s.length - 1) - this.v.currentTime) : 0; }
   applyVol() { if (this.v) { this.v.volume = this.vol / 100; this.v.muted = this.muted; } }
   setVolume(v) { this.vol = Math.max(0, Math.min(100, v)); this.applyVol(); }
   setMuted(m) { this.muted = !!m; this.applyVol(); }

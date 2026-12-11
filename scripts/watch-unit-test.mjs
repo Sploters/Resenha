@@ -200,6 +200,14 @@ ok(S().current.ref === 'DDDDDDDDDDD', 'tocar um item da fila');
   ok(await rejects(cmd('beto', 'add_playlist', { url: yt('PL1aaaaaaaa') }), 'bad_link'), 'link sem playlist é recusado no add_playlist');
   for (const x of S().queue.slice(q0)) await cmd('ana', 'remove', { id: x.id }); }
 
+// live (YouTube ao vivo): sem duração fixa nem fim por tempo; quando a live acaba de verdade, segue como vídeo normal
+{ const id = S().current.id; tick(); await cmd('ana', 'mode', { mode: 'hosting' });
+  tick(); await cmd('caio', 'meta', { item_id: id, live: true, duration: 0 }); ok(S().current.live === true && S().current.duration === 0, 'live: qualquer player marca como ao vivo, sem duração fixa', S().current);
+  tick(); await cmd('ana', 'meta', { item_id: id, duration: 120 }); ok(S().current.duration === 0, 'live: a duração que cresce não vira a duração do item');
+  clock += 600_000; tick(); const x = await cmd('caio', 'ended', { item_id: id, dur: 100 }); ok(x.stale && S().current.id === id, 'live: "terminou" de quem não controla é ignorado (nada de fim pelo tamanho de quando foi colada)');
+  tick(); await cmd('ana', 'pause', { pos: 10 });
+  tick(); await cmd('caio', 'meta', { item_id: id, live: false, duration: 90 }); ok(S().current.live === false && S().current.duration === 90, 'live acabou: segue como vídeo normal, com a duração do player', S().current);
+  S().current.duration = 0; tick(); await cmd('ana', 'play'); tick(); await cmd('ana', 'mode', { mode: 'sharing' }); }
 // fim do vídeo: relatório "ended" só vale perto do fim (pelo relógio do servidor)
 const curId = S().current.id;
 await cmd('beto', 'meta', { item_id: curId, duration: 60 });
