@@ -792,9 +792,6 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 select.gpucompat { flex: none; align-self: center; min-width: 140px; height: 36px; padding: 0 10px; border: 1px solid var(--divider, var(--c-divider)); border-radius: 6px; background: var(--bg-tert, var(--c-bg-tert)); color: var(--header, var(--c-text-strong)); cursor: pointer; }
 select.gpucompat:focus { outline: 2px solid var(--brand, var(--c-blurple)); outline-offset: 1px; }
 /* galeria de clipes */
-/* atalhos do servidor num bloco próprio, separados dos canais: linhas um pouco mais baixas e uma divisória embaixo */
-#side-list .side-tools { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--divider); }
-#side-list .side-tools .clipsrow { min-height: 30px; padding-top: 4px; padding-bottom: 4px; font-size: 15px; }
 #side-list .clipsrow svg { color: var(--interactive); }
 #clipsview { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--bg-pri, var(--c-bg-pri)); }
 #clipsview #topbar { flex: none; }
@@ -3256,8 +3253,6 @@ body.reorder-on .gf-popout, body.reorder-on #vcard { display: none !important; }
 :root[data-theme="light"] .ne-neon { text-shadow: 0 0 3px color-mix(in srgb, var(--n2) 55%, transparent); }
 /* etiquetas escuras por cima do vídeo: o nome usa a cor do tema escuro (light-dark escolhe pelo color-scheme do elemento) */
 .tile .label { color-scheme: dark; }
-/* tempo da call no botão "Você está na call" (fundo verde-claro no tema claro) */
-:root[data-theme="light"]:not(.classic) #side-head .srv-cta:is(.in, .inv) .vtimer { color: var(--text-strong); background: rgba(6, 6, 7, .08); }
 @keyframes ns-pulse-light { 0%, 100% { text-shadow: 0 0 3px var(--n2); } 50% { text-shadow: 0 0 6px var(--n2), 0 0 14px var(--n2); } }
 :root[data-theme="light"] .ne-pulse { animation-name: ns-pulse-light !important; }
 

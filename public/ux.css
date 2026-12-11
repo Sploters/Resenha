@@ -760,7 +760,7 @@ body:has(> #layer > .gf-popout:not(.leaving)) .rail-wrap:has([data-fly="g"])[dat
 .avstack { display: inline-flex; flex: none; }
 .avstack > * { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg-sec, var(--c-bg-sec)); }
 .avstack > * + * { margin-left: -6px; }
-.srv-friends { display: flex; align-items: center; gap: 8px; margin: 0 8px 8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; min-width: 0; }
+.srv-friends { display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; min-width: 0; }
 .srv-friends:hover { background: var(--bg-mod-hover, rgba(127,127,127,.12)); color: var(--header); }
 .srv-friends span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ivfriends { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--text-muted); min-width: 0; }
@@ -1421,7 +1421,7 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 @media (max-width: 520px) { .rt-sug-img, .rt-sug.big .rt-sug-img { width: 72px; } .rt-pname span { padding: 5px 10px; } }
 
 /* ---------- atalhos do servidor numa faixa de ícones (side.js): uma linha, nome ao passar o mouse ---------- */
-#side-list .side-tools.st-strip { display: flex; justify-content: space-between; gap: 2px; padding: 2px 2px 8px; }
+#side-head .side-tools.st-strip { display: flex; justify-content: space-between; gap: 2px; margin: 0 8px; padding: 2px 2px 8px; }
 .st-btn { position: relative; flex: 1; max-width: 38px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--interactive, var(--text-muted)); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .st-btn .icon { fill: currentColor; }
 .st-btn:hover { background: var(--bg-mod-hover); color: var(--header); }
@@ -1615,15 +1615,7 @@ html.rtips .st-btn::after { display: none; }
 .auth-forgot .rc-use { display: inline-flex; align-items: center; justify-content: center; margin-top: 6px; min-height: 32px; line-height: 1.2; } /* texto no meio do botão (no celular o botão fica mais alto) */
 @media (max-width: 420px) { .rc-grid { grid-template-columns: 1fr; } }
 
-/* ---------- convidar sempre à vista (auditoria de UX, item 9; public/side.js srvCta e public/stage.js aloneCard) ---------- */
-#side-head .srv-ctas { display: none; }
-:root:not(.classic) #side-head .srv-ctas { display: flex; gap: var(--sp-2); margin: var(--sp-1) var(--sp-4) var(--sp-3); }
-:root:not(.classic) #side-head .srv-ctas > .srv-cta { margin: 0; }
-:root:not(.classic) #side-head .srv-ctas > .srv-cta:first-child { flex: 1; min-width: 0; }
-:root:not(.classic) #side-head .srv-ctas > .srv-cta-mini { flex: none; padding: 0 12px; }
-@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  :root:not(.classic) #side-head .srv-ctas { display: contents; } /* celular: o cartão grande da call fica como era; o convite vai no ícone da capa */
-}
+/* ---------- convidar sempre à vista (auditoria de UX, item 9; public/stage.js aloneCard) ---------- */
 #stage .vc-alone { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px;
   max-width: calc(100% - 24px); padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--bg-float) 92%, transparent); box-shadow: 0 6px 20px rgba(0, 0, 0, .35); color: var(--text-strong); font-size: 14px; }
 #stage .vc-alone-t { display: flex; align-items: center; gap: 8px; }

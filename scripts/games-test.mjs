@@ -137,8 +137,8 @@ try {
 
   // Wishlist do servidor: só os jogos que duas pessoas ou mais querem (Fazendinha é só do beto e fica de fora)
   await call(eva.tok, 'PUT', '/wishlist/7004');
-  ok(await P.evaluate(() => !!document.querySelector('#side-list .wishrow')), 'entrada "Wishlist" na lista de canais');
-  await P.evaluate(() => document.querySelector('#side-list .wishrow').click());
+  ok(await P.evaluate(() => !!document.querySelector('#side-head .wishrow')), 'entrada "Wishlist" na faixa do topo do servidor');
+  await P.evaluate(() => document.querySelector('#side-head .wishrow').click());
   await P.waitForSelector('#wishview .wcard'); await sleep(1200);
   const wl = await P.evaluate(() => ({ cards: [...document.querySelectorAll('#wishview .wcard')].map(c => c.innerText.replace(/\n+/g, ' | ')), top: document.querySelector('#wishview #topbar').textContent }));
   ok(wl.cards.length === 2 && /Arena Rápida/.test(wl.cards[0]) && /3 querem/.test(wl.cards[0]) && /Corrida Neon.*-25%.*R\$ 44,92.*2 querem/.test(wl.cards[1]) && !wl.cards.some(c => /Fazendinha/.test(c)) && /2 jogos desejados por 4 pessoas/.test(wl.top), 'Wishlist do servidor: só o que 2+ querem, mais desejado primeiro (ana, beto e carla), com preço e promoção', wl);

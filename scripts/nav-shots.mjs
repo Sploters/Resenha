@@ -40,7 +40,7 @@ try {
   await p.evaluate(() => window.__lc.go('@me')); await shot('1-amigos');
   for (const k of (process.env.TABS || 'lfg,discover').split(',')) { await p.evaluate((k) => window.__lc.go('@me', k), k); await shot('2-' + k); }
   await p.evaluate((id) => window.__lc.go(id), g.id); await shot('3-servidor');
-  await p.hover('#side-list .st-btn.evrow'); await shot('3b-servidor-hover');
+  await p.hover('#side-head .st-btn.evrow'); await shot('3b-servidor-hover');
   if (dm.id) { await p.evaluate((id) => window.__lc.go('@me', id), dm.id); await shot('6-dm');
     await p.evaluate(() => document.querySelector('.pt-btn')?.click()); await sleep(1500); await shot('7-jogar-juntos'); await p.keyboard.press('Escape'); await sleep(400); }
   // Registro de auditoria › Mensagens (menu do servidor)
