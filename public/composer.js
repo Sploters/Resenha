@@ -121,7 +121,7 @@ export function composer(ch, label) {
   extrasBtn.onclick = () => {
     const tab = extrasBtn.dataset.tab; delete extrasBtn.dataset.tab;
     if (xpEl?.isConnected && !xpEl.classList.contains('leaving') && !tab) { closeFloating(); xpEl = null; return; }
-    xpEl = exprPicker(extrasBtn, { tab, gif: (url) => sendGif(ch, url), emoji: insertEmoji, fav: { pick: (it) => sendFavMedia(ch, it), emoji: insertEmoji } });
+    xpEl = exprPicker(extrasBtn, { tab, gid: ch.guild_id || null, gif: (url) => sendGif(ch, url), emoji: insertEmoji, fav: { pick: (it) => sendFavMedia(ch, it), emoji: insertEmoji } });
   };
   // mensagem de voz: fica no menu do "+" (saiu da janelinha do botão de GIF/emoji)
   const recordVoice = () => recordVoiceMessage(ch, wrap.querySelector('#composer'), { onSent: () => { S.replyTo = null; renderReplyBar(); } });

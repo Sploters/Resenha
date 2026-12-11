@@ -54,15 +54,27 @@ export function channelsPage(gid) {
   const create = (type) => async () => { const n = await promptBox(type === 4 ? 'Nova categoria' : type === 2 ? 'Novo canal de voz' : 'Novo canal de texto', 'Nome', '', 'Criar'); if (n) { await tryApi('POST', `/guilds/${gid}/channels`, { name: n, type }); setTimeout(draw, 300); } };
   return h('div', h('h2', 'Canais'), canEdit && h('div.btns', { style: { marginBottom: '16px' } }, h('button.btn', { onclick: create(0) }, '+ Texto'), h('button.btn', { onclick: create(2) }, '+ Voz'), h('button.btn.grey', { onclick: create(4) }, '+ Categoria')), card(box));
 }
+// envia um emoji personalizado: imagem → nome → servidor. Usado aqui e no "Adicionar Emoji" do seletor (state.js), que
+// passa o painel (pin): ele fica aberto atrás da janela do nome e recebe o emoji novo. Devolve { id, name, url } ou null
+export async function addCustomEmoji(gid, pin) {
+  const u = await uploadImage(); if (!u) return null;
+  pin?.classList.add('pinned'); // clique na janela e Esc não fecham o seletor atrás dela
+  try {
+    const ask = promptBox('Nome do emoji', 'Nome (letras, números e _)', u.name.replace(/\.[^.]+$/, '').replace(/\W/g, '_').slice(0, 32), 'Adicionar');
+    const bd = [...document.querySelectorAll('#layer .backdrop:not(.leaving)')].pop(); if (pin && bd) bd.style.zIndex = '98'; // por cima do seletor
+    const nm = await ask; if (!nm) return null;
+    const r = await tryApi('POST', `/guilds/${gid}/emojis`, { name: nm, url: u.url }); if (!r?.id) return null;
+    const e = { id: r.id, name: nm.slice(0, 32).replace(/[^\w]/g, '_'), url: u.url }, g = guild(gid);
+    if (g && !(g.emojis ||= []).some(x => x.id === e.id)) g.emojis.push(e); // o aviso do servidor (EMOJIS_UPDATE) pode chegar depois
+    toast(`Emoji :${e.name}: adicionado em ${g?.name || 'servidor'}`);
+    return e;
+  } finally { setTimeout(() => pin?.classList.remove('pinned'), 0); }
+}
 export function emojisPage(gid) {
   const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD), box = h('div.emoji-list');
   const draw = () => { box.replaceChildren(...(g.emojis || []).map(e => h('div.emoji-item', h('img', { src: e.url }), h('span', ':' + e.name + ':'), canEdit && h('button.ibtn', { title: 'Excluir', onclick: async () => { await tryApi('DELETE', `/emojis/${e.id}`); setTimeout(draw, 250); } }, icon('trash', 16))))); if (!g.emojis?.length) box.append(hint('Nenhum emoji personalizado ainda.')); };
   draw();
-  return h('div', h('h2', 'Emojis'), canEdit && card(hint('Envie imagens quadradas (PNG/GIF). Use no chat digitando :nome: ou pelo seletor de emojis.'), h('button.btn', { onclick: async () => {
-    const u = await uploadImage(); if (!u) return;
-    const nm = await promptBox('Nome do emoji', 'Nome (letras, números e _)', u.name.replace(/\.[^.]+$/, '').replace(/\W/g, '_').slice(0, 32), 'Adicionar'); if (!nm) return;
-    if (await tryApi('POST', `/guilds/${gid}/emojis`, { name: nm, url: u.url })) setTimeout(draw, 300);
-  } }, 'Enviar emoji')), box);
+  return h('div', h('h2', 'Emojis'), canEdit && card(hint('Envie imagens quadradas (PNG/GIF). Use no chat digitando :nome: ou pelo seletor de emojis.'), h('button.btn', { onclick: async () => { if (await addCustomEmoji(gid)) setTimeout(draw, 300); } }, 'Enviar emoji')), box);
 }
 export function serverSoundsPage(gid) {
   const g = guild(gid), canEdit = can(gid, PERM.MANAGE_GUILD), box = h('div');
