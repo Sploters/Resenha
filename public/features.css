@@ -1132,7 +1132,7 @@ select.gpucompat:focus { outline: 2px solid var(--brand, var(--c-blurple)); outl
 
 /* ---------- GIFs ---------- */
 /* seletor de expressões do campo de mensagem (exprpicker.js): painel grande com as abas GIFs · Favoritos · Emoji no topo */
-.emoji-picker.expr-picker { width: 480px; height: 480px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+.emoji-picker.expr-picker { width: 520px; height: 480px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
 .expr-picker .xp-nav { display: flex; gap: 6px; padding: 12px 12px 0; flex: none; }
 .expr-picker .xp-tab { border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 15px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
 .expr-picker .xp-tab:hover { background: var(--bg-mod-hover); color: var(--text); }
@@ -1150,6 +1150,26 @@ select.gpucompat:focus { outline: 2px solid var(--brand, var(--c-blurple)); outl
 .emoji-picker.expr-picker.as-sheet .xp-emoji .emoji-chunk { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .emoji-picker.expr-picker.as-sheet .xp-emoji .emoji-chunk > span { height: 52px; min-height: 52px; }
 .emoji-picker.expr-picker.as-sheet .emo-add { min-height: 40px; }
+/* aba Emoji: coluna estreita à esquerda com um ícone por seção (favoritos, recentes, cada servidor, categorias padrão) e
+   seções com cabeçalho que recolhe/expande, como no soundboard (state.js emojiParts) */
+.expr-picker .emo-main { flex: 1; min-height: 0; display: flex; }
+.expr-picker .emo-rail { flex: none; width: 48px; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px 0 8px; border-right: 1px solid var(--divider); }
+.expr-picker .emo-rb { position: relative; width: 36px; height: 36px; flex: none; border: 0; padding: 0; border-radius: 10px; background: none; display: flex; align-items: center; justify-content: center; color: var(--interactive); cursor: pointer; }
+.expr-picker .emo-rb:hover { background: var(--bg-mod-hover); color: var(--header); }
+.expr-picker .emo-rb.on { background: var(--bg-mod-sel); color: var(--header); }
+.expr-picker .emo-rb .icon, .expr-picker .emo-sec-h .icon { fill: currentColor; flex: none; }
+.expr-picker .emo-gi { width: 24px; height: 24px; border-radius: 8px; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-tert); color: var(--header); font-size: 10px; font-weight: 600; font-style: normal; flex: none; overflow: hidden; }
+.expr-picker .emo-ue { font-style: normal; font-size: 20px; line-height: 1; }
+.expr-picker .xp-emoji .emoji-grid { flex: 1; min-width: 0; display: block; }
+.expr-picker .emo-sec-h { position: sticky; top: 0; z-index: 1; width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 4px 6px; border: 0; background: var(--bg-sec); color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; user-select: none; }
+.emoji-picker.expr-picker.as-sheet .emo-sec-h { background: var(--bg-float); }
+.expr-picker .emo-sec-h:hover { color: var(--header); }
+.expr-picker .emo-sec-h b { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expr-picker .emo-sec-h .emo-gi { width: 18px; height: 18px; font-size: 8px; border-radius: 6px; }
+.expr-picker .emo-sec-h .emo-ue { font-size: 14px; }
+.emoji-picker.expr-picker.as-sheet .emo-rail { width: 44px; }
+.emoji-picker.expr-picker.as-sheet .xp-emoji .emoji-grid { padding-left: 6px; }
+.emoji-picker.expr-picker.as-sheet .emo-rb { width: 40px; height: 40px; }
 .gifpicker .gnotice { display: flex; gap: 8px; align-items: flex-start; margin: 0 12px 10px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--yellow, var(--c-yellow)) 14%, var(--bg-tert)); color: var(--text); font-size: 13px; line-height: 1.4; }
 .gifpicker .gnotice[hidden] { display: none; } .gifpicker .gnotice .icon { flex: none; margin-top: 1px; fill: var(--yellow, var(--c-yellow)); }
 .gifpicker .gtabs { display: flex; gap: 6px; padding: 0 12px 8px; } .gifpicker .gtabs button { border: 0; background: var(--bg-tert); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; } .gifpicker .gtabs button.on { background: var(--brand); color: #fff; }

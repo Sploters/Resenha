@@ -1,4 +1,4 @@
-import { h, icon, EMOJIS, setHour12, plainTs, whenGone } from './util.js';
+import { h, icon, EMOJIS, setHour12, plainTs, whenGone, initials } from './util.js';
 import { originAt, originFrom, leave } from './motion.js';
 import { backCloses } from './backclose.js';
 import { asSheet, sheetMode } from './sheet.js';
@@ -646,36 +646,70 @@ function emojiParts(onPick, opts) {
     return h('span' + (fav ? '.efav' : ''), { title: tip, ...(ce ? { 'data-eid': ce.id } : {}), onclick: () => pick(code, ce || undefined), oncontextmenu: (ev) => { ev.preventDefault(); toggleEmojiFav(code); draw(); } },
       ce ? h('img', { src: ce.url, loading: 'lazy', decoding: 'async', style: { width: big ? '40px' : '32px', height: big ? '40px' : '32px', objectFit: 'contain' } }) : code);
   };
-  const draw = () => {
-    grid.replaceChildren(); const f = q.value.toLowerCase();
+  // seções: favoritos, recentes, cada servidor com emojis e as categorias padrão. A busca olha os emojis de todos os
+  // servidores (pelo nome) e as categorias padrão (pelo nome da categoria)
+  const gIcon = (g) => g.icon ? h('img.emo-gi', { src: g.icon, alt: '', loading: 'lazy' }) : h('i.emo-gi', initials(g.name));
+  const sections = (f) => {
+    const out = [];
     if (!f) {
       const favs = emojiFavs().map(cell).filter(Boolean), rec = emojiRecent().filter(c => !emojiFavs().includes(c)).map(cell).filter(Boolean).slice(0, 16);
-      grid.append(h('div.cap', 'Favoritos'), ...(favs.length ? chunks(favs) : [h('div.emoji-hint', 'Clique com o botão direito num emoji para favoritar')]));
-      if (rec.length) grid.append(h('div.cap', 'Usados recentemente'), ...chunks(rec));
+      out.push({ key: 'fav', title: 'Favoritos', ic: () => icon('star', 18), nodes: favs, hint: 'Clique com o botão direito num emoji para favoritar' });
+      if (rec.length) out.push({ key: 'rec', title: 'Usados recentemente', ic: () => icon('clock', 18), nodes: rec });
     }
-    if (!opts.noCustom) {
-      const byGuild = new Map();
-      for (const e of allEmojis()) if (!f || e.name.toLowerCase().includes(f)) (byGuild.get(e.guild) || byGuild.set(e.guild, []).get(e.guild)).push(e);
-      for (const [g, list] of byGuild) grid.append(h('div.cap', g), ...chunks(list.map(e => cell(`<:${e.name}:${e.id}>`)).filter(Boolean)));
+    if (!opts.noCustom) for (const g of S.guilds.values()) {
+      const list = (g.emojis || []).filter(e => !f || e.name.toLowerCase().includes(f)); if (!list.length) continue;
+      out.push({ key: 'g' + g.id, title: g.name, ic: () => gIcon(g), nodes: list.map(e => cell(`<:${e.name}:${e.id}>`)).filter(Boolean) });
     }
-    for (const [cat, list] of Object.entries(EMOJIS)) {
-      if (f && !cat.toLowerCase().includes(f)) continue;
-      grid.append(h('div.cap', cat), ...chunks(list.map(cell)));
-    }
+    for (const [cat, list] of Object.entries(EMOJIS)) if (!f || cat.toLowerCase().includes(f)) out.push({ key: 'u' + cat, title: cat, ic: () => h('i.emo-ue', list[0]), nodes: list.map(cell) });
+    return out;
   };
-  q.oninput = draw; draw();
-  if (!('addIn' in opts)) return [q, grid];
+  // seletor grande (big): coluna à esquerda com um ícone por seção (clique leva até ela; o destaque acompanha a rolagem) e
+  // cabeçalhos que recolhem/expandem, como no soundboard. O recolhido fica na conta (S.prefs.emojiClosed); na busca, tudo aberto
+  const closed = () => (S.prefs.emojiClosed ||= {});
+  const rail = big ? h('div.emo-rail', { role: 'navigation', 'aria-label': 'Seções de emoji' }) : null;
+  let cur = '', lock = 0;
+  const mark = () => rail?.querySelectorAll('.emo-rb').forEach(b => b.classList.toggle('on', b.dataset.k === cur));
+  const spy = () => {
+    if (!rail || Date.now() < lock) return;
+    const gt = grid.getBoundingClientRect().top; let k = null;
+    for (const el of grid.querySelectorAll('.emo-sec')) { if (el.getBoundingClientRect().top - gt <= 8) k = el.dataset.sec; else break; }
+    cur = k || grid.querySelector('.emo-sec')?.dataset.sec || ''; mark();
+  };
+  const secEl = (k) => [...grid.querySelectorAll('.emo-sec')].find(el => el.dataset.sec === k);
+  const go = (k) => {
+    if (closed()[k] && !q.value) { delete closed()[k]; savePrefs(); draw(); } // recolhida: abre ao ir até ela
+    const el = secEl(k); if (!el) return;
+    cur = k; lock = Date.now() + 700; mark(); // marca já, mesmo que a grade não role (seção no fim)
+    grid.scrollTo({ top: el.getBoundingClientRect().top - grid.getBoundingClientRect().top + grid.scrollTop, behavior: 'smooth' });
+  };
+  const toggleSec = (k) => { if (closed()[k]) delete closed()[k]; else closed()[k] = true; savePrefs(); draw(); };
+  function draw() {
+    const f = q.value.toLowerCase(), secs = sections(f), top = grid.scrollTop;
+    if (!big) return grid.replaceChildren(...secs.flatMap(s => [h('div.cap', s.title), ...(s.nodes.length ? chunks(s.nodes) : [h('div.emoji-hint', s.hint)])]));
+    grid.replaceChildren(...secs.map(s => {
+      const shut = !f && !!closed()[s.key];
+      return h('div.emo-sec', { 'data-sec': s.key },
+        h('button.emo-sec-h', { type: 'button', 'aria-expanded': String(!shut), title: shut ? 'Mostrar' : 'Recolher', onclick: () => toggleSec(s.key) }, s.ic(), h('b', s.title), icon(shut ? 'chevr' : 'chevdown', 16)),
+        !shut && (s.nodes.length ? chunks(s.nodes) : h('div.emoji-hint', s.hint)));
+    }), ...(secs.length ? [] : [h('div.emoji-hint', 'Nenhum emoji encontrado')]));
+    rail.replaceChildren(...secs.map(s => h('button.emo-rb', { type: 'button', title: s.title, 'aria-label': s.title, 'data-k': s.key, onclick: () => go(s.key) }, s.ic())));
+    grid.scrollTop = top; spy();
+  }
+  if (big) grid.addEventListener('scroll', spy, { passive: true });
+  q.oninput = () => { grid.scrollTop = 0; draw(); }; draw();
+  const body = big ? h('div.emo-main', rail, grid) : grid;
+  if (!('addIn' in opts)) return [q, body];
   // "Adicionar Emoji" ao lado da busca (aba Emoji do seletor grande): o mesmo envio das configurações do servidor
   // (serversettings.js). No servidor que a pessoa gerencia, vai direto para ele; em DM ou num servidor sem permissão, ela
   // escolhe entre os servidores que gerencia (com um só, vai direto). Sem nenhum, o botão não aparece. O emoji novo
   // entra na grade na hora, sem recarregar.
   const mine = [...S.guilds.values()].filter(g => can(g.id, PERM.MANAGE_GUILD));
-  if (!mine.length) return [q, grid];
+  if (!mine.length) return [q, body];
   const addTo = async (gid) => {
     const { addCustomEmoji } = await import('./serversettings.js');
     const em = await addCustomEmoji(gid, grid.closest('.emoji-picker'));
     if (!em || !grid.isConnected) return;
-    q.value = ''; draw();
+    q.value = ''; if (closed()['g' + gid]) { delete closed()['g' + gid]; savePrefs(); } draw(); // seção recolhida: abre para mostrar o novo
     grid.querySelector(`[data-eid="${em.id}"]`)?.scrollIntoView({ block: 'nearest' });
   };
   const add = h('button.btn.grey.sm.emo-add', { type: 'button', title: 'Enviar um emoji personalizado para um servidor', onclick: (e) => {
@@ -683,7 +717,7 @@ function emojiParts(onPick, opts) {
     if (here) return addTo(here.id);
     menu(e, mine.map(g => ({ label: 'Adicionar em ' + g.name, fn: () => addTo(g.id) })), { keepFloat: true });
   } }, 'Adicionar Emoji');
-  return [h('div.emo-head', q, add), grid];
+  return [h('div.emo-head', q, add), body];
 }
 // aba "Emoji" do seletor de expressões do campo de mensagem (exprpicker.js): emojis maiores e o "Adicionar Emoji"
 export const emojiPanel = (onPick, opts = {}) => h('div.xp-body.xp-emoji', ...emojiParts(onPick, { big: true, addIn: null, ...opts }));
