@@ -31,19 +31,28 @@ export function playLocal(url, volumePct = 100, maxSecs = MAX_SECS) {
     return a;
   } catch { }
 }
+// um som por pessoa (como no Discord): quando a MESMA pessoa toca outro, o anterior dela para em todos que ouvem (cada app
+// corta pelo user_id do SOUNDBOARD); sons de pessoas diferentes tocam juntos. uid -> { a: <audio>, end: tira o anel }
+const playingBy = new Map();
+function stopPrev(uid) { const p = playingBy.get(uid); if (!p) return; playingBy.delete(uid); try { p.a?.pause(); } catch { } p.end?.(); }
+function track(uid, a, end) { playingBy.set(uid, { a, end }); a?.addEventListener('ended', () => { if (playingBy.get(uid)?.a === a) playingBy.delete(uid); }); }
 // recebido do servidor (alguém na sala tocou)
 export function onIncoming(msg, voice) {
   const secs = msg.entry ? ENTRY_SECS : MAX_SECS;
   if (msg.entry && S.prefs.sbNoEntry) return; // não quer ouvir o som de entrada dos outros (o som padrão de "entrou" toca no lugar)
-  voice?.clipSound?.(msg.url, msg.volume, secs); // clipes gravando levam o som mesmo que aqui ele esteja mudo
+  const uid = msg.user_id;
+  voice?.clipSound?.(msg.url, msg.volume, secs, uid); // clipes gravando levam o som mesmo que aqui ele esteja mudo
+  if (uid) stopPrev(uid);
   if (S.prefs.sbMuted || voice?.deafened || S.prefs.sbMutedUsers?.[msg.user_id]) return;
-  const a = playLocal(msg.url, msg.volume, secs), uid = msg.user_id;
+  const a = playLocal(msg.url, msg.volume, secs);
+  let end = null;
   if (uid && voice) { // anel roxo no avatar enquanto o som toca
     voice.sbActive.add(uid); voice.onUpdate?.(true);
-    let t; const end = () => { clearTimeout(t); voice.sbActive.delete(uid); voice.onUpdate?.(true); };
+    let t; end = () => { clearTimeout(t); voice.sbActive.delete(uid); voice.onUpdate?.(true); };
     t = setTimeout(end, 3000);
     if (a) { a.addEventListener('loadedmetadata', () => { clearTimeout(t); t = setTimeout(end, Math.min(secs, a.duration || 3) * 1000 + 100); }); a.addEventListener('ended', end); }
   }
+  if (uid) track(uid, a, end);
   const stage = document.getElementById('stage');
   if (stage) {
     const who = S.users.get(msg.user_id)?.display_name || 'alguém';
@@ -65,7 +74,7 @@ export function trigger(sound, voice, { preview = false } = {}) {
   if (!preview && voice?.active && sbWait() > 0) return toast(`Soundboard em espera: volta em ${sbWait()} s.`, true);
   if (!preview && sound.id) { const u = (S.prefs.sbUse ||= {}); u[sound.id] = (u[sound.id] || 0) + 1; savePrefs(); } // alimenta "Usados com frequência"
   if (!preview && voice?.active) voice.send('SOUNDBOARD', { url: sound.url, volume: vol(sound), name: sound.name, emoji: sound.emoji });
-  else { if (!preview && !voice?.active) toast('Entre em uma sala de voz para tocar para os outros. Tocando prévia.'); playLocal(sound.url, vol(sound)); }
+  else { if (!preview && !voice?.active) toast('Entre em uma sala de voz para tocar para os outros. Tocando prévia.'); const k = S.me?.id || 'eu'; stopPrev(k); track(k, playLocal(sound.url, vol(sound)), null); } // prévia: também um som por vez
 }
 // Atalhos: os que a pessoa definiu em cada som (clique direito → "Definir atalho" ou Configurações → Atalhos) + Alt +
 // teclado numérico 1–9. Cada posição do teclado numérico pode ter um som escolhido (S.prefs.sbSlots[i] = id), ficar

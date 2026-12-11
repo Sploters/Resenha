@@ -2,7 +2,7 @@
 import { fxBadge } from './fxui.js';
 import { speakOverlaySync } from './speakoverlay.js';
 import { h, icon, avatar, parsePos, imgUrl } from './util.js';
-import { S, user, channelById, nameOf, toast, menu, popout, closeFloating, desktop, savePrefs, CH, chCan, can, PERM, guild, canInvite } from './state.js';
+import { S, user, channelById, nameOf, toast, menu, popout, closeFloating, desktop, savePrefs, CH, chCan, guild, canInvite } from './state.js';
 import { callOnWhatsApp } from './whatsapp.js';
 import { playSound } from './sounds.js';
 import { openSoundboard } from './soundboard.js';
@@ -27,7 +27,7 @@ import { activityOf, refreshFeedView, gameTitle } from './activity.js';
 import { swapIcon, animOn } from './motion.js';
 import { voice, $, gwSend, roomVoice } from './gateway.js';
 import { botTile } from './botmusic.js';
-import { handBadge, handsOf, toggleHand, whisperPicker, stopWhisper, togglePriority, canPriority, lowerHand, teamBadge, rivalOf, TEAMS } from './voicerooms.js';
+import { teamBadge, rivalOf, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
 import { readyButton, readyPanel } from './readycheck.js';
 import { openSettings, ctxSettings } from './nav.js';
@@ -395,7 +395,7 @@ export function renderVoiceUI(speakOnly) {
     const camVid = cam && v.video ? videoFor(ckey, cam) : null;
     const t = h('div.tile.utile' + (v.hold ? '.onhold' : '') + (inRoom && v.team ? '.t-' + v.team : '') + (rival ? '.rival' : '') + (cam && v.video ? '.hasvid' : '') + (camVid?.classList.contains('nofr') ? '.waitvid' : '') + (mirrored ? '.mirrored' : '') + (voice.speaking.has(uid) ? '.speaking' : '') + (voice.sbActive.has(uid) ? '.sbplay' : ''), { 'data-uid': uid, 'data-key': ckey, oncontextmenu: (e) => userMenu(e, uid, gid), onclick: () => { S.focus = S.focus === ckey ? null : ckey; renderVoiceUI(); } },
       ...(cam && v.video ? [camVid, camVid.classList.contains('nofr') && waitAvatar(user(uid))] : [avatar(user(uid), 96, { status: false })]),
-      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), teamBadge(v), fxBadge(v.fx), handBadge(v), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera')),
+      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), teamBadge(v), fxBadge(v.fx), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera')),
       // opções do participante à vista (antes só no clique direito): volume, silenciar, desativar vídeo, parar de assistir
       inRoom && h('button.tmore', { title: 'Opções de ' + nm(uid), 'aria-label': 'Opções de ' + nm(uid), onclick: (e) => { e.stopPropagation(); userMenu(e, uid, gid); } }, icon('more', 16)));
     tiles.push(paintTile(t, user(uid)));
@@ -444,7 +444,6 @@ export function renderVoiceUI(speakOnly) {
     !noShare && ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
     more(fxButton(24, true, '.solo-narrow')),
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
-    more(handButton(ch)), // pedir a vez; clique direito: sussurrar e falar com prioridade (public/voicerooms.js)
     more(readyButton(ch)), // "Todo mundo pronto?" com 3 ou mais na chamada (public/readycheck.js)
     h('button.roundbtn.solo-narrow.more-narrow', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => openSoundboard(e.currentTarget, voice, { openSettings: (k) => openSettings(k, ctxSettings()) }) }, icon('soundboard', 24)),
     // transmitindo: a bola vermelha da ponta vira "Parar transmissão" (mesmo tamanho das outras) no lugar do "Sair da chamada";
@@ -484,15 +483,20 @@ export function renderVoiceUI(speakOnly) {
 }
 // sala de servidor só com você: um cartão no alto do palco chama a turma, pelo WhatsApp (link que já abre esta sala,
 // public/whatsapp.js) ou pelo convite do servidor (no celular, com o compartilhar do sistema). Auditoria de UX, item 9
+// O X fecha o cartão até o fim desta chamada (sair e entrar de novo é outra chamada: joinedAt muda)
+let aloneShut = '';
 function aloneCard(ch, inRoom, members) {
   if (!inRoom || ch.type !== 2 || !ch.guild_id) return null;
+  const call = voice.channelId + ':' + voice.joinedAt; if (aloneShut === call) return null;
   if (members.filter(v => !v.bot).length !== 1) return null;
   const g = guild(ch.guild_id); if (!g || !canInvite(g)) return null;
-  return h('div.vc-alone', { role: 'status' },
+  const card = h('div.vc-alone', { role: 'status' },
     h('span.vc-alone-t', icon('users', 18), 'Só você aqui. Chame a turma:'),
     h('div.vc-alone-b',
       h('button.btn.green.sm', { type: 'button', onclick: () => callOnWhatsApp(ch) }, icon('whatsapp', 16), 'Chamar no WhatsApp'),
-      h('button.btn.grey.sm', { type: 'button', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')));
+      h('button.btn.grey.sm', { type: 'button', onclick: () => import('./rail.js').then(m => m.inviteModal(g)) }, icon('invite', 16), 'Convidar')),
+    h('button.ibtn.vc-alone-x', { type: 'button', title: 'Fechar', 'aria-label': 'Fechar', onclick: () => { aloneShut = call; card.remove(); } }, icon('x', 16)));
+  return card;
 }
 function flipTiles(stage, from) {
   const now = [...stage.querySelectorAll('.tile[data-key]')];
@@ -557,21 +561,6 @@ export function clipMenu(e, key, who) {
     { label: 'Desativar clipes', icon: 'x', danger: true, fn: () => { S.prefs.clipsOn = false; savePrefs(); stopAllBuffers(); renderVoiceUI(); } }]);
 }
 
-// pedir a vez: mão levantada (o número é a fila da sala). Clique direito (ou o ⋯ do menu): sussurrar, falar com
-// prioridade e, para quem modera voz, baixar as mãos da fila
-function handButton(ch) {
-  const hands = handsOf(ch.id), others = hands.filter(v => v.user_id !== S.me.id).length;
-  const extra = (e) => { e.preventDefault(); menu(e, [
-    { label: voice.hand ? 'Baixar a mão' : 'Pedir a vez', fn: toggleHand },
-    ch.guild_id && { label: voice.whisperTo ? 'Trocar quem ouve o sussurro…' : 'Sussurrar…', fn: () => whisperPicker() },
-    voice.whisperTo && { label: 'Parar de sussurrar', fn: stopWhisper },
-    canPriority() && { label: 'Falar com prioridade', checked: !!voice.prio, fn: togglePriority },
-    hands.length > 0 && '-',
-    ...hands.map((v, i) => ({ label: `${i + 1}º ${nameOf(v.user_id, ch.guild_id)}${v.user_id === S.me.id ? ' (você)' : ''}`, ...(v.user_id === S.me.id || (ch.guild_id && can(ch.guild_id, PERM.VOICE_MOD)) ? { sub: [{ label: 'Baixar a mão', fn: () => lowerHand(v.user_id) }] } : { fn: () => { } }) })),
-  ].filter(Boolean)); };
-  return h('button.roundbtn.vr-handbtn' + (voice.hand ? '.active' : ''), { title: (voice.hand ? 'Baixar a mão' : 'Pedir a vez') + ' · clique direito: sussurrar' + (canPriority() ? ', falar com prioridade' : ''), 'aria-label': voice.hand ? 'Baixar a mão' : 'Pedir a vez', onclick: toggleHand, oncontextmenu: extra },
-    icon('hand', 22), others > 0 && h('span.vr-handn', String(others)));
-}
 
 // celular com transmissão na sala: lista de quem está na chamada numa folha (nome, microfone, fone); tocar abre as opções
 // da pessoa (volume, silenciar para mim...), as mesmas do ⋯ do quadro

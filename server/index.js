@@ -76,7 +76,7 @@ import { mountAchievements } from './achievements.js';
 import { mountEvents } from './events.js';
 import { createGameArt, mountGameArt } from './gameart.js';
 import { createChPerms, CH } from './chperms.js';
-import { createVoiceRooms, MAX_WHISPER } from './voicerooms.js';
+import { createVoiceRooms } from './voicerooms.js';
 import { createLimits, LIMITS } from './limits.js';
 import { createWatch } from './watch.js';
 import { searchTracks as musicSearch, musicAvailable, listPlaylist as musicPlaylist } from './music.js';
@@ -349,7 +349,7 @@ function memberObj(gid, uid) {
 }
 const roomStart = new Map(); // channelId -> quando a sala deixou de estar vazia (cronômetro da chamada)
 const VOICE_FX = new Set(['robo', 'grossa', 'esquilo', 'monstro', 'alien', 'radio', 'megafone', 'eco', 'estadio']);
-const vsObj = (cid, uid, s) => ({ channel_id: cid, user_id: uid, mute: s.mute, deaf: s.deaf, ...(s.modMute ? { mod_mute: true } : {}), ...(s.modDeaf ? { mod_deaf: true } : {}), ...(s.noSpeak ? { no_speak: true } : {}), ...(s.noVideo ? { no_video: true } : {}), ...(s.hold ? { hold: true } : {}), ...(s.mirror ? { mirror: true } : {}), ...(s.clips ? { clips: true } : {}), ...(s.noclip ? { noclip: true } : {}), video: s.video, screen: s.screen, screen_note: s.screenNote || null, ...(s.screen && s.screenTitle ? { screen_title: s.screenTitle } : {}), watching: !!s.watching, ...(s.wt ? { wt: true } : {}), fx: s.fx || null, app: s.ws?.app || null, started_at: roomStart.get(cid), ...(s.bot ? { bot: s.bot } : {}), ...(s.hand ? { hand: s.hand } : {}), ...(s.prio ? { prio: true } : {}), ...(s.whisper ? { whisper: true } : {}), ...(s.team ? { team: s.team } : {}), ...(!s.bot && acts.get(cid)?.rpg ? { rpg: true } : {}) }); // rpg: a sala está com a Mesa de RPG aberta (d20 ao lado do nome)
+const vsObj = (cid, uid, s) => ({ channel_id: cid, user_id: uid, mute: s.mute, deaf: s.deaf, ...(s.modMute ? { mod_mute: true } : {}), ...(s.modDeaf ? { mod_deaf: true } : {}), ...(s.noSpeak ? { no_speak: true } : {}), ...(s.noVideo ? { no_video: true } : {}), ...(s.hold ? { hold: true } : {}), ...(s.mirror ? { mirror: true } : {}), ...(s.clips ? { clips: true } : {}), ...(s.noclip ? { noclip: true } : {}), video: s.video, screen: s.screen, screen_note: s.screenNote || null, ...(s.screen && s.screenTitle ? { screen_title: s.screenTitle } : {}), watching: !!s.watching, ...(s.wt ? { wt: true } : {}), fx: s.fx || null, app: s.ws?.app || null, started_at: roomStart.get(cid), ...(s.bot ? { bot: s.bot } : {}), ...(s.prio ? { prio: true } : {}), ...(s.team ? { team: s.team } : {}), ...(!s.bot && acts.get(cid)?.rpg ? { rpg: true } : {}) }); // rpg: a sala está com a Mesa de RPG aberta (d20 ao lado do nome)
 // versão do app desktop: quem está na call vê quem está desatualizado; abaixo da mínima não entra na call
 // (mínima: DESKTOP_MIN_VERSION ou o arquivo <dados>/desktop-min-version.txt; sem nada, não há mínima)
 const VER_RE = /^\d+\.\d+\.\d+$/;
@@ -1071,7 +1071,6 @@ function leaveVoice(uid, cid, reason) {
   const m = voice.get(cid); if (!m || !m.has(uid)) return;
   clearTimeout(m.get(uid).dropT);
   const hadTeam = !!m.get(uid).team;
-  for (const x of m.get(uid).whisper || []) if (m.get(x)) send(m.get(x).ws, 'VOICE_WHISPER', { channel_id: cid, from: uid, on: false }); // sussurro acaba ao sair
   remote.onLeave(uid); // controle remoto acaba antes de qualquer outra coisa
   m.delete(uid); dropWatching(uid, cid); if (!m.size) { voice.delete(cid); roomStart.delete(cid); acts.delete(cid); ready.drop(cid); }
   else { ready.onLeave(cid, uid); const a = acts.get(cid); let ch = lobby.onLeave(a, uid); if (a?.spot && (a.spot.slice(2) === uid)) { a.spot = a.spotBy = null; ch = true; } if (ch) roomSend(cid, 'ROOM_STATE', actState(cid)); } // quem estava em destaque saiu; a fila do lobby anda; sai da lista do "Todo mundo pronto?"
@@ -1240,7 +1239,7 @@ function pushDevices(uid) {
 // O app normal fica bem abaixo (VOICE_STATE: cliques seguidos já se juntam no app; TYPING: 1 a cada 3 s).
 const WS_RATE = {
   VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
-  TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_WHISPER: [4, 12], VOICE_TEAM: [4, 12], VOICE_HAND: [2, 10], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
+  TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_TEAM: [4, 12], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
   REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], WATCH: [12, 40],
   PERF_HOST_ASK: [1, 4], PERF_HOST: [4, 12],
 };
@@ -1384,7 +1383,6 @@ wss.on('connection', (ws) => {
           sfuJoin(ch.id, uid, sfuNotify(ch.id, uid)).then(sfu => {
             if (voice.get(ch.id)?.get(uid) !== st) return sfuLeave(ch.id, uid); // saiu enquanto entrava
             if (st.modMute || st.modDeaf || st.noSpeak) sfuModerate(ch.id, uid, { mute: st.modMute || st.noSpeak, deaf: st.modDeaf });
-            if (st.whisper) sfuModerate(ch.id, uid, { whisper: st.whisper });
             if (Object.keys(teamsOfRoom(ch.id)).length) syncTeams(ch.id); // o processo da voz pode ter reiniciado
             send(ws, 'VOICE_JOINED', { channel_id: ch.id, peers, sfu });
           }).catch(e => { console.error('sfu join', e.message); if (voice.get(ch.id)?.get(uid) === st) send(ws, 'SFU_RESET', { channel_id: ch.id, reason: 'join' }); }); // o app tenta de novo (ex.: worker sendo recriado)
@@ -1400,7 +1398,6 @@ wss.on('connection', (ws) => {
             // o par do SFU é novo: o mudo/surdo da moderação (e a falta de "Falar") vale de novo. Sem isto, refazer a mídia
             // devolvia a voz a quem foi mutado
             if (st.modMute || st.modDeaf || st.noSpeak) sfuModerate(c, uid, { mute: st.modMute || st.noSpeak, deaf: st.modDeaf });
-            if (st.whisper) sfuModerate(c, uid, { whisper: st.whisper }); // o par do SFU é novo: o sussurro vale de novo
             if (Object.keys(teamsOfRoom(c)).length) syncTeams(c); // idem os times
             send(ws, 'VOICE_JOINED', { channel_id: c, peers: [...voice.get(c).keys()].filter(x => x !== uid), sfu, rejoin: true });
           }).catch(e => { console.error('sfu rejoin', e.message); if (voice.get(c)?.get(uid) === st) send(ws, 'SFU_RESET', { channel_id: c, reason: 'rejoin_failed' }); });
@@ -1562,7 +1559,6 @@ wss.on('connection', (ws) => {
           const c = currentVoice(uid); if (!c) return;
           const st = voice.get(c).get(uid), before = JSON.stringify(vsObj(c, uid, st));
           for (const k of ['mute', 'deaf', 'video', 'screen', 'hold', 'mirror', 'clips', 'noclip']) if (typeof d[k] === 'boolean') st[k] = d[k]; if (st.noVideo) st.video = st.screen = false;
-          if (typeof d.hand === 'boolean' && !st.bot) st.hand = d.hand ? (st.hand || Date.now()) : 0; // pedir a vez (o momento é a ordem da fila)
           if (typeof d.prio === 'boolean') { const chv = get('SELECT * FROM channels WHERE id=?', c); st.prio = d.prio && !!chv && vrooms.canPriority(chv, uid); }
           if (d.screenTitle !== undefined) st.screenTitle = st.screen && typeof d.screenTitle === 'string' ? clean(d.screenTitle, 80) || null : null; // nome do jogo transmitido
           if (!st.screen) st.screenTitle = null;
@@ -1578,32 +1574,10 @@ wss.on('connection', (ws) => {
           dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(c, uid, st), guild_id: ch.guild_id });
           break;
         }
-        case 'VOICE_HAND': { // quem modera voz baixa a mão de alguém da sala
-          const c = currentVoice(uid), ch = c && get('SELECT * FROM channels WHERE id=?', c), who = String(d.user_id || ''), st = c && voice.get(c).get(who);
-          if (!st?.hand || (who !== uid && !vrooms.canLowerHands(ch, uid))) break;
-          st.hand = 0; dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(c, who, st), guild_id: ch.guild_id });
-          if (who !== uid) send(st.ws, 'VOICE_HAND_LOWERED', { channel_id: c, by: uid });
-          break;
-        }
         case 'READY_CHECK': { // "Todo mundo pronto?" (server/readycheck.js): só quem está na chamada, por esta conexão
           const c = currentVoice(uid), st = c && voice.get(c).get(uid);
           const r = !st || st.ws !== ws ? 'notin' : ready.op(c, uid, d || {});
           if (r) send(ws, 'READY_CHECK_ERR', { code: r });
-          break;
-        }
-        case 'VOICE_WHISPER': { // sussurro: { to: [uids da mesma sala] } começa (ou troca os alvos); { to: null } acaba
-          const c = currentVoice(uid), st = c && voice.get(c).get(uid);
-          if (!st || st.ws !== ws) break;
-          const ch = get('SELECT * FROM channels WHERE id=?', c), room = voice.get(c);
-          const to = Array.isArray(d.to) ? [...new Set(d.to.map(String))].filter(x => x !== uid && room.has(x) && !room.get(x).bot).slice(0, MAX_WHISPER) : [];
-          if (to.length && (!sfuEnabled() || !ch?.guild_id)) { send(ws, 'VOICE_WHISPER_ERR', { reason: 'Sussurro só funciona nas salas de servidor' }); break; }
-          const prev = st.whisper || [];
-          st.whisper = to.length ? to : null;
-          sfuModerate(c, uid, { whisper: st.whisper });
-          for (const x of prev) if (!to.includes(x) && room.get(x)) send(room.get(x).ws, 'VOICE_WHISPER', { channel_id: c, from: uid, on: false });
-          for (const x of to) if (!prev.includes(x)) send(room.get(x).ws, 'VOICE_WHISPER', { channel_id: c, from: uid, on: true });
-          send(ws, 'VOICE_WHISPER_OK', { channel_id: c, to });
-          if (!!prev.length !== !!to.length) dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(c, uid, st), guild_id: ch.guild_id });
           break;
         }
         case 'VOICE_TEAM': { // times da sala: { set: { uid: 'blue' | 'red' | null } } muda quem estiver nele; { clear: true } desfaz todos

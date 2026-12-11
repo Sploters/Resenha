@@ -1630,6 +1630,7 @@ html.rtips .st-btn::after { display: none; }
 #stage .vc-alone-b { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 #stage .vc-alone .btn.sm { min-height: 34px; padding: 4px 12px; font-size: 13px; }
 #stage .vc-alone .icon { fill: currentColor; flex: none; }
+#stage .vc-alone-x { width: 28px; height: 28px; margin-right: -6px; }
 /* ---------- senha com olho de mostrar (public/auth.js; no lugar do "Confirmar senha") ---------- */
 #auth .auth-pw { position: relative; margin-top: 8px; }
 #auth .auth-pw input { margin-top: 0; padding-right: 48px; }

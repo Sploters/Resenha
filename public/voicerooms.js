@@ -1,11 +1,10 @@
 // Salas de voz para gamers, lado do app (servidor: server/voicerooms.js):
 // - senha: pergunta antes de entrar (e de novo se o servidor recusar) e guarda na memória desta página (voice.roomPass);
 // - limite: "2/5" e cadeado na barra lateral; sala cheia avisa sem montar o microfone;
-// - pedir a vez: mão levantada na sala, na ordem em que cada um pediu; quem modera voz baixa a de qualquer um;
-// - orador prioritário: "Falar com prioridade" (só com a permissão); enquanto fala, os apps dos outros abaixam as demais vozes;
-// - sussurro: escolher pessoas (ou um cargo) da sala; só elas ouvem até parar. Quem recebe vê "X está sussurrando para você".
+// - orador prioritário: "Falar com prioridade" (só com a permissão; clique direito em você na sala); enquanto fala, os apps
+//   dos outros abaixam as demais vozes.
 import { h, icon } from './util.js';
-import { S, guild, member, nameOf, can, PERM, toast, modal, channelById } from './state.js';
+import { S, nameOf, can, PERM, toast, modal, channelById } from './state.js';
 
 let voiceRef = null, rerender = () => { };
 export function initVoiceRooms(voice, onChange) { voiceRef = voice; rerender = onChange || rerender; }
@@ -69,19 +68,6 @@ export function roomSettingsFields(c) {
   } };
 }
 
-// ---- pedir a vez ----
-export const handsOf = (cid) => [...S.voice.values()].filter(v => v.channel_id === cid && v.hand).sort((a, b) => a.hand - b.hand);
-export function toggleHand() {
-  if (!voiceRef?.channelId) return;
-  voiceRef.hand = !voiceRef.hand; voiceRef.sendState(); rerender();
-  if (voiceRef.hand) toast('Mão levantada: quem conduz a call vê que você quer falar');
-}
-export const lowerHand = (uid) => voiceRef?.send('VOICE_HAND', { user_id: uid });
-export function handBadge(v) {
-  if (!v?.hand) return null;
-  const pos = handsOf(v.channel_id).findIndex(x => x.user_id === v.user_id) + 1;
-  return h('span.vr-hand', { title: `Pediu a vez (${pos}º da fila)` }, icon('hand', 13), pos > 1 ? h('small', String(pos)) : null);
-}
 
 // ---- orador prioritário ----
 export const canPriority = () => { const c = channelById(voiceRef?.channelId); return !!c && (!c.guild_id || can(c.guild_id, PERM.PRIORITY)); };
@@ -91,47 +77,7 @@ export function togglePriority() {
   toast(voiceRef.prio ? 'Falando com prioridade: enquanto você fala, as outras vozes ficam mais baixas para todos' : 'Prioridade desligada');
 }
 
-// ---- sussurro ----
-const incoming = new Map(); // quem está sussurrando para mim: uid -> true
-export function whisperTo(uids) { if (!voiceRef?.channelId) return; voiceRef.send('VOICE_WHISPER', { to: uids?.length ? uids : null }); }
-export const stopWhisper = () => whisperTo(null);
-export function onWhisperEvent(t, d) {
-  if (t === 'VOICE_WHISPER_OK') { const had = !!voiceRef.whisperTo?.length; voiceRef.whisperTo = d.to?.length ? d.to : null; if (!had && voiceRef.whisperTo) toast('Sussurrando: só ' + voiceRef.whisperTo.map(id => nameOf(id, guildOfRoom())).join(', ') + ' ouve você'); }
-  else if (t === 'VOICE_WHISPER_ERR') toast(d.reason, true);
-  else if (t === 'VOICE_WHISPER') { if (d.on) incoming.set(d.from, true); else incoming.delete(d.from); }
-  else if (t === 'VOICE_HAND_LOWERED') voiceRef.hand = false, toast(`${nameOf(d.by, guildOfRoom())} baixou a sua mão`);
-  drawWhisperBar(); rerender();
-}
 const guildOfRoom = () => channelById(voiceRef?.channelId)?.guild_id;
-export function whisperPicker(preset) {
-  const cid = voiceRef?.channelId; if (!cid) return;
-  const gid = guildOfRoom(), g = guild(gid);
-  const people = [...S.voice.values()].filter(v => v.channel_id === cid && !v.bot && v.user_id !== S.me.id);
-  if (!people.length) return toast('Não há mais ninguém na sala', true);
-  const sel = new Set(preset ? [preset] : voiceRef.whisperTo || []);
-  const list = h('div.vr-wlist');
-  const roleIds = new Set(people.flatMap(v => member(gid, v.user_id)?.roles || []));
-  const roles = (g?.roles || []).filter(r => roleIds.has(r.id) && r.name !== '@everyone');
-  const draw = () => list.replaceChildren(...people.map(v => h('label.vr-wp', h('input', { type: 'checkbox', checked: sel.has(v.user_id), onchange: (e) => { e.target.checked ? sel.add(v.user_id) : sel.delete(v.user_id); } }), h('span', nameOf(v.user_id, gid)))));
-  draw();
-  const roleRow = roles.length && h('div.vr-roles', h('small.mut', 'Cargo:'), roles.map(r => h('button.btn.grey.sm', { type: 'button', style: { borderLeft: `3px solid ${r.color || 'transparent'}` }, onclick: () => { for (const v of people) if (member(gid, v.user_id)?.roles?.includes(r.id)) sel.add(v.user_id); draw(); } }, r.name)));
-  modal('Sussurrar', 'Só quem você escolher ouve a sua voz, até você parar. Os outros da sala não ouvem nada.', h('div', roleRow || '', list), [
-    voiceRef.whisperTo && { label: 'Parar de sussurrar', cls: 'red', fn: () => stopWhisper() },
-    { label: 'Cancelar', cls: 'link' },
-    { label: 'Sussurrar', fn: () => { if (!sel.size) { toast('Escolha pelo menos uma pessoa', true); return false; } whisperTo([...sel]); } },
-  ].filter(Boolean));
-}
-// faixa no topo: "Sussurrando para…" (eu) e "X está sussurrando para você" (quem recebe)
-export function drawWhisperBar() {
-  let bar = document.getElementById('vr-wbar');
-  const gid = guildOfRoom(), out = voiceRef?.whisperTo, inc = [...incoming.keys()];
-  if (!voiceRef?.channelId || (!out && !inc.length)) { bar?.remove(); if (!voiceRef?.channelId) incoming.clear(); return; }
-  if (!bar) { bar = h('div#vr-wbar.vr-wbar', { role: 'status' }); document.body.append(bar); }
-  bar.replaceChildren(
-    out && h('div.vr-wout', icon('voice', 16), h('span', 'Sussurrando para ', h('b', out.map(id => nameOf(id, gid)).join(', '))), h('button.btn.sm', { type: 'button', onclick: () => whisperPicker() }, 'Trocar'), h('button.btn.red.sm', { type: 'button', onclick: stopWhisper }, 'Parar')),
-    ...inc.map(id => h('div.vr-win', icon('voice', 16), h('span', h('b', nameOf(id, gid)), ' está sussurrando para você'))));
-}
-export function clearWhisperState() { incoming.clear(); drawWhisperBar(); }
 
 // ---- times (clique direito na sala → Separar por times) ----
 // Todos na mesma call, divididos por cor: quem é do mesmo time se ouve; do outro time não se ouve, não vê a câmera nem a
@@ -192,8 +138,6 @@ export function roomUserItems(uid) {
   if (!cid || !vs || vs.channel_id !== cid || vs.bot) return [];
   const c = channelById(cid), out = [];
   if (c?.guild_id) out.push({ label: 'Time', hint: teamOf(uid) ? TEAMS[teamOf(uid)].name : 'Sem time', sub: teamItems(uid) });
-  if (uid === S.me.id) return out;
-  if (c?.guild_id) out.push({ label: voiceRef.whisperTo?.includes(uid) ? 'Parar de sussurrar' : 'Sussurrar para ' + nameOf(uid, c.guild_id), fn: () => voiceRef.whisperTo?.includes(uid) ? stopWhisper() : whisperTo([...(voiceRef.whisperTo || []), uid]) });
-  if (vs.hand && c?.guild_id && can(c.guild_id, PERM.VOICE_MOD)) out.push({ label: 'Baixar a mão', fn: () => lowerHand(uid) });
+  if (uid === S.me.id && canPriority()) out.push({ label: 'Falar com prioridade', checked: !!voiceRef.prio, fn: togglePriority }); // era o clique direito do botão de pedir a vez (que saiu)
   return out;
 }

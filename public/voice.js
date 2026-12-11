@@ -373,7 +373,7 @@ export class Voice {
     this.serverRoom = serverRoom || (() => null); // sala em que o servidor tem esta pessoa (último VOICE_STATE recebido)
     this.autoKbps = AUTO_MAX; // nível escolhido pelo modo automático (32-64 kbps, voz mono)
     this.channelId = null; this.peers = new Map(); this.micGraph = null; this.mic = null; this.cam = null; this.screen = null;
-    this.closedStreams = new Set(); this.muted = false; this.deafened = false; this.ptt = false; this.speaking = new Set(); this.sbActive = new Set(); this.roomPass = {}; this.hand = false; this.prio = false; this.whisperTo = null;
+    this.closedStreams = new Set(); this.muted = false; this.deafened = false; this.ptt = false; this.speaking = new Set(); this.sbActive = new Set(); this.roomPass = {}; this.prio = false;
     this.ctx = null; this.analysers = new Map(); this.timer = null; this.screenOpts = null; this._natLive = new Set();
     document.addEventListener('visibilitychange', () => { this.syncVoiceFlow(); this.onReturn(); });
     window.addEventListener('pageshow', () => this.onReturn()); // iPhone: o app volta da memória (bfcache) sem recarregar
@@ -615,7 +615,7 @@ export class Voice {
     this.stopAppAudio(); // programa de áudio do jogo também para
     const c = this._clipMe; if (c) { c.src?.disconnect(); c.node?.stop(); c.dest.stream.getTracks().forEach(t => t.stop()); } this._clipSb?.stream.getTracks().forEach(t => t.stop()); this._clipMe = this._clipSb = null; // áudio dos clipes
     for (const s of [this.cam, this.screen]) s?.getTracks().forEach(t => t.stop());
-    this.mic = this.cam = this.screen = null; this.channelId = null; this.speaking.clear(); this.hand = false; this.whisperTo = null; this._prioKey = '';
+    this.mic = this.cam = this.screen = null; this.channelId = null; this.speaking.clear();  this._prioKey = '';
     for (const a of this.analysers.values()) a.src.disconnect(); this.analysers.clear();
     clearInterval(this.timer); this.timer = null; this.sleepCtx(); this.onUpdate();
   }
@@ -1926,14 +1926,18 @@ export class Voice {
   }
   // sons do soundboard só para o clipe (tocam aqui por fora, sem sair nos alto-falantes; valem mesmo com o soundboard mudo)
   clipSounds() { const ctx = this.getCtx(); this._clipSb ||= ctx.createMediaStreamDestination(); return this._clipSb.stream; }
-  async clipSound(url, volumePct = 100, maxSecs = 15) {
+  // uid: a mesma pessoa tocou outro som, o anterior dela sai do clipe também (um som por pessoa, public/soundboard.js)
+  async clipSound(url, volumePct = 100, maxSecs = 15, uid) {
     if (!this._clipSb) return; // nenhum clipe gravando
+    const tok = {}, toks = this._clipSbTok ||= new Map(), by = this._clipSbBy ||= new Map(); if (uid) toks.set(uid, tok);
     try {
       const ctx = this.getCtx(), cache = this._sbBufs ||= new Map();
       let buf = cache.get(url);
       if (!buf) { buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()); if (cache.size > 40) cache.clear(); cache.set(url, buf); }
+      if (uid && toks.get(uid) !== tok) return; // enquanto carregava, a mesma pessoa já tocou outro
       const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = Math.min(2, volumePct / 100);
-      s.connect(g).connect(this._clipSb); s.onended = () => g.disconnect(); s.start(); s.stop(ctx.currentTime + maxSecs);
+      if (uid) { try { by.get(uid)?.stop(); } catch { } by.set(uid, s); }
+      s.connect(g).connect(this._clipSb); s.onended = () => { g.disconnect(); if (uid && by.get(uid) === s) by.delete(uid); }; s.start(); s.stop(ctx.currentTime + maxSecs);
     } catch { /* som inválido: o clipe segue sem ele */ }
   }
   // todas as fontes de áudio da Resenha que entram no clipe: minha voz (com efeito), a voz de cada um na sala
@@ -2060,7 +2064,7 @@ export class Voice {
     const si = this.screenOpts?.srcInfo; if (!si || si.type !== 'window' || !(si.game || si.fullscreen)) return null;
     const t = String(si.name || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim(); return t ? t.slice(0, 80) : null;
   }
-  sendStateNow() { if (!this.channelId) return; this.syncVoiceFlow(); this.send('VOICE_STATE', { mute: this.muted || this.deafened || !!this.testMute, deaf: this.deafened || !!this.testMute, video: !!this.cam, screen: !!this.screen, screenNote: (this.screen && this.screenNote) || null, screenTitle: (this.screen && this.streamTitle()) || null, fx: this.fx || null, hold: !!this.hold, mirror: !!this.prefs?.camMirror, clips: !!this.clipRec, noclip: !!this.prefs?.clipVoiceOff, hand: !!this.hand, prio: !!this.prio }); }
+  sendStateNow() { if (!this.channelId) return; this.syncVoiceFlow(); this.send('VOICE_STATE', { mute: this.muted || this.deafened || !!this.testMute, deaf: this.deafened || !!this.testMute, video: !!this.cam, screen: !!this.screen, screenNote: (this.screen && this.screenNote) || null, screenTitle: (this.screen && this.streamTitle()) || null, fx: this.fx || null, hold: !!this.hold, mirror: !!this.prefs?.camMirror, clips: !!this.clipRec, noclip: !!this.prefs?.clipVoiceOff, prio: !!this.prio }); }
 
   // um pedido de cada vez: clicar de novo enquanto a câmera/tela abre não abre outra (antes cada clique abria uma câmera,
   // só a última ficava no app e as outras continuavam ligadas, com a luz da câmera acesa, até fechar o app)

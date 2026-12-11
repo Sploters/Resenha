@@ -1,4 +1,4 @@
-// Salas de voz para gamers: limite de pessoas, senha, orador prioritário, pedir a vez e sussurro.
+// Salas de voz para gamers: limite de pessoas, senha, orador prioritário.
 //
 // - Limite (channels.user_limit, 0 = sem limite): conta só gente (bots de música não ocupam vaga). Quem gerencia canais
 //   ou modera voz entra mesmo cheia; quem foi movido pela moderação também.
@@ -7,15 +7,10 @@
 //   exceções do limite.
 // - Orador prioritário (permissão de cargo P.PRIORITY): quem tem liga "Falar com prioridade" e, enquanto fala, os apps
 //   dos outros abaixam as demais vozes (public/voice.js applyVolume). O servidor só confere a permissão.
-// - Pedir a vez: st.hand = momento em que levantou a mão (a ordem da fila). A própria pessoa baixa; quem modera voz
-//   baixa a de qualquer um da sala.
-// - Sussurro: a voz de quem sussurra só chega às pessoas escolhidas da mesma sala (o SFU pausa o consumer do microfone
-//   para os outros: server/sfu.js sfuModerate whisper). Sem SFU (malha P2P) não há como garantir: é recusado.
 import crypto from 'node:crypto';
 import { hashPw } from './accounts.js';
 
 export const MAX_LIMIT = 99;
-export const MAX_WHISPER = 25;
 
 export function createVoiceRooms({ db, get, run, can, P }) {
   for (const c of ['user_limit INTEGER DEFAULT 0', 'voice_locked INTEGER DEFAULT 0']) { try { db.exec('ALTER TABLE channels ADD COLUMN ' + c); } catch { /* já existe */ } }
@@ -73,6 +68,5 @@ export function createVoiceRooms({ db, get, run, can, P }) {
   }
 
   const canPriority = (ch, uid) => !ch.guild_id || can(ch.guild_id, uid, P.PRIORITY);
-  const canLowerHands = (ch, uid) => !!ch.guild_id && can(ch.guild_id, uid, P.VOICE_MOD);
-  return { configure, checkJoin, canPriority, canLowerHands };
+  return { configure, checkJoin, canPriority };
 }
