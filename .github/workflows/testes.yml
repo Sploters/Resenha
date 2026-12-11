@@ -10,18 +10,22 @@
 #   Pull request que só mexe em documentação, deploy/ ou *-unit-test.mjs fica só com a verificação rápida (job "decidir"):
 #   nenhum teste de ponta a ponta usa esses arquivos.
 # O resultado aparece no commit (✅/❌), no pull request e na página da execução, com uma tabela de cada teste e o fim
-# da saída dos que falharam.
+# da saída dos que falharam. Cada teste que falha também vira um aviso (anotação) com o nome e as linhas FAIL, no topo da
+# página da execução e nos checks do pull request, já quando a parte dele termina.
+# Pull request juntado ou fechado: a verificação dele é cancelada (evento "closed"). Antes, juntar logo depois de abrir
+# rodava as 16 partes duas vezes (no PR e na main) e uma fila esperava a outra: o resultado da main levava 15–25 min.
 name: Testes
 
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch: {}
 
 # um envio novo num ramo de PR cancela a verificação antiga dele (economiza minutos); na main, a checagem em
 # andamento sempre termina (a junção nova espera na fila; se vier outra, só a mais nova espera)
 concurrency:
-  group: testes-${{ github.ref }}
+  group: testes-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -31,6 +35,7 @@ permissions:
 jobs:
   sintaxe:
     name: Verificação rápida (sintaxe, lint e testes sem navegador)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -55,7 +60,8 @@ jobs:
   decidir:
     name: Decidir o que rodar
     # no push: só na main, ou em qualquer branch com [testes] na mensagem do commit (para testar antes de levar para a main)
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[testes]')
+    # PR fechado/juntado: nada roda (o evento só serve para cancelar a verificação dele, que está no mesmo grupo)
+    if: github.event.action != 'closed' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[testes]'))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:

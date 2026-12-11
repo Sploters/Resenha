@@ -61,6 +61,11 @@ const tail = (s, n = 25) => s.split('\n').filter(Boolean).slice(-n).join('\n');
 // resumo de uma falha: as linhas FAIL/erro da saída inteira (a verificação que falhou pode estar bem antes do fim) + o fim
 const failView = (s, n = 25) => { const L = s.split('\n').filter(Boolean), last = L.slice(-n), bad = L.slice(0, -n).filter(l => /^\s*(FAIL|ERRO|EXCE|PAGEERROR)\b|\[tempo limite|--- 2ª tentativa/.test(l)); return (bad.length ? bad.join('\n') + '\n…\n' : '') + last.join('\n'); };
 const WIN = process.platform === 'win32';
+// motivo curto de uma falha: as primeiras linhas FAIL/erro (ou o fim da saída, se não houver nenhuma)
+const why = (s) => { const L = s.split('\n').map(l => l.trim()).filter(l => /^(FAIL|ERRO|EXCE|PAGEERROR)\b|\[tempo limite/.test(l)).map(l => l.slice(0, 300)); return L.length ? L.slice(0, 5).join('\n') : tail(s, 5); };
+const GH = !!process.env.GITHUB_ACTIONS;
+const ghMsg = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const ghProp = (s) => ghMsg(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 function runOne(f) {
   return new Promise((resolve) => {
     const t0 = Date.now(); let out = '';
@@ -103,6 +108,9 @@ for (const f of files) {
   if (!r.ok && RETRY) { const r2 = await runOne(f); r = r2.ok ? { ...r2, flaky: true, first: r } : { ...r2, out: r.out + '\n--- 2ª tentativa ---\n' + r2.out }; }
   results.push(r);
   console.log(r.ok ? `ok (${r.secs} s)${r.flaky ? ' — passou na 2ª tentativa' : ''}` : `FALHOU (${r.secs} s)`);
+  // no GitHub: aviso (anotação) com o nome do teste e as linhas FAIL, no topo da página da execução e nos checks do PR
+  if (GH && !r.ok) console.log(`::error title=${ghProp('Teste falhou: ' + r.f.replace(/\.mjs$/, ''))}::${ghMsg(why(r.out))}`);
+  else if (GH && r.flaky) console.log(`::warning title=${ghProp('Teste instável (passou na 2ª): ' + r.f.replace(/\.mjs$/, ''))}::${ghMsg(why(r.first.out))}`);
   if (!r.ok) console.log(failView(r.out).replace(/^/gm, '    '));
   // instável: mostra por que a 1ª tentativa falhou (sem isso o motivo some e não dá para consertar pelo log do GitHub)
   else if (r.flaky) console.log(('--- 1ª tentativa (falhou) ---\n' + failView(r.first.out, 15)).replace(/^/gm, '    '));
@@ -112,7 +120,7 @@ const bad = results.filter(r => !r.ok), flaky = results.filter(r => r.flaky), to
 console.log(`\n${results.length - bad.length} de ${results.length} passaram em ${Math.round(total / 60)} min` + (flaky.length ? `; instáveis: ${flaky.map(r => r.f).join(', ')}` : '') + (bad.length ? `\nFalharam: ${bad.map(r => r.f).join(', ')}` : ''));
 if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(results.map(({ out, first, ...r }) => ({ ...r, tail: tail(out, 40), firstTail: first ? tail(first.out, 40) : undefined })), null, 2));
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const row = (r) => `| ${r.ok ? (r.flaky ? '⚠️ instável' : '✅') : '❌'} | \`${r.f.replace(/\.mjs$/, '')}\` | ${r.secs} s | ${r.ok ? '' : (r.fails ? r.fails + ' verificação(ões) falharam' : r.out.includes('[tempo limite') ? 'tempo limite' : 'código ' + r.code)} |`;
+  const row = (r) => `| ${r.ok ? (r.flaky ? '⚠️ instável' : '✅') : '❌'} | \`${r.f.replace(/\.mjs$/, '')}\` | ${r.secs} s | ${r.ok ? '' : (r.out.includes('[tempo limite') ? 'tempo limite' : why(r.out).split('\n')[0].slice(0, 160).replace(/\|/g, '\\|') || 'código ' + r.code)} |`; // a 1ª linha FAIL direto na tabela
   const md = [`### Testes${shard ? ` — parte ${shard}` : ''}: ${results.length - bad.length} de ${results.length} passaram`, '', '| | Teste | Tempo | |', '|---|---|---|---|', ...[...bad, ...flaky, ...results.filter(r => r.ok && !r.flaky)].map(row), '',
     ...bad.map(r => `<details><summary>❌ ${r.f}</summary>\n\n\`\`\`\n${failView(r.out, 40).replace(/```/g, "'''")}\n\`\`\`\n</details>`),
     ...flaky.map(r => `<details><summary>⚠️ ${r.f} (1ª tentativa)</summary>\n\n\`\`\`\n${failView(r.first.out, 40).replace(/```/g, "'''")}\n\`\`\`\n</details>`)].join('\n');
