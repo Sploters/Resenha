@@ -46,6 +46,16 @@ const COMPRESS = new Set(['.js', '.mjs', '.css', '.html', '.json', '.svg', '.was
 const IMPORT_RE = /(\bfrom\s*|\bimport\s*)(['"])\.\/([\w.-]+\.js)\2/g;
 // import('./x.js') dinâmico (tela aberta sob demanda): também ganha ?v, mas NÃO entra no modulepreload da abertura
 const DYN_RE = /(\bimport\(\s*)(['"])\.\/([\w.-]+\.js)\2/g;
+// ícones e bibliotecas (/icons, /vendor) citados no texto dos módulos, CSS e página: ganham ?v=<hash do arquivo> e cache
+// longo. Antes saíam sem versão e com no-cache, e a Cloudflare não guarda nada assim (todo pedido ia até o servidor)
+const ASSET_RE = /\/((?:icons|vendor)\/[\w./-]+?\.(?:png|svg|jpg|webp|js|mjs|wasm|json))(?=["'`)])/g;
+// worklets e workers ('/agc-worklet.js', new Worker('/e2ee-worker.js')): a versão do módulo, como os imports. O sw.js
+// fica de fora (endereço do service worker não pode mudar) e o app.js também
+const WORK_RE = /(['"`])\/([\w-]+\.js)\1/g;
+const NO_WORK_V = new Set(['sw.js', 'app.js']);
+// imagens sem versão no endereço (favicon do navegador, ícones do manifest, og:image): 1 h de cache, inclusive na
+// Cloudflare; o resto sem versão continua revalidando (no-cache)
+const IMG_EXT = new Set(['.png', '.jpg', '.svg', '.webp']);
 
 // o nome no disco é exatamente o pedido (maiúsculas inclusive; o caminho real, sem atalhos)
 export function exactNameIn(file, rel, rootReal) {
@@ -58,15 +68,21 @@ export function mountStatic(app, dir) {
   // Estado que depende dos arquivos de public/: montado na subida e de novo em reload() (atualização só da interface,
   // sem reiniciar o servidor: deploy/umbrel.sh troca public/ e manda SIGHUP; ver server/index.js)
   let V = '', mods = new Set(), graph = new Set(), vers = new Map(), deps = new Map(); // vers: arquivo -> versão dele
-  let fontV = new Map(), avV = ''; // fontes: arquivo -> hash; avatares padrão: hash da pasta toda
+  let fontV = new Map(), avV = '', assetV = new Map(); // fontes e /icons, /vendor: arquivo -> hash; avatares padrão: hash da pasta toda
   const assetScan = () => {
     const hash = (b) => crypto.createHash('sha1').update(b).digest('hex').slice(0, 10);
     const ls = (d) => { try { return fs.readdirSync(path.join(root, d), { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.relative(root, path.join(e.parentPath, e.name)).split(path.sep).join('/')).sort(); } catch { return []; } };
     fontV = new Map(ls('fonts').map(f => [f, hash(fs.readFileSync(path.join(root, f)))]));
+    assetV = new Map([...ls('icons'), ...ls('vendor')].map(f => [f, hash(fs.readFileSync(path.join(root, f)))]));
     const h = crypto.createHash('sha1'); for (const f of ls('avatars')) h.update(f).update(fs.readFileSync(path.join(root, f))); avV = h.digest('hex').slice(0, 10);
   };
   // url("/fonts/x.woff2") nos CSS e na página (preload): com a versão, para o cache longo
   const fontRefs = (t) => t.replace(/\/(fonts\/[\w.-]+\.woff2)(?=["')])/g, (m, f) => (fontV.has(f) ? `/${f}?v=${fontV.get(f)}` : m));
+  // /icons e /vendor com a versão do arquivo; worklets/workers da raiz com a versão do módulo
+  const assetRefs = (t) => t.replace(ASSET_RE, (m, f) => (assetV.has(f) ? `/${f}?v=${assetV.get(f)}` : m))
+    .replace(WORK_RE, (m, q, f) => (mods.has(f) && !NO_WORK_V.has(f) ? `${q}/${f}?v=${vers.get(f)}${q}` : m));
+  const assetsIn = (t) => [...new Set([...t.matchAll(ASSET_RE)].map(m => m[1]).filter(f => assetV.has(f)))].sort();
+  const worksIn = (t) => [...t.matchAll(WORK_RE)].map(m => m[2]).filter(f => mods.has(f) && !NO_WORK_V.has(f));
   function scan() {
     assetScan();
     // versão geral: conteúdo de todos os .js/.css/.html da raiz de public
@@ -75,22 +91,22 @@ export function mountStatic(app, dir) {
     const hash = crypto.createHash('sha1'); for (const f of top) hash.update(f).update(src.get(f));
     V = hash.digest('hex').slice(0, 10);
     mods = new Set(top.filter(f => f.endsWith('.js')));
-    deps = new Map([...mods].map(f => { const t = src.get(f).toString('utf8'); return [f, { st: [...t.matchAll(IMPORT_RE)].map(m => m[3]).filter(x => mods.has(x)), all: [...new Set([...t.matchAll(IMPORT_RE), ...t.matchAll(DYN_RE)].map(m => m[3]).filter(x => mods.has(x)))] }]; }));
+    deps = new Map([...mods].map(f => { const t = src.get(f).toString('utf8'); return [f, { st: [...t.matchAll(IMPORT_RE)].map(m => m[3]).filter(x => mods.has(x)), all: [...new Set([...[...t.matchAll(IMPORT_RE), ...t.matchAll(DYN_RE)].map(m => m[3]).filter(x => mods.has(x))])], works: worksIn(t), assets: assetsIn(t) }]; })); // works: worklets/workers citados por endereço (só na versão, fora dos pacotes); assets: /icons e /vendor citados (entram na versão)
     // módulos que o app.js puxa (direta ou indiretamente) — vão no modulepreload
     graph = new Set(); const walk = (f) => { if (graph.has(f) || !mods.has(f)) return; graph.add(f); for (const d of deps.get(f).st) walk(d); };
     walk('app.js');
     // versão de cada arquivo (Tarjan: cada grupo de módulos que se importam em roda sai depois de tudo o que ele importa)
     // CSS: a versão inclui a das fontes (o texto entregue aponta /fonts/x.woff2?v=<hash da fonte>)
     const fontSig = [...fontV].join(' ');
-    vers = new Map(top.filter(f => !mods.has(f)).map(f => [f, crypto.createHash('sha1').update(src.get(f)).update(f.endsWith('.css') ? fontSig : '').digest('hex').slice(0, 10)]));
+    vers = new Map(top.filter(f => !mods.has(f)).map(f => [f, crypto.createHash('sha1').update(src.get(f)).update(f.endsWith('.css') ? fontSig + ' ' + assetsIn(src.get(f).toString('utf8')).map(a => a + '=' + assetV.get(a)).join(' ') : '').digest('hex').slice(0, 10)]));
     let n = 0; const idx = new Map(), low = new Map(), stack = [], on = new Set();
     const visit = (f) => {
       idx.set(f, n); low.set(f, n++); stack.push(f); on.add(f);
-      for (const d of deps.get(f).all) { if (!idx.has(d)) { visit(d); low.set(f, Math.min(low.get(f), low.get(d))); } else if (on.has(d)) low.set(f, Math.min(low.get(f), idx.get(d))); }
+      for (const d of [...deps.get(f).all, ...deps.get(f).works]) { if (!idx.has(d)) { visit(d); low.set(f, Math.min(low.get(f), low.get(d))); } else if (on.has(d)) low.set(f, Math.min(low.get(f), idx.get(d))); }
       if (low.get(f) !== idx.get(f)) return;
       const grp = []; let x; do { x = stack.pop(); on.delete(x); grp.push(x); } while (x !== f);
       grp.sort(); const h = crypto.createHash('sha1'), ext = new Set();
-      for (const g of grp) { h.update(g).update(src.get(g)); for (const d of deps.get(g).all) if (!grp.includes(d)) ext.add(d); }
+      for (const g of grp) { h.update(g).update(src.get(g)); for (const a of deps.get(g).assets) h.update(a + '=' + assetV.get(a)); for (const d of [...deps.get(g).all, ...deps.get(g).works]) if (!grp.includes(d)) ext.add(d); }
       for (const d of [...ext].sort()) h.update(d + '=' + vers.get(d));
       const v = h.digest('hex').slice(0, 10); for (const g of grp) vers.set(g, v);
     };
@@ -98,13 +114,13 @@ export function mountStatic(app, dir) {
     if (mods.has('app.js') && ![...deps.values()].some(d => d.all.includes('app.js'))) vers.set('app.js', V); // ninguém importa o app.js
   }
   scan();
-  const rewrite = (src) => src.replace(IMPORT_RE, (m, kw, q, f) => (mods.has(f) ? `${kw}${q}./${f}?v=${vers.get(f)}${q}` : m))
-    .replace(DYN_RE, (m, kw, q, f) => (mods.has(f) ? `${kw}${q}./${f}?v=${vers.get(f)}${q}` : m));
+  const rewrite = (src) => assetRefs(src.replace(IMPORT_RE, (m, kw, q, f) => (mods.has(f) ? `${kw}${q}./${f}?v=${vers.get(f)}${q}` : m))
+    .replace(DYN_RE, (m, kw, q, f) => (mods.has(f) ? `${kw}${q}./${f}?v=${vers.get(f)}${q}` : m)));
   // <meta name="lc-ui">: a página sabe com qual versão abriu (public/uiupdate.js compara com a do servidor)
-  const index = () => fontRefs(bun ? bundledIndex() : fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+  const index = () => fontRefs(assetRefs(bun ? bundledIndex() : fs.readFileSync(path.join(root, 'index.html'), 'utf8')
     .replace(/(href|src)="\/([\w.-]+\.(?:js|css))"/g, (m, a, f) => `${a}="/${f}?v=${vers.get(f) || V}"`)
     // lc-lazy: versão dos módulos fora da abertura (telas sob demanda), para o window.__lc.import dos testes (public/app.js)
-    .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-lazy" content="${[...mods].filter(f => !graph.has(f)).map(f => f + ':' + vers.get(f)).join(' ')}">\n` + [...graph].map(f => `<link rel="modulepreload" href="/${f}?v=${vers.get(f)}">`).join('\n') + '\n</head>'));
+    .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-lazy" content="${[...mods].filter(f => !graph.has(f)).map(f => f + ':' + vers.get(f)).join(' ')}">\n` + [...graph].map(f => `<link rel="modulepreload" href="/${f}?v=${vers.get(f)}">`).join('\n') + '\n</head>')));
   // com os pacotes (server/bundle.mjs): app.<hash>.js no lugar do app.js, um CSS só no lugar dos 9, e o modulepreload só
   // dos pedaços da abertura. Quem põe o modulepreload e o <script type="module"> é o script do começo do <body>
   // (index.html), com a lista certa: lc-pre (sem conta logada, na raiz: só a tela de entrar, public/preauth.js) ou
@@ -130,7 +146,7 @@ export function mountStatic(app, dir) {
     let body = fs.readFileSync(file);
     if (rel === 'index.html') body = Buffer.from(index());
     else if (mods.has(rel)) body = Buffer.from(minify(rewrite(body.toString('utf8')), ext));
-    else if (ext === '.css' && !rel.includes('/')) body = Buffer.from(minify(fontRefs(body.toString('utf8')), ext));
+    else if (ext === '.css' && !rel.includes('/')) body = Buffer.from(minify(fontRefs(assetRefs(body.toString('utf8'))), ext));
     const e = { mtime: st.mtimeMs, body, type: TYPES[ext] || null, ext, etag: '"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16) + '"' };
     cache.set(rel, e); return e;
   }
@@ -141,7 +157,7 @@ export function mountStatic(app, dir) {
   function send(req, res, rel, longCache, e = entry(rel, path.join(root, rel))) {
     if (!e) return false;
     if (e.type) res.setHeader('Content-Type', e.type);
-    res.setHeader('Cache-Control', longCache ? 'public, max-age=31536000, immutable' : 'no-cache');
+    res.setHeader('Cache-Control', longCache ? 'public, max-age=31536000, immutable' : IMG_EXT.has(e.ext) ? 'public, max-age=3600' : 'no-cache');
     res.setHeader('ETag', e.etag); res.setHeader('Vary', 'Accept-Encoding');
     if (req.headers['if-none-match'] === e.etag) { res.statusCode = 304; res.end(); return true; }
     const ae = String(req.headers['accept-encoding'] || ''), enc = COMPRESS.has(e.ext) && e.body.length > 512 ? (/\bbr\b/.test(ae) ? 'br' : /\bgzip\b/.test(ae) ? 'gzip' : null) : null;
@@ -188,7 +204,7 @@ export function mountStatic(app, dir) {
     // entrega o da versão anterior, guardado em memória, para não misturar módulos novos e velhos na mesma página
     if (old) return send(req, res, rel, true, old);
     const versioned = (req.query.v === vers.get(rel) && (mods.has(rel) || /^[\w.-]+\.css$/.test(rel)))
-      || (!!req.query.v && (req.query.v === fontV.get(rel) || (rel.startsWith('avatars/') && req.query.v === avV)));
+      || (!!req.query.v && (req.query.v === fontV.get(rel) || req.query.v === assetV.get(rel) || (rel.startsWith('avatars/') && req.query.v === avV)));
     return send(req, res, rel, versioned) || next();
   }
   // minifica tudo logo na subida, num processo à parte e sem travar o servidor: quem pedir .js/.css antes de terminar
@@ -200,7 +216,7 @@ export function mountStatic(app, dir) {
     // sem minificar: monta tudo já assim mesmo (a versão anterior guardada em reload() precisa de todos os arquivos)
     if (minOff) { for (const f of files) entry(f, path.join(root, f)); minified = Promise.resolve(); }
     else {
-      const items = files.map(f => { const src = fs.readFileSync(path.join(root, f), 'utf8'); return { ext: path.extname(f), code: mods.has(f) ? rewrite(src) : f.endsWith('.css') ? fontRefs(src) : src }; });
+      const items = files.map(f => { const src = fs.readFileSync(path.join(root, f), 'utf8'); return { ext: path.extname(f), code: mods.has(f) ? rewrite(src) : f.endsWith('.css') ? fontRefs(assetRefs(src)) : src }; });
       minified = runMinify(items, false).then((out) => {
         let ok = 0; out.forEach((m, i) => { if (m != null) { minDone.set(items[i].code, m); ok++; } });
         if (!ok) minOff = true, console.warn('[static] não deu para minificar (esbuild instalado?): a interface sai como está no disco');
@@ -241,7 +257,7 @@ export function mountStatic(app, dir) {
     const css = `ui.${crypto.createHash('sha1').update(cssBody).digest('hex').slice(0, 8).toUpperCase()}.css`;
     const names = new Set([...Object.keys(b.files), css]);
     const fresh = [];
-    for (const [n, text] of Object.entries(b.files)) if (!bunFiles.has(n)) { const e = mk(Buffer.from(text), '.js'); bunFiles.set(n, e); fresh.push(e); }
+    for (const [n, text] of Object.entries(b.files)) if (!bunFiles.has(n)) { const e = mk(Buffer.from(assetRefs(text)), '.js'); bunFiles.set(n, e); fresh.push(e); } // assetRefs: ícones, bibliotecas e worklets com versão
     if (!bunFiles.has(css)) { const e = mk(cssBody, '.css'); bunFiles.set(css, e); fresh.push(e); }
     await Promise.all(fresh.map(brAsync)); // comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
     // guarda as 3 últimas versões; arquivo que só as mais antigas usavam sai da memória
