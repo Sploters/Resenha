@@ -155,6 +155,7 @@ export function mountMessages(app, d) {
   // envio idempotente: o app manda um nonce único por mensagem e o repete em cada nova tentativa (rede caiu, túnel
   // respondeu 502…). O par (autor, nonce) fica guardado por NONCE_MS; se vier de novo, devolve a mesma mensagem sem
   // duplicar. A conferência e a gravação rodam no mesmo trecho síncrono: dois pedidos iguais ao mesmo tempo não passam juntos.
+  const TONES = new Set(['shout', 'soft']); // tom da mensagem (public/tone.js)
   const NONCE_MS = 10 * 60e3, NONCE_RE = /^[\w-]{8,64}$/;
   db.exec(`CREATE TABLE IF NOT EXISTS message_nonces(user_id TEXT NOT NULL, nonce TEXT NOT NULL, message_id TEXT NOT NULL, channel_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(user_id, nonce)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS message_nonces_at ON message_nonces(at);`);
@@ -224,17 +225,19 @@ export function mountMessages(app, d) {
       if (!om || (om.type || 0) !== 0 || isE2ee(om.content) || /^(📊|📅)/u.test(om.content || '')) return bad(res, 'Esta mensagem não pode ser encaminhada');
       if (!mc.e2ee && content !== (om.content || '')) return bad(res, 'O texto encaminhado não confere com o original');
       const sg = sc.guild_id && get('SELECT name FROM guilds WHERE id=?', sc.guild_id);
-      fwd = JSON.stringify({ channel_id: sc.id, guild_id: sc.guild_id || null, message_id: om.id, created_at: om.created_at,
+      fwd = JSON.stringify({ channel_id: sc.id, guild_id: sc.guild_id || null, message_id: om.id, created_at: om.created_at, ...(om.tone ? { tone: om.tone } : {}),
         from: sc.guild_id ? `#${sc.name}${sg ? ' · ' + sg.name : ''}` : sc.type === 1 ? 'Mensagem direta' : 'Grupo' });
     }
     // resposta: só a uma mensagem que existe neste canal (antes qualquer texto era guardado, até 1 MB)
     const replyTo = req.body.reply_to && /^\d{1,24}$/.test(String(req.body.reply_to)) && get('SELECT 1 x FROM messages WHERE id=? AND channel_id=?', String(req.body.reply_to), ch.id) ? String(req.body.reply_to) : null;
+    // tom (📢 gritar / 🤫 baixinho): encaminhada leva o da original; senão o que veio no envio
+    const tone = fwd ? (JSON.parse(fwd).tone || null) : (TONES.has(req.body.tone) ? req.body.tone : null);
     const id = newId();
     // uma transação só para as gravações do envio (mensagem, nonce, lido, menções e a marca de resposta): ou entra tudo
     // ou nada (antes, um erro no meio deixava a mensagem sem as menções ou sem o "lido")
     const { row, mn, rep } = tx(() => {
-      run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd) VALUES(?,?,?,?,?,?,?,?)',
-        id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd);
+      run('INSERT INTO messages(id,channel_id,author_id,content,created_at,reply_to,attachments,fwd,tone) VALUES(?,?,?,?,?,?,?,?,?)',
+        id, ch.id, req.uid, content, Date.now(), fwd ? null : replyTo, JSON.stringify(atts), fwd, tone);
       if (nonce) run('INSERT OR REPLACE INTO message_nonces VALUES(?,?,?,?,?)', req.uid, nonce, id, ch.id, Date.now());
       if (!req.scheduled) run('INSERT INTO read_states VALUES(?,?,?) ON CONFLICT(user_id,channel_id) DO UPDATE SET last_id=excluded.last_id', req.uid, ch.id, id);
       const row = get('SELECT * FROM messages WHERE id=?', id);

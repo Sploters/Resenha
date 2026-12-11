@@ -220,8 +220,10 @@ html, body { overscroll-behavior: none; }
   #side, #rail { transition: none !important; }
 }
 /* ---------- chat no celular (PR 2) ---------- */
-/* botão de enviar: só no celular; Enter quebra a linha no toque (composer.js) */
-#composer .send-btn { display: none; }
+/* botão de enviar: no PC, um ícone discreto (Enter continua enviando; segurar ou clique direito escolhe o tom, public/tone.js);
+   no celular, o círculo (Enter quebra a linha no toque, composer.js) */
+#composer .send-btn { display: flex; align-items: center; justify-content: center; flex: none; color: var(--interactive-normal, #b5bac1); }
+#composer .send-btn:hover { color: var(--interactive-hover, #dbdee1); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #composer .send-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; align-self: flex-end; margin: 0 -4px 5px 2px;
     border-radius: 50%; color: #fff; background: var(--brand, var(--c-blurple)); }
