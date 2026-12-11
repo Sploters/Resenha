@@ -15,16 +15,29 @@ try {
   const a = await reg('alice'), b = await reg('bob');
   const g = await api(a.tok, 'POST', '/guilds', { name: 'G' }); const inv = await api(a.tok, 'POST', `/guilds/${g.id}/invites`); await api(b.tok, 'POST', `/invites/${inv.code}`);
   const c2 = await api(a.tok, 'POST', `/guilds/${g.id}/channels`, { name: 'outro', type: 0 });
-  const p = await browser.newPage(); await p.setViewport({ width: 1400, height: 900 });
+  const UA = await browser.userAgent();
+  const chMenu = async (pg, cid) => { await pg.evaluate((cid) => { const name = window.__lc.S.guilds.get(window.__lc.S.view.gid).channels.find(c => c.id === cid).name; const el = [...document.querySelectorAll('#side-list .ch')].find(r => r.querySelector('.name')?.textContent === name); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }, cid); await sleep(200); return pg.evaluate(() => [...document.querySelectorAll('.menu .it')].map(e => e.textContent.trim())); };
+  // site (navegador comum): sem faixa de abas e sem "Abrir em nova aba"
+  const w = await browser.newPage(); await w.setViewport({ width: 1400, height: 900 });
+  await w.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, a.tok);
+  await w.goto(BASE); await w.waitForFunction(() => window.__lc?.S?.synced, { timeout: 30000 });
+  const ch = await w.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0 && c.name === 'geral')?.id || window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0).id, g.id);
+  await w.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch); await sleep(500);
+  const wm = await chMenu(w, ch);
+  ok(!(await w.$('#chtabs')) && !wm.includes('Abrir em nova aba'), 'site: sem faixa de abas e sem "Abrir em nova aba"', wm);
+  await w.close();
+  // app de PC (Electron): a faixa aparece sempre, com o "+", mesmo com 1 aba
+  const p = await browser.newPage(); await p.setViewport({ width: 1400, height: 900 }); await p.setUserAgent(UA + ' Electron/39.0.0');
   p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
-  await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, a.tok);
-  await p.goto(BASE); await p.waitForFunction(() => window.__lc?.S?.synced, { timeout: 30000 });
-  const ch = await p.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0 && c.name === 'geral')?.id || window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0).id, g.id);
+  await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; localStorage.removeItem('lc_tabs'); }, a.tok);
+  await p.goto(BASE); await p.waitForFunction(() => window.__lc?.S?.synced, { timeout: 30000 }); await sleep(300);
+  const one = await p.evaluate(() => ({ tabs: document.querySelectorAll('#chtabs .ct-tab').length, add: !!document.querySelector('#chtabs .ct-add')?.offsetWidth }));
+  ok(one.tabs === 1 && one.add, 'app de PC: faixa com 1 aba e o "+" à vista', one);
   // mensagem antes de abrir o canal: não lida; abrir marca como lida
   await api(b.tok, 'POST', `/channels/${ch}/messages`, { content: 'antes de abrir' }); await sleep(500);
   await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch); await sleep(300);
-  await p.evaluate((cid) => { const name = window.__lc.S.guilds.get(window.__lc.S.view.gid).channels.find(c => c.id === cid).name; const el = [...document.querySelectorAll('#side-list .ch')].find(r => r.querySelector('.name')?.textContent === name); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }, ch); await sleep(200);
-  await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400); // com uma aba só a faixa nem aparece
+  await chMenu(p, ch);
+  await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400);
   await p.waitForSelector('#chtabs .ct-tab.active'); await sleep(800);
   const tabBadges = () => p.evaluate(() => [...document.querySelectorAll('#chtabs .ct-tab')].map(t => ({ active: t.classList.contains('active'), title: t.title, badge: t.querySelector('.ct-pill, .ct-dot')?.className || null })));
   const t1 = await tabBadges();

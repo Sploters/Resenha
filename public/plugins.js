@@ -99,10 +99,13 @@ function build() {
   return bar;
 }
 
-// a faixa só aparece quando serve para algo: no computador, com 2+ abas ou favoritos fixados nela; no celular nunca
-// (não cabe aba lado a lado e repetia o título logo abaixo). Abrir uma aba nova: clique direito no canal (radar V6)
-const narrow = () => isPhone();
-const showBar = () => !narrow() && (st.tabs.length > 1 || st.favs.some(alive));
+// a faixa de abas é só do app de PC (Electron): lá aparece sempre, mesmo com 1 aba, para o "+" de nova aba ficar à vista
+// (de 29/11 a 11/12 ela só aparecia com 2+ abas ou favoritos, e com 1 aba não havia como abrir outra). No site e no
+// celular/Android não há faixa, nem "Abrir em nova aba", Ctrl+W ou Ctrl+Tab. O app de PC tem a ponte lcDesktop (preload);
+// os testes no Chrome comum se passam pelo app com "Electron/" no navegador
+const desk = () => !!window.lcDesktop || /\bElectron\//.test(navigator.userAgent);
+export const tabsOn = () => desk() && !isPhone();
+const showBar = () => !!st && tabsOn();
 export function openInNewTab(gid, cid) { if (!st) return; addTab({ gid, cid }); open({ gid, cid }); draw(); }
 function draw() {
   const main = document.getElementById('main'); if (!main || reordering()) return; // arrastando uma aba: redesenha ao soltar
@@ -187,8 +190,8 @@ export function initPlugins(deps) {
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key.toLowerCase() === 'b' && !e.shiftKey) { e.preventDefault(); applyHidden(!hidden()); }
-    else if (e.key.toLowerCase() === 'w' && st.tabs.length > 1) { e.preventDefault(); closeTab(st.active); }
-    else if (e.key === 'Tab' && st.tabs.length > 1) {
+    else if (e.key.toLowerCase() === 'w' && st.tabs.length > 1 && tabsOn()) { e.preventDefault(); closeTab(st.active); }
+    else if (e.key === 'Tab' && st.tabs.length > 1 && tabsOn()) {
       e.preventDefault(); const i = st.tabs.findIndex(t => t.id === st.active), n = st.tabs[(i + (e.shiftKey ? -1 : 1) + st.tabs.length) % st.tabs.length];
       st.active = n.id; save(); open(n); draw();
     }
