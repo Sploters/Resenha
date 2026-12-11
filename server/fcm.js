@@ -63,11 +63,11 @@ export function createFcm({ db, all, get, run, dataDir, log = console.log, now =
     return p;
   }
   // msg: { title, body, url, tag }. true = entregue; false = aparelho saiu da lista (ou o servidor não tem a credencial)
-  async function deliver(token, msg, { ttl = 86400 } = {}) {
+  async function deliver(token, msg, { ttl = 86400, channel = 'avisos' } = {}) {
     const a = account(); if (!a) return false;
     const tag = msg.tag ? String(msg.tag) : '';
     const message = { token, notification: { title: String(msg.title || 'Resenha'), body: String(msg.body || '') }, data: { url: String(msg.url || '/'), tag },
-      android: { priority: 'HIGH', ttl: `${ttl}s`, notification: { channel_id: 'avisos', ...(tag ? { tag } : {}) } } };
+      android: { priority: 'HIGH', ttl: `${ttl}s`, notification: { channel_id: channel, ...(tag ? { tag } : {}) } } }; // ligação: canal "chamadas" (toque de chamada; AvisosAppPlugin.java)
     const r = await fetchFn(`https://fcm.googleapis.com/v1/projects/${a.projectId}/messages:send`, { method: 'POST', signal: AbortSignal.timeout(10000),
       headers: { Authorization: 'Bearer ' + await bearer(a), 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
     if (r.ok) return true;
