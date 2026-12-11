@@ -1691,3 +1691,11 @@ html.anim #rail .rail-item.rail-logo { transition: border-radius .15s, backgroun
 .reply-ref .rt.tone-soft { font-style: italic; opacity: .65; }
 [data-theme="light"] .msg .body.tone-shout, [data-theme="light"] .reply-ref .rt.tone-shout { color: #8a7400; } /* amarelo legível no fundo claro */
 #composer .send-btn.tone-armed { color: #FFE400; transform: scale(1.12); transition: transform .12s; } /* segurou: solta para escolher o tom */
+
+/* ---------- combo de reação (public/chat.js comboCls): 5+ em 1 min esquenta, 10+ vira COMBO; fica no último nível ---------- */
+.reactions .react.combo1 { background: #3a3300; border-color: #FFE400; color: #FFE400; }
+.reactions .react.combo2 { background: #FFE400; border-color: #FFE400; color: #000; font-weight: 700; }
+.reactions .react.combo2 span, .reactions .react.combo2 .combo-tag { color: #000; }
+.combo-tag { font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+html.anim .reactions .react.combo-up { animation: combo-up .45s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes combo-up { 0% { transform: scale(1); } 45% { transform: scale(1.22); box-shadow: 0 0 0 4px rgba(255, 228, 0, .35); } 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 228, 0, 0); } }

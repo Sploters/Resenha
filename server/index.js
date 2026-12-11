@@ -416,6 +416,7 @@ function withPosterSize(atts) {
 function messageObj(m) {
   const rx = {};
   for (const r of all('SELECT emoji,user_id FROM reactions WHERE message_id=?', m.id)) (rx[r.emoji] ||= []).push(r.user_id);
+  const combo = {}; for (const c of all('SELECT emoji,level FROM reaction_combos WHERE message_id=?', m.id)) combo[c.emoji] = c.level; // combo de reação (server/routes/messages.js)
   const reply = m.reply_to ? get('SELECT id,content,author_id,tone FROM messages WHERE id=?', m.reply_to) : null;
   return { id: m.id, channel_id: m.channel_id, author_id: m.author_id, author: userPub(m.author_id),
     content: m.content, type: m.type || 0, created_at: m.created_at, edited_at: m.edited_at, pinned: !!m.pinned,
@@ -425,7 +426,7 @@ function messageObj(m) {
     ...(m.imp ? { imported: { ...JSON.parse(m.imp), batch: m.imp_batch } } : {}), // importada do Discord (server/importer.js)
     attachments: withPosterSize(JSON.parse(m.attachments || '[]')),
     reply: reply ? { id: reply.id, content: isE2ee(reply.content) ? reply.content : (reply.content || '').slice(0, 120), author: userPub(reply.author_id), ...(reply.tone ? { tone: reply.tone } : {}) } : (m.reply_to ? { id: m.reply_to, deleted: true } : null),
-    reactions: Object.entries(rx).map(([emoji, users]) => ({ emoji, users })),
+    reactions: Object.entries(rx).map(([emoji, users]) => ({ emoji, users, ...(combo[emoji] ? { combo: combo[emoji] } : {}) })),
     ...((m.content || '').startsWith('📊') ? { poll: pollObj(get('SELECT * FROM polls WHERE message_id=?', m.id)) } : {}),
     ...((m.content || '').startsWith('📅') && eventsSvc ? eventsSvc.ofMessage(m.id) : {}), // anúncio de evento (server/events.js)
     ...(m.attachments && m.attachments.includes('video/') ? clipOfMessage(m.id) : {}) };

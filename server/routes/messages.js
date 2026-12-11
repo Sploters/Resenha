@@ -378,6 +378,16 @@ export function mountMessageActions(app, d) {
   app.delete('/api/channels/:id/messages/:mid/spoiler', auth, wrap((req, res) => setSpoiler(req, res, 0)));
   app.put('/api/channels/:id/pins/:mid', auth, wrap((req, res) => setPin(req, res, 1)));
   app.delete('/api/channels/:id/pins/:mid', auth, wrap((req, res) => setPin(req, res, 0)));
+  // combo de reação: a mesma reação somada muitas vezes em pouco tempo "esquenta" (5+ em 1 min: nível 1; 10+: nível 2, COMBO).
+  // Conta cada reação que entrou (de qualquer pessoa, também quem tira e põe de novo); guarda o maior nível alcançado
+  const COMBO_MS = 60e3, comboHits = new Map(); // 'mensagem|emoji' -> horários das reações que entraram
+  function comboHit(mid, emoji) {
+    const k = mid + '|' + emoji, now = Date.now(), hits = (comboHits.get(k) || []).filter(t => now - t < COMBO_MS);
+    hits.push(now); comboHits.set(k, hits);
+    if (comboHits.size > 5000) for (const [kk, v] of comboHits) if (now - v[v.length - 1] >= COMBO_MS) comboHits.delete(kk);
+    const level = hits.length >= 10 ? 2 : hits.length >= 5 ? 1 : 0;
+    if (level) run('INSERT INTO reaction_combos VALUES(?,?,?) ON CONFLICT(message_id, emoji) DO UPDATE SET level=MAX(level, excluded.level)', mid, emoji, level);
+  }
   function reaction(req, res, add) {
     const ch = channelFor(req, res); if (!ch) return;
     const m = get('SELECT * FROM messages WHERE id=? AND channel_id=?', req.params.mid, ch.id);
@@ -387,7 +397,7 @@ export function mountMessageActions(app, d) {
     if (add && d.rulesBlock(ch.guild_id, req.uid, res, 'reagir')) return; // tirar a própria reação continua valendo
     // sem permissão de reagir: ainda pode somar a uma reação que já existe (como no Discord), não criar uma nova
     if (add && !chp.chCan(ch, req.uid, CH.REACT) && !get('SELECT 1 x FROM reactions WHERE message_id=? AND emoji=?', m.id, emoji)) return bad(res, 'Você não tem permissão para reagir neste canal', 403);
-    if (add) run('INSERT OR IGNORE INTO reactions VALUES(?,?,?)', m.id, req.uid, emoji);
+    if (add) { if (run('INSERT OR IGNORE INTO reactions VALUES(?,?,?)', m.id, req.uid, emoji).changes) comboHit(m.id, emoji); }
     else run('DELETE FROM reactions WHERE message_id=? AND user_id=? AND emoji=?', m.id, req.uid, emoji);
     dispatch(channelAudience(ch), 'MESSAGE_UPDATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', m.id)), guild_id: ch.guild_id });
     res.json({});
