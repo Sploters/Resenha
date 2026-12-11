@@ -24,6 +24,7 @@ try {
   for (const n of ['Alfa', 'Beta', 'Gama']) await api(eu, 'POST', '/guilds', { name: n });
   const ctx = await browser.createBrowserContext(); const P = await ctx.newPage();
   await P.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await P.setUserAgent((await browser.userAgent()) + ' Electron/39.0.0'); // as abas de canal são só do app de PC (plugins.js)
   P.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
   await P.goto(BASE); await P.evaluate((t) => localStorage.setItem('lc_token', t), eu); await P.goto(BASE);
   await P.waitForSelector('#rail .rail-wrap.railg'); await sleep(800);
@@ -54,7 +55,7 @@ try {
   // abas
   await P.evaluate(() => window.__lc.go([...window.__lc.S.guilds.keys()][0])); await P.waitForSelector('#side-list .catblk .ch'); await sleep(300);
   await P.evaluate(() => { const el = document.querySelector('#side-list .catblk .ch'); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }); await sleep(200);
-  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400); // com uma aba só a faixa nem aparece
+  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400);
   await P.evaluate(() => document.querySelector('#chtabs .ct-add').click()); await sleep(300);
   await P.evaluate(() => window.__lc.go('@me')); await sleep(400);
   const tabs = () => P.$$eval('#chtabs .ct-tab', ts => ts.map(t => t.dataset.id));
