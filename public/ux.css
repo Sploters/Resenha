@@ -1630,7 +1630,8 @@ html.rtips .st-btn::after { display: none; }
 #stage .vc-alone-b { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 #stage .vc-alone .btn.sm { min-height: 34px; padding: 4px 12px; font-size: 13px; }
 #stage .vc-alone .icon { fill: currentColor; flex: none; }
-#stage .vc-alone-x { width: 28px; height: 28px; margin-right: -6px; }
+#stage .vc-alone:has(.vc-alone-x) { padding-right: 44px; }
+#stage .vc-alone-x { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; margin: 0; }
 /* ---------- senha com olho de mostrar (public/auth.js; no lugar do "Confirmar senha") ---------- */
 #auth .auth-pw { position: relative; margin-top: 8px; }
 #auth .auth-pw input { margin-top: 0; padding-right: 48px; }
@@ -1693,7 +1694,7 @@ h3.sec[hidden], .card2[hidden] { display: none !important; }
 /* botão Resenha da barra lateral (como o Home do Discord): só a boca da logo (util.js 'resenha'), branca sobre o fundo dos
    outros itens, redondo; no hover vira quadrado de cantos arredondados; selecionado, fundo #FFE400 e a boca preta. O furo da
    boca é vazado e mostra o fundo. Nos temas claros a boca segue o texto do tema (branca sumiria no fundo claro) */
-#rail .rail-wrap .rail-item.rail-logo { background: var(--bg-pri); color: var(--header, #f2f3f5); border-radius: 50%; box-shadow: none; filter: none; }
-#rail .rail-wrap:hover .rail-item.rail-logo { background: var(--bg-pri); color: var(--header, #f2f3f5); border-radius: var(--srv-r, 14px); }
+#rail .rail-wrap .rail-item.rail-logo { background: #3a3a40; color: #f2f3f5; border-radius: 50%; box-shadow: none; filter: none; }
+#rail .rail-wrap:hover .rail-item.rail-logo { background: #3a3a40; color: #f2f3f5; border-radius: var(--srv-r, 14px); }
 #rail .rail-wrap.active .rail-item.rail-logo { background: #FFE400; color: #000; border-radius: var(--srv-r, 14px); }
 html.anim #rail .rail-item.rail-logo { transition: border-radius .15s, background .18s, transform .12s; }
