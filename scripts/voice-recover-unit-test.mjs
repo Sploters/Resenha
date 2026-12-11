@@ -5,8 +5,8 @@
 import fs from 'node:fs';
 // voice.js importa módulos do navegador: carrega o arquivo com os imports trocados por versões vazias
 const stubs = `const playSound = () => { }, createFx = () => null, loadFx = async () => { }, FX_IDS = [], track = () => { }, stopTimer = () => { }, cancelTimer = () => { }, timing = () => { };
-class CallQuality { drop() { } summary() { return null; } } class VoiceGov { } const SAMPLE_MS = 5000, recordCallQuality = () => { }, attachTap = () => null;`;
-const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^(import .*|export \* from .*)$/gm, '');
+class CallQuality { drop() { } summary() { return null; } } const SAMPLE_MS = 5000, recordCallQuality = () => { }, attachTap = () => null;`;
+const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '');
 const handlers = {};
 globalThis.document = { addEventListener() { }, dispatchEvent() { }, hidden: false };
 globalThis.window = { addEventListener: (t, f) => { (handlers[t] ||= []).push(f); } };

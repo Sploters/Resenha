@@ -5,8 +5,8 @@
 // Uso: node scripts/encwarm-unit-test.mjs
 import fs from 'node:fs';
 const stubs = `const playSound = () => { }, createFx = () => null, loadFx = async () => { }, FX_IDS = [], track = () => { }, stopTimer = () => { }, cancelTimer = () => { }, timing = () => { };
-class CallQuality { drop() { } summary() { return null; } } class VoiceGov { } const SAMPLE_MS = 5000, recordCallQuality = () => { }, attachTap = () => null;`;
-const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^(import .*|export \* from .*)$/gm, '')
+class CallQuality { drop() { } summary() { return null; } } const SAMPLE_MS = 5000, recordCallQuality = () => { }, attachTap = () => null;`;
+const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '')
   .replaceAll("import('/vendor/msc/mediasoup-client.js')", 'globalThis.__msc()')
   .replace('setTimeout(r, 20000)', 'setTimeout(r, globalThis.__cap ?? 20000)');
 if (!src.includes('setTimeout(r, globalThis.__cap')) throw new Error('teto de espera não encontrado em voice.js');
