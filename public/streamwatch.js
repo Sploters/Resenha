@@ -7,7 +7,8 @@
 // Nada de imagem, som ou mensagem. O administrador vê em GET /api/perf (campo "transmissoes") e em <dados>/stream.log.
 import { S } from './state.js';
 import { voice } from './gateway.js';
-import { hostSample, noteFreezes, freezeTimes, encoderHistory } from './perfpanel.js';
+// painel Desempenho (perfpanel.js): só carrega com transmissão na chamada, fora da abertura do app
+const perfMod = () => import('./perfpanel.js');
 import { UX_VERSION } from './ux.js';
 
 export const SW_TICK = 5000, SW_BAD = 6, SW_GAP = 10 * 60e3, SW_MAX = 6;
@@ -36,6 +37,7 @@ export async function streamWatchTick() {
   const out = [];
   // a sua transmissão
   if (voice.screen) {
+    const { hostSample, encoderHistory } = await perfMod();
     const read = () => hostSample(performance.now(), 'travada'), x = await (window.__streamWatch?.sample ? window.__streamWatch.sample(read) : read()), want = Math.min(x.asked?.fps || 60, x.fpsCap || 60);
     // tela parada (captura < 10 FPS) não é problema: o navegador só manda quadro quando a imagem muda
     const bad = x.fpsOut != null && (x.fpsCap ?? 0) >= 10 && x.fpsOut < want * 0.6;
@@ -48,6 +50,7 @@ export async function streamWatchTick() {
     const watching = [...(p.consumers?.values?.() || [])].includes('screen');
     const key = 'v:' + uid; if (!watching) { hist.delete(key); continue; }
     const st = await voice.streamStats(uid); if (!st) continue;
+    const { noteFreezes, freezeTimes } = await perfMod();
     noteFreezes(uid, st); // hora de cada travamento (painel Desempenho e este relatório)
     const prev = slot(key).reads.at(-1), froze = prev && st.freezes != null && prev.freezes != null ? st.freezes - prev.freezes : 0;
     const bad = (st.loss ?? 0) > 5 || froze >= 2;

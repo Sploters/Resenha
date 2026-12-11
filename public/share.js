@@ -5,8 +5,8 @@ import { S, user, channelById, nameOf, dmPeer, toast, modal, menu, desktop, save
 import { CAPTURE_METHODS, captureMode } from './voice.js';
 import { popOut } from './livepip.js';
 import { clipping, saveClip, clipSecs, lenLabel } from './clips.js';
-import { controlling as remoteControlling, stopControl, myPlay, requestPlay, leavePlay, playersOf, playRequests, openPlayers, openPerf } from './remote.js';
-import { yieldStage } from './watch.js';
+import { controlling as remoteControlling, stopControl, myPlay, requestPlay, leavePlay, playersOf, playRequests, openPlayers, openPerf } from './remotegate.js';
+import { yieldStage } from './watchgate.js';
 import { seg, toggle as uiToggle, qualityPanel, comboLabel, hotkey, NOISE_INFO } from './ui.js';
 import { voice } from './gateway.js';
 import { NATIVE_WHY_TXT } from './callqual.js';
