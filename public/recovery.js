@@ -62,10 +62,16 @@ export function recoverDialog(username, onToken) {
   if (username) c.focus();
 }
 
+// a última resposta fica guardada: reabrir Minha conta mostra o texto na hora (box.done) e confere por trás (box.ready)
+let lastRc = null;
 export function recoveryCard(username) {
   const line = h('p.rc-status', 'Carregando…'), box = h('div.rc-card', line);
   const load = async () => {
     const s = await api('GET', '/me/recovery-codes').catch(() => null);
+    if (s) lastRc = s;
+    paint(s || (box.done ? lastRc : null));
+  };
+  const paint = (s) => {
     if (!s) { line.textContent = 'Não deu para ver os códigos agora.'; return; }
     line.textContent = !s.total ? 'Você ainda não tem códigos. Sem eles, se esquecer a senha, só dá para voltar pelo QR Code de outro aparelho logado ou pedindo ao administrador.'
       : !s.left ? 'Você já usou todos os códigos. Gere novos para ter como voltar se esquecer a senha.'
@@ -82,6 +88,7 @@ export function recoveryCard(username) {
       } }]);
   };
   box.append(h('button.btn.grey', { type: 'button', onclick: generate }, 'Gerar códigos novos'));
-  load();
+  if (lastRc) { paint(lastRc); box.done = true; }
+  box.ready = load();
   return box;
 }
