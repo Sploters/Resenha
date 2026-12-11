@@ -86,7 +86,7 @@ try {
   await p.evaluate(() => history.back()); await sleep(500);
   // 5) emoji em folha
   await p.tap('#composer .extras-btn'); await sleep(500);
-  await p.evaluate(() => document.querySelector('.cx-opt[aria-label="Emoji"]')?.click()); await sleep(700);
+  await p.evaluate(() => document.querySelector('.expr-picker [data-tab="emoji"]')?.click()); await sleep(700);
   const em = await p.evaluate(() => { const e = document.querySelector('.emoji-picker:not(.leaving)'), r = e?.getBoundingClientRect(), c = e?.querySelector('.emoji-chunk > span')?.getBoundingClientRect(); return e && { sheet: e.classList.contains('as-sheet'), b: Math.round(r.bottom), w: Math.round(r.width), cell: c && Math.round(c.height), focus: e.contains(document.activeElement) }; });
   ok(em?.sheet && em.b === 844 && em.w === 390, '5) emoji em folha presa embaixo', em);
   ok(em && !em.focus, '5) a busca de emoji não abre o teclado sozinha', em);

@@ -132,7 +132,7 @@ function shareThemePicker(ch) {
     h('h5', 'Agentes do Valorant'), h('div.tpgrid', presets.filter(t => t.group === 'valorant').map(tile)));
   const dlg = modal('Compartilhar tema', 'Quem receber vê o bloco do tema e pode usá-lo com um clique.', body, [{ label: 'Cancelar', cls: 'link' }], { width: '540px' });
 }
-export function plusMenu(e, ch, fileIn) {
+export function plusMenu(e, ch, fileIn, { voice } = {}) {
   const r = e.currentTarget.getBoundingClientRect();
   const imp = !ch.guild_id || can(ch.guild_id, PERM.MANAGE_CHANNELS);
   const later = ch.type !== 2; // sala de voz: o chat da sala não agenda
@@ -145,11 +145,12 @@ export function plusMenu(e, ch, fileIn) {
     document.body.append(i); i.click();
   };
   const phone = isPhone() && matchMedia('(pointer: coarse)').matches;
-  menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) - (later ? 33 : 0) }, [
+  menu({ preventDefault() { }, clientX: r.left, clientY: r.top - (imp ? 223 : 190) - (later ? 33 : 0) - (voice ? 33 : 0) }, [
     phone && { icon: 'video', label: 'Tirar foto ou vídeo', fn: () => pick('image/*,video/*', 'environment') },
     phone && { icon: 'image', label: 'Foto ou vídeo da galeria', fn: () => pick('image/*,video/*') },
     phone ? { icon: 'file', label: 'Outro arquivo', fn: () => fileIn.click() } : { label: 'Enviar arquivo', fn: () => fileIn.click() },
     phone && '-',
+    voice && { label: 'Gravar mensagem de voz', fn: voice },
     later && { label: 'Enviar mais tarde…', fn: () => scheduleModal(ch) },
     { label: 'Compartilhar um clipe', fn: () => myClipsMod.call('openShareClip', ch) },
     { label: 'Criar enquete', fn: () => pollModal(ch) },

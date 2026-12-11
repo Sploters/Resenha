@@ -1,10 +1,9 @@
 // Compositor: caixa de texto, rascunhos, anexos (com compressão de imagem), envio otimista, autocompletar e digitando.
 import { needsRules, rulesLock } from './onboarding.js';
-import { gifPicker } from './gifs.js';
-import { mediaFavPicker } from './mediafavs.js';
+import { exprPicker } from './exprpicker.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
-import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
+import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions, emojiShown } from './plugins.js';
@@ -114,38 +113,23 @@ export function composer(ch, label) {
     else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.prefs.quickReply !== false) { e.preventDefault(); quickReply(ch, e.key === 'ArrowUp' ? -1 : 1); }
     else if (e.key === 'ArrowUp' && !ta.value) { const mine = [...(S.messages.get(ch.id) || [])].reverse().find(m => m.author_id === S.me.id); if (mine) { S.editing = mine.id; renderMessages(true); } }
   });
-  // GIF, emoji e gravar voz num botão só: abre uma fileira com os três ícones (o nome aparece ao passar o mouse)
-  const extrasBtn = h('button.ibtn.extras-btn', { type: 'button', 'data-keepfloat': '', title: 'GIF, emoji e mensagem de voz', 'aria-label': 'GIF, emoji e mensagem de voz', 'aria-haspopup': 'true' }, icon('extras', 26));
+  // GIFs, favoritos e emojis: um clique abre o seletor grande com as abas no topo (exprpicker.js); outro clique fecha.
+  // data-tab (atalho "GIFs" da barra, userbar.js) escolhe a aba; sem ele, abre na última usada
+  const extrasBtn = h('button.ibtn.extras-btn', { type: 'button', 'data-keepfloat': '', title: 'GIFs, favoritos e emojis', 'aria-label': 'GIFs, favoritos e emojis', 'aria-haspopup': 'dialog' }, icon('extras', 26));
   const insertEmoji = (em) => { ta.setRangeText(emojiShown(ta, em), ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); }; // emoji do servidor: o campo mostra :nome:
-  // abre ao passar o mouse (ou clicar) e fecha 0,5 s depois que o mouse sai do botão e do painel
-  let cxEl = null, cxTimer = 0, cxAt = 0;
-  const cxOpen = () => !!cxEl && cxEl.isConnected;
-  const cxHide = () => { clearTimeout(cxTimer); if (cxOpen()) cxEl.remove(); cxEl = null; };
-  const cxLater = () => { clearTimeout(cxTimer); cxTimer = setTimeout(cxHide, 500); };
-  const cxShow = () => {
-    clearTimeout(cxTimer); if (cxOpen()) return;
-    const opt = (ic, label, fn) => h('button.cx-opt', { type: 'button', title: label, 'aria-label': label, onclick: () => { cxHide(); closeFloating(); fn(); } }, icon(ic, 24));
-    const body = h('div.cx-pop', { role: 'menu' },
-      opt('cxgif', 'GIF', () => gifPicker(extrasBtn, (url) => sendGif(ch, url))),
-      opt('cxemoji', 'Emoji', () => emojiPicker(extrasBtn, insertEmoji)),
-      opt('star', 'Mídia favorita', () => mediaFavPicker(extrasBtn, { pick: (it) => sendFavMedia(ch, it), emoji: insertEmoji })),
-      opt('cxmic', 'Gravar mensagem de voz', () => recordVoiceMessage(ch, extrasBtn.closest('#composer'), { onSent: () => { S.replyTo = null; renderReplyBar(); } })));
-    const el = cxEl = popout(extrasBtn, body, 'up'); el.classList.add('cx-popout'); cxAt = Date.now();
-    el.addEventListener('mouseenter', () => clearTimeout(cxTimer)); el.addEventListener('mouseleave', cxLater);
-    const r = extrasBtn.getBoundingClientRect(), b = el.getBoundingClientRect();
-    el.style.top = Math.max(8, r.top - b.height - 8) + 'px'; el.style.left = Math.max(8, Math.min(r.left + r.width / 2 - b.width / 2, innerWidth - b.width - 8)) + 'px';
+  let xpEl = null;
+  extrasBtn.onclick = () => {
+    const tab = extrasBtn.dataset.tab; delete extrasBtn.dataset.tab;
+    if (xpEl?.isConnected && !xpEl.classList.contains('leaving') && !tab) { closeFloating(); xpEl = null; return; }
+    xpEl = exprPicker(extrasBtn, { tab, gif: (url) => sendGif(ch, url), emoji: insertEmoji, fav: { pick: (it) => sendFavMedia(ch, it), emoji: insertEmoji } });
   };
-  // passar o mouse não fecha um seletor de GIF/emoji que já está aberto (só o clique troca)
-  // celular: só o toque abre (lá o painel é uma folha com fundo escurecido, e o "passar o mouse" que o toque simula abria
-  // a folha antes do clique, que caía no fundo e a fechava)
-  extrasBtn.addEventListener('mouseenter', () => { if (isPhone()) return; if (cxOpen() || !document.querySelector('#layer :is(.popout, .emoji-picker, .menu):not(.leaving)')) cxShow(); });
-  extrasBtn.addEventListener('mouseleave', () => { if (isPhone()) return; if (cxOpen()) cxLater(); });
-  extrasBtn.onclick = () => (!cxOpen() ? cxShow() : Date.now() - cxAt > 700 && cxHide()); // clique logo depois de abrir pelo mouse (ou toque) mantém aberto
+  // mensagem de voz: fica no menu do "+" (saiu da janelinha do botão de GIF/emoji)
+  const recordVoice = () => recordVoiceMessage(ch, wrap.querySelector('#composer'), { onSent: () => { S.replyTo = null; renderReplyBar(); } });
   // botão de enviar: só aparece no celular (mobile.css). Tocar nele não tira o foco do campo (o teclado continua aberto)
   const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),
     onclick: () => { sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); } }, icon('send', 22));
   const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
-    h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn) }, icon('plus', 24)), fileIn, ta, cnt,
+    h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn, { voice: recordVoice }) }, icon('plus', 24)), fileIn, ta, cnt,
       extrasBtn, sendBtn));
   // ir para a primeira mensagem: canto de baixo, logo acima do campo; só aparece depois de rolar para cima
   const topBtn = h('button#totop-btn.hidden', { type: 'button', title: 'Ir para a primeira mensagem', 'aria-label': 'Ir para a primeira mensagem', onclick: jumpToTop }, icon('totop', 20));

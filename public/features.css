@@ -1131,8 +1131,15 @@ select.gpucompat:focus { outline: 2px solid var(--brand, var(--c-blurple)); outl
 .trimmer .trhandle.s { transform: none; border-radius: 4px 0 0 4px; } .trimmer .trhandle.e { transform: translateX(-100%); border-radius: 0 4px 4px 0; }
 
 /* ---------- GIFs ---------- */
-#composer .gifbtn span { font-size: 12px; font-weight: 800; letter-spacing: .02em; border: 2px solid currentColor; border-radius: 5px; padding: 1px 4px; line-height: 1.2; }
-.emoji-picker.gifpicker { width: 420px; height: 460px; }
+/* seletor de expressões do campo de mensagem (exprpicker.js): painel grande com as abas GIFs · Favoritos · Emoji no topo */
+.emoji-picker.expr-picker { width: 480px; height: 480px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+.expr-picker .xp-nav { display: flex; gap: 6px; padding: 12px 12px 0; flex: none; }
+.expr-picker .xp-tab { border: 0; background: none; color: var(--text-muted); font: inherit; font-size: 15px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+.expr-picker .xp-tab:hover { background: var(--bg-mod-hover); color: var(--text); }
+.expr-picker .xp-tab.on { background: var(--bg-mod-sel); color: var(--header); }
+.expr-picker .xp-panel, .expr-picker .xp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: auto; }
+.expr-picker .mf-body { flex: 1; min-height: 0; max-height: none; }
+.emoji-picker.expr-picker.as-sheet .xp-tab { min-height: 44px; padding: 0 14px; }
 .gifpicker .gnotice { display: flex; gap: 8px; align-items: flex-start; margin: 0 12px 10px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--yellow, var(--c-yellow)) 14%, var(--bg-tert)); color: var(--text); font-size: 13px; line-height: 1.4; }
 .gifpicker .gnotice[hidden] { display: none; } .gifpicker .gnotice .icon { flex: none; margin-top: 1px; fill: var(--yellow, var(--c-yellow)); }
 .gifpicker .gtabs { display: flex; gap: 6px; padding: 0 12px 8px; } .gifpicker .gtabs button { border: 0; background: var(--bg-tert); color: var(--text); border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; } .gifpicker .gtabs button.on { background: var(--brand); color: #fff; }

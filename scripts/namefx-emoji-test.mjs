@@ -42,8 +42,8 @@ try {
   // 1ª abertura do painel de emojis
   await p.mouse.move(5, 450); await sleep(500);
   await p.evaluate(() => { window.__ev = []; });
-  await p.hover('#composer .extras-btn'); await sleep(500);
-  await (await p.waitForSelector('.cx-pop .cx-opt[title="Emoji"]')).click();
+  await p.click('#composer .extras-btn'); await sleep(500);
+  await (await p.waitForSelector('.expr-picker [data-tab="emoji"]')).click();
   await p.waitForSelector('.emoji-picker'); await sleep(2500);
   const ev = await p.evaluate(() => window.__ev); const by = new Map(); for (const e of ev) if (!by.has(e.id) || by.get(e.id).d < e.d) by.set(e.id, e);
   R.emojiOpenMs = Math.max(0, ...[...by.values()].filter(e => /pointer|click|mouse/.test(e.name)).map(e => e.d));

@@ -158,16 +158,16 @@ try {
   s = await st(p);
   const menuGone = await p.evaluate(() => !document.querySelector('.menu:not(.leaving)') && !document.querySelector('.sheet-scrim:not(.leaving)'));
   ok(menuGone && !s.open && s.kind === 'guild' && s.over === 1, '6) voltar do celular fecha só a folha', { menuGone, s });
-  // 6) painel de GIF e emoji do campo: abre ao toque como folha (o toque não pode abrir e fechar na hora); tocar fora
+  // 6) seletor de GIF, favoritos e emoji do campo: abre ao toque como folha (o toque não pode abrir e fechar na hora); tocar fora
   // fecha; tirado da tela por outro caminho, o fundo escurecido sai junto
   await p.tap('#composer .extras-btn'); await sleep(500);
-  const cx = await p.evaluate(() => { const e = document.querySelector('.cx-popout:not(.leaving)'); return e && { sheet: e.classList.contains('as-sheet'), scrims: document.querySelectorAll('.sheet-scrim:not(.leaving)').length }; });
+  const cx = await p.evaluate(() => { const e = document.querySelector('.expr-picker:not(.leaving)'); return e && { sheet: e.classList.contains('as-sheet'), scrims: document.querySelectorAll('.sheet-scrim:not(.leaving)').length }; });
   ok(cx?.sheet && cx.scrims === 1, '6) painel de GIF e emoji abre ao toque como folha', cx);
-  await p.tap('.sheet-scrim'); await sleep(500);
-  const cx2 = await p.evaluate(() => ({ pop: !!document.querySelector('.cx-popout:not(.leaving)'), scrims: document.querySelectorAll('.sheet-scrim').length, over: history.state?.lcOver }));
+  await p.touchscreen.tap(Math.round(p.viewport().width / 2), 40); await sleep(500); // no fundo escurecido, acima da folha (o painel grande cobre o meio da tela)
+  const cx2 = await p.evaluate(() => ({ pop: !!document.querySelector('.expr-picker:not(.leaving)'), scrims: document.querySelectorAll('.sheet-scrim').length, over: history.state?.lcOver }));
   ok(!cx2.pop && cx2.scrims === 0 && cx2.over === 1, '6) tocar fora fecha o painel e o fundo', cx2);
   await p.tap('#composer .extras-btn'); await sleep(500);
-  await p.evaluate(() => document.querySelector('.cx-popout')?.remove()); await sleep(600);
+  await p.evaluate(() => document.querySelector('.expr-picker')?.remove()); await sleep(600);
   const cx3 = await p.evaluate(() => ({ scrims: document.querySelectorAll('.sheet-scrim').length, over: history.state?.lcOver }));
   ok(cx3.scrims === 0 && cx3.over === 1, '6) painel tirado da tela por outro caminho: fundo e histórico saem juntos', cx3);
   // 7) janela presa embaixo; arrastar a alça fecha

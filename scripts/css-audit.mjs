@@ -62,7 +62,7 @@ try {
   const click = async (sel) => { const el = await p.waitForSelector(sel, { timeout: 8000 }); await el.click(); await sleep(500); };
   await tryStep(async () => { await click('#members .mem'); await sleep(600); await p.keyboard.press('Escape'); });
   await tryStep(async () => { await p.hover('#msgs .msg:last-child'); await sleep(300); });
-  await tryStep(async () => { await p.hover('#composer .extras-btn'); await sleep(400); await click('.cx-pop .cx-opt[title="Emoji"]'); await sleep(800); await p.keyboard.press('Escape'); });
+  await tryStep(async () => { await click('#composer .extras-btn'); await sleep(400); await click('.expr-picker [data-tab="emoji"]'); await sleep(800); await p.keyboard.press('Escape'); });
   await tryStep(async () => {
     await click('.pb-gear, [title="Configurações do usuário"]'); await sleep(1200);
     const tabs = await p.$$('#settings .nav-item, #settings nav button, #settings .sidebar .item');
