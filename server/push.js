@@ -60,7 +60,7 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       if (topic) { const payload = { ...msg, click: msg.click || clickUrl(msg.path) }; post(topic, payload).catch(e => { log(`[celular] aviso não enviado: ${e.message}`); queue.failed({ via: 'ntfy', kind, topic, payload }, e); }); }
       // call e convite perdem o sentido em pouco tempo: o serviço de push não entrega depois de 15 min (Bora: 2 h)
       if (devs.length) {
-        const payload = { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, opts = { ttl: kind === 'call' ? 120 : kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400 };
+        const payload = { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, opts = { ttl: kind === 'call' ? 120 : kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400, ...(kind === 'call' ? { channel: 'chamadas' } : {}) };
         for (const [via, d] of devs) d.send(uid, payload, opts, (endpoint, e) => queue.failed({ via, kind, endpoint, payload, opts }, e)).catch(e => log(`[celular] aviso ${via} não enviado: ${e.message}`));
       }
       return true;

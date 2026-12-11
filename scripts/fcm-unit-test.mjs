@@ -63,6 +63,8 @@ ok(ms?.url === 'https://fcm.googleapis.com/v1/projects/resenha-teste/messages:se
 ok(m.token === tok && m.notification?.title === 'Ana mencionou você' && m.data?.url === '/#/g/c' && m.android?.ttl === '900s' && m.android?.priority === 'HIGH' && m.android?.notification?.channel_id === 'avisos' && m.android?.notification?.tag === 'mention', 'mensagem: aparelho, texto, link, validade e canal', m);
 calls.length = 0; await fcm.send('u1', { title: 'y' });
 ok(calls.length === 1 && !calls[0].url.includes('oauth2'), 'token de acesso reaproveitado');
+calls.length = 0; await fcm.send('u1', { title: 'Ana está ligando', tag: 'call' }, { ttl: 120, channel: 'chamadas' });
+ok(JSON.parse(calls[0]?.o.body || '{}').message?.android?.notification?.channel_id === 'chamadas', 'ligação vai pelo canal "chamadas" (toque de chamada)');
 t += 3600e3; calls.length = 0; await fcm.send('u1', { title: 'y' });
 ok(calls.length === 2 && calls[0].url.includes('oauth2'), 'token vencido: pede outro');
 ok(!logs.some(m => m.includes('ya29') || m.includes('BEGIN')), 'token e chave fora do log');
