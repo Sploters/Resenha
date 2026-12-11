@@ -117,10 +117,12 @@ export async function reauth() {
 export async function ownerBody(pw) { return noPassword() ? ((await reauth()) ? {} : null) : { password: pw?.value ?? '' }; }
 export const ownerNote = () => h('p.oa-note', `Sua conta não tem senha: para confirmar, entre de novo com o ${NAMES[S.meIdent?.identities?.[0]?.provider] || 'Discord ou o Google'}.`);
 
+// box.ready: promessa de quando os dados chegam; box.done: já desenhado na hora (com o que S.meIdent tinha guardado).
+// Minha conta espera o ready antes de se mostrar, para a página não pular com o bloco chegando depois
 export function identitiesCard(onChange) {
   const box = h('div.oa-ids', h('p.oa-status', 'Carregando…'));
-  const draw = async () => {
-    const d = await loadIdentities();
+  const draw = async () => paint(await loadIdentities());
+  const paint = (d) => {
     if (!d) { box.replaceChildren(h('p.oa-status', 'Não deu para carregar agora.')); return; }
     const linked = new Map(d.identities.map(x => [x.provider, x]));
     const ids = [...new Set([...d.providers.map(x => x.id), ...linked.keys()])];
@@ -163,7 +165,10 @@ export function identitiesCard(onChange) {
         toast(`${NAMES[p]} desvinculado`); draw();
       } }]);
   };
-  draw();
+  // já carregado antes: desenha na hora e confere por trás; só redesenha se algo mudou
+  const old = S.meIdent && JSON.stringify(S.meIdent);
+  if (old) { paint(S.meIdent); box.done = true; box.ready = loadIdentities().then(d => { if (d && JSON.stringify(d) !== old) paint(d); }); }
+  else box.ready = draw();
   return box;
 }
 

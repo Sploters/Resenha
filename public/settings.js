@@ -227,18 +227,28 @@ function accountPage(close) {
   const me = S.me;
   // Entrar com Discord / Google (public/oauth.js); conta criada por eles e sem senha: "Criar senha" no lugar de "Alterar"
   const pwSlot = h('div', passwordForm());
-  const idSec = section('Entrar com Discord ou Google'), idCard = card(note('Entre com um clique, sem digitar a senha. Do Discord e do Google guardamos só o ID da conta, nunca o e-mail.'), identitiesCard((d) => {
+  const idSec = section('Entrar com Discord ou Google'), idCard = card(note('Entre com um clique, sem digitar a senha. Do Discord e do Google guardamos só o ID da conta, nunca o e-mail.'));
+  idSec.hidden = idCard.hidden = true;
+  const ids = identitiesCard((d) => {
     idSec.hidden = idCard.hidden = !d.providers.length && !d.identities.length;
     if (!d.has_password && !pwSlot.querySelector('.oa-newpw')) pwSlot.replaceChildren(createPasswordForm(() => pwSlot.replaceChildren(passwordForm())));
-  }));
-  idSec.hidden = idCard.hidden = true;
-  return h('div', h('h2', 'Minha conta'),
+  });
+  idCard.append(ids);
+  const rc = recoveryCard(me.username);
+  // sem salto: o bloco do Discord/Google e os códigos chegavam depois e empurravam a página (7 deslocamentos). Na 1ª vez
+  // o corpo espera os dois (no máximo 1,5 s) escondido; depois os dados guardados desenham tudo na hora
+  const body = h('div',
     card(h('div.accrow', avatar(me, 80), h('div', h('div.big', me.display_name), h('div.mut', '@' + me.username))),
       vrow('Nome de usuário', '@' + me.username, h('button.btn.grey', { onclick: usernameDialog }, 'Alterar')),
       vrow('Nome de exibição', me.display_name, h('button.btn.grey', { onclick: async () => { const n = await promptBox('Nome de exibição', 'Como você aparece para os outros', me.display_name, 'Salvar'); if (n) { await tryApi('PATCH', '/me', { display_name: n }); toast('Nome atualizado'); } } }, 'Editar'))),
     idSec, idCard, section('Senha'), card(pwSlot),
-    section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), recoveryCard(me.username)),
+    section('Códigos de recuperação'), card(note('Para voltar à conta se esquecer a senha: cada código vale uma vez, em "Esqueceu sua senha?".'), rc),
     section('Remoção da conta'), card(note('Excluir apaga de vez seu perfil, suas mensagens e seus arquivos. Servidores que você criou passam para o membro mais antigo (ou são apagados, se só você estiver neles). Não dá para desfazer.'), h('button.btn.red', { onclick: () => deleteDialog(close) }, 'Excluir conta')));
+  if (!(ids.done && rc.done)) {
+    body.style.visibility = 'hidden';
+    Promise.race([Promise.all([ids.ready, rc.ready]), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => { body.style.visibility = ''; });
+  }
+  return h('div', h('h2', 'Minha conta'), body);
 }
 // prazo real das cópias de segurança (server/backup.js: uma por dia, ficam as 7 mais novas; as de cada atualização do
 // servidor saem com 7 dias, menos a mais recente: deploy/servidor.sh podar_backups); o mesmo no PRIVACIDADE.md
