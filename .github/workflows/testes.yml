@@ -12,8 +12,10 @@
 # O resultado aparece no commit (✅/❌), no pull request e na página da execução, com uma tabela de cada teste e o fim
 # da saída dos que falharam. Cada teste que falha também vira um aviso (anotação) com o nome e as linhas FAIL, no topo da
 # página da execução e nos checks do pull request, já quando a parte dele termina.
-# Pull request juntado ou fechado: a verificação dele é cancelada (evento "closed"). Antes, juntar logo depois de abrir
-# rodava as 16 partes duas vezes (no PR e na main) e uma fila esperava a outra: o resultado da main levava 15–25 min.
+# Pull request juntado ou fechado: a verificação dele é cancelada (evento "closed", job cancelar-pr). Antes, juntar logo
+# depois de abrir rodava as 16 partes duas vezes (no PR e na main) e uma fila esperava a outra: o resultado da main
+# levava 15–25 min. Só a concorrência não bastou: a execução do "closed" ficava esperando a antiga em vez de cancelá-la
+# (#216/#217), então ela roda num grupo próprio e cancela a antiga pela API.
 name: Testes
 
 on:
@@ -25,9 +27,7 @@ on:
 # um envio novo num ramo de PR cancela a verificação antiga dele (economiza minutos); na main, a checagem em
 # andamento sempre termina (a junção nova espera na fila; se vier outra, só a mais nova espera)
 concurrency:
-  group: testes-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
-  # pull_request sempre cancela (no evento "closed" de um PR juntado o github.ref já é a main, e sem isto ele esperava
-  # a verificação antiga terminar em vez de cancelá-la)
+  group: testes-${{ github.event.pull_request.number && format('pr-{0}{1}', github.event.pull_request.number, github.event.action == 'closed' && '-fechado' || '') || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -35,6 +35,23 @@ permissions:
   pull-requests: read # lista de arquivos do pull request (job decidir)
 
 jobs:
+  # PR juntado ou fechado: cancela as verificações dele que ainda rodam (liberam as máquinas para a da main)
+  cancelar-pr:
+    name: Cancelar a verificação do PR fechado
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RAMO: ${{ github.event.pull_request.head.ref }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/testes.yml/runs?event=pull_request&branch=$RAMO&per_page=30" -q ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID) | .id"); do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" > /dev/null && echo "cancelada: $id"
+          done
+
   sintaxe:
     name: Verificação rápida (sintaxe, lint e testes sem navegador)
     if: github.event.action != 'closed'
