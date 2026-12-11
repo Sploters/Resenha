@@ -97,14 +97,18 @@ html, body { overscroll-behavior: none; }
 /* ---------- cartão de perfil: nome comprido quebra em vez de sair do cartão ---------- */
 .pcard .pb h3, .pcard .pb .un { overflow-wrap: anywhere; min-width: 0; }
 
-/* ---------- visualizador de imagens no celular: botões em cima, nome e medidas embaixo deles ---------- */
+/* ---------- visualizador de imagens no celular: nome e medidas em cima (abaixo da barra do sistema), botões embaixo,
+   ao alcance do polegar e acima da barra de gestos (área segura) ---------- */
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  .vbar { flex-wrap: wrap; gap: 4px 8px; padding: 8px 8px 12px; }
-  .vtools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-  .vtools .ibtn { width: 40px; height: 40px; }
-  .vinfo { order: 2; flex-basis: 100%; flex-wrap: wrap; gap: 4px 10px; }
+  .vbar { padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 16px max(10px, env(safe-area-inset-left)); }
+  .vinfo { flex-wrap: wrap; gap: 4px 10px; }
   .vinfo b { max-width: 100%; }
   .vinfo > span { white-space: nowrap; }
+  .vtools { position: fixed; left: 0; right: 0; bottom: 0; justify-content: space-around; gap: 2px;
+    padding: 16px max(6px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    background: linear-gradient(transparent, rgba(0,0,0,.8) 45%); }
+  .vtools .ibtn { width: 44px; height: 44px; flex: 0 1 44px; min-width: 34px; }
+  #lightbox.viewer.real .vwrap { margin: calc(70px + env(safe-area-inset-top)) auto calc(90px + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- navegação inferior no celular (mobile.js) ---------- */

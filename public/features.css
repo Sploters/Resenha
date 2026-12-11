@@ -122,6 +122,10 @@ body:has(> #lightbox) #layer { z-index: 130; } /* menus de clique direito por ci
 .vimg.lensing .vlens { display: block; }
 .vlens.pixel { image-rendering: pixelated; }
 .vbar { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: linear-gradient(rgba(0,0,0,.75), transparent); color: #fff; z-index: 3; }
+/* app desktop: a barra de título (28 px, com minimizar/maximizar/fechar à direita) fica por cima de tudo e engole os cliques
+   (é a área de arrastar a janela): a barra do visualizador desce para logo abaixo dela. Em tela cheia (lc-fs) ela some */
+html.lc-desk:not(.lc-fs) .vbar { top: 28px; }
+html.lc-desk:not(.lc-fs) #lightbox.viewer.real .vwrap { margin-top: 98px; }
 .vinfo { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex: 1; font-size: 13px; color: rgba(255,255,255,.75); }
 .vinfo b { color: #fff; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 .vinfo .vcount { margin-left: auto; padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.15); color: #fff; font-weight: 600; white-space: nowrap; }
