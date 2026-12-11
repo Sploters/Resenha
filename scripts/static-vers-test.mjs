@@ -62,7 +62,10 @@ try {
   const total = a.urls.size;
   ok(changed.includes(leaf) && changed.includes('app.js'), 'o módulo mudado e o app.js trocam de versão', changed);
   const extra = changed.filter(f => !expect.has(f)), miss = [...expect].filter(f => !changed.includes(f));
-  ok(!extra.length && !miss.length && changed.length < total / 3, `só o que mudou (${leaf}) e quem o importa trocam de endereço (${changed.length} de ${total})`, { extra, miss });
+  // o que importa é trocar exatamente o módulo e quem o importa (direta ou indiretamente). A proporção depende do grafo:
+  // num módulo importado pelo núcleo (state.js, gateway.js…) a cadeia chega a ~3/4 dos arquivos, e isso não é erro do
+  // versionamento. Só não pode trocar tudo
+  ok(!extra.length && !miss.length && changed.length < total, `só o que mudou (${leaf}) e quem o importa trocam de endereço (${changed.length} de ${total})`, { extra, miss });
   ok(!changed.some(f => f.endsWith('.css')), 'CSS não mexido continua com o mesmo endereço');
   const rOld = await fetch(`${BASE}/${leaf}?v=${a.urls.get(leaf)}`);
   ok(rOld.status === 200 && /immutable/.test(rOld.headers.get('cache-control') || '') && await rOld.text() === oldLeaf, 'versão anterior do arquivo mudado continua servida igual');
