@@ -1,7 +1,9 @@
 // Visualizador de imagens (public/viewer.js): os botões ficam visíveis e clicáveis
 // - PC (site): barra no alto, cada botão recebe o clique
 // - app desktop (html.lc-desk + barra de título de 28 px por cima de tudo): a barra desce para baixo dela
-// - celular: botões embaixo, ao alcance do polegar, dentro da tela
+// - celular: botões embaixo, ao alcance do polegar, dentro da tela; deslizar troca a imagem, pinça dá zoom, com zoom
+//   arrastar move a imagem, segurar o dedo não abre a lente
+// - membros: o cartão "você" sem cargo não mostra .mm-role (o dono mostra "Dono")
 // Uso: node scripts/visualizador-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -25,6 +27,39 @@ async function page(vp, tok) {
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, tok);
   await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap, #mnav', { timeout: 20000 });
   return p;
+}
+// gestos de toque de verdade (CDP: viram pointer events com pointerType "touch")
+async function gestures(p) {
+  const cdp = await p.target().createCDPSession();
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const drag = async (from, to, steps = 8) => { await touch('touchStart', from); for (let s = 1; s <= steps; s++) { await touch('touchMove', from.map(([x, y], k) => [x + (to[k][0] - x) * s / steps, y + (to[k][1] - y) * s / steps])); await sleep(16); } await touch('touchEnd', []); await sleep(350); };
+  const st = () => p.evaluate(() => ({ n: document.querySelector('#lightbox .vcount')?.textContent || '', tf: document.querySelector('#lightbox .vimg')?.style.transform || '', lens: !!document.querySelector('#lightbox .vimg.lensing'), open: !!document.getElementById('lightbox') }));
+  await open(p); await p.waitForSelector('#lightbox .vimg img'); await sleep(400);
+  await drag([[320, 420]], [[60, 430]]);
+  let s = await st(); ok(s.n === '2 de 3', 'celular: deslizar para a esquerda passa para a próxima', s);
+  await drag([[60, 420]], [[330, 410]]);
+  s = await st(); ok(s.n === '1 de 3', 'celular: deslizar para a direita volta para a anterior', s);
+  await drag([[195, 300]], [[200, 302]], 2);
+  // segurar o dedo: sem lente (zoom só por pinça)
+  await touch('touchStart', [[195, 420]]); await sleep(700); s = await st(); await touch('touchEnd', []); await sleep(200);
+  ok(!s.lens && s.open && (await st()).n === '1 de 3', 'celular: segurar o dedo não abre a lente nem fecha', s);
+  // pinça: abre os dedos e a imagem amplia
+  await drag([[160, 420], [230, 420]], [[60, 420], [330, 420]]);
+  s = await st(); const z = +(/scale\(([\d.]+)\)/.exec(s.tf)?.[1] || 1);
+  ok(z > 2, 'celular: pinça dá zoom', s);
+  // ampliada: arrastar move a imagem em vez de trocar
+  const tx0 = +(/translate\((-?[\d.]+)px/.exec(s.tf)?.[1] || 0);
+  await drag([[200, 420]], [[90, 400]]);
+  s = await st(); const tx1 = +(/translate\((-?[\d.]+)px/.exec(s.tf)?.[1] || 0);
+  ok(s.n === '1 de 3' && s.open && tx1 < tx0, 'celular: com zoom, arrastar move a imagem (não troca, não fecha)', { s, tx0, tx1 });
+  // pinça para fechar os dedos volta ao tamanho normal; depois deslizar troca de novo
+  await drag([[60, 420], [330, 420]], [[180, 420], [210, 420]]);
+  s = await st(); ok(!/scale/.test(s.tf), 'celular: fechar a pinça volta ao tamanho normal', s);
+  await drag([[320, 420]], [[60, 430]]);
+  s = await st(); ok(s.n === '2 de 3', 'celular: sem zoom, deslizar volta a trocar', s);
+  await sleep(800); const bx = await p.evaluate(() => { const r = document.querySelector('#lightbox .vtools .ibtn[title^="Fechar"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await touch('touchStart', [bx]); await sleep(80); await touch('touchEnd', []); await sleep(300);
+  ok(!(await p.$('#lightbox')), 'celular: depois dos gestos, Fechar ainda fecha no primeiro toque');
 }
 try {
   const a = await reg('fotos');
@@ -55,6 +90,19 @@ try {
     ok(B.every(b => b.hit && b.w >= 34), `celular ${W}x${H}: cada botão recebe o toque e tem tamanho de dedo`, B);
     await p.tap('#lightbox .vtools .ibtn[title^="Fechar"]'); await sleep(200);
     ok(!(await p.$('#lightbox')), `celular ${W}x${H}: Fechar fecha`);
+    if (W === 390) await gestures(p);
+    await p.browserContext().close();
+  }
+  // ---------- mm-role: sem cargo, nada embaixo do nome (o dono continua com "Dono") ----------
+  const b = await reg('semcargo');
+  const gd = await call(a.tok, 'POST', '/guilds', { name: 'Galera' }); const code = (await call(a.tok, 'POST', `/guilds/${gd.id}/invites`)).code;
+  await call(b.tok, 'POST', '/invites/' + code);
+  for (const [u, nome, quer] of [[b, 'sem cargo', false], [a, 'dono', true]]) {
+    p = await page({ width: 1280, height: 720 }, u.tok);
+    await p.evaluate((gid) => window.__lc.go(gid), gd.id);
+    await p.waitForSelector('#members .mem-mecard', { timeout: 10000 }).catch(() => null);
+    const r = await p.evaluate(() => { const c = document.querySelector('#members .mem-mecard'); return c && { role: c.querySelector('.mm-role')?.textContent ?? null, name: c.querySelector('.mm-name')?.textContent }; });
+    ok(!!r && (quer ? /Dono/.test(r.role || '') : r.role === null), `cartão "você" (${nome}): ${quer ? 'mostra Dono' : 'sem mm-role'}`, r);
     await p.browserContext().close();
   }
 } catch (e) { console.log('ERRO', e); fails++; }

@@ -75,7 +75,8 @@ export function renderMembers() {
   const meCard = meX && h('div.mem-mecard', { title: 'Mostrar você na lista', onclick: jumpMe },
     avatar(meX.u, 28, { ring: 'var(--bg-tert, var(--bg-sec))' }),
     h('div.mm-txt', h('div.mm-name', { style: { color: roleColor(g.id, S.me.id) || '' } }, nm(meX)),
-      h('div.mm-role', g.owner_id === S.me.id ? [icon('crown', 12), 'Dono'] : r ? [h('i.mg-dot', { style: { background: r.color || 'var(--text-muted)' } }), r.name] : 'Sem cargo')),
+      // sem cargo (e sem ser o dono): nada embaixo do nome, sem caixa vazia
+      (g.owner_id === S.me.id || r) && h('div.mm-role', g.owner_id === S.me.id ? [icon('crown', 12), 'Dono'] : [h('i.mg-dot', { style: { background: r.color || 'var(--text-muted)' } }), r.name])),
     // por extenso ("1º de 6" sozinho não dizia o quê) e sem a borda azul, para não parecer o painel do usuário repetido (radar V8)
     // só quando há cargos de verdade: num servidor recém-criado "Posição 1 de 1 nos cargos" era jargão sem sentido
     ms.length > 1 && ms.some(x => topRole(x.m)) && h('div.mm-pos', { title: 'Sua posição na hierarquia de cargos do servidor' }, `Posição ${myPos} de ${ms.length}`, h('small', 'nos cargos')));

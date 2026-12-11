@@ -73,6 +73,7 @@ export function openViewer(src, { list, name, onClose } = {}) {
   let i = list.findIndex(x => x.src === src);
   if (i < 0) { list = [{ src, name: name || fileName(src), size: 0 }]; i = 0; }
   let rot = 0, real = false, lensOn = false, last = null;
+  let z = 1, tx = 0, ty = 0; // toque: zoom da pinça e deslocamento (px)
   const P = S.prefs, lensSize = () => P.lensSize ?? 220, lensZoom = () => P.lensZoom ?? 3;
 
   const img = h('img', { draggable: false, alt: '' }), lens = h('div.vlens');
@@ -106,7 +107,8 @@ export function openViewer(src, { list, name, onClose } = {}) {
       const k = Math.min(1, maxW / ow, maxH / oh);
       img.style.width = Math.round(ow * k) + 'px'; img.style.height = Math.round(oh * k) + 'px';
     } else img.style.width = img.style.height = '';
-    stage.style.transform = rot ? `rotate(${rot}deg)` : '';
+    if (real) { z = 1; tx = ty = 0; }
+    applyT();
     // a área do giro precisa ocupar o tamanho visual para centralizar e rolar direito
     const fit = () => { const w = img.clientWidth, hh = img.clientHeight; wrap.style.width = (side ? hh : w) + 'px'; wrap.style.height = (side ? w : hh) + 'px'; };
     if (ow && oh) fit(); else requestAnimationFrame(fit); // tamanho conhecido: já no mesmo quadro
@@ -131,7 +133,65 @@ export function openViewer(src, { list, name, onClose } = {}) {
     img.onload = fill; if (img.complete && img.naturalWidth) fill(); else if (it.w && it.h) layout(); // roda de novo quando a original substitui a miniatura
     const n = await fileSize(it); if (n && list[i] === it) size.textContent = bytes(n);
   }
-  const go = (d) => { if (list.length < 2) return; i = (i + d + list.length) % list.length; rot = 0; show(); };
+  const go = (d) => { if (list.length < 2) return; i = (i + d + list.length) % list.length; rot = 0; z = 1; tx = ty = 0; show(); };
+  function applyT() {
+    stage.style.transform = [(z !== 1 || tx || ty) && `translate(${tx}px, ${ty}px) scale(${z})`, rot && `rotate(${rot}deg)`].filter(Boolean).join(' ');
+    lb.classList.toggle('zoomed', z > 1);
+  }
+
+  // ---------- toque (celular): deslizar troca a imagem, pinça dá zoom, com zoom arrastar move a imagem ----------
+  // (segurar o dedo não abre mais a lente: ela fica só para mouse e caneta)
+  const pts = new Map(); let g = null, moved = false;
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const center = () => { const r = wrap.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  // a imagem ampliada não sai da tela: sobra no máximo até a borda
+  const bound = () => {
+    const side = rot % 180 !== 0, w = (side ? img.clientHeight : img.clientWidth) * z, hh = (side ? img.clientWidth : img.clientHeight) * z;
+    const mx = Math.max(0, (w - innerWidth) / 2), my = Math.max(0, (hh - innerHeight) / 2);
+    tx = clamp(tx, -mx, mx); ty = clamp(ty, -my, my);
+  };
+  const start1 = (p) => { g = { kind: z > 1 ? 'pan' : 'swipe', x: p.x, y: p.y, tx, ty }; };
+  lb.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    if (pts.size === 0) moved = false;
+    if (real || e.target.closest('.vbar')) return; // nas setas também: deslizar a partir da borda começa nelas
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { const t = two(), c = center(); g = { kind: 'pinch', d: t.d || 1, z, qx: (t.x - c.x - tx) / z, qy: (t.y - c.y - ty) / z }; }
+    else if (pts.size === 1) start1(pts.get(e.pointerId));
+    stage.classList.add('touching');
+  });
+  lb.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !g) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.kind === 'pinch' && pts.size === 2) {
+      // o ponto da imagem entre os dedos fica entre os dedos
+      const t = two(), c = center(); z = clamp(g.z * t.d / g.d, 1, 6);
+      tx = t.x - c.x - z * g.qx; ty = t.y - c.y - z * g.qy; moved = true; applyT();
+    } else if (g.kind !== 'pinch') {
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
+      if (g.kind === 'pan') { tx = g.tx + dx; ty = g.ty + dy; } else { tx = dx; ty = 0; } // deslizando: a imagem acompanha o dedo
+      applyT();
+    }
+  });
+  const end = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (g?.kind === 'swipe' && pts.size === 0) {
+      const dx = e.clientX - g.x, dy = e.clientY - g.y; g = null; tx = ty = 0;
+      stage.classList.remove('touching');
+      if (e.type === 'pointerup' && list.length > 1 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.2) return go(dx < 0 ? 1 : -1);
+      return applyT();
+    }
+    if (pts.size === 1) return start1([...pts.values()][0]); // tirou um dos dois dedos: segue arrastando com o outro
+    if (pts.size) return;
+    g = null; stage.classList.remove('touching');
+    if (z < 1.05) { z = 1; tx = ty = 0; } else bound();
+    applyT();
+  };
+  lb.addEventListener('pointerup', end); lb.addEventListener('pointercancel', end);
+  // depois de deslizar ou de dar zoom, o toque não conta como clique (no fundo, fecharia a imagem)
+  lb.addEventListener('click', (e) => { if (moved) { moved = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 
   // ---------- lente ----------
   hint.textContent = P.lensClick ? 'Clique na imagem para a lente • roda: zoom • Shift + roda: tamanho' : 'Segure o botão na imagem para a lente • roda: zoom • Shift + roda: tamanho';
@@ -156,7 +216,7 @@ export function openViewer(src, { list, name, onClose } = {}) {
     clearTimeout(saveT); saveT = setTimeout(savePrefs, 600);
   };
   stage.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.pointerType === 'touch') return; // no toque: pinça e deslizar (acima), sem a lente de segurar
     e.preventDefault(); last = e;
     if (P.lensClick) return setLens(!lensOn);
     stage.setPointerCapture(e.pointerId); setLens(true);
