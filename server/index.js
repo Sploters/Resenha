@@ -1374,7 +1374,7 @@ wss.on('connection', (ws) => {
           dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(ch.id, uid, st), guild_id: ch.guild_id, ...(entry ? { entry_sound: 1 } : {}) });
           if (entry) for (const p of peers) { const ps = room.get(p); if (ps?.ws) send(ps.ws, 'SOUNDBOARD', { ...entry, channel_id: ch.id }); }
           uxFirst(uid, 'voice');
-          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid); pushAlerts.onVoiceJoin(ch, uid);
+          intents.onVoiceJoin(uid, ch.id); socialVoice(ch.id, uid); voiceWatch.onJoin(ch.id, uid); pushAlerts.onVoiceJoin(ch, uid, peers.length);
           activity.onVoice(uid); // horas de jogo só contam em call
           musicOnJoin(ch.id, ws);
           watch.onVoiceJoin(uid, ch.id);

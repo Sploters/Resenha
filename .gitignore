@@ -35,3 +35,4 @@ referencia/
 # avisos do app Android (Firebase): configuração do app e credencial do servidor, nunca no repositório
 google-services.json
 firebase-conta.json
+*firebase-adminsdk*.json
