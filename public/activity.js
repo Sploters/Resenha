@@ -1,29 +1,31 @@
 // Atividade social: estado em tempo real, painel "Ativo agora" (o que os amigos fazem AGORA, em destaque, e a retrospectiva
 // da semana: os jogos e os clipes que marcaram) e página de contas vinculadas.
 // A decisão de QUEM pode ver cada atividade é do servidor; aqui só se exibe o que ele enviou.
-import { openNight, nightDay } from './nights.js';
 import { canCallInvite, sendCallInvite, pendingInvites, acceptInvite, declineInvite } from './callinvite.js';
 import { h, icon, avatar, skeleton, thumbUrl } from './util.js';
-import { knownGame, igdbImg, twitchCover } from './gamecatalog.js';
+import { knownGame } from './gamecatalog.js';
 import { chName } from './chnames.js';
 import { styleName } from './themes.js';
-import { S, api, tryApi, toast, notify, confirmBox, guild, channelById, modal, savePrefs, menu } from './state.js';
-import { openIntentModal, myLiveIntent } from './intents.js';
+import { S, api, tryApi, toast, notify, guild, channelById, savePrefs, menu } from './state.js';
 import { playSound } from './sounds.js';
 import { lazy } from './lazy.js';
-import { gamesBlock } from './games.js';
 import { stagger } from './motion.js';
 import { intentSection } from './intents.js';
-import { liveIn, boraCard, openBoraModal } from './bora.js';
-import { toggle } from './ui.js';
 
-import { openPosts, lfgMini, ensureLfgPosts } from './lfg.js';
-const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
-const ctx = {}; // injetado por app.js: openDM, profile, userMenu, go, joinVoice, watchFriend, voice(), openSettings, renderActiveNow
+import { ensureLfgPosts } from './lfg.js';
+import { gameTitle, sameGame, openGame, gameIcon, titleEl, steamIdOf, steamArt, norm, gameBanner } from './activityjogo.js';
+import { AN_STAGE_ORDER, anStage, AN_HINT, anStageAuto, STAGES, STAGE_HINT, recentGames, sinceStrip, startSection, emptyNow, usageStats, lfgSection, recentRow, loadSince, clearAway } from './activitymemoria.js';
+import { boraSection, playCta } from './activitycontas.js';
+export { connectionsPage } from './activitycontas.js';
+export { anStage } from './activitymemoria.js';
+export { hideGameCard, guildGamesRow, coverSrcs, artSrcs, isIgdb, chainImg, popularGamesCard, guildGamesPanel, voiceGameIcon } from './activitysala.js';
+export { playingSteam, gameIcon, gameTitle, titleEl, gameBanner, sameGameAs, gameModal } from './activityjogo.js';
+export const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
+export const ctx = {}; // injetado por app.js: openDM, profile, userMenu, go, joinVoice, watchFriend, voice(), openSettings, renderActiveNow
 export const initActivity = (c) => Object.assign(ctx, c);
 S.activities = new Map();      // 'uid:platform' -> { user_id, platform, game:{id,title}, since, state }
 S.integrations = null;         // [{ id, name, configured, capabilities, account }]
-let feed = null, feedTimer = null;
+export let feed = null, feedTimer = null;
 
 const PLATFORM = { steam: 'Steam', pc: 'No PC' };
 export const platformName = (p) => PLATFORM[p] || p;
@@ -51,400 +53,11 @@ export function onIntegrationUpdate(d) {
 }
 // a situação real mudou (alguém entrou/saiu de uma chamada, começou a transmitir…): redesenha os cartões para só mostrar ações possíveis
 export const refreshFeedView = () => { if (document.getElementById('actfeed')) S.redrawFeed?.(); };
-export function clearActivities() { S.activities.clear(); S.integrations = null; feed = null; away = null; awayAt = 0; awayReq = null; }
+export function clearActivities() { S.activities.clear(); S.integrations = null; feed = null; clearAway(); }
 
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 1) return 'menos de 1 min'; if (m < 60) return m + ' min'; const hh = Math.floor(m / 60), mm = m % 60; return hh + 'h' + (mm ? ' ' + mm + 'min' : ''); };
-const since = (t) => (Date.now() - t < 60000 ? 'começou agora' : 'há ' + dur(Date.now() - t));
+export const since = (t) => (Date.now() - t < 60000 ? 'começou agora' : 'há ' + dur(Date.now() - t));
 export const playingLine = (a) => `Jogando ${gameTitle(a)}`;
-
-// ---------------------------------------------------------------- imagem do jogo
-// 1) ícone do executável, mandado pelo app desktop de quem joga (/game-icons/<hash>.png)
-// 2) arte oficial da Steam (Steam vinculada, ou jogo instalado pela Steam): endereço resolvido pelo servidor (/api/steam-art)
-// 3) ícone genérico de controle
-const steamIdOf = (a) => (a.platform === 'steam' ? a.game.id : a.game.steam) || null;
-// quem está jogando agora um jogo da Steam (pelo appid), para o cartão de link da loja
-export const playingSteam = (appid) => [...new Set([...S.activities.values()].filter(a => String(steamIdOf(a)) === String(appid)).map(a => a.user_id))];
-const iconUrl = (a) => (a.game.icon && /^[a-f0-9]{64}$/.test(a.game.icon) ? `/game-icons/${a.game.icon}.png` : null);
-const art = new Map(); let artQ = new Set(), artTimer = null;
-const ART_MAX = 20; // o servidor (/api/steam-art) responde no máximo 20 jogos por pedido
-function steamArt(id) { // Promise<{ image, thumb, icon… } | null>, em lote (vários cartões ao mesmo tempo = poucos pedidos)
-  id = String(id); if (!/^\d+$/.test(id)) return Promise.resolve(null);
-  const c = art.get(id); if (c && (!c.failed || Date.now() - c.at < 60e3)) return c.p;
-  let res; const p = new Promise(r => (res = r)); art.set(id, { p, res, at: Date.now() }); artQ.add(id);
-  clearTimeout(artTimer); artTimer = setTimeout(async () => {
-    const ids = [...artQ]; artQ = new Set();
-    // antes ia tudo num pedido só e o servidor cortava em 20: do 21º jogo em diante (Ativo agora, ranking da semana,
-    // conquistas) o ícone virava o controle. Agora em partes de 20, ao mesmo tempo
-    await Promise.all(Array.from({ length: Math.ceil(ids.length / ART_MAX) }, (_, i) => ids.slice(i * ART_MAX, (i + 1) * ART_MAX)).map(async (part) => {
-      const r = await tryApi('GET', '/steam-art?ids=' + part.join(',')).catch(() => null);
-      for (const x of part) {
-        const e = art.get(x); if (!e) continue;
-        // a loja não respondeu: não guarda o "sem imagem" para sempre (tenta de novo depois de 1 min)
-        if (!r) { e.failed = true; e.at = Date.now(); }
-        e.res(r?.[x] && (r[x].image || r[x].icon) ? r[x] : null);
-      }
-    }));
-  }, 30);
-  return p;
-}
-// jogo sem o número da Steam (e sem o ícone do programa): procura pelo nome na loja (o servidor só aceita o nome exato).
-// Em lote, até 10 nomes por pedido; "não achou" fica guardado (não pergunta de novo nesta abertura do app)
-const artT = new Map(); let artTQ = new Set(), artTTimer = null;
-function steamArtByTitle(title) {
-  const t = String(title || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim(); if (t.length < 2 || t.length > 80 || t.includes('|')) return Promise.resolve(null);
-  const c = artT.get(t); if (c && (!c.failed || Date.now() - c.at < 60e3)) return c.p;
-  let res; const p = new Promise(r => (res = r)); artT.set(t, { p, res, at: Date.now() }); artTQ.add(t);
-  clearTimeout(artTTimer); artTTimer = setTimeout(async () => {
-    const ts = [...artTQ]; artTQ = new Set();
-    await Promise.all(Array.from({ length: Math.ceil(ts.length / 10) }, (_, i) => ts.slice(i * 10, (i + 1) * 10)).map(async (part) => {
-      const r = await tryApi('GET', '/steam-art?titles=' + encodeURIComponent(part.join('|'))).catch(() => null);
-      for (const x of part) { const e = artT.get(x); if (!e) continue; if (!r) { e.failed = true; e.at = Date.now(); } e.res(r?.['t:' + x] || null); }
-    }));
-  }, 40);
-  return p;
-}
-// quadradinho do jogo (lista de membros, cartão, painel). Ordem: ícone do catálogo (Valorant, LoL…) > ícone oficial do
-// jogo na Steam > ícone do programa > recorte da capa da Steam > controle. O do programa vem depois do da Steam porque
-// pode ser o do anticheat (Easy Anti-Cheat), o do Java ou o padrão do motor do jogo. Cada imagem que não carrega passa
-// para a próxima (antes só havia um reserva, e uma falha virava o controle mesmo com outra imagem boa disponível).
-export function gameIcon(a, size = 20) {
-  const box = h('span.gicon', { style: { width: size + 'px', height: size + 'px' } });
-  const pad = () => box.replaceChildren(icon('gamepad', Math.round(size * .8)));
-  const tryList = (list) => {
-    const [x, ...rest] = list.filter(c => c && c.src);
-    if (!x) return pad();
-    const img = h('img', { src: x.src, alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onerror: () => tryList(rest) });
-    if (x.cover) img.classList.add('cover');
-    box.replaceChildren(img);
-  };
-  const kg = knownGame(a.game), sid = steamIdOf(a) || kg?.steam, exe = iconUrl(a);
-  const exeC = exe && { src: exe };
-  if (kg?.icon) { tryList([{ src: kg.icon, cover: !/\.svg(\?|$)/.test(kg.icon) }, exeC]); return box; }
-  const steamList = (x, withExe) => [x.icon && { src: x.icon, cover: true }, withExe && exeC, (x.thumb || x.image) && { src: x.thumb || x.image, cover: true }];
-  if (!sid) {
-    tryList([exeC]);
-    // sem número da Steam e sem ícone do programa: procura o jogo pelo nome (antes ficava o controle)
-    if (!exe) steamArtByTitle(gameTitle(a)).then(x => { if (x) tryList(steamList(x, false)); });
-    return box;
-  }
-  // enquanto a Steam responde (o pedido é em lote e guardado): o ícone do programa, se houver; senão o controle
-  tryList([exeC]);
-  steamArt(sid).then(x => { if (x) tryList(steamList(x, true)); });
-  return box;
-}
-// nome do jogo: o do catálogo, ou o da loja da Steam quando chega (o título da janela pode ser "Pagoda" ou um aviso)
-const cleanName = (t) => String(t || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim();
-export function gameTitle(a) { return knownGame(a.game)?.title || a.game.title; }
-export function titleEl(a, tag = 'span') {
-  const kg = knownGame(a.game), el = h(tag, kg?.title || a.game.title), sid = steamIdOf(a) || kg?.steam;
-  if (!kg && sid) steamArt(sid).then(x => { const t = cleanName(x?.title); if (t) el.textContent = t; });
-  return el;
-}
-// faixa com a arte da Steam (cartões maiores); some quando não há arte
-export function gameBanner(a) {
-  const kg = knownGame(a.game);
-  if (kg?.banner) { const el = h('div.gbanner', h('img', { src: kg.banner, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: () => el.remove() })); return el; }
-  const sid = steamIdOf(a) || kg?.steam;
-  const el = h('div.gbanner.hidden');
-  (sid ? steamArt(sid) : steamArtByTitle(gameTitle(a))).then(x => { if (!x?.image) return; el.replaceChildren(h('img', { src: x.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: () => el.remove() })); el.classList.remove('hidden'); });
-  return el;
-}
-
-// ---------------------------------------------------------------- popup do jogo
-// capa (arte da Steam, ou o ícone do programa), tags e avaliação da Steam, quais amigos jogaram e "Ver na Steam"
-const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-const sameGame = (x, a) => !!x && (x.id === a.game.id || norm(x.title) === norm(a.game.title) || (!!steamIdOf({ platform: x.platform || 'pc', game: x }) && steamIdOf({ platform: x.platform || 'pc', game: x }) === steamIdOf(a)));
-// mesmo jogo em duas atividades (por id, nome ou appid da Steam): agrupa a sala de voz por jogo
-export const sameGameAs = (a, b) => sameGame({ ...a.game, platform: a.platform }, b);
-function gamePeople(a) {
-  const by = new Map(), get = (uid) => { if (!by.has(uid)) by.set(uid, { uid, now: null, secs: 0, days: 0, streak: 0 }); return by.get(uid); };
-  for (const x of S.activities.values()) if (sameGame({ ...x.game, platform: x.platform }, a)) get(x.user_id).now = x;
-  for (const x of feed?.week?.played || []) {
-    if (!sameGame({ ...x.game, platform: x.platform }, a)) continue;
-    const p = get(x.user_id); p.secs += x.secs; p.days = Math.max(p.days, x.days); p.streak = Math.max(p.streak, x.streak);
-  }
-  return [...by.values()].sort((x, y) => (y.now ? 1 : 0) - (x.now ? 1 : 0) || y.secs - x.secs).map(p => {
-    const u = uOf(p.uid), bits = [p.now && `jogando agora · ${since(p.now.since)}`, p.secs >= 60 && `${durShort(p.secs)} esta semana`, p.streak >= 2 ? `${p.streak} dias seguidos` : p.days >= 2 && `em ${p.days} dias`].filter(Boolean);
-    return h('div.gm-person', { onclick: (e) => ctx.profile(e.currentTarget, p.uid) }, avatar(u, 32, { ring: 'var(--bg-float)' }), h('div.an-who', h('b', p.uid === S.me.id ? 'Você' : u.display_name), h('small', bits.join(' · ') || 'jogou esta semana')));
-  });
-}
-export function gameModal(a) {
-  const kg = knownGame(a.game), sid = steamIdOf(a) || kg?.steam, ic = kg?.icon || iconUrl(a);
-  const hero = h('div.gm-hero', ic ? h('img.gm-icon', { src: ic, alt: '', referrerPolicy: 'no-referrer' }) : h('span.gm-icon.gm-ph', icon('gamepad', 44)));
-  const swapIcon = (src) => { const old = hero.querySelector('.gm-icon'); const img = h('img.gm-icon.cover', { src, alt: '', referrerPolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(old) }); old.replaceWith(img); };
-  if (kg?.banner) { hero.prepend(h('img.gm-art', { src: kg.banner, alt: '', referrerPolicy: 'no-referrer', onerror: (e) => { e.target.remove(); hero.classList.remove('has-art'); } })); hero.classList.add('has-art'); }
-  const meta = h('div.gm-meta'), tags = h('div.gm-tags'), critic = h('div.gm-critic');
-  const ext = (name, url) => h('a.btn.gm-steam', { href: url, target: '_blank', rel: 'noopener noreferrer' }, icon('external', 16), name);
-  const store = [...(kg?.links || []).map(l => ext(l.name, l.url)), sid && ext('Ver na Steam', `https://store.steampowered.com/app/${sid}/`)].filter(Boolean);
-  const people = gamePeople(a);
-  // crédito de quem fez as imagens desta janela: o IGDB quando a capa ou a arte veio de lá; e o dono da arte escolhida à mão
-  // no catálogo (bannerBy, public/gamecatalog.js) quando ela está no banner
-  const credit = h('p.gm-credit', { hidden: true }), by = new Set();
-  const byOf = (src) => isIgdb(src) ? 'igdb' : kg?.bannerBy && src === kg.banner ? 'cat' : null;
-  const mark = (src) => {
-    const k = byOf(src); if (!k || by.has(k)) return; by.add(k);
-    const who = [by.has('igdb') && h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'), by.has('cat') && kg.bannerBy].filter(Boolean);
-    credit.replaceChildren('Imagens: ', ...who.flatMap((w, i) => i ? [' · ', w] : [w])); credit.hidden = false;
-  };
-  const fromIgdb = (e) => mark(e.currentTarget.currentSrc || e.currentTarget.src);
-  const body = h('div.gm', hero, h('div.gm-main',
-    h('div.gm-head', titleEl(a, 'h2'), store.length > 0 && h('div.gm-links', store)),
-    meta, critic, tags,
-    people.length ? [h('div.gm-cap', 'Amigos que jogaram'), h('div.gm-people', people)] : h('p.gm-none', 'Nenhum amigo jogou isto esta semana.'), credit));
-  const m = modal('', null, body, [], { width: 'min(560px, 94vw)' });
-  const md = m.el.querySelector('.modal'); md.classList.add('gamemodal'); md.querySelector('.mf')?.remove(); md.querySelector('.mh')?.remove();
-  hero.append(h('button.inv-x.gm-x', { title: 'Fechar', onclick: m.close }, icon('x', 20)));
-  criticScore(gameTitle(a)).then(c => { if (c && critic.isConnected) critic.replaceChildren(criticEl(c)); });
-  // banner: arte deitada (Steam > IGDB pelo servidor ou pelo catálogo > imagem oficial do catálogo); ícone: a capa em pé
-  // (troca manual > Steam > IGDB > Twitch, coverSrcs). Sem capa nenhuma, fica o ícone (catálogo, Steam ou do programa)
-  const st = sid ? steamArt(sid).catch(() => null) : Promise.resolve(null);
-  Promise.all([st, artSrcs(a), coverSrcs(a)]).then(([x, arts, covers]) => {
-    if (!hero.isConnected && !m.el.isConnected) return;
-    // arte escolhida à mão no catálogo (bannerFirst) vem antes da Steam e da automática do IGDB
-    const banner = (kg?.bannerFirst ? [kg.banner, x?.image, ...arts] : [x?.image, ...arts, kg?.banner]).filter((u, i, xs) => u && xs.indexOf(u) === i);
-    if (banner.length && banner[0] !== hero.querySelector('.gm-art')?.getAttribute('src')) {
-      hero.querySelector('.gm-art')?.remove();
-      hero.prepend(chainImg(banner, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
-      hero.classList.add('has-art');
-    } else { // o banner do catálogo já desenhado (sem o onload acima): também dá o crédito (IGDB ou o dono da arte)
-      const art = hero.querySelector('.gm-art'), src = art && (art.currentSrc || art.src);
-      if (src && byOf(src)) { if (art.complete && art.naturalWidth) mark(src); else art.addEventListener('load', () => mark(src), { once: true }); }
-      // ainda carregando e não abrir depois (ex.: a arte da Riot fora do ar): segue para as próximas da lista (a do IGDB)
-      if (art && !(art.complete && art.naturalWidth) && banner.length > 1) art.addEventListener('error', () => {
-        if (!hero.isConnected && !m.el.isConnected) return;
-        hero.prepend(chainImg(banner.slice(1), { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-art')?.remove(); hero.classList.remove('has-art'); }, 'img.gm-art'));
-        hero.classList.add('has-art');
-      }, { once: true });
-    }
-    const cv = covers.filter(u => u !== x?.image);
-    if (cv.length) {
-      const old = hero.querySelector('.gm-icon');
-      old.replaceWith(chainImg(cv, { alt: '', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => { hero.querySelector('.gm-cover')?.replaceWith(old); hero.classList.remove('has-cover'); }, 'img.gm-icon.gm-cover'));
-      hero.classList.add('has-cover');
-    } else if (!kg?.icon && x?.icon) swapIcon(x.icon);
-  });
-  if (sid) st.then(x => {
-    if (!x) return;
-    const rv = x.reviews; meta.replaceChildren(...[rv && h('span.gm-rev', icon('star', 14), `${rv.label} · ${rv.pct}%`), (x.free || x.price) && h('span', x.free ? 'Gratuito' : x.price)].filter(Boolean));
-    tags.replaceChildren(...(x.tags || []).map(t => h('span.gm-tag', t)));
-  });
-  return m;
-}
-// nota da crítica (OpenCritic) no popup do jogo, como informação extra: só aparece quando o servidor tem a chave e o jogo
-// tem nota (GET /api/critic, server/opencritic.js). Guardada por nome nesta sessão
-const critics = new Map();
-function criticScore(title) {
-  const t = String(title || '').trim(); if (t.length < 2) return Promise.resolve(null);
-  if (!critics.has(t)) critics.set(t, api('GET', '/critic?title=' + encodeURIComponent(t)).then(r => (r && r.score >= 0 ? r : null), () => { critics.delete(t); return null; }));
-  return critics.get(t);
-}
-const TIER_CLS = { Poderoso: 'mighty', Forte: 'strong', 'Razoável': 'fair', Fraco: 'weak' };
-function criticEl(c) {
-  const tip = `Nota média da crítica no OpenCritic${c.reviews ? ` (${c.reviews} análises)` : ''}`;
-  return h('a.gm-oc' + (TIER_CLS[c.tier] ? '.oc-' + TIER_CLS[c.tier] : ''), { href: c.url, target: '_blank', rel: 'noopener noreferrer', title: tip, 'aria-label': `${tip}: ${c.score}` },
-    h('span.oc-score', String(c.score)),
-    h('span.oc-txt', h('b', 'OpenCritic' + (c.tier ? ' · ' + c.tier : '')), h('small', [c.pct != null && `${c.pct}% dos críticos recomendam`, c.reviews && `${c.reviews} análises`].filter(Boolean).join(' · ') || 'Nota da crítica')),
-    icon('external', 14));
-}
-const openGame = (a) => (e) => { e?.stopPropagation(); gameModal(a); };
-
-// ---------------------------------------------------------------- ícone do jogo na sala de voz + popup "Jogando agora"
-// Ao lado do nome de quem está jogando. Passando o mouse: popup com a imagem, o nome do jogo, o que está fazendo (quando
-// a plataforma conta) e há quanto tempo, em tempo real. Clicar no ícone, na imagem ou no nome abre o popup do jogo.
-const elapsed = (t) => { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)), hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60; return (hh ? hh + ':' + String(mm).padStart(2, '0') : mm) + ':' + String(ss).padStart(2, '0'); };
-let gameCard = null, gameCardTimer = null, gameCardTick = null;
-export function hideGameCard() { clearTimeout(gameCardTimer); clearInterval(gameCardTick); gameCard?.remove(); gameCard = null; }
-function showGameCard(anchor, uid) {
-  hideGameCard();
-  const a = activityOf(uid); if (!a) return;
-  const mine = activityOf(S.me.id), same = uid !== S.me.id && mine && sameGame({ ...mine.game, platform: mine.platform }, a);
-  const open = (e) => { hideGameCard(); openGame(a)(e); };
-  const time = h('span.gc-time', elapsed(a.since));
-  gameCard = h('div.gamecard', { role: 'dialog', 'aria-label': `Jogando ${a.game.title}`, onmouseleave: (e) => { if (!anchor.contains(e.relatedTarget)) hideGameCard(); } },
-    h('div.gc-head', 'Jogando agora'),
-    h('div.gc-row',
-      h('button.gc-img', { title: `Sobre ${a.game.title}`, onclick: open }, gameIcon(a, 56)),
-      h('div.gc-info',
-        h('button.gc-title', { title: `Sobre ${gameTitle(a)}`, onclick: open }, titleEl(a)),
-        a.state && h('div.gc-state', a.state),
-        h('div.gc-badges', h('span.gc-badge.gc-play', { title: 'Tempo jogando' }, icon('gamepad', 12), time),
-          a.platform !== 'pc' && h('span.gc-badge', platformName(a.platform))))),
-    h('div.gc-btns',
-      h('button.btn.sm.gc-btn', { onclick: open }, 'Sobre o jogo'),
-      same && h('button.btn.grey.sm.gc-btn', { disabled: true, title: 'Você está jogando isto agora' }, 'Você também está jogando')));
-  document.body.append(gameCard);
-  const r = anchor.getBoundingClientRect(), cw = gameCard.offsetWidth, ch = gameCard.offsetHeight;
-  gameCard.style.left = Math.max(8, Math.min(r.right + 10, innerWidth - cw - 8)) + 'px';
-  gameCard.style.top = Math.max(8, Math.min(r.top - 12, innerHeight - ch - 8)) + 'px';
-  gameCardTick = setInterval(() => { if (!gameCard?.isConnected) return hideGameCard(); time.textContent = elapsed(a.since); }, 1000);
-}
-// jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite), na ordem da nota do servidor
-// (server/activity.js, guildScores: pessoas, horas em call e dias juntos, mais peso para a última semana): os primeiros
-// ícones à vista (com a chama quando o jogo está bombando na semana) e "+N" com o resto; passar o mouse mostra o nome e
-// quantos jogaram, clicar abre o jogo. list: GET /api/guilds/:id/games (ou o convite)
-const ggTip = (x) => `${x.game.title} — ${x.players} ${x.players === 1 ? 'pessoa jogou' : 'pessoas jogaram'} 20 min ou mais nos últimos 30 dias` + (x.playing ? ` · ${x.playing} jogando agora` : '');
-export function guildGamesRow(list, { size = 24, show = 5 } = {}) {
-  if (!list?.length) return null;
-  const btn = (x) => { const b = h('button.gg-game', { type: 'button', title: ggTip(x), 'aria-label': ggTip(x), onclick: openGame(x) }, gameIcon(x, size), x.hot && h('span.gg-hot', { title: 'Muita gente jogando nesta semana' }, icon('fire', 10)));
-    return b; };
-  const head = list.slice(0, list.length > show ? show - 1 : show), rest = list.slice(head.length);
-  const more = rest.length > 0 && h('button.gg-game.gg-more', { type: 'button', title: rest.map(x => x.game.title).join(', '), 'aria-label': `Mais ${rest.length} jogos`,
-    onclick: (e) => { e.stopPropagation(); const box = e.currentTarget.nextElementSibling; box.hidden = !box.hidden; } }, gameIcon(rest[0], size), h('span.gg-n', '+' + rest.length));
-  const extra = rest.length > 0 && h('div.gg-extra', { hidden: true }, rest.map(x => h('button.gg-row', { type: 'button', title: ggTip(x), onclick: openGame(x) }, gameIcon(x, 20), titleEl(x, 'span'), h('small', String(x.players)))));
-  return h('div.gg', { role: 'list', 'aria-label': 'Jogos que a galera mais joga' }, ...head.map(btn), more, extra);
-}
-
-// "Jogos populares" da página Boas-vindas (GET /api/guilds/:id/popular-games): grade de 4 colunas com a capa (a da
-// biblioteca da Steam, em pé; sem ela, o ícone do jogo), o nome e quantas pessoas jogaram; atrás, a capa do 1º jogo
-// esmaecida. Embaixo, o convite "Compartilhar atividade" (só para quem não aparece na lista) e o resumo dos 7 dias com
-// até 3 rostos e "+N". Contagens e rostos já vêm do servidor só com quem deixa todo mundo do servidor ver a atividade.
-// capa e arte guardadas pelo servidor (server/gameart.js: busca no IGDB com cache, ou a troca manual do administrador), em
-// lote. steam=true: jogo da Steam, o servidor só devolve a troca manual (não busca no IGDB)
-const gart = new Map(); let gartQ = [], gartTimer = 0;
-const igdbFiles = new Set(); // imagens do servidor que vieram do IGDB (para o crédito)
-function gameArt(title, steam = false) {
-  const t = String(title || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim(); if (t.length < 2 || t.length > 80 || t.includes('|')) return Promise.resolve(null);
-  const k = (steam ? 's:' : 't:') + t, c = gart.get(k); if (c) return c;
-  const p = new Promise(res => gartQ.push({ k, t, steam, res })); gart.set(k, p);
-  clearTimeout(gartTimer); gartTimer = setTimeout(async () => {
-    const q = gartQ; gartQ = [];
-    for (let i = 0; i < q.length; i += 10) {
-      const part = q.slice(i, i + 10), qs = new URLSearchParams({ titles: part.filter(x => !x.steam).map(x => x.t).join('|'), steam: part.filter(x => x.steam).map(x => x.t).join('|') });
-      const r = await api('GET', '/game-art?' + qs).catch(() => null); // sem aviso: só fica sem a capa
-      for (const x of part) {
-        const g = r?.[x.t] || null; if (!r) gart.delete(x.k); // sem resposta: tenta de novo na próxima vez
-        if (g?.igdb && g.cover) igdbFiles.add(g.cover); if (g?.art) igdbFiles.add(g.art);
-        x.res(g);
-      }
-    }
-  }, 40);
-  return p;
-}
-const forgetGameArt = (t) => { for (const k of [...gart.keys()]) if (k.slice(2) === t) gart.delete(k); };
-// Capas em ordem de preferência: troca manual do administrador > biblioteca da Steam > IGDB pelo servidor > catálogo (IGDB e,
-// de reserva, Twitch) > imagem deitada da loja da Steam. Jogo do catálogo sem Steam não busca pelo nome na Steam (achava
-// outro jogo ou nada)
-const coverSrcs = (x) => {
-  const kg = knownGame(x.game), sid = steamIdOf(x) || kg?.steam, t = gameTitle(x), cat = [igdbImg(kg?.igdb?.cover), twitchCover(kg?.twitch)].filter(Boolean);
-  const steam = sid ? steamArt(sid) : cat.length ? null : steamArtByTitle(t);
-  return Promise.all([gameArt(t, !!sid), Promise.resolve(steam).catch(() => null)])
-    .then(([g, a]) => [g?.manual && g.cover, a?.cover, g?.cover, ...cat, a?.image].filter((s, i, xs) => s && xs.indexOf(s) === i));
-};
-// arte deitada (1920×1080) para o destaque: a do servidor (IGDB) > a do catálogo
-const artSrcs = (x) => { const kg = knownGame(x.game), sid = steamIdOf(x) || kg?.steam;
-  return gameArt(gameTitle(x), !!sid).then(g => [g?.art, kg?.igdb?.art && igdbImg(kg.igdb.art, '1080p')].filter(Boolean)); };
-const isIgdb = (src) => { try { const u = new URL(src, location.href); return u.host === 'images.igdb.com' || igdbFiles.has(u.pathname + u.search) || igdbFiles.has(u.pathname); } catch { return false; } };
-// troca manual da capa (administrador da instalação): link do jogo no IGDB ou de uma imagem; ou volta ao automático
-function swapCover(x, after) {
-  const t = gameTitle(x), inp = h('input', { maxLength: 300, placeholder: 'https://www.igdb.com/games/… ou link de uma imagem', 'aria-label': 'Link do jogo no IGDB ou de uma imagem' });
-  const done = () => { forgetGameArt(t); after?.(); };
-  const send = async () => {
-    const v = inp.value.trim(); if (!v) { toast('Cole o link do jogo no IGDB ou de uma imagem', true); return false; }
-    const r = await api('PUT', '/game-art', /igdb\.com\/games\/|^\d+$/i.test(v) ? { title: t, igdb: v } : { title: t, image: v }).catch(e => ({ error: e?.message }));
-    if (!r?.cover) { toast(r?.error || 'Não deu para trocar a capa', true); return false; }
-    toast('Capa trocada'); done();
-  };
-  modal('Trocar a capa de ' + t, 'Vale para todos os servidores. Cole o link do jogo no IGDB (igdb.com/games/…) ou o link de uma imagem.', h('label.f', 'Link', inp), [
-    { label: 'Cancelar', cls: 'link' },
-    { label: 'Voltar ao automático', cls: 'grey', fn: async () => { await tryApi('DELETE', '/game-art?' + new URLSearchParams({ title: t })); toast('A capa volta a ser a automática'); done(); } },
-    { label: 'Salvar', fn: send }]);
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.closest('.modal')?.querySelector('.mf .btn:last-child')?.click(); } });
-}
-// <img> que passa para o próximo endereço quando um não abre; sem nenhum, chama onFail
-const chainImg = (srcs, attrs, onFail, tag = 'img') => { let i = 0; const img = h(tag, { ...attrs, src: srcs[0], onerror: () => { if (++i < srcs.length) img.src = srcs[i]; else onFail?.(); } }); return img; };
-const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-// texto numa linha só: diminui a fonte até caber (até 11 px); se ainda não couber, o CSS corta com "…" e o title tem o texto todo
-function fitLine(el) {
-  if (typeof ResizeObserver !== 'function') return el;
-  const ro = new ResizeObserver(() => {
-    if (!el.isConnected) { ro.disconnect(); return; }
-    el.style.fontSize = ''; let f = parseFloat(getComputedStyle(el).fontSize) || 12;
-    while (el.scrollWidth > el.clientWidth + 1 && f > 11) { f = Math.max(11, f - .5); el.style.fontSize = f + 'px'; }
-  });
-  ro.observe(el); return el;
-}
-export function popularGamesCard(r) {
-  const list = (r?.games || []).slice(0, 6), wk = r?.week || { members: 0, games: 0, users: [] };
-  const amb = h('div.pg-amb', { 'aria-hidden': 'true' });
-  // crédito ao IGDB (pedido pelos termos de uso), visível só quando alguma capa da lista veio de lá
-  const credit = h('small.pg-credit', { hidden: true }, 'Capas: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
-  const fromIgdb = (e) => { if (isIgdb(e.currentTarget.currentSrc || e.currentTarget.src)) credit.hidden = false; };
-  if (list[0]) coverSrcs(list[0]).then(s => { if (s.length) amb.replaceChildren(chainImg(s, { alt: '', decoding: 'async', referrerPolicy: 'no-referrer' }, () => amb.replaceChildren())); });
-  const card = (x) => {
-    const cv = h('span.pg-cover', gameIcon(x, 32)), n = pl(x.members, 'pessoa jogou', 'pessoas jogaram');
-    const load = () => coverSrcs(x).then(s => { if (s.length) cv.replaceChildren(chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onload: fromIgdb }, () => cv.replaceChildren(gameIcon(x, 32)))); });
-    load();
-    return h('div.pg-card', { role: 'listitem' }, h('button.pg-game', { type: 'button', title: `${gameTitle(x)} — ${n} nos últimos 30 dias`, 'aria-label': `${gameTitle(x)}, ${n}. Ver o jogo`, onclick: openGame(x) },
-      cv, h('span.pg-name', titleEl(x, 'span')), h('span.pg-n', icon('user', 12), String(x.members))),
-      S.uxAdmin && h('button.pg-swap', { type: 'button', title: 'Trocar a capa', 'aria-label': `Trocar a capa de ${gameTitle(x)}`, onclick: () => swapCover(x, load) }, icon('edit', 14)));
-  };
-  const grid = list.length ? h('div.pg-grid', { role: 'list', 'aria-label': 'Jogos populares' }, list.map(card))
-    : h('p.onb-muted', 'Nenhum jogo ainda. Um jogo entra aqui quando 2 ou mais pessoas daqui jogam por 20 min ou mais nos últimos 30 dias.');
-  const more = wk.members - (wk.users || []).length;
-  const foot = wk.members > 0 && h('div.pg-foot',
-    fitLine(h('span.pg-sum', { title: `${pl(wk.members, 'membro', 'membros')} ${wk.members === 1 ? 'jogou' : 'jogaram'} ${pl(wk.games, 'jogo', 'jogos')} nos últimos 7 dias` }, h('b', pl(wk.members, 'membro', 'membros')), wk.members === 1 ? ' jogou ' : ' jogaram ', h('b', pl(wk.games, 'jogo', 'jogos')), ' nos últimos 7 dias')),
-    h('span.pg-faces', (wk.users || []).map(u => h('span.pg-face', { title: uOf(u).display_name || uOf(u).username }, avatar(uOf(u), 24, { status: false }))), more > 0 && h('span.pg-more', '+' + more)));
-  return h('section.onb-sec.pg', { 'aria-labelledby': 'onb-games-h' }, amb,
-    h('div.pg-head', h('span.pg-ic', { 'aria-hidden': 'true' }, icon('gamepad', 16)), h('h2#onb-games-h', 'Jogos populares')), grid, foot, credit);
-}
-
-// "Jogam aqui" no topo da lista de membros. Normal: só os ícones dos jogos, um ao lado do outro, com setinhas para andar
-// para os lados; clicar no meio (fora de um ícone) abre a lista completa (um jogo por linha, com quantos jogaram e quantos
-// jogam agora), que fecha pelo título. Lembra o modo aberto (lc_gg_open)
-const ggState = { open: (() => { try { return localStorage.getItem('lc_gg_open') === '1'; } catch { return false; } })() };
-const ggSet = (v, redraw) => { ggState.open = v; try { localStorage.setItem('lc_gg_open', v ? '1' : '0'); } catch { } redraw(); };
-export function guildGamesPanel(list, redraw) {
-  if (!list?.length) return null;
-  const open = ggState.open;
-  const head = h('button.mgroup.ggp-head' + (open ? '' : '.col'), { type: 'button', 'aria-expanded': String(open), title: open ? 'Mostrar só os ícones' : 'Mostrar a lista', onclick: () => ggSet(!open, redraw) },
-    icon('caret', 12), h('span.mg-name', 'Jogam aqui'), h('span.mg-n', list.length));
-  if (open) {
-    const row = (x) => h('button.ggp-row', { type: 'button', title: ggTip(x), onclick: openGame(x) }, gameIcon(x, 24),
-      h('span.ggp-t', titleEl(x, 'b'), h('small', `${x.players} ${x.players === 1 ? 'pessoa' : 'pessoas'}` + (x.playing ? ` · ${x.playing} jogando agora` : ''))),
-      x.hot && h('span.gg-hot.ggp-hot', { title: 'Muita gente jogando nesta semana' }, icon('fire', 12)));
-    return h('div.ggp.open', head, h('div.ggp-list', list.map(row)));
-  }
-  // faixa de ícones
-  const strip = h('div.ggp-strip', { role: 'list', 'aria-label': 'Jogos que a galera joga aqui' }, list.map(x => h('button.ggp-ic', { type: 'button', role: 'listitem', title: ggTip(x), 'aria-label': ggTip(x),
-    onclick: (e) => { e.stopPropagation(); openGame(x)(e); } }, gameIcon(x, 28), x.hot && h('span.gg-hot', icon('fire', 9)))));
-  const step = (dir) => (e) => { e.stopPropagation(); cancelAnimationFrame(raf); raf = 0; target = null; strip.style.scrollSnapType = ''; strip.scrollBy({ left: dir * strip.clientWidth * 0.8, behavior: 'smooth' }); };
-  const prev = h('button.ggp-arr.prev', { type: 'button', title: 'Anteriores', 'aria-label': 'Jogos anteriores', onclick: step(-1) }, icon('chevl', 16));
-  const next = h('button.ggp-arr.next', { type: 'button', title: 'Mais jogos', 'aria-label': 'Mais jogos', onclick: step(1) }, icon('chevr', 16));
-  const bar = h('div.ggp-bar', { title: 'Clique para ver a lista', onclick: () => ggSet(true, redraw) }, prev, strip, next);
-  // setas só quando há mais ícones do que cabem; a da ponta apaga quando não há mais para aquele lado
-  const edges = () => { prev.disabled = strip.scrollLeft <= 2; next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2; bar.classList.toggle('fits', prev.disabled && next.disabled); };
-  strip.addEventListener('scroll', edges, { passive: true }); requestAnimationFrame(edges);
-  // rodinha do mouse anda para os lados direto (sem segurar Alt/Shift); sem mais ícones para aquele lado, a lista rola normal
-  // deslizando: cada dente da rodinha soma num alvo e a faixa corre até ele com desaceleração (antes pulava 100 px seco).
-  // O ímã das capas (scroll-snap) sai durante o deslize e volta no fim, senão ele puxava a faixa no meio do caminho
-  let target = null, raf = 0;
-  const glide = () => {
-    const diff = target - strip.scrollLeft;
-    if (Math.abs(diff) < 0.6) { strip.scrollLeft = target; target = null; raf = 0; strip.style.scrollSnapType = ''; return; }
-    strip.scrollLeft += diff * 0.2; raf = requestAnimationFrame(glide);
-  };
-  strip.addEventListener('wheel', (e) => {
-    const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0; if (!d) return;
-    const max = strip.scrollWidth - strip.clientWidth, from = target ?? strip.scrollLeft;
-    if (max <= 2 || (d < 0 && from <= 0) || (d > 0 && from >= max - 1)) return;
-    e.preventDefault();
-    const px = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * strip.clientWidth : d;
-    target = Math.max(0, Math.min(max, from + px));
-    if (document.documentElement.classList.contains('reduce-motion')) { strip.scrollLeft = target; target = null; return; }
-    strip.style.scrollSnapType = 'none';
-    if (!raf) raf = requestAnimationFrame(glide);
-  }, { passive: false });
-  return h('div.ggp', head, bar);
-}
-// ícone pequeno (16 px) para a linha de quem está na sala; null se a pessoa não está jogando
-export function voiceGameIcon(uid) {
-  const a = activityOf(uid); if (!a) return null;
-  // role img: aria-label não vale num span sem papel (acessibilidade, Lighthouse 2026-12-05)
-  const el = h('span.vgame', { title: '', role: 'img', 'aria-label': `Jogando ${a.game.title}`, onclick: (e) => { hideGameCard(); openGame(a)(e); } }, gameIcon(a, 16));
-  el.addEventListener('mouseenter', () => { clearTimeout(gameCardTimer); gameCardTimer = setTimeout(() => showGameCard(el, uid), 250); });
-  el.addEventListener('mouseleave', (e) => { clearTimeout(gameCardTimer); if (!e.relatedTarget?.closest?.('.gamecard')) setTimeout(() => { if (gameCard && !gameCard.matches(':hover')) hideGameCard(); }, 150); });
-  return el;
-}
 
 // ---------------------------------------------------------------- "também está jogando"
 // Você e um amigo no mesmo jogo, sem estarem na mesma sala: um aviso no canto com o que dá para fazer AGORA (entrar na
@@ -461,7 +74,7 @@ function sgMark(keys) {
   for (const k of keys) m[k] = Date.now();
   try { localStorage.setItem(SG_KEY, JSON.stringify(m)); } catch { }
 }
-const myRoomId = () => { const v = ctx.voice?.(); return v?.active ? v.channelId : null; };
+export const myRoomId = () => { const v = ctx.voice?.(); return v?.active ? v.channelId : null; };
 const sgSame = (x, a) => !!x && !!a && sameGame({ ...x.game, platform: x.platform }, a);
 // amigos no mesmo jogo que eu e fora da minha sala (os que ainda valem para o aviso aberto)
 const sgApart = (uid, a) => S.rels.get(uid)?.type === 1 && sgSame(activityOf(uid), a) && (!myRoomId() || S.voice.get(uid)?.channel_id !== myRoomId());
@@ -530,8 +143,8 @@ function voiceActions(uid) {
 
 // ---------------------------------------------------------------- painel "Ativo agora"
 const STATUS = { online: 'Online', idle: 'Ausente', dnd: 'Não perturbe', invisible: 'Invisível', offline: 'Offline' };
-const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
-const nameEl = (u) => styleName(h('b', u.display_name), u.name_style);
+export const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
+export const nameEl = (u) => styleName(h('b', u.display_name), u.name_style);
 const roomOf = (uid) => { const v = S.voice.get(uid), ch = v && channelById(v.channel_id); if (!ch) return null; const g = ch.type === 1 ? null : guild(ch.guild_id); return { v, ch, g }; };
 const roomLine = (r) => h('div.an-room', icon('voice', 16), h('span', r.g ? `${chName(r.ch)} · ${r.g.name}` : 'Ligação privada'), r.v.screen && h('span.an-live', 'AO VIVO'), r.v.mute && icon('micoff', 14));
 const goRoom = (r) => (r.g ? ctx.go(r.g.id, r.ch.id) : ctx.go('@me', r.ch.id));
@@ -541,7 +154,7 @@ export const enterRoom = (r) => { goRoom(r); ctx.joinVoice(r.ch.id); };
 
 // cartão de quem está jogando: arte da Steam (se houver), quem, jogo, há quanto tempo, a sala em que está e as ações possíveis
 // "Ativo agora": clicar na pessoa abre a conversa (pedido dos usuários); o perfil fica na foto (e no clique direito)
-const profAv = (u, size) => h('span.an-av', { title: 'Ver perfil', onclick: (e) => { e.stopPropagation(); ctx.profile(e.currentTarget, u.id); } }, avatar(u, size, { ring: 'var(--bg-sec)' }));
+export const profAv = (u, size) => h('span.an-av', { title: 'Ver perfil', onclick: (e) => { e.stopPropagation(); ctx.profile(e.currentTarget, u.id); } }, avatar(u, size, { ring: 'var(--bg-sec)' }));
 function playCard(uid, a) {
   const u = uOf(uid), r = roomOf(uid), lk = feed?.friends.find(f => f.user_id === uid)?.linked.find(l => l.platform === a.platform);
   return h('div.an-card.an-play', { title: `Mensagem para ${u.display_name}`, onclick: () => ctx.openDM(uid), oncontextmenu: (e) => ctx.userMenu(e, uid) },
@@ -566,7 +179,7 @@ function voiceCard(uid, r) {
 // Dois ou mais amigos no mesmo jogo viram um cartão só ("Valorant · 2 amigos"), com cada um numa linha e as salas em que
 // estão (uma sala com vários deles = um "Entrar" só). Em chamada sem jogo, o mesmo por servidor: as salas do servidor com
 // quem está em cada uma. Ligação privada (DM) não agrupa: é de duas pessoas.
-const gameKey = (a) => String(a.game?.title || a.game?.id || '').trim().toLowerCase();
+export const gameKey = (a) => String(a.game?.title || a.game?.id || '').trim().toLowerCase();
 const nameList = (us) => us.length <= 2 ? us.map(u => u.display_name).join(' e ') : `${us[0].display_name}, ${us[1].display_name} e mais ${us.length - 2}`;
 function memberRow(u, sub) {
   return h('div.an-mem', { title: `Mensagem para ${u.display_name}`, onclick: (e) => { e.stopPropagation(); ctx.openDM(u.id); }, oncontextmenu: (e) => { e.stopPropagation(); ctx.userMenu(e, u.id); } },
@@ -609,9 +222,9 @@ function voiceGroupCard(g, list) {
 // ---------------------------------------------------------------- a semana da galera e os clipes da semana
 // Retrospectiva dos últimos 7 dias, montada pelo servidor (activity.weekFor): o jogo que marcou a semana num cartão com a
 // capa, mais dois em linhas, e os clipes que a galera mais assistiu, favoritou e compartilhou. Nada de lista cronológica.
-const durShort = (s) => { const m = Math.round(s / 60), hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}h${mm ? ' ' + String(mm).padStart(2, '0') + 'min' : ''}` : `${m} min`; };
+export const durShort = (s) => { const m = Math.round(s / 60), hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}h${mm ? ' ' + String(mm).padStart(2, '0') + 'min' : ''}` : `${m} min`; };
 const hrs = (s) => { const x = s / 3600; return x >= 10 ? Math.round(x) + 'h' : x >= 1 ? String(Math.round(x * 10) / 10).replace('.', ',') + 'h' : Math.max(1, Math.round(s / 60)) + ' min'; };
-const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'], WDN = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+export const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'], WDN = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const dayOf = (k) => new Date(k + 'T12:00:00');
 const weekRange = (days) => { const a = dayOf(days[0]), b = dayOf(days[days.length - 1]), m = (d) => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
   return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${m(b)}` : `${a.getDate()} ${m(a)} – ${b.getDate()} ${m(b)}`; };
@@ -839,221 +452,6 @@ function serverSection(friendsNow, redraw) {
   return out;
 }
 
-// ---------------------------------------------------------------- memória do grupo: "Desde a última vez" e "Nos últimos dias"
-// "Desde a última vez" (GET /activity/since, server/sessions.js): quem volta depois de 2 h ou mais vê, no topo do painel, as
-// sessões de voz que aconteceram sem ela, os eventos marcados e o clipe mais visto, cada um com a ação (Entrar na sala, Ver
-// evento, Ver clipe). Dispensar marca "vi até agora" no servidor (POST /activity/seen), o que vale em todos os aparelhos.
-// Servidor antigo (sem a rota): nada aparece. Quem decide o que cada um vê (sala, quem aparece pelo nome) é o servidor.
-const AWAY_MIN = 2 * 3600e3, AWAY_TTL = 60e3, RECENT_MAX = 5;
-let away = null, awayAt = 0, awayReq = null; // última resposta de /activity/since (null: nada a mostrar ou rota ausente)
-// o painel pode ser montado de novo enquanto o pedido ainda está a caminho (a Home se redesenha ao abrir): quem chega
-// nesse meio-tempo espera o MESMO pedido, em vez de desenhar sem a resposta e perdê-la
-function loadSince() {
-  if (awayReq) return awayReq;
-  if (Date.now() - awayAt < AWAY_TTL) return Promise.resolve(); // trocar de aba no início não repete o pedido a cada vez
-  awayAt = Date.now();
-  return (awayReq = api('GET', '/activity/since').then((r) => {
-    for (const u of r?.users || []) if (!S.users.has(u.id)) S.users.set(u.id, u);
-    away = r && Array.isArray(r.items) ? r : null;
-  }, () => { away = null; }).finally(() => { awayReq = null; })); // 404 (servidor ainda sem a memória) ou fora do ar: sem faixa e sem aviso
-}
-function dismissSince() {
-  away = null; awayAt = Date.now(); S.redrawFeed?.();
-  api('POST', '/activity/seen').catch(() => { }); // se falhar, a faixa volta numa próxima abertura, sem incomodar agora
-}
-// dias de calendário entre t e hoje (positivo = passado): "hoje", "ontem", "sexta"…
-const dayDiff = (t) => { const a = new Date(t), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 864e5); };
-const dayWord = (t) => { const d = dayDiff(t); return d === 0 ? 'hoje' : d === 1 ? 'ontem' : d === -1 ? 'amanhã' : Math.abs(d) < 7 ? WDN[new Date(t).getDay()] : new Date(t).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', ''); };
-const daysAgo = (t) => { const d = dayDiff(t); return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : `há ${d} dias`; };
-const hourWord = (t) => { const d = new Date(t), m = d.getMinutes(); return d.getHours() + 'h' + (m ? String(m).padStart(2, '0') : ''); };
-const hm2 = (s) => { const m = Math.max(1, Math.round(s / 60)); if (m < 60) return m + ' min'; const hh = Math.floor(m / 60), mm = m % 60; return hh + 'h' + (mm ? String(mm).padStart(2, '0') : ''); };
-const awayWord = (ms) => { const hh = Math.floor(ms / 3600e3); return hh < 24 ? `há ${hh} h` : `há ${Math.floor(hh / 24)} ${hh < 48 ? 'dia' : 'dias'}`; };
-const shortTitle = (t) => knownGame({ title: t })?.title || t;
-// "Ana, Beto e +1": até dois nomes; o resto (e quem o servidor não deixa você ver pelo nome) vira "+N"
-function whoLine(ids, hidden) {
-  const names = ids.map(id => (id === S.me.id ? 'Você' : uOf(id).display_name)), extra = Math.max(0, names.length - 2) + (hidden || 0);
-  if (!names.length) return `${hidden || 2} pessoas`;
-  if (names.length === 3 && !hidden) return `${names[0]}, ${names[1]} e ${names[2]}`;
-  const two = names.slice(0, 2);
-  return extra ? `${two.join(', ')} e +${extra}` : two.join(' e ');
-}
-const sinceRow = (kind, ic, main, sub, btn) => h('div.an-si.' + kind, { 'data-kind': kind },
-  h('span.an-siic', ic), h('div.an-sit', h('span.an-simain', ...[main].flat(2).filter(Boolean)), sub && h('small.an-sisub', ...[sub].flat().filter(Boolean)), btn || null));
-function sessionItem(it) {
-  const games = (it.games || []).filter(g => g?.title).slice(0, 2).map(g => shortTitle(g.title)), mem = it.members || [];
-  const ch = it.channel_exists ? channelById(it.channel_id) : null, g = ch && guild(ch.guild_id);
-  const join = ch && g && myRoomId() !== ch.id && h('button.btn.green.sm', { title: `Entrar em ${chName(ch)} (${g.name})`, onclick: (e) => { e.stopPropagation(); enterRoom({ ch, g }); } }, icon('voice', 14), 'Entrar na sala');
-  return sinceRow('sess', icon('voice', 16),
-    [h('b', whoLine(mem, it.hidden)), ` ficaram ${hm2(it.secs || 0)} na ${it.channel_name || 'sala'}`, games.length > 0 && [' jogando ', h('b', games.join(' e '))], it.clips > 0 && ` · ${it.clips} ${it.clips === 1 ? 'clipe' : 'clipes'}`],
-    [mem.length > 0 && h('span.an-faces', ...mem.slice(0, 4).map(id => avatar(uOf(id), 16, { status: false }))), h('span', [`${dayWord(it.ended_at)} ${hourWord(it.ended_at)}`, it.guild_name].filter(Boolean).join(' · '))],
-    h('span.an-sibtns', join || null, h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); openNight(it.id); } }, 'Ver a noite')));
-}
-function eventItem(it) {
-  const g = guild(it.guild_id);
-  return sinceRow('ev', icon('calendar', 16),
-    [`Evento ${dayWord(it.starts_at)} ${hourWord(it.starts_at)}: `, h('b', it.title || 'Evento')],
-    h('span', [it.game && shortTitle(it.game), it.guild_name].filter(Boolean).join(' · ')),
-    g && h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); ctx.go(g.id, 'events'); } }, icon('calendar', 14), 'Ver evento'));
-}
-function clipItem(it, first) {
-  const u = uOf(it.author_id);
-  return sinceRow('clip', icon('clip', 16),
-    [first ? 'Clipe mais visto: ' : 'Também bombou: ', h('b', it.title || 'Clipe')],
-    h('span', [`de ${it.author_id === S.me.id ? 'você' : u.display_name}`, it.views > 0 && `${it.views} ${it.views === 1 ? 'visualização' : 'visualizações'}`].filter(Boolean).join(' · ')),
-    h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); clipsMod.call('openClip', it.id); } }, icon('play', 14), 'Ver clipe'));
-}
-function nightItem(it) {
-  const games = (it.games || []).filter(g => g?.title).slice(0, 2).map(g => shortTitle(g.title)), others = (it.members || []).filter(id => id !== S.me.id);
-  return sinceRow('night', icon('moon', 16),
-    [h('b', `A Noite ${nightDay(it.ended_at)}`), ' está pronta: ', it.title || ''],
-    [others.length > 0 && h('span.an-faces', ...others.slice(0, 4).map(id => avatar(uOf(id), 16, { status: false }))), h('span', [others.length ? `com ${whoLine(others, it.hidden)}` : '', games.length ? games.join(' e ') : '', it.clips ? `${it.clips} ${it.clips === 1 ? 'clipe' : 'clipes'}` : '', it.gg ? `${it.gg} GG` : ''].filter(Boolean).join(' · '))],
-    h('button.btn.green.sm', { onclick: (e) => { e.stopPropagation(); openNight(it.id); } }, icon('moon', 14), 'Ver a noite'));
-}
-function sinceStrip() {
-  const d = away; if (!d?.items?.length || !(d.away_ms >= AWAY_MIN)) return null;
-  let clips = 0;
-  const rows = d.items.slice(0, 6).map(it => (it.type === 'night' ? nightItem(it) : it.type === 'session' ? sessionItem(it) : it.type === 'event' ? eventItem(it) : it.type === 'clip' ? clipItem(it, clips++ === 0) : null)).filter(Boolean);
-  if (!rows.length) return null;
-  return h('section.an-since', { 'aria-label': 'Desde a última vez' },
-    h('div.an-sinceh', h('b', 'Desde a última vez'), h('small', `você saiu ${awayWord(d.away_ms)}`),
-      h('button.ibtn.an-sincex', { title: 'Dispensar (marca como visto em todos os aparelhos)', 'aria-label': 'Dispensar', onclick: dismissSince }, icon('x', 16))),
-    ...rows);
-}
-// "Nos últimos dias": o feed.events (jogos que os amigos fecharam nos últimos 7 dias), uma linha por pessoa com os jogos dela
-// (somando o tempo de cada jogo). Quem está jogando o mesmo jogo agora já aparece em "Jogando" e aquele jogo não se repete aqui.
-function recentGames() {
-  const people = new Map();
-  for (const ev of feed?.events || []) {
-    if (ev.kind !== 'game_stop' || ev.user_id === S.me.id || !ev.game?.title) continue;
-    const a = { platform: ev.platform, game: ev.game }, cur = activityOf(ev.user_id);
-    if (cur && sameGameAs(cur, a)) continue;
-    let p = people.get(ev.user_id); if (!p) people.set(ev.user_id, p = { uid: ev.user_id, games: new Map(), secs: 0, at: 0 });
-    const k = gameKey(a);
-    let x = p.games.get(k); if (!x) p.games.set(k, x = { a, secs: 0, at: 0 });
-    x.secs += ev.seconds || 0; x.at = Math.max(x.at, ev.at || 0);
-    p.secs += ev.seconds || 0; p.at = Math.max(p.at, ev.at || 0);
-  }
-  const list = [...people.values()].sort((p, q) => q.at - p.at).slice(0, RECENT_MAX);
-  for (const p of list) {
-    // o jogo em que a pessoa ficou mais tempo primeiro; empate: o mais recente
-    p.games = [...p.games.values()].sort((x, y) => y.secs - x.secs || y.at - x.at);
-    // ícone do jogo: a retrospectiva da semana guarda o do programa e o número na Steam (o evento só traz id e nome)
-    for (const x of p.games) {
-      const w = (feed.week?.played || []).find(q => q.user_id === p.uid && sameGame({ ...q.game, platform: q.platform }, x.a));
-      if (w) x.a = { platform: x.a.platform, game: { ...x.a.game, icon: w.game.icon, steam: w.game.steam } };
-    }
-  }
-  return list;
-}
-const RECENT_CHIPS = 3;
-const recentRow = (p) => {
-  const u = uOf(p.uid), top = p.games[0].a, more = p.games.length > 1;
-  const sub = more ? h('small.an-sub', h('span', `Jogou ${p.games.length} jogos`, p.secs >= 60 ? ' · ' + hm2(p.secs) + ' no total' : ''))
-    : h('small.an-sub', gameIcon(top, 14), h('span', 'Jogou ', titleEl(top), [p.secs >= 60 && hm2(p.secs), daysAgo(p.at)].filter(Boolean).map(t => ' · ' + t).join('')));
-  const chip = (x) => h('button.an-pgame', { type: 'button', title: `Sobre ${x.a.game.title}` + (x.secs >= 60 ? ` · ${hm2(x.secs)}` : '') + ` · ${daysAgo(x.at)}`, onclick: openGame(x.a) },
-    gameIcon(x.a, 16), h('span.an-pgt', x.a.game.title), x.secs >= 60 && h('span.an-pgs', hm2(x.secs)));
-  return h('div.an-row.an-past' + (more ? '.multi' : ''), { 'data-uid': p.uid, 'data-secs': String(p.secs), title: more ? null : `Sobre ${top.game.title}`, onclick: openGame(top), oncontextmenu: (e) => ctx.userMenu(e, p.uid) },
-    profAv(u, 32),
-    h('div.an-who', h('div.an-pname', nameEl(u), more && h('small.an-when', daysAgo(p.at))), sub,
-      more && h('div.an-pgames', p.games.slice(0, RECENT_CHIPS).map(chip), p.games.length > RECENT_CHIPS && h('span.an-pmore', { title: p.games.slice(RECENT_CHIPS).map(x => x.a.game.title).join(', ') }, '+' + (p.games.length - RECENT_CHIPS)))));
-};
-
-// painel inteiro. Topo, em destaque: o que os amigos estão fazendo AGORA (jogando, em chamada, online). Embaixo: os destaques.
-// "Procurando grupo": anúncios abertos de amigos e de quem divide servidor com você (Procurar jogadores), amigos primeiro,
-// com Entrar direto; "Ver todos" abre o mural
-function lfgSection() {
-  const fr = (p) => S.rels.get(p.author.id)?.type === 1;
-  const ads = openPosts().sort((a, b) => fr(b) - fr(a));
-  if (!ads.length) return '';
-  return h('section.an-lfg', h('div.an-cap', `Procurando grupo — ${ads.length}`, ads.length > 3 && h('button.an-capbtn', { type: 'button', onclick: () => ctx.go('@me', 'lfg') }, 'Ver todos')), ...ads.slice(0, 3).map(lfgMini));
-}
-// ---------------------------------------------------------------- fase de uso: o painel se adapta a quem está chegando
-// Quem acabou de criar a conta (ou quase não tem amigos/servidores) vê os "Primeiros passos", uma explicação curta em cada
-// seção e o que ajuda a se enturmar primeiro (destaques da semana, gente dos servidores). Quem já usa há tempo vê o painel
-// enxuto: o que pede resposta, o que perdeu e quem está jogando agora; nada de explicação. Conta: idade da conta, amigos,
-// servidores e o quanto a pessoa fala e entra em chamada nos servidores (últimos 14 dias, GET /activity/feed → me).
-// A pessoa pode fixar a fase no ⋯ do painel (S.prefs.anStage); a ordem que ela arrastou continua valendo em qualquer fase.
-const STAGES = { novo: 'Começando agora', chegando: 'Pegando o jeito', veterano: 'Já conheço tudo' };
-const STAGE_HINT = { novo: 'Primeiros passos e explicações em cada parte', chegando: 'Atalhos para jogar e conhecer a turma', veterano: 'Só o que está rolando e o que você perdeu' };
-const AN_STAGE_ORDER = {
-  // "Desde a última vez" só aparece depois de 2 h fora e some ao dispensar: fica no alto em qualquer fase
-  novo: ['forme', 'since', 'start', 'now', 'play', 'servers', 'week', 'lfg', 'recent'],
-  chegando: ['forme', 'since', 'start', 'now', 'play', 'lfg', 'servers', 'week', 'recent'],
-  veterano: ['forme', 'since', 'now', 'play', 'lfg', 'recent', 'servers', 'week', 'start'],
-};
-function usageStats() {
-  const m = feed?.me, friends = [...S.rels.values()].filter(r => r.type === 1).length;
-  return { friends, guilds: S.guilds.size, age: S.me?.created_at ? (Date.now() - S.me.created_at) / 864e5 : 365,
-    msgs14: m?.msgs14 || 0, calls14: m?.calls14 || 0, msgsAny: !!m?.msgs_any, callsAny: !!m?.calls_any, known: !!m };
-}
-// pontos de uso: amigos (3+, 10+), servidor, conversa (30+ mensagens em 14 dias), chamadas (3+ em 14 dias), conta de 30+ dias
-function autoStage(x) {
-  const pts = (x.friends >= 3) + (x.friends >= 10) + (x.guilds >= 1) + (x.msgs14 >= 30) + (x.calls14 >= 3) + (x.age >= 30);
-  if (x.age < 3 && pts < 4) return 'novo'; // conta de poucos dias: ainda está conhecendo, mesmo que já tenha amigos
-  return pts <= 1 ? 'novo' : pts <= 3 ? 'chegando' : 'veterano';
-}
-// antes do feed chegar faltam mensagens e chamadas: usa a última fase calculada (não pula de "novo" para "veterano" na tela)
-let stageMemo = null;
-function anStageAuto() {
-  const x = usageStats();
-  if (!x.known) { if (!stageMemo) try { stageMemo = localStorage.getItem('lc_anstage'); } catch { /* sem armazenamento */ } return STAGES[stageMemo] ? stageMemo : autoStage(x); }
-  const s = autoStage(x);
-  if (s !== stageMemo) { stageMemo = s; try { localStorage.setItem('lc_anstage', s); } catch { /* sem armazenamento */ } }
-  return s;
-}
-export const anStage = () => (STAGES[S.prefs.anStage] ? S.prefs.anStage : anStageAuto());
-// explicação curta embaixo do título de cada seção (só para quem está começando)
-const AN_HINT = {
-  forme: 'Pedidos de amizade e convites para entrar numa chamada.', now: 'Seus amigos jogando, em chamada ou online. Clique em alguém para conversar.',
-  play: 'Chame a turma para jogar agora ou mais tarde. Quem topar entra no grupo.', lfg: 'Gente procurando grupo para jogar. Dá para entrar direto.',
-  servers: 'Quem está jogando ou em chamada nos seus servidores. Bom jeito de achar amigos novos.', since: 'O que rolou enquanto você estava fora.',
-  recent: 'O que seus amigos jogaram nos últimos dias.', week: 'Os jogos e clipes que a galera mais curtiu nos últimos 7 dias.',
-};
-
-// "Primeiros passos": lista do que faz o Resenha valer a pena, marcada pelo que a pessoa já fez de verdade (não por clique)
-function startSteps(x) {
-  const out = (S.rels && [...S.rels.values()].some(r => r.type === 4));
-  const firstGuild = [...S.guilds.values()][0];
-  const playOn = !!S.integrations?.some(i => i.account) || !!window.lcDesktop?.detectGame;
-  const me = S.me || {};
-  return [
-    { k: 'friend', t: 'Adicione um amigo', d: 'Pelo nome de usuário. Quando ele aceitar, aparece aqui o que ele está fazendo.', done: x.friends > 0, wait: !x.friends && out && 'Pedido enviado, esperando a resposta',
-      btn: 'Adicionar amigo', ic: 'plus', fn: () => { S.view.tab = 'add'; ctx.go('@me'); } },
-    { k: 'guild', t: 'Entre num servidor', d: 'Crie o da sua turma ou entre com um convite.', done: x.guilds > 0, btn: 'Adicionar servidor', ic: 'grid', fn: () => import('./rail.js').then(m => m.addServerModal()) },
-    { k: 'talk', t: 'Mande a primeira mensagem', d: 'Diga um oi num canal do servidor ou para um amigo.', done: x.msgsAny, btn: firstGuild ? 'Ir para o servidor' : null, ic: 'dm', fn: () => firstGuild && ctx.go(firstGuild.id) },
-    { k: 'call', t: 'Entre numa chamada de voz', d: 'As salas de voz ficam na lista de canais do servidor. É só clicar para entrar.', done: x.callsAny, btn: firstGuild ? 'Ver as salas' : null, ic: 'voice', fn: () => firstGuild && ctx.go(firstGuild.id) },
-    { k: 'game', t: 'Mostre o que você joga', d: 'Vincule a Steam ou use o app para PC: a turma vê seu jogo e chama você.', done: playOn, btn: 'Mostrar meu jogo', ic: 'gamepad', fn: () => ctx.openSettings('connections') },
-    { k: 'profile', t: 'Deixe o perfil com a sua cara', d: 'Uma bio, um banner ou pronomes ajudam a turma a te reconhecer.', done: !!(me.bio || me.banner || me.pronouns || me.custom_status), btn: 'Editar perfil', ic: 'sparkle', fn: () => ctx.openSettings('profile') },
-  ];
-}
-function startSection(stage, redraw) {
-  if (S.prefs.anStartOff || stage === 'veterano') return null;
-  const x = usageStats(), steps = startSteps(x), done = steps.filter(s => s.done).length;
-  if (done === steps.length) return null;
-  const next = steps.find(s => !s.done && !s.wait) || steps.find(s => !s.done);
-  const row = (s) => h('div.an-step' + (s.done ? '.done' : '') + (s === next ? '.next' : ''), { 'data-step': s.k },
-    h('span.an-stepck', { 'aria-hidden': 'true' }, s.done ? icon('check', 14) : null),
-    h('div.an-steptx', h('b', s.t), s === next && h('small', s.wait || s.d), s !== next && !s.done && s.wait && h('small', s.wait)),
-    s === next && !s.done && s.btn && h('button.btn.sm', { type: 'button', onclick: (e) => { e.stopPropagation(); s.fn(); } }, icon(s.ic, 14), s.btn));
-  return h('section.an-start', { 'aria-label': 'Primeiros passos' },
-    h('div.an-starth', h('div', h('b', done ? `${done} de ${steps.length} feitos` : 'Comece por aqui'), h('small', done ? 'Continue de onde parou.' : 'O básico para aproveitar o Resenha com a sua turma.')),
-      h('button.btn.link.sm', { type: 'button', title: 'Esconder os primeiros passos (volta pelo ⋯ do painel)', onclick: () => { S.prefs.anStartOff = true; savePrefs(); redraw(); } }, 'Já sei usar')),
-    h('div.an-startbar', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done }, h('i', { style: { width: Math.round(done / steps.length * 100) + '%' } })),
-    // o próximo passo vem primeiro; os feitos vão para o fim (riscados)
-    ...[next, ...steps.filter(s => s !== next && !s.done), ...steps.filter(s => s.done)].map(row));
-}
-// painel sem nada para mostrar: em vez de "tudo quieto", o caminho certo para cada um
-function emptyNow(stage, x) {
-  // com os Primeiros passos na tela, o "Adicione um amigo" já está lá em cima, e o subtítulo da seção já diz o que aparece aqui
-  if (!x.friends && !S.prefs.anStartOff && stage !== 'veterano') return null;
-  if (!x.friends) return h('div.an-guide', icon('users', 28), h('b', 'Aqui aparece a sua turma'),
-    h('p', 'Quando você tiver amigos no Resenha, aparece aqui quem está jogando, em chamada ou online, com atalho para entrar junto.'),
-    h('div.act-btns', h('button.btn.sm', { type: 'button', onclick: () => { S.view.tab = 'add'; ctx.go('@me'); } }, icon('plus', 14), 'Adicionar amigo'),
-      !x.guilds && h('button.btn.grey.sm', { type: 'button', onclick: () => import('./rail.js').then(m => m.addServerModal()) }, icon('grid', 14), 'Entrar num servidor')));
-  return h('div.an-empty', h('b', 'Tudo quieto por aqui…'), h('p', stage === 'veterano' ? 'Ninguém jogando nem em chamada agora.' : 'Quando seus amigos jogarem, entrarem numa chamada ou ficarem online, eles aparecem aqui.'),
-    !S.integrations?.some(i => i.account) && !window.lcDesktop?.detectGame && h('button.btn.sm', { onclick: () => ctx.openSettings('connections') }, 'Mostrar o que eu jogo'));
-}
-
 // ---- seções do "Ativo agora": ordem, recolhidas e ocultas ficam salvas (S.prefs.anLay); a coluna inteira pode sumir (S.prefs.anOff)
 const AN_SECS = { start: 'Primeiros passos', now: 'Online agora', forme: 'Para você', play: 'Bora jogar', lfg: 'Procurando grupo', servers: 'Nos seus servidores', since: 'Desde a última vez', recent: 'Nos últimos dias', week: 'Destaques da semana' };
 const anLay = () => { const l = S.prefs.anLay ||= {}; l.col ||= {}; l.off ||= {}; if (S.prefs.anSrvClosed) { l.col.servers = true; delete S.prefs.anSrvClosed; } return l; };
@@ -1198,76 +596,4 @@ async function loadFeed() {
 function scheduleFeed() {
   if (!document.getElementById('actfeed')) return;
   clearTimeout(feedTimer); feedTimer = setTimeout(() => loadFeed().then(() => document.getElementById('actfeed') && S.redrawFeed?.()), 400);
-}
-
-// ---------------------------------------------------------------- Configurações → Contas vinculadas
-const SYNC = { pending: 'Sincronizando…', ok: 'Sincronizado', private: 'Perfil privado: deixe o perfil e os "Detalhes do jogo" públicos',
-  not_found: 'Perfil não encontrado', error: 'Steam fora do ar; tentando de novo', unavailable: 'Servidor sem acesso à Steam. Fale com o admin.' };
-// logotipos dos cartões (desenho simples, sem asset de terceiros)
-const LOGO = {
-  steam: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.4" cy="8.6" r="4.3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15.4" cy="8.6" r="1.9" fill="currentColor"/><path d="M11.6 11.7 9.9 14.6M2.8 12.9l4.9 2.1" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><circle cx="8.6" cy="16.1" r="2.7" fill="currentColor"/></svg>',
-};
-const logo = (id, ic) => { const el = h('span.lk-logo.lk-' + id); if (LOGO[id]) el.innerHTML = LOGO[id]; else el.append(icon(ic || 'link', 26)); return el; };
-const pill = (tone, text) => h('span.lk-pill.' + tone, h('i'), text);
-const feats = (list) => h('ul.lk-feats', list.filter(Boolean).map(([ic, t]) => h('li', icon(ic, 16), h('span', t))));
-export function connectionsPage(reg) {
-  const box = h('div.lk-steamslot', h('div.lk-card', skeleton('rows', 2)));
-  const draw = async () => {
-    let ints;
-    try { ints = await api('GET', '/integrations'); S.integrations = ints; }
-    catch (e) { return box.replaceChildren(h('div.lk-card', h('p.lk-err', icon('warn', 16), 'Não foi possível carregar: ' + e.message))); }
-    box.replaceChildren(...ints.map(i => {
-      const a = i.account;
-      if (!a) return h('div.lk-card',
-        h('div.lk-top', logo(i.id), h('div.lk-name', h('b', i.name), h('small', 'Conta de jogos')), pill('off', 'Não vinculada')),
-        feats([['lock', 'Login oficial da ' + i.name + ', sem pedir sua senha'], ['gamepad', 'Mostra aos amigos o jogo que você está jogando'], ['gift', 'Traz sua biblioteca e a wishlist']]),
-        h('p.lk-note', icon('eye', 14), 'Precisa do perfil e dos "Detalhes do jogo" públicos na ' + i.name + '.'),
-        !i.configured && h('p.lk-note.warn', icon('warn', 14), 'O jogo atual só aparece quando o admin configurar a chave da ' + i.name + ' no servidor.'),
-        h('div.lk-foot', h('button.btn.lk-main', { onclick: async () => { const r = await tryApi('POST', `/integrations/${i.id}/link`); if (r?.url) { window.open(r.url, '_blank', 'noopener'); toast('Conclua o login na janela que abriu e volte aqui.'); } } }, icon('link', 16), 'Vincular com a ' + i.name)));
-      const patch = (body) => tryApi('PATCH', `/integrations/${i.id}`, body).then(r => { if (r) draw(); });
-      const sync = !i.configured ? ['warn', 'Falta a chave no servidor'] : a.sync_state === 'ok' ? ['ok', 'Conectada'] : a.sync_state === 'pending' ? ['info', 'Sincronizando'] : ['warn', 'Atenção'];
-      return h('div.lk-card.linked',
-        h('div.lk-top', logo(i.id), h('div.lk-name', h('b', i.name), h('small', 'Conta de jogos')), pill(sync[0], sync[1])),
-        h('div.lk-acc', a.avatar ? h('img.lk-av', { src: a.avatar, alt: '' }) : h('span.lk-av.ph', icon('user', 20)),
-          h('div.lk-acct', h('b', a.display_name || 'Conta vinculada'), h('small', SYNC[a.sync_state] || '')),
-          a.profile_url && h('a.btn.grey.sm.lk-open', { href: a.profile_url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil', icon('external', 14))),
-        h('div.lk-opts',
-          h('div.lk-opt', h('span', h('b', 'Mostrar aos amigos que vinculei esta conta'), h('small', 'Aparece no seu perfil para os amigos.')), toggle(a.link_visibility === 'friends', (on) => patch({ link_visibility: on ? 'friends' : 'off' })))),
-        h('div.lk-foot', h('button.btn.link.lk-unlink', { onclick: async () => { if (await confirmBox('Desvincular ' + i.name, 'Para de consultar e apaga o histórico desta conta.', 'Desvincular')) { await tryApi('DELETE', `/integrations/${i.id}`); draw(); } } }, 'Desvincular')));
-    }));
-  };
-  S.refreshConnections = draw; reg?.(() => { S.refreshConnections = null; });
-  draw();
-  return h('div.lk-page', h('h2', 'Contas vinculadas'),
-    h('p.lk-lead', 'Mostre aos amigos o que você está jogando e traga sua biblioteca da Steam.'),
-    h('div.lk-grid', pcActivityBlock(), box), gamesBlock());
-}
-// jogo aberto no PC (app desktop detecta, como na transmissão): quem pode ver
-// 'off' era "Ninguém" até 24/11/2026: agora só os amigos veem (o valor guardado continua 'off'; server/activity.js)
-// jogo aberto no PC (app desktop): aparece sempre para amigos e quem divide servidor (sem opção desde 24/11/2026)
-function pcActivityBlock() {
-  const on = !!window.lcDesktop?.detectGame;
-  const ctl = h('p.lk-note', icon('users', 14), 'Aparece para seus amigos e para quem está nos seus servidores. Para não aparecer, use o status Invisível.');
-  return h('div.lk-card',
-    h('div.lk-top', logo('pc', 'screen'), h('div.lk-name', h('b', 'Jogo aberto no PC'), h('small', 'App desktop do Resenha')), on ? pill('ok', 'Ativo neste PC') : pill('off', 'Só no app desktop')),
-    feats([['gamepad', 'Reconhece qualquer jogo aberto, não só os da Steam'], ['link', 'Não precisa vincular nenhuma conta'], ['lock', 'Só o nome do jogo é enviado']]),
-    !on && h('p.lk-note', icon('info', 14), 'Funciona no app desktop para Windows (1.0.24 ou mais novo).'),
-    ctl,
-    h('div.lk-opt.sg-opt', h('span', h('b', 'Avisar quando um amigo jogar o mesmo que eu'), h('small', 'Um aviso no canto para entrar na sala dele ou chamá-lo para a sua. Não toca em "não perturbe".')), toggle(sameGameOn(), (on) => { S.prefs.sameGameAlert = on; savePrefs(); })),
-    h('p.lk-note', icon('clock', 14), 'As horas só contam enquanto você está numa call (servidor ou DM, mesmo mutado). No modo invisível, só você vê o jogo, mas as horas entram na semana da galera sem seu nome.'));
-}
-
-// "Bora?" no topo do Ativo agora: os vivos dos meus servidores (com o contador) e o botão de chamar a turma
-function boraSection() {
-  const list = liveIn(null);
-  return h('section.an-bora', list.length > 0 && h('div.an-cap', list.length === 1 ? 'Bora' : `Bora · ${list.length}`), ...list.slice(0, 3).map(b => boraCard(b)));
-}
-// botão único para chamar gente para jogar (eram dois: "Bora?" e "A fim de jogar?"): abre as duas formas de chamar
-function playCta() {
-  const canIntent = !myLiveIntent(), canBora = S.guilds.size > 0;
-  if (!canIntent && !canBora) return null;
-  return h('button.in-cta.play-cta', { type: 'button', 'aria-haspopup': 'menu', onclick: (e) => menu(e, [
-    canBora && { label: 'Chamar a turma do servidor', hint: 'Agora ou mais tarde, com quem topar', icon: 'megaphone', fn: () => openBoraModal() },
-    canIntent && { label: 'Chamar só quem tem o jogo', hint: 'Avisa quem joga e forma o grupo', icon: 'gamepad', fn: () => openIntentModal() }]) },
-    h('span.in-ctaic', icon('megaphone', 20)), h('span.in-ctatx', h('b', 'Bora jogar?'), h('small', canIntent ? 'Chama a turma ou só quem tem o jogo' : 'Chama a turma do servidor')), icon('chevr', 16));
 }
