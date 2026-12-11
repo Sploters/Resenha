@@ -32,7 +32,7 @@ export async function toggleMediaFav(f, cat) {
     if (isMediaFav(f.url) && cat === undefined) { await api('DELETE', '/media-favs', { url: f.url }); st.favs = st.favs.filter(x => x.url !== f.url); toast('Tirado da mídia favorita'); }
     else {
       const r = await api('PUT', '/media-favs', { url: f.url, name: f.name, type: f.type, size: f.size, w: f.width || f.w, h: f.height || f.h, ...(cat !== undefined ? { cat } : {}), ...(f.kind ? { kind: f.kind } : {}) });
-      if (!isMediaFav(f.url)) { st.favs.unshift({ url: f.url, kind: r.kind, name: f.name, type: f.type, size: f.size, cat: cat || '' }); toast('Na mídia favorita: abra pelo botão de GIF/emoji do campo de mensagem'); }
+      if (!isMediaFav(f.url)) { st.favs.unshift({ url: f.url, kind: r.kind, name: f.name, type: f.type, size: f.size, cat: cat || '' }); toast('Na mídia favorita: abra na aba Favoritos do botão de GIF/emoji do campo de mensagem'); }
       else { const x = st.favs.find(y => y.url === f.url); if (x) x.cat = cat || ''; }
     }
   } catch (e) { toast(e.message, true); }
@@ -54,14 +54,14 @@ export function favMenuItems(m) {
 }
 
 // ---------- seletor ----------
+// aba "Favoritos" do seletor de expressões (exprpicker.js): devolve o conteúdo da aba
 // pick({ kind, url, name, type, size }) manda a mídia; emoji(code) insere o emoji no campo
-export async function mediaFavPicker(anchor, { pick, emoji }) {
-  closeFloating();
+export async function favPanel({ pick, emoji }) {
   await load();
   let tab = S.prefs.mediaFavTab && TABS.some(t => t[0] === S.prefs.mediaFavTab) ? S.prefs.mediaFavTab : 'gif', only = '', q = '';
   const input = h('input', { placeholder: 'Buscar nos favoritos', oninput: () => { q = input.value.trim().toLowerCase(); draw(); } });
   const tabsEl = h('div.gtabs.mf-tabs'), chips = h('div.mf-chips'), body = h('div.mf-body');
-  const el = h('div.emoji-picker.gifpicker.mfpicker', input, tabsEl, chips, body);
+  const el = h('div.gifpicker.mfpicker.xp-body', input, tabsEl, chips, body);
   let gifs = [];
   const refresh = async () => { gifs = await gifFavList().catch(() => []); draw(); };
   const onChange = () => { if (el.isConnected) refresh(); else listeners.delete(onChange); };
@@ -149,10 +149,6 @@ export async function mediaFavPicker(anchor, { pick, emoji }) {
     body.replaceChildren(...cats.map(c => sec(c, all.filter(it => it.cat === c), c)).filter(Boolean), sec(cats.length ? 'Sem categoria' : 'Favoritos', all.filter(it => !it.cat || !cats.includes(it.cat))));
   }
 
-  document.getElementById('layer').append(el);
-  const r = anchor.getBoundingClientRect(), w = el.getBoundingClientRect();
-  el.style.left = Math.max(8, Math.min(r.right - w.width, innerWidth - w.width - 8)) + 'px';
-  el.style.top = Math.max(8, r.top - w.height - 8) + 'px';
-  input.focus();
   draw(); refresh();
+  return el;
 }

@@ -50,13 +50,13 @@ try {
   const A = await page(a.tok), B = await page(b.tok);
   const ch = await A.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(x => x.type === 0), g.id);
   for (const P of [A, B]) { await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch.id); await sleep(500); }
-  await A.click('#composer .extras-btn'); await A.click('.cx-pop .cx-opt[title="GIF"]'); await A.waitForSelector('.gifpicker .gtile img', { timeout: 8000 });
+  await A.click('#composer .extras-btn'); await A.click('.expr-picker [data-tab="gif"]'); await A.waitForSelector('.gifpicker .gtile img', { timeout: 8000 });
   await sleep(800);
   const hm = await A.evaluate(() => ({ tiles: [...document.querySelectorAll('.gifpicker .gtile')].map(b => b.textContent), covers: document.querySelectorAll('.gifpicker .gtile img').length, foot: document.querySelector('.gifpicker .gfoot').textContent }));
   ok(hm.tiles.slice(0, 3).join('|') === 'Favoritos|GIFs em alta|Feliz' && hm.tiles.length === 22 && hm.covers === 21 && /KLIPY/.test(hm.foot), 'seletor abre na tela inicial: Favoritos, Em alta e as categorias com capa (sem o bloco "Do grupo")', hm);
   if (process.env.SHOTS) await A.screenshot({ path: `${OUT}/00-inicio.png` });
   const nCovers = seen.length; await A.keyboard.press('Escape'); await sleep(300);
-  await A.click('#composer .extras-btn'); await A.click('.cx-pop .cx-opt[title="GIF"]'); await A.waitForSelector('.gifpicker .gtile img', { timeout: 8000 }); await sleep(500);
+  await A.click('#composer .extras-btn'); await A.click('.expr-picker [data-tab="gif"]'); await A.waitForSelector('.gifpicker .gtile img', { timeout: 8000 }); await sleep(500);
   ok(seen.length === nCovers, 'abrir de novo não consulta o serviço (capas em cache)', seen.length - nCovers);
   ok((await call(b.tok, 'GET', '/gifs/categories')).cats?.length === 20 && seen.length === nCovers, 'capas são do servidor todo (outra pessoa também não gasta a cota)');
   await A.evaluate(() => [...document.querySelectorAll('.gifpicker .gtile')].find(x => x.textContent === 'Rindo').click()); await A.waitForSelector('.gifpicker .gcard img', { timeout: 8000 }); await sleep(500);
@@ -82,7 +82,7 @@ try {
   const fb = await call(b.tok, 'GET', '/gifs/favs');
   ok(fb.gifs?.length === 1 && fb.gifs[0].url === msg.src, 'estrela na mensagem guarda nos favoritos de quem clicou');
   ok((await call(a.tok, 'GET', '/gifs/favs')).gifs.length === 0, 'favoritos são de cada pessoa');
-  await B.click('#composer .extras-btn'); await B.click('.cx-pop .cx-opt[title="GIF"]'); await B.waitForSelector('.gifpicker .gtile', { timeout: 8000 }); await sleep(500);
+  await B.click('#composer .extras-btn'); await B.click('.expr-picker [data-tab="gif"]'); await B.waitForSelector('.gifpicker .gtile', { timeout: 8000 }); await sleep(500);
   ok(await B.evaluate(() => /s=md/.test(document.querySelector('.gifpicker .gtile img')?.src || '')), 'bloco Favoritos tem o último GIF favoritado de capa');
   await B.evaluate(() => [...document.querySelectorAll('.gifpicker .gtile')].find(x => x.textContent === 'Favoritos').click()); await sleep(800);
   ok(await B.evaluate(() => document.querySelectorAll('.gifpicker .gcard').length) === 1, 'aba Favoritos mostra o GIF');

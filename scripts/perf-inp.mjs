@@ -40,9 +40,9 @@ try {
   const click = async (sel) => { const el = await p.waitForSelector(sel, { timeout: 30000 }); await el.click(); };
   await step('digitar', async () => { await click('#composer textarea'); await p.keyboard.type('mensagem de teste para medir a resposta do campo', { delay: 30 }); });
   await step('enviar', async () => { await p.keyboard.press('Enter'); });
-  await step('emojis', async () => { await p.hover('#composer .extras-btn'); await sleep(400); await click('.cx-pop .cx-opt[title="Emoji"]'); await p.waitForSelector('.emoji-picker', { timeout: 20000 }); await sleep(300); await p.keyboard.press('Escape'); });
+  await step('emojis', async () => { await click('#composer .extras-btn'); await sleep(400); await click('.expr-picker [data-tab="emoji"]'); await p.waitForSelector('.emoji-picker', { timeout: 20000 }); await sleep(300); await p.keyboard.press('Escape'); });
   if (process.env.TRACE) await p.tracing.start({ path: '.testshots/inp-trace.json', categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] });
-  await step('emojis2', async () => { await p.hover('#composer textarea'); await sleep(700); await p.hover('#composer .extras-btn'); await sleep(400); await click('.cx-pop .cx-opt[title="Emoji"]'); await p.waitForSelector('.emoji-picker', { timeout: 20000 }); await sleep(300); await p.keyboard.press('Escape'); });
+  await step('emojis2', async () => { await p.hover('#composer textarea'); await sleep(700); await click('#composer .extras-btn'); await sleep(400); await click('.expr-picker [data-tab="emoji"]'); await p.waitForSelector('.emoji-picker', { timeout: 20000 }); await sleep(300); await p.keyboard.press('Escape'); });
   if (process.env.TRACE) await p.tracing.stop();
   await step('trocarCanal', async () => { for (let i = 1; i <= 4; i++) { const rows = await p.$$('#side-list .ch:not(.clipsrow)'); await rows[i].click(); await sleep(1200); } });
   await step('perfilMembro', async () => { await click('#members .mem-mecard, #members .mem'); await sleep(600); await p.keyboard.press('Escape'); });

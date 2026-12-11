@@ -182,7 +182,7 @@ try {
 
   // #1231 seletor de mídia favorita
   await p.evaluate(() => document.querySelector('.extras-btn').click()); await sleep(200);
-  await p.evaluate(() => document.querySelector('.cx-opt[aria-label="Mídia favorita"]').click());
+  await p.evaluate(() => document.querySelector('.expr-picker [data-tab="fav"]').click());
   await p.waitForSelector('.mfpicker', { timeout: 4000 }).catch(() => { });
   await p.evaluate(() => [...document.querySelectorAll('.mf-tabs button')].find(b => b.title === 'Imagens')?.click()); await sleep(200);
   ok(await p.$$eval('.mfpicker .mf-chip', l => l.some(c => c.textContent === 'Memes')), 'seletor: aba Imagens com a categoria "Memes"');

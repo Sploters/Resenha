@@ -632,8 +632,7 @@ function toggleEmojiFav(code) {
   S.prefs.emojiFavs = on ? emojiFavs().filter(x => x !== code) : [code, ...emojiFavs()].slice(0, 60); savePrefs();
   toast(on ? 'Emoji tirado dos favoritos' : 'Emoji nos favoritos');
 }
-export function emojiPicker(anchor, onPick, opts = {}) {
-  closeFloating();
+function emojiParts(onPick, opts) {
   const grid = h('div.emoji-grid'), q = h('input', { placeholder: 'Pesquisar emoji ou categoria' });
   const customs = () => (opts.noCustom ? [] : allEmojis());
   const pick = (code, e) => { noteEmojiUse(code); onPick(code, e); closeFloating(); };
@@ -663,7 +662,14 @@ export function emojiPicker(anchor, onPick, opts = {}) {
     }
   };
   q.oninput = draw; draw();
-  const el = h('div.emoji-picker', q, grid), r = anchor.getBoundingClientRect();
+  return [q, grid];
+}
+// aba "Emoji" do seletor de expressões do campo de mensagem (exprpicker.js)
+export const emojiPanel = (onPick, opts = {}) => h('div.xp-body.xp-emoji', ...emojiParts(onPick, opts));
+// painel solto (reações, status, soundboard)
+export function emojiPicker(anchor, onPick, opts = {}) {
+  closeFloating();
+  const el = h('div.emoji-picker', ...emojiParts(onPick, opts)), r = anchor.getBoundingClientRect();
   place(el, r.right - 352, r.top - 348); if (parseFloat(el.style.top) < 8) el.style.top = (r.bottom + 8) + 'px';
 }
 // Com a aba parada, diagrama os emojis do painel escondido, aos poucos: a 1ª busca da fonte colorida de cada emoji

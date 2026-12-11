@@ -38,12 +38,11 @@ export function gifEl(url, onOpen) {
 }
 
 // ---------- seletor ----------
-// Abre na tela inicial (como no Discord): blocos de Favoritos, Em alta, Do grupo e categorias de reação, cada um com um
+// Aba "GIFs" do seletor de expressões (exprpicker.js): devolve o conteúdo da aba. Abre na tela inicial (como no Discord): blocos de Favoritos, Em alta, Do grupo e categorias de reação, cada um com um
 // GIF de capa. Clicar num bloco abre a lista; a seta volta. Digitar busca em qualquer tela.
 let coverCache = null; // { src, t, data } — capas das categorias (o servidor já guarda por 6 h)
 const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-export async function gifPicker(anchor, onPick) {
-  closeFloating();
+export async function gifPanel(onPick) {
   await loadMeta(); await loadFavs();
   const hasProv = !!meta.provider, provs = meta.providers || (meta.provider ? [{ name: meta.provider, label: meta.label }] : []);
   let src = provs.some(p => p.name === S.prefs.gifSource) ? S.prefs.gifSource : provs[0]?.name; // fonte escolhida (fica na conta)
@@ -127,13 +126,9 @@ export async function gifPicker(anchor, onPick) {
         e.stopPropagation(); if (p.name === src) return; src = p.name; S.prefs.gifSource = src; savePrefs(); if (q || view !== 'favs' && view !== 'group') load(true); else credit(); } }, p.label))));
   }
   credit();
-  const el = h('div.emoji-picker.gifpicker', input, tabs, home, grid, foot);
+  const el = h('div.gifpicker.xp-body', input, tabs, home, grid, foot);
   // Esc numa lista volta para a tela inicial (na tela inicial, fecha como os outros painéis)
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (view !== 'home' || q)) { e.stopPropagation(); back(); } });
-  document.getElementById('layer').append(el);
-  const r = anchor.getBoundingClientRect(), w = el.getBoundingClientRect();
-  el.style.left = Math.max(8, Math.min(r.right - w.width, innerWidth - w.width - 8)) + 'px';
-  el.style.top = Math.max(8, r.top - w.height - 8) + 'px';
-  input.focus();
   load(true);
+  return el;
 }
