@@ -4,6 +4,7 @@ import { exprPicker } from './exprpicker.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
 import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
+import { toneHold } from './tone.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions, emojiShown } from './plugins.js';
@@ -125,9 +126,11 @@ export function composer(ch, label) {
   };
   // mensagem de voz: fica no menu do "+" (saiu da janelinha do botão de GIF/emoji)
   const recordVoice = () => recordVoiceMessage(ch, wrap.querySelector('#composer'), { onSent: () => { S.replyTo = null; renderReplyBar(); } });
-  // botão de enviar: só aparece no celular (mobile.css). Tocar nele não tira o foco do campo (o teclado continua aberto)
-  const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),
+  // botão de enviar (no PC, discreto ao lado dos outros; no celular, o círculo). Tocar nele não tira o foco do campo (o teclado continua aberto)
+  const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar (segure ou clique com o botão direito para escolher o tom)', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),
     onclick: () => { sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); } }, icon('send', 22));
+  // segurar (ou clique direito / toque longo): escolhe o tom da mensagem (public/tone.js)
+  toneHold(sendBtn, (tone) => { sendMsg(ta, ch, tone); setTimeout(() => { grow(); count(); }); });
   const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),
     h('div#composer', h('button.ibtn', { title: 'Enviar arquivo, compartilhar um clipe e mais', onclick: (e) => plusMenu(e, ch, fileIn, { voice: recordVoice }) }, icon('plus', 24)), fileIn, ta, cnt,
       extrasBtn, sendBtn));
@@ -262,7 +265,7 @@ function optimistic(cid, body) {
   const box = $('#msgs'), list = S.messages.get(cid);
   if (!box || S.view.cid !== cid || !list || /^\//.test(body.content || '')) return null;
   const prev = list[list.length - 1], m = { id: 'tmp-' + Date.now(), channel_id: cid, author_id: S.me.id, author: S.me, content: body.content, created_at: Date.now(),
-    attachments: body.attachments || [], reactions: [], reply_to: body.reply_to || null };
+    attachments: body.attachments || [], reactions: [], reply_to: body.reply_to || null, ...(body.tone ? { tone: body.tone } : {}) };
   const el = msgEl(m, prev && prev.author_id === S.me.id && sameDay(prev.created_at, m.created_at) ? prev : null);
   el.classList.add('sending'); el.removeAttribute('data-mid'); el.querySelector('.toolbar')?.remove();
   freePostTop(); // comentou: segue o fim, como num chat
@@ -272,7 +275,7 @@ function optimistic(cid, body) {
 function dropGhost(g) { if (!g) return; g.el.remove(); const i = ghosts.indexOf(g); if (i >= 0) ghosts.splice(i, 1); }
 // a minha mensagem chegou pelo servidor: tira a "enviando" correspondente antes de mostrar a definitiva
 export function ghostFor(m) { if (m.author_id !== S.me.id) return; const g = ghosts.find(x => x.cid === m.channel_id && x.content === m.content); if (g) dropGhost(g); }
-async function sendMsg(ta, ch) {
+async function sendMsg(ta, ch, tone = null) {
   let content = ta.value; const atts = S.pending.filter(p => p.state === 'ok');
   if (S.pending.some(p => p.state === 'up')) return toast('Aguarde o envio dos anexos…');
   if (!content.trim() && !atts.length) return;
@@ -287,7 +290,7 @@ async function sendMsg(ta, ch) {
   const again = ta._again; ta._again = null;
   const nonce = again && again.cid === ch.id && again.text === typed ? again.nonce : newNonce();
   ta.value = ''; clearTimeout(ta._dt); saveDraft(ch.id, ''); $('.ac')?.remove();
-  const body = { content, nonce, reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
+  const body = { content, nonce, ...(tone ? { tone } : {}), reply_to: S.replyTo?.id, reply_ping: S.prefs.replyPing !== false, attachments: atts.map(({ url, name, size, type, e2ee, spoiler, vc, alt }) => ({ url, name, size, type, ...(vc ? { vc } : {}), ...(spoiler ? { spoiler: true } : {}), ...(alt && !e2ee ? { alt } : {}), ...(e2ee ? { _e2ee: e2ee } : {}) })) };
   const sent = S.pending; S.replyTo = null; S.pending = []; renderReplyBar(); renderPendingPrev();
   const ghost = optimistic(ch.id, body); // aparece na hora, "enviando"; a definitiva entra quando o servidor confirma
   try {

@@ -140,6 +140,7 @@ addCol('invites', 'skip_apply', 'INTEGER DEFAULT 0'); // convite de quem tem Exp
 addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
 addCol('messages', 'type', 'INTEGER DEFAULT 0');
 addCol('messages', 'fwd', 'TEXT'); // encaminhada: de onde veio (JSON: canal, servidor, mensagem, data, rótulo)
+addCol('messages', 'tone', 'TEXT'); // tom: 'shout' (📢 gritar) ou 'soft' (🤫 baixinho); vazio: normal (public/tone.js)
 addCol('messages', 'spoiler_by', 'TEXT'); // marcada como spoiler (por quem): conteúdo e anexos escondidos até clicar
 db.exec(`CREATE TABLE IF NOT EXISTS emojis(id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, name TEXT NOT NULL, url TEXT NOT NULL, creator_id TEXT, created_at INTEGER);`);
 addCol('users', 'friend_policy', "TEXT DEFAULT 'all'");

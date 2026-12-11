@@ -1683,3 +1683,11 @@ h3.sec[hidden], .card2[hidden] { display: none !important; }
 #rail .rail-wrap:hover .rail-item.rail-logo { background: #2c2c31; color: #f2f3f5; border-radius: var(--srv-r, 14px); }
 #rail .rail-wrap.active .rail-item.rail-logo { background: #FFE400; color: #000; border-radius: var(--srv-r, 14px); }
 html.anim #rail .rail-item.rail-logo { transition: border-radius .15s, background .18s, transform .12s; }
+
+/* ---------- tom da mensagem (public/tone.js): 📢 gritar e 🤫 baixinho; vale no chat, na citação e na encaminhada ---------- */
+.msg .body.tone-shout { font-size: 1.3em; line-height: 1.35; font-weight: 700; color: #FFE400; }
+.msg .body.tone-soft { font-size: .85em; font-style: italic; opacity: .6; }
+.reply-ref .rt.tone-shout { font-weight: 700; color: #FFE400; }
+.reply-ref .rt.tone-soft { font-style: italic; opacity: .65; }
+[data-theme="light"] .msg .body.tone-shout, [data-theme="light"] .reply-ref .rt.tone-shout { color: #8a7400; } /* amarelo legível no fundo claro */
+#composer .send-btn.tone-armed { color: #FFE400; transform: scale(1.12); transition: transform .12s; } /* segurou: solta para escolher o tom */

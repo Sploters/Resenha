@@ -26,6 +26,7 @@ import { impColor, deleteMenu, inviteCard, oldJoinCard, themeCard, reactionFace,
 import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
+import { TONES, toneCls } from './tone.js';
 import { renderMembers } from './members.js';
 const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- mensagens ----------
@@ -388,7 +389,7 @@ export function msgEl(m, prev) {
   if (!grouped) el.append(h('div.av', { onclick: (e) => !impName && profile(e.currentTarget, m.author_id, gid) }, avatar(a, 40, { status: false })));
   else el.append(h('div.time-s', clock(m.created_at)));
   if (m.reply) el.append(h('div.reply-ref', { onclick: () => jumpTo(m.reply.id) },
-    m.reply.deleted ? h('i', 'A mensagem original foi excluída') : [avatar(user(m.reply.author.id), 16, { status: false }), h('span.rn', '@' + nameOf(m.reply.author.id, gid)), emojify(h('span.rt', plainTs(inviteText(themeText(mentionText(m.reply.content, gid, true)))) || 'Clique para ver o anexo'))]));
+    m.reply.deleted ? h('i', 'A mensagem original foi excluída') : [avatar(user(m.reply.author.id), 16, { status: false }), h('span.rn', '@' + nameOf(m.reply.author.id, gid)), emojify(h('span.rt' + toneCls(m.reply.tone), plainTs(inviteText(themeText(mentionText(m.reply.content, gid, true)))) || 'Clique para ver o anexo'))]));
   if (!grouped) el.append(h('div.head', impName ? h('span.author.imp-author', impName) : styleName(h('span.author', { style: col ? { color: col } : null, onclick: (e) => profile(e.currentTarget, m.author_id, gid), oncontextmenu: (e) => { e.stopPropagation(); userMenu(e, m.author_id, gid); } }, nameOf(m.author_id, gid)), a.name_style), !impName && roleDot(gid, m.author_id),
     m.imported && h('span.imp-tag', { title: `Importada do Discord por ${user(m.imported.by)?.display_name || 'alguém'}${m.imported.re ? ' · respondia a ' + m.imported.re : ''}` }, icon('inbox', 11), 'Discord'), h('span.ts', stamp(m.created_at)), m.pinned && h('span.pin', icon('pin', 12)), m.e2ee === true && h('span.e2-ic', { title: 'Protegida de ponta a ponta' }, icon('lock', 12))));
   if (m.forwarded) el.append(h('div.fwd-tag', icon('arrowr', 14), 'Encaminhada'));
@@ -411,6 +412,7 @@ export function msgEl(m, prev) {
     const gifOnly = !m.poll && !shared && isGifMessage(shown); if (gifOnly) shown = ''; // só um GIF: mostra a imagem, sem o link
     if (shown) body.innerHTML = md(shown, ctxFor(gid));
     if (shown && onlyEmoji(shown.replace(/<a?:\w+:\d+>/g, '😀'))) body.classList.add('emoji-big');
+    if (shown && TONES[m.tone]) body.classList.add('tone-' + m.tone); // tom: 📢 gritar / 🤫 baixinho (public/tone.js)
     if (m.edited_at) body.append(h('span.edited', '(editado)'));
     if (shared) body.append(themeCard(shared));
     for (const code of invites) body.append(inviteCard(code));
