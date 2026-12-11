@@ -151,6 +151,8 @@ export function resolveMentions(ta, text) {
   }
   return text;
 }
+// emoji do servidor no campo: aparece como :nome: e o código fica guardado (ta._emo) para o envio (state.js customEmojiCodes)
+export function emojiShown(ta, code) { const m = /^<a?:(\w+):\d+>$/.exec(code); if (!m) return code; (ta._emo ||= new Map()).set(m[1], code); return ':' + m[1] + ':'; }
 export function mentionUser(uidStr) {
   const ta = document.querySelector('#composer textarea'); if (!ta) return false;
   const name = D.user(uidStr).display_name; addMention(ta, name, uidStr);

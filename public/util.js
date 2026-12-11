@@ -484,7 +484,7 @@ export function md(src, ctx = {}) {
   s = s.replace(/&lt;t:(-?\d{1,12})(?::([tTdDfFR]))?&gt;/g, (_, sec, f = 'f') => keep(tsHtml(+sec, f)));
   s = s.replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => { const r = ctx.roleOf?.(id); if (!r) return keep('<span class="mention">@cargo-apagado</span>'); const c = /^#[0-9a-f]{3,8}$/i.test(r.color || '') && r.color.toLowerCase() !== '#99aab5' ? r.color : ''; return keep(`<span class="mention role-mention"${c ? ` style="--rc:${c}"` : ''}>@${esc(r.name)}</span>`); });
   s = s.replace(/&lt;@(\d+)&gt;/g, (_, id) => { const n = ctx.userName?.(id); return keep(n ? `<span class="mention" data-uid="${id}">@${esc(n)}</span>` : '<span class="mention">@desconhecido</span>'); });
-  s = s.replace(/&lt;:(\w+):(\d+)&gt;/g, (_, name, id) => { const u = ctx.emojiUrl?.(id); return u ? keep(`<img class="cemoji" src="${esc(u)}" alt=":${name}:" title=":${name}:">`) : `:${name}:`; });
+  s = s.replace(/&lt;a?:(\w+):(\d+)&gt;/g, (_, name, id) => { const u = ctx.emojiUrl?.(id); return u ? keep(`<img class="cemoji" src="${esc(u)}" alt=":${name}:" title=":${name}:">`) : `:${name}:`; });
   s = s.replace(/:([a-z0-9_+-]+):/g, (m, n) => SHORT[n] || m);
   s = s.replace(/(^|\s)(@everyone|@here)\b/g, '$1<span class="mention">$2</span>');
   // links, menções e emojis vão prontos para o guarda (keep): o negrito/itálico/spoiler de depois não mexe dentro do

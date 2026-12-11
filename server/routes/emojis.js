@@ -13,6 +13,17 @@ export function mountEmojis(app, d) {
     dispatch(guildMemberIds(gid), 'EMOJIS_UPDATE', { guild_id: gid, emojis: all('SELECT id,name,url FROM emojis WHERE guild_id=?', gid) });
     res.json({ id });
   }));
+  // um emoji pelo id: a mensagem traz um que a lista do aparelho ainda não tem (recém-criado ou de outro servidor seu)
+  app.get('/api/emojis/:id', auth, wrap((req, res) => {
+    const e = get('SELECT id,guild_id,name,url FROM emojis WHERE id=?', req.params.id);
+    if (!e) return bad(res, 'Emoji não encontrado', 404);
+    res.json(e);
+  }));
+  // a lista do servidor (o campo confere antes de sugerir :nome:, para o emoji novo funcionar sem recarregar)
+  app.get('/api/guilds/:id/emojis', auth, wrap((req, res) => {
+    if (!get('SELECT 1 FROM members WHERE guild_id=? AND user_id=?', req.params.id, req.uid)) return bad(res, 'Sem acesso', 403);
+    res.json(all('SELECT id,name,url FROM emojis WHERE guild_id=?', req.params.id));
+  }));
   app.delete('/api/emojis/:id', auth, wrap((req, res) => {
     const e = get('SELECT * FROM emojis WHERE id=?', req.params.id);
     if (!e || !can(e.guild_id, req.uid, P.MANAGE_GUILD)) return bad(res, 'Sem permissão', 403);
