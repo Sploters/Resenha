@@ -138,7 +138,10 @@ function loadCurrent() {
       onReady: () => { W.ready = true; applyNow(); paint(); },
       onState: () => { const st = W.player?.state(); if (st === 'playing' && W.autoplayBlocked && navigator.userActivation?.hasBeenActive) tryUnmute(); if (st === 'playing') W.player?.applyCaptions?.(W.cc); if (st === 'buffering') noteStall(); vrrPoke(); report(); paintControls(); },
       onError: (code) => { if (code === 'embed_blocked' && W.sess?.current?.embed_ok) code = 'yt_refused'; if (code === 'autoplay') { W.autoplayBlocked = true; W.player?.setMuted?.(true); W.player?.play?.(); } else W.error = code; report(true); paintOverlay(); },
-      onEnded: () => endedHere(true),
+      onEnded: () => (liveNow() ? liveEnded() : endedHere(true)),
+      // live (YouTube ao vivo, link de transmissão): sem duração fixa nem fim por tempo; entra na borda ao vivo. A live
+      // acabou de verdade: segue como vídeo normal, com a duração do player
+      onLive: (on, d) => { const c = W.sess?.current; if (!c || c.id !== W.itemId) return; if (!!c.live !== on) { c.live = on; c.duration = on ? 0 : Math.round(d || 0); fire('meta', { item_id: c.id, live: on, duration: c.duration }); } if (on) W.player?.goLive?.(); paintControls(); },
       // duração do vídeo deste item (o player só relata depois que o vídeo novo assumiu: ver YouTubePlayer.current).
       // Diferente da que a sala tem (> 3 s) também é relatada: quem controla corrige a da sala
       onDuration: (s) => { const c = W.sess?.current; if (!c || c.id !== W.itemId || !(s > 0)) return; if (!(c.duration > 0) || (canCtl() && Math.abs(c.duration - s) > 3)) { if (!(c.duration > 0)) c.duration = s; fire('meta', { item_id: c.id, duration: s }); paintControls(); } },
@@ -152,6 +155,16 @@ function loadCurrent() {
 }
 // aplica o estado autoritativo ao player agora (comando recebido) — o laço de 400 ms cuida da deriva fina
 function applyNow() { if (W.ready) tick(true); }
+// item ao vivo agora (a sala já sabe, ou o player daqui descobriu)
+const liveNow = () => !!W.sess?.current?.live;
+const BEHIND_LIVE = 20; // segundos atrás da borda ao vivo para aparecer "Voltar ao vivo"
+// a live acabou de verdade (o YouTube só termina uma live quando a transmissão acaba): vira vídeo normal e a sala segue
+function liveEnded() {
+  const c = W.sess?.current, p = W.player; if (!c || c.id !== W.itemId || !p) return;
+  p.wasLive = false; c.live = false; c.duration = Math.round(p.duration() || 0);
+  fire('meta', { item_id: c.id, live: false, duration: c.duration }); fire('ended', { item_id: c.id, dur: c.duration, live_end: true }); paintControls();
+}
+function goLive() { W.player?.goLive?.(); W.seekShow = null; setTimeout(paintTime, 600); }
 function tick(force) {
   const s = W.sess, p = W.player; if (!s?.current || !p || !W.ready || W.error) return;
   const now = W.clock.now(), dur = s.current.duration || p.duration() || 0, pb = s.pb;
@@ -159,7 +172,7 @@ function tick(force) {
   if (pb.status === 'playing') {
     if (waitingStart(pb, now)) { // começo marcado: espera parado no ponto exato de partida
       if (st === 'playing') p.pause();
-      if (Math.abs(p.time() - pb.pos) > .05) p.seek(pb.pos);
+      if (!liveNow() && Math.abs(p.time() - pb.pos) > .05) p.seek(pb.pos); // live: fica na borda ao vivo
       scheduleStart(pb);
       paintOverlay(); return;
     }
@@ -168,7 +181,7 @@ function tick(force) {
     // ele terminava de novo… e ficava voltando ao início até alguém pausar. Conta a duração do PLAYER (a da sala pode
     // vir arredondada ou errada); só volta a tocar se a sala estiver bem antes do fim (alguém voltou a posição)
     const pdur = p.duration() || dur;
-    if (st === 'ended' && (!(pdur > 0) || exp >= pdur - 2)) { endedHere(); return paintOverlay(); }
+    if (st === 'ended' && !liveNow() && (!(pdur > 0) || exp >= pdur - 2)) { endedHere(); return paintOverlay(); }
     if ((st === 'paused' || st === 'idle' || st === 'ended') && !W.autoplayBlocked) p.play();
     // player travado em "não iniciado" com a sala tocando (som automático bloqueado sem aviso, ou o site recusou):
     // 1º tenta sem som (o navegador sempre deixa) e avisa; se continuar parado, explica em vez de ficar preto
@@ -183,6 +196,9 @@ function tick(force) {
     } else W.stuckSince = 0;
   } else if (st === 'playing' || (st === 'buffering' && pb.status !== 'playing')) p.pause();
   if (pb.status === 'idle' || pb.status === 'ended') return;
+  // live: a turma fica na borda ao vivo; só play/pause são combinados. Sem pulo para uma posição absoluta (fica velha):
+  // quem ficou para trás (pausou, voltou) vê "Voltar ao vivo" (paintTime)
+  if (liveNow()) { W.drift = 0; W.strikes = 0; if (W.rate !== 1) { W.rate = 1; p.setRate(1); } return; }
   if (external(s.current) && !p.controllable) { // assistido: o relógio virtual segue a sala exatamente
     if (Math.abs(p.time() - exp) > .25) p.seek(exp);
     return paintOverlay();
@@ -214,6 +230,7 @@ function tick(force) {
 // era o fim), avisa de novo a cada 3 s enquanto continuar parado no fim; o temporizador do servidor também resolve
 function endedHere(now) {
   const c = W.sess?.current, p = W.player; if (!c || c.id !== W.itemId || !p) return;
+  if (liveNow()) return; // live não termina por "fim do vídeo"; quando acabar de verdade, o player avisa (onLive) e segue como vídeo
   const t = performance.now(); if (!now && t - (W.endedAt || 0) < 3000) return;
   W.endedAt = t; fire('ended', { item_id: c.id, dur: p.duration() || 0 });
 }
@@ -352,6 +369,7 @@ function togglePlay() {
   else act('play'); // assistido: o play vem com a contagem do servidor
 }
 function seekTo(pos) {
+  if (liveNow()) return; // live: sem pulo para uma posição absoluta ("Voltar ao vivo" leva à borda)
   if (!canCtl()) return lockedHint();
   const s = W.sess; if (!s?.current) return;
   const d = s.current.duration || W.player?.duration() || 0; pos = Math.max(0, d ? Math.min(d - .5, pos) : pos);
@@ -558,11 +576,12 @@ function paintControls() {
   if (!ui || !W.sess) return;
   if (holding) { pendingCtl = true; return; }
   const s = W.sess, it = s.current, ctl = canCtl(), playing = s.pb.status === 'playing';
-  const dis = !it || !ctl;
+  const dis = !it || !ctl, live = liveNow();
   const title = ctl ? '' : ` (só ${nm(s.host)} controla)`;
   const hold = () => { holding = true; };
-  bar = h('input.wt-seek', { type: 'range', min: 0, max: 1000, step: 1, value: 0, disabled: dis, 'aria-label': 'Posição do vídeo', onpointerdown: hold,
+  bar = h('input.wt-seek', { type: 'range', min: 0, max: 1000, step: 1, value: live ? 1000 : 0, disabled: dis || live, 'aria-label': 'Posição do vídeo', onpointerdown: hold,
     oninput: () => { bar.dragging = true; paintTime(); }, onchange: () => { bar.dragging = false; const d = it?.duration || W.player?.duration() || 0; if (d) seekTo(+bar.value / 1000 * d); } });
+  if (live) bar.style.setProperty('--p', '100%'); // live: a barra fica cheia (borda ao vivo)
   // volume: ícone do alto-falante + controle curto que abre ao passar o mouse (só para você), separado da barra do vídeo
   const vol = h('input.wt-vol', { type: 'range', min: 0, max: 100, value: W.muted ? 0 : W.vol, 'aria-label': 'Volume (só para você)', onpointerdown: () => { hold(); ui.controls.classList.add('voldrag'); }, oninput: (e) => { e.target.style.setProperty('--p', e.target.value + '%'); setVol(+e.target.value, +e.target.value === 0); } });
   vol.style.setProperty('--p', (W.muted ? 0 : W.vol) + '%');
@@ -576,7 +595,8 @@ function paintControls() {
       h('div.wt-volbox', { title: 'Volume só para você (ou role o mouse em cima do vídeo)', onwheel: volWheel },
         h('button.wt-cb', { title: W.muted ? 'Ativar som (m)' : 'Silenciar (m)', 'aria-label': W.muted ? 'Ativar som' : 'Silenciar', onclick: () => setVol(W.vol || 60, !W.muted) }, icon(volIco, 18)),
         h('div.wt-volslide', vol)),
-      h('span.wt-clock', h('span.wt-time', '0:00'), h('span.wt-dur', ' / ' + (it?.duration ? fmtTime(it.duration) : '--:--'))),
+      live ? h('span.wt-clock', h('span.wt-livedot', 'AO VIVO'), ' ', h('button.wt-hbtn.wt-golive.hidden', { title: 'Voltar para a borda ao vivo (só para você)', onclick: goLive }, 'Voltar ao vivo'))
+        : h('span.wt-clock', h('span.wt-time', '0:00'), h('span.wt-dur', ' / ' + (it?.duration ? fmtTime(it.duration) : '--:--'))),
       h('div.wt-sp'),
       h('span.wt-sync'),
       it?.service === 'youtube' && h('button.wt-cb.wt-ccbtn' + (W.cc ? '.on' : ''), { title: W.cc ? 'Desativar legendas (c) — só para você' : 'Ativar legendas (c) — só para você', 'aria-label': 'Legendas', 'aria-pressed': W.cc ? 'true' : 'false', onclick: () => setCc(!W.cc) }, h('span.wt-cc', 'CC')),
@@ -619,6 +639,10 @@ function volWheel(e) {
 function paintTime() {
   if (!ui || !W.sess?.current || ui.root.classList.contains('hidden')) return;
   const it = W.sess.current, p = W.player, d = it.duration || p?.duration() || 0;
+  if (liveNow()) { // live: sem relógio nem duração; "Voltar ao vivo" só para quem ficou para trás
+    const gl = ui.controls.querySelector('.wt-golive'); if (!gl) return paintControls();
+    gl.classList.toggle('hidden', !(p?.behindLive?.() > BEHIND_LIVE)); return;
+  }
   let pos = external(it) && !p?.controllable ? expectedPos(W.sess.pb, W.clock.now(), d) : p?.time() || 0;
   // logo depois de clicar na barra o player ainda diz a posição antiga por um instante (o YouTube demora a pular)
   const sk = W.seekShow; if (sk) { if (performance.now() > sk.until || Math.abs(pos - sk.pos) < 1) W.seekShow = null; else pos = sk.pos; }
@@ -771,7 +795,7 @@ function paintPeople() {
   if (!ui || !W.sess) return;
   const s = W.sess, voice = ctx.voice(), now = W.clock.now();
   const rows = [...s.members].sort((a, b) => (b.online - a.online) || (a.joined_at - b.joined_at)).map(m => {
-    const rep = W.reports[m.id], st = !m.online ? 'offline' : syncState(rep && { ...rep, at: rep.at }, s.pb, now, s.current?.duration || 0);
+    const rep = W.reports[m.id], st = !m.online ? 'offline' : s.current?.live && rep && !rep.error && !rep.buffering && rep.state === (s.pb.status === 'playing' ? 'playing' : 'paused') ? 'ok' : syncState(rep && { ...rep, at: rep.at }, s.pb, now, s.current?.duration || 0); // live: basta tocar/pausar junto
     const label = { ok: 'Sincronizado', ahead: 'Adiantado', behind: 'Atrasado', buffering: 'Carregando', error: rep?.error ? (ERRORS[rep.error]?.title || 'Erro') : 'Erro', offline: 'Reconectando…', external: 'Assistindo fora', ready: 'Pronto', unknown: 'Entrando…' }[st] || st;
     const extra = (rep?.external && rep.pos ? ' · ' + fmtTime(rep.pos) : '') + (m.online && rep?.q && QUALITY_LABEL[rep.q] ? ' · ' + QUALITY_LABEL[rep.q] + (rep.qd ? ' (reduzida)' : '') : '');
     const other = isHost() && m.id !== me();

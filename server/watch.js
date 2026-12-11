@@ -31,7 +31,7 @@ export function createWatch({
   const fail = (msg, code) => { const e = new Error(msg); if (code) e.code = code; throw e; };
 
   // ---------- estado público ----------
-  const pubItem = (it) => it && ({ id: it.id, service: it.service, ref: it.ref, url: it.url, title: it.title, channel: it.channel, thumb: it.thumb, duration: it.duration, by: it.by, at: it.at, start: it.start || 0, error: it.error || null, episode: !!it.episode, embed_ok: !!it.embedOk });
+  const pubItem = (it) => it && ({ id: it.id, service: it.service, ref: it.ref, url: it.url, title: it.title, channel: it.channel, thumb: it.thumb, duration: it.duration, live: !!it.live, by: it.by, at: it.at, start: it.start || 0, error: it.error || null, episode: !!it.episode, embed_ok: !!it.embedOk });
   const pub = (s, extra = {}) => ({
     cid: s.cid, id: s.id, host: s.host, mode: s.mode, controllers: [...s.controllers], service: s.service, started_by: s.startedBy, created_at: s.created,
     members: [...s.members].map(([id, m]) => ({ id, online: m.online, joined_at: m.joinedAt })),
@@ -71,6 +71,7 @@ export function createWatch({
   }
   function startItem(s, it, by) {
     s.current = it; it.error = null;
+    if (it.live) { it.live = false; it.duration = 0; } // live: cada começo descobre de novo pelo player (a live pode ter virado vídeo)
     for (const m of s.members.values()) if (m.report) m.report = { ...m.report, error: null, item_id: null, ready: false };
     const embedded = levelOf(it) === 'embedded';
     // integrado: começa sozinho (um pouco no futuro, para todos carregarem); assistido: começa pausado esperando a
@@ -312,11 +313,20 @@ export function createWatch({
       case 'meta': { // duração descoberta pelo player (o oEmbed não traz). Quem controla também corrige uma duração
         // errada (ex.: a do vídeo anterior, gravada por engano em versões antigas e trazida pelos "assistidos recentemente")
         const nd = Math.round(+d.duration || 0);
+        // live (YouTube ao vivo): sem duração fixa nem fim por tempo. Qualquer player pode dizer que é live; que acabou (segue
+        // como vídeo normal, com a duração do player), quem controla ou o primeiro a ver. Duração comum durante a live: ignora
+        if (cur && String(d.item_id) === cur.id && typeof d.live === 'boolean') {
+          if (d.live !== !!cur.live && (d.live || canControl(s, uid) || !(cur.duration > 0))) { cur.live = d.live; cur.duration = d.live ? 0 : nd; armEnd(s); broadcast(s); }
+          return null;
+        }
+        if (cur?.live) return null;
         if (cur && String(d.item_id) === cur.id && nd > 0 && (!(cur.duration > 0) || (canControl(s, uid) && Math.abs(nd - cur.duration) > 3))) { cur.duration = nd; armEnd(s); broadcast(s); }
         return null;
       }
       case 'ended': { // um player chegou ao fim: só vale se o servidor também acha que está no fim
         if (!cur || String(d.item_id) !== cur.id || s.pb.status !== 'playing') return { stale: true };
+        if (d.live_end && canControl(s, uid)) { advance(s, 'ended'); return {}; } // a live acabou de verdade no player de quem controla
+        if (cur.live && !canControl(s, uid)) return { stale: true }; // live só acaba pelo player de quem controla (ou pelo onLive)
         const exp = expectedPos(s.pb, now(), dur), pd = +d.dur > 0 ? +d.dur : 0; // pd: duração no player de quem relatou
         if (dur > 0 ? exp >= dur - 5 || (pd > 0 && exp >= pd - 3 && canControl(s, uid)) : canControl(s, uid) || (pd > 0 && exp >= pd - 3)) { advance(s, 'ended'); return {}; }
         return { stale: true };
