@@ -85,8 +85,7 @@ export function renderSide() {
         canInvite(g) && h('button.sh-btn', { type: 'button', title: 'Convidar pessoas', 'aria-label': 'Convidar pessoas para o servidor', onclick: () => inviteModal(g) }, icon('invite', 20))),
       // selo "N na resenha": quantas pessoas estão em call neste servidor agora (só aparece no tema Brasa; v2.css)
       (() => { const ids = new Set(g.channels.map(c => c.id)); let n = 0; for (const v of S.voice.values()) if (v?.channel_id && !v.bot && ids.has(v.channel_id)) n++; return n > 0 && h('span.live-chip', { title: 'Pessoas em call neste servidor agora' }, `${n} na resenha`); })(),
-      (() => { const fr = friendsIn(g); return fr.length > 0 && h('button.srv-friends', { type: 'button', title: 'Ver os amigos neste servidor', onclick: () => friendsInServer(g) }, avStack(fr, 18), h('span', fr.length === 1 ? `${fr[0].display_name} está aqui` : `${fr.length} amigos aqui`)); })(),
-      srvCta(g));
+      (() => { const fr = friendsIn(g); return fr.length > 0 && h('button.srv-friends', { type: 'button', title: 'Ver os amigos neste servidor', onclick: () => friendsInServer(g) }, avStack(fr, 18), h('span', fr.length === 1 ? `${fr[0].display_name} está aqui` : `${fr.length} amigos aqui`)); })());
     // salas escondidas (sem permissão de entrar) ficam de fora; categoria que só tinha essas some junto
     const byParent = new Map(), hiddenIn = new Set();
     for (const c of g.channels) if (c.type !== 4) { const k = c.parent_id || null; if (!chVisible(c)) { hiddenIn.add(k); continue; } (byParent.get(k) || byParent.set(k, []).get(k)).push(c); }
@@ -115,19 +114,20 @@ export function renderSide() {
       S.collapsed.has(c.id) && kids(c.id).filter(k => k.id === S.view.cid || S.unread[k.id]).map(chRow));
     // atalhos do servidor numa faixa de ícones (uma linha só; o nome aparece ao passar o mouse e o da tela aberta fica
     // marcado): Eventos, Clipes, Arquivos e Wishlist (mesma ordem do menu do servidor com a lista oculta, gsearch.js).
-    // O "Bora?" fica no "+" da barra dos servidores (rail.js)
+    // Fica no fim do #side-head (fixo): ao rolar, só os canais andam; o topo do servidor e esta faixa ficam no lugar
     const tool = (cls, ic, label, tip, fn, on = false) => h('button.st-btn.' + cls + (on ? '.on' : ''), { type: 'button', 'aria-label': `${label}: ${tip}`, 'data-tip': label, onclick: fn }, icon(ic, 20));
     const tools = h('div.side-tools.st-strip', { role: 'toolbar', 'aria-label': 'Atalhos do servidor' },
       tool('evrow', 'calendar', 'Eventos', 'jogatinas marcadas: dia, hora, sala e quem vai', () => go(g.id, 'events'), S.view.kind === 'events'),
       tool('clipsonly', 'clip', 'Clipes', 'todos os clipes salvos neste servidor', () => go(g.id, 'clips'), S.view.kind === 'clips'),
       tool('filesrow', 'file', 'Arquivos', 'fotos, vídeos, áudios, documentos e links enviados aqui', () => go(g.id, 'files'), S.view.kind === 'files'),
       tool('wishrow', 'gift', 'Wishlist', 'jogos que o pessoal quer, com preço e promoção', () => go(g.id, 'wishlist'), S.view.kind === 'wishlist'));
+    if (sees) head.append(tools);
     const boras = liveIn(g.id);
     // gente deste servidor procurando grupo agora (Procurar jogadores), com Entrar direto; "Ver todos" abre o mural filtrado
     ensureLfgPosts(); const ads = openPosts(g.id);
     const adsBox = ads.length > 0 && h('div.side-lfg', h('div.side-lfg-cap', icon('users', 14), h('span', ads.length === 1 ? 'Procurando grupo' : `${ads.length} grupos procurando gente`),
       ads.length > 2 && h('button.side-lfg-all', { type: 'button', onclick: () => { setLfgGuild(g.id); go('@me', 'lfg'); } }, 'Ver todos')), ads.slice(0, 2).map(lfgMini));
-    list = h('div#side-list.srv-list', sees && boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), sees && adsBox, sees && tools, onbRow(g), !sees && h('div.side-noview', icon('lock', 16), h('span', 'Servidor privado: os canais aparecem quando a moderação te der um cargo.')), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
+    list = h('div#side-list.srv-list', sees && boras.length > 0 && h('div.side-bora', ...boras.slice(0, 2).map(b => boraCard(b, { compact: true }))), sees && adsBox, onbRow(g), !sees && h('div.side-noview', icon('lock', 16), h('span', 'Servidor privado: os canais aparecem quando a moderação te der um cargo.')), kids(null).map(chRow), cats.map((c, i) => (sideCats.i = i, catRow(c))));
   }
   // painel do usuário: aberto (nome, status, microfone, fone, engrenagem) ou recolhido na barra dos servidores
   // a barra do perfil fica sempre aberta com a lista visível; o painel de voz ocupa só a largura da lista de canais
@@ -167,21 +167,6 @@ function coverOf(g) {
   if (hu != null && hu >= 170 && hu <= 300) p = COVERS.slice(0, 3).reduce((a, c) => Math.abs(c[3] - hu) < Math.abs(a[3] - hu) ? c : a);
   else { let s = 0; for (const ch of String(g.id)) s = (s * 31 + ch.charCodeAt(0)) >>> 0; p = COVERS[s % COVERS.length]; }
   return { '--cv1': p[0], '--cv2': p[1], '--cv3': p[2] };
-}
-// botão principal do topo do servidor (Resenha 2.0): com gente em call, "Bora? Entrar na call" com o tempo da call (a sala
-// mais cheia que dá para ver); você já nela: "Você está na call" (abre a sala); ninguém em call: "Convidar amigos".
-// Com call, o "Convidar" continua à vista ao lado (auditoria de UX, item 9: o convite não pode sumir justo quando há gente)
-function srvCta(g) {
-  let best = null, bv = [];
-  for (const c of g.channels) if (c.type === 2 && chVisible(c)) { const vs = roomVoice(c.id); if (vs.length > bv.length) { best = c; bv = vs; } }
-  if (best) {
-    const mine = voice?.active && voice.channelId === best.id, canJoin = chCan(best, CH.CONNECT);
-    const call = h('button.srv-cta' + (mine ? '.in' : ''), { type: 'button', title: chName(best), onclick: () => { if (mine || !canJoin) go(g.id, best.id); else { hidePreview(); joinVoice(best.id); } } },
-      icon('headset', 16), h('span.srv-cta-l', mine ? 'Você está na call' : canJoin ? [h('span.cta-bora', 'Bora? '), 'Entrar na call'] : 'Ver a call'), callTimer(bv));
-    if (!canInvite(g)) return call;
-    return h('div.srv-ctas', call, h('button.srv-cta.inv.srv-cta-mini', { type: 'button', title: 'Convidar amigos para o servidor', 'aria-label': 'Convidar amigos', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar')));
-  }
-  return canInvite(g) && h('button.srv-cta.inv', { type: 'button', onclick: () => inviteModal(g) }, icon('invite', 16), h('span.srv-cta-l', 'Convidar amigos'));
 }
 const sideScroll = new Map(), sideKey = () => (S.favMode ? 'fav' : guild(S.view.gid) && !gsHolding() ? S.view.gid : gsActive() ? '@busca' : '@msgs');
 // clique direito num espaço vazio da lista de canais do servidor: Criar canal, Criar categoria e Convidar pessoas (como no

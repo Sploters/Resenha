@@ -1,5 +1,5 @@
 // "Convidar" sempre à vista (auditoria de UX, item 9):
-//  - topo do servidor: sem ninguém em call, "Convidar amigos"; com gente em call, "Entrar na call" e "Convidar" lado a lado;
+//  - topo do servidor: o convite fica no ícone da capa (os botões grandes "Convidar amigos" e "Entrar na call" saíram);
 //  - sala de voz só com você: cartão "Só você aqui. Chame a turma:" com "Chamar no WhatsApp" e "Convidar"; some quando
 //    mais alguém entra; quem não pode convidar não vê o cartão.
 // Uso: node scripts/convidar-visivel-test.mjs
@@ -26,22 +26,21 @@ try {
   const inv = await api(ta, 'POST', `/guilds/${g.id}/invites`); await api(tb, 'POST', `/invites/${inv.code}`);
 
   const pb = await open(tb, g.id);
-  ok(await until(pb, () => /Convidar amigos/.test(document.querySelector('#side-head .srv-cta.inv')?.textContent || '')), 'sem ninguém em call: "Convidar amigos" no topo do servidor');
+  // os botões grandes do topo (Convidar amigos / Entrar na call) saíram: o convite fica no ícone da capa
+  ok(await until(pb, () => !!document.querySelector('#side-head .srv-cbtn[aria-label="Convidar pessoas para o servidor"]') && !document.querySelector('#side-head .srv-cta, #side-head .srv-ctas')), 'topo do servidor: convite no ícone da capa, sem os botões grandes');
 
   const pa = await open(ta, g.id);
   await pa.evaluate((cid) => { window.__lc.go(window.__lc.S.view.gid, cid); window.__lc.joinVoice(cid); }, vc.id);
   ok(await until(pa, () => /Só você aqui/.test(document.querySelector('#stage .vc-alone')?.textContent || '')), 'sala só com você: cartão "Só você aqui. Chame a turma:"');
-  const btns = await pa.$$eval('#stage .vc-alone button', l => l.map(b => b.textContent.trim()));
+  const btns = await pa.$$eval('#stage .vc-alone button:not(.vc-alone-x)', l => l.map(b => b.textContent.trim()));
   ok(btns.join('|') === 'Chamar no WhatsApp|Convidar', 'com "Chamar no WhatsApp" e "Convidar"', btns);
   await pa.evaluate(() => [...document.querySelectorAll('#stage .vc-alone button')].find(b => b.textContent.includes('Convidar') && !b.textContent.includes('WhatsApp')).click());
   ok(await until(pa, () => !!document.querySelector('.modal.invmodal')), '"Convidar" do cartão abre o convite do servidor');
   await pa.keyboard.press('Escape'); await sleep(300);
 
-  ok(await until(pb, () => { const w = document.querySelector('#side-head .srv-ctas'); return w && /Entrar na call/.test(w.textContent) && /Convidar/.test(w.querySelector('.srv-cta-mini')?.textContent || ''); }), 'com gente em call: "Entrar na call" e "Convidar" lado a lado no topo');
-  const lay = await pb.evaluate(() => { const [a, b] = [...document.querySelectorAll('#side-head .srv-ctas > .srv-cta')].map(e => e.getBoundingClientRect()); return a && b && { mesmaLinha: Math.abs(a.top - b.top) < 2, larg: Math.round(b.width) }; });
-  ok(lay?.mesmaLinha && lay.larg >= 80, 'os dois na mesma linha', lay);
-  await pb.evaluate(() => document.querySelector('#side-head .srv-cta-mini').click());
-  ok(await until(pb, () => !!document.querySelector('.modal.invmodal')), '"Convidar" do topo abre o convite');
+  ok(await until(pb, () => !!document.querySelector('#side-list .vusers') && !document.querySelector('#side-head .srv-cta, #side-head .srv-ctas')), 'com gente em call: a sala mostra quem está, sem botão grande no topo');
+  await pb.evaluate(() => document.querySelector('#side-head .srv-cbtn[aria-label="Convidar pessoas para o servidor"]').click());
+  ok(await until(pb, () => !!document.querySelector('.modal.invmodal')), '"Convidar" da capa abre o convite');
   await pb.keyboard.press('Escape'); await sleep(300);
 
   await pb.evaluate((cid) => { window.__lc.go(window.__lc.S.view.gid, cid); window.__lc.joinVoice(cid); }, vc.id);

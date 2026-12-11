@@ -3,7 +3,7 @@
 // 2) Topo do servidor: nome com 20 px, convidar e "mais" com 44 px; sem o "Convidar amigos" grande.
 // 3) Canais em cartões: linhas de 56 px, ícone de 36 px, cartão na cor de cartão com cantos de 16 px.
 // 4) Não lidas e menção: contadores redondos de 24 px.
-// 5) Gente na sala: o botão da call vira o cartão "ao vivo" (68 px) e a pessoa aparece embaixo da sala.
+// 5) Gente na sala: sem botão grande da call no topo; a pessoa aparece embaixo da sala; a faixa de atalhos fica fixa.
 // 6) Painel do usuário inteiro na tela; 360 e 430 px sem nada saindo da tela.
 // 7) Visual clássico no celular: a lista continua usável (linhas à vista, sem sair da tela).
 // 8) Computador 1440 e 1024: barra de servidores vertical, lista e linhas como antes.
@@ -65,8 +65,15 @@ try {
   // 5) gente na sala
   const vc = await p.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 2)?.id, g.id);
   await p.evaluate(([uid, cid, gid]) => { window.__lc.onEvent('VOICE_STATE', { user_id: uid, channel_id: cid, guild_id: gid, mute: false, deaf: false }); }, [bia.id, vc, g.id]); await sleep(700);
-  const cta = await p.evaluate(() => { const b = document.querySelector('#side-head .srv-cta:not(.inv)'); if (!b) return null; const r = b.getBoundingClientRect(); return { h: r.height, t: b.textContent, disp: getComputedStyle(b).display, rad: getComputedStyle(b).borderTopLeftRadius }; });
-  ok(cta && cta.disp !== 'none' && cta.h >= 64 && cta.rad === '22px' && /Entrar na call/.test(cta.t), '5) cartão "ao vivo" para entrar com um toque', cta);
+  ok(!(await p.$('#side-head .srv-cta, #side-head .srv-ctas')), '5) sem o botão grande da call no topo (saiu: entra-se pela sala)');
+  // a faixa de atalhos fica no topo fixo: rolar a lista não a move, e o 1º item da lista começa abaixo dela
+  const fix = await p.evaluate(async () => {
+    const st = document.querySelector('#side-head > .st-strip'), l = document.getElementById('side-list'); if (!st || !l) return null;
+    const t0 = st.getBoundingClientRect().top, b0 = st.getBoundingClientRect().bottom, first = l.firstElementChild?.getBoundingClientRect().top;
+    l.scrollTop = 400; await new Promise(r => requestAnimationFrame(r)); const t1 = st.getBoundingClientRect().top; l.scrollTop = 0;
+    return { t0, t1, b0, first };
+  });
+  ok(fix && fix.t0 === fix.t1 && fix.first >= fix.b0 - 0.5, '5) faixa de atalhos fixa com o topo, sem cobrir o 1º item', fix);
   const vu = await p.evaluate(() => { const v = document.querySelector('#side-list .vuser[data-uid]'); if (!v) return null; const r = v.getBoundingClientRect(); return { h: r.height, x: r.left, inCard: getComputedStyle(v.closest('.catblk > div')).backgroundColor }; });
   ok(vu && vu.h >= 40 && vu.inCard === 'rgb(22, 25, 33)', '5) quem está na sala aparece dentro do cartão', vu);
   await p.screenshot({ path: `${SH}/mserv-2-aovivo.png` });
@@ -92,10 +99,10 @@ try {
     const d = await q.evaluate(() => {
       const r = document.getElementById('rail').getBoundingClientRect(), s = document.getElementById('side').getBoundingClientRect(), ch = document.querySelector('#side-list .ch'), cover = document.querySelector('#side-head .srv-cover');
       const blk = document.querySelector('#side-list.srv-list .catblk > .cat + div');
-      return { railW: r.width, railH: Math.round(r.height), sideL: s.left, chH: ch.getBoundingClientRect().height, cover: cover?.getBoundingClientRect().height, blkBg: blk && getComputedStyle(blk).backgroundColor, inv: getComputedStyle(document.querySelector('#side-head .srv-cta.inv') || document.body).display };
+      return { railW: r.width, railH: Math.round(r.height), sideL: s.left, chH: ch.getBoundingClientRect().height, cover: cover?.getBoundingClientRect().height, blkBg: blk && getComputedStyle(blk).backgroundColor, strip: !!document.querySelector('#side-head > .st-strip') };
     });
     ok(d.railW === 72 && d.railH > 600 && d.sideL === 72, `8) ${w} px: barra de servidores vertical e lista ao lado`, d);
-    ok(d.chH === 38 && d.cover === 96 && d.blkBg === 'rgba(0, 0, 0, 0)' && d.inv !== 'none', `8) ${w} px: linhas, capa e "Convidar amigos" como antes`, d);
+    ok(d.chH === 38 && d.cover === 96 && d.blkBg === 'rgba(0, 0, 0, 0)' && d.strip, `8) ${w} px: linhas, capa e a faixa de atalhos no topo fixo`, d);
     await D.ctx.close();
   }
 } catch (e) { console.log('ERRO', e); fails++; }

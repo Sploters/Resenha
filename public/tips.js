@@ -8,7 +8,7 @@ import { h, icon } from './util.js';
 
 // Atividades e Soundboard ficam de fora: ao passar o mouse já abrem a prévia delas (atividades sugeridas, sons mais
 // usados), que explica melhor que um aviso e não pode ficar com outro cartão por cima
-const SCOPE = ['#voice-panel button', '#stage > .bar button', '#userbar > .ibtn', '#side-list .st-strip .st-btn', '#side-head .dm-sort', '#topbar .help-btn'].map(s => s + ':not([data-act-btn]):not(.vp-sb)').join(', ');
+const SCOPE = ['#voice-panel button', '#stage > .bar button', '#userbar > .ibtn', '#side-head .st-strip .st-btn', '#side-head .dm-sort', '#topbar .help-btn'].map(s => s + ':not([data-act-btn]):not(.vp-sb)').join(', ');
 // palavras que quem nunca usou um app de chamada não conhece: a linha de baixo explica
 const EXPLAIN = {
   'Ensurdecer': 'Você para de ouvir a chamada, e o seu microfone desliga junto',

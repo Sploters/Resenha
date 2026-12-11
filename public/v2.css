@@ -257,7 +257,7 @@
    Servidor sem banner ganha uma capa desenhada em tons frios (--cv1..3); convidar e "mais" ficam translúcidos sobre a
    capa (ou o banner); embaixo do nome, o botão azul de largura total. No Visual clássico tudo volta como era. */
 #side-head .srv-cover { display: none; }
-#side-head .srv-cbtns, #side-head .srv-cta { display: none; }
+#side-head .srv-cbtns { display: none; }
 :root:not(.classic) #side-head.srv-head.has-cover { border-top: 0 !important; background: none; }
 :root:not(.classic) #side-head .srv-cover { display: block; height: 96px; background:
   radial-gradient(circle at 14% 135%, var(--cv2) 0 34%, transparent 34.5%),
@@ -284,15 +284,6 @@
 :root:not(.classic) #side-head.srv-head .gd.open .gd-chev { transform: rotate(180deg); }
 :root:not(.classic) #side-head.srv-head .gd:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { :root:not(.classic) #side-head.srv-head .gd-chev { transition: none; } }
-:root:not(.classic) #side-head .srv-cta { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); height: 38px; margin: var(--sp-1) var(--sp-4) var(--sp-3);
-  border: 0; border-radius: var(--r-m); background: var(--brand); color: #fff; font: 600 14px var(--font, inherit); cursor: pointer; transition: background .12s; }
-:root:not(.classic) #side-head .srv-cta:hover { background: var(--brand-hover, color-mix(in srgb, var(--brand) 85%, #000)); }
-:root:not(.classic) #side-head .srv-cta:focus-visible { outline: 2px solid var(--text-strong); outline-offset: 2px; }
-:root:not(.classic) #side-head .srv-cta .icon { fill: currentColor; flex: none; }
-:root:not(.classic) #side-head .srv-cta .vtimer { font: 500 12px var(--font-code); color: #fff; padding: 1px 6px; border-radius: var(--r-s); background: rgba(255,255,255,.18); }
-:root:not(.classic) #side-head .srv-cta.in { background: color-mix(in srgb, var(--green) 22%, transparent); color: var(--text-strong); }
-:root:not(.classic) #side-head .srv-cta.inv { background: var(--bg-mod-sel); color: var(--text-strong); }
-:root:not(.classic) #side-head .srv-cta.inv:hover { background: color-mix(in srgb, var(--bg-mod-sel), #fff 8%); }
 
 /* ---------- lista de canais do servidor: seções e linhas (só #side-list.srv-list) ----------
    Seções em letra normal, cinza, seta à direita e uma linha fina entre os grupos. Linha de canal em três camadas da cor
