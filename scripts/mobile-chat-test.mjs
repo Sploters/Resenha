@@ -127,7 +127,7 @@ try {
   await d.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, ana.tok);
   await d.goto(`${BASE}/#/@me/${dm.id}`); await d.waitForSelector('#composer textarea'); await sleep(1000);
   const dsb = await d.evaluate(() => getComputedStyle(document.querySelector('#composer .send-btn')).display);
-  ok(dsb === 'none', '7) computador: sem botão de enviar', dsb);
+  ok(dsb !== 'none', '7) computador: botão de enviar discreto (dá acesso ao tom da mensagem, #224)', dsb);
   await d.click('#composer textarea'); await d.keyboard.type('do computador'); await d.keyboard.press('Enter'); await sleep(1000);
   const dsent = await d.evaluate(() => ({ ta: document.querySelector('#composer textarea').value, msg: [...document.querySelectorAll('#msgs .msg')].some(m => m.textContent.includes('do computador')) }));
   ok(dsent.ta === '' && dsent.msg, '7) computador: Enter envia', dsent);
