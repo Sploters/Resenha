@@ -6,7 +6,7 @@ import { socialCard } from './media.js';
 import { steamCard, steamApp } from './steamcard.js';
 import { eventCard } from './events.js';
 import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImageUrl, inviteCodes, callCodes, joinCodes, stripInvites, clipLinkIds, stripClipLinks, inviteText, skeleton, plainTs } from './util.js';
-import { S, isIgnored, toast, tryApi, user, guild, channelById, mentionText, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible } from './state.js';
+import { S, isIgnored, toast, tryApi, user, guild, channelById, mentionText, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible, customEmojiCodes, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
 import { track, stopTimer } from './ux.js';
@@ -23,7 +23,7 @@ import { renderSide, shortWhen } from './side.js';
 import { profile, userMenu } from './usermenu.js';
 import { renderHomeIfHome, postTop, renderMain } from './mainview.js';
 import { impColor, deleteMenu, inviteCard, oldJoinCard, themeCard, reactionFace, appendAttachments, clipEmbed } from './msgcards.js';
-import { addMention, resolveMentions } from './plugins.js';
+import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
 import { renderMembers } from './members.js';
@@ -350,6 +350,9 @@ function presenceOnly(a, b) { for (const k of new Set([...Object.keys(a), ...Obj
 export function refreshAuthors(uid) { if ($('#msgs') && S.view.cid && S.messages.get(S.view.cid)?.some(m => m.author_id === uid)) renderMessages(true); }
 
 export const ctxFor = (gid) => ({ userName: (id) => (S.users.has(id) ? nameOf(id, gid) : null), roleOf: (id) => S.guilds.get(gid)?.roles.find(r => r.id === id), emojiUrl });
+// emoji que a lista do aparelho não tinha chegou do servidor (state.js emojiUrl): redesenha o chat uma vez, com a imagem
+let emoRedraw = 0;
+document.addEventListener('emoji-found', () => { clearTimeout(emoRedraw); emoRedraw = setTimeout(() => renderMessages(true), 150); });
 // edição: <@id> e <@&id> aparecem como @Nome no campo e voltam a ser a menção ao salvar (resolveMentions, como no
 // compositor). Só troca onde a volta é garantida (início, espaço ou "(" antes; fim, espaço ou pontuação depois); o resto fica cru
 const MEN_AFTER = /^($|[\s.,!?;:)])/;
@@ -360,6 +363,11 @@ export function namesForEdit(ta, text, gid) {
     const key = (k === '&' ? '&' : '') + id, had = ta._men?.get('@' + name);
     if (!name || name.startsWith('@') || (had && had !== key)) return all; // dois com o mesmo nome: o segundo fica cru
     addMention(ta, name, key); return '@' + name;
+  // emoji do servidor: <:nome:id> aparece como :nome: e volta ao código ao salvar (customEmojiCodes); colado em letra/número fica cru
+  }).replace(/<a?:(\w+):\d+>/g, (all, name, at, str) => {
+    if ((at && /[<\w]/.test(str[at - 1])) || /\d/.test(str[at + all.length] || '')) return all;
+    const had = ta._emo?.get(name); if (had && had !== all) return all;
+    return emojiShown(ta, all);
   });
 }
 export function msgEl(m, prev) {
@@ -380,13 +388,13 @@ export function msgEl(m, prev) {
   if (!grouped) el.append(h('div.av', { onclick: (e) => !impName && profile(e.currentTarget, m.author_id, gid) }, avatar(a, 40, { status: false })));
   else el.append(h('div.time-s', clock(m.created_at)));
   if (m.reply) el.append(h('div.reply-ref', { onclick: () => jumpTo(m.reply.id) },
-    m.reply.deleted ? h('i', 'A mensagem original foi excluída') : [avatar(user(m.reply.author.id), 16, { status: false }), h('span.rn', '@' + nameOf(m.reply.author.id, gid)), h('span.rt', plainTs(inviteText(themeText(mentionText(m.reply.content, gid)))) || 'Clique para ver o anexo')]));
+    m.reply.deleted ? h('i', 'A mensagem original foi excluída') : [avatar(user(m.reply.author.id), 16, { status: false }), h('span.rn', '@' + nameOf(m.reply.author.id, gid)), emojify(h('span.rt', plainTs(inviteText(themeText(mentionText(m.reply.content, gid, true)))) || 'Clique para ver o anexo'))]));
   if (!grouped) el.append(h('div.head', impName ? h('span.author.imp-author', impName) : styleName(h('span.author', { style: col ? { color: col } : null, onclick: (e) => profile(e.currentTarget, m.author_id, gid), oncontextmenu: (e) => { e.stopPropagation(); userMenu(e, m.author_id, gid); } }, nameOf(m.author_id, gid)), a.name_style), !impName && roleDot(gid, m.author_id),
     m.imported && h('span.imp-tag', { title: `Importada do Discord por ${user(m.imported.by)?.display_name || 'alguém'}${m.imported.re ? ' · respondia a ' + m.imported.re : ''}` }, icon('inbox', 11), 'Discord'), h('span.ts', stamp(m.created_at)), m.pinned && h('span.pin', icon('pin', 12)), m.e2ee === true && h('span.e2-ic', { title: 'Protegida de ponta a ponta' }, icon('lock', 12))));
   if (m.forwarded) el.append(h('div.fwd-tag', icon('arrowr', 14), 'Encaminhada'));
   const spoilFrom = el.childNodes.length; // daqui para baixo (texto, cartões, anexos) é o que o spoiler cobre
   if (S.editing === m.id) {
-    const save = () => saveEdit(m, resolveMentions(ta, ta.value));
+    const save = () => saveEdit(m, customEmojiCodes(resolveMentions(ta, ta.value), ta._emo, gid));
     const ta = h('textarea', { rows: 1, onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { S.editing = null; renderMessages(true); } } });
     ta.value = namesForEdit(ta, m.content, gid);
     el.append(h('div.edit-box', ta, h('div.edit-hint', 'esc para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); S.editing = null; renderMessages(true); } }, 'cancelar'), ' • enter para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); save(); } }, 'salvar'))));
@@ -402,7 +410,7 @@ export function msgEl(m, prev) {
     if (m.clip) shown = ''; // clipe: o cartão mostra o título
     const gifOnly = !m.poll && !shared && isGifMessage(shown); if (gifOnly) shown = ''; // só um GIF: mostra a imagem, sem o link
     if (shown) body.innerHTML = md(shown, ctxFor(gid));
-    if (shown && onlyEmoji(shown.replace(/<:\w+:\d+>/g, '😀'))) body.classList.add('emoji-big');
+    if (shown && onlyEmoji(shown.replace(/<a?:\w+:\d+>/g, '😀'))) body.classList.add('emoji-big');
     if (m.edited_at) body.append(h('span.edited', '(editado)'));
     if (shared) body.append(themeCard(shared));
     for (const code of invites) body.append(inviteCard(code));

@@ -1,6 +1,6 @@
 // Busca na coluna das conversas (tela Resenha) e o atalho flutuante do servidor com a lista de canais oculta.
 import { h, icon, avatar, stripInvites, debounce, imgUrl } from './util.js';
-import { S, api, user, guild, channelById, chVisible, nameOf, shownName, dmPeer, menu, popout, CH_KINDS } from './state.js';
+import { S, api, user, guild, channelById, chVisible, nameOf, shownName, dmPeer, menu, popout, CH_KINDS, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { voice, $ } from './gateway.js';
 import { go } from './nav.js';
@@ -172,11 +172,11 @@ export function searchResults() {
 }
 function gsMsg(m) {
   const ch = channelById(m.channel_id), gg = ch?.guild_id && guild(ch.guild_id), peer = !gg && ch && dmPeer(ch);
-  const txt = stripInvites(m.content || '').replace(/<@&(\d+)>/g, (x, id) => '@' + (gg?.roles.find(r => r.id === id)?.name || 'cargo')).replace(/<@!?(\d+)>/g, (x, id) => '@' + (S.users.get(id)?.display_name || 'alguém')).replace(/[*_~`>|]/g, '') || (m.attachments?.length ? 'Anexo' : '');
+  const txt = stripInvites(m.content || '').replace(/<@&(\d+)>/g, (x, id) => '@' + (gg?.roles.find(r => r.id === id)?.name || 'cargo')).replace(/<@!?(\d+)>/g, (x, id) => '@' + (S.users.get(id)?.display_name || 'alguém')).replace(/[*_~`|]/g, '').replace(/(^|\n)>+ ?/g, '$1') || (m.attachments?.length ? 'Anexo' : ''); // o > do <:emoji:id> fica (só sai o da citação)
   const where = gg ? `#${chName(ch)} · ${gg.name}` : peer ? 'DM · ' + shownName(peer.id) : 'DM';
   return h('button.gs-row.gs-msg.gs-nav', { type: 'button', onclick: () => openAt(gg ? gg.id : '@me', m.channel_id, m.id) },
     avatar(user(m.author_id), 20, { status: false }),
-    h('span.gs-mt', h('span.gs-mh', h('b', nameOf(m.author_id, ch?.guild_id)), h('small', where + ' · ' + shortWhen(m.created_at))), h('span.gs-mb', gsMark(txt.slice(0, 200)))));
+    h('span.gs-mt', h('span.gs-mh', h('b', nameOf(m.author_id, ch?.guild_id)), h('small', where + ' · ' + shortWhen(m.created_at))), emojify(h('span.gs-mb', gsMark(txt.slice(0, 200))))));
 }
 // ---------- atalho do servidor com a lista de canais oculta ----------
 export const sideHidden = () => !!$('#app.hide-side') && matchMedia('(min-width: 641px)').matches;

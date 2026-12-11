@@ -4,10 +4,10 @@ import { gifPicker } from './gifs.js';
 import { mediaFavPicker } from './mediafavs.js';
 import { uploadFile, compressVideo, maxUpload, isVideo } from './upload.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
-import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan } from './state.js';
+import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, popout, emojiPicker, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
 import { timing } from './ux.js';
 import { recordVoiceMessage } from './voicemsg.js';
-import { addMention, resolveMentions } from './plugins.js';
+import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { translateOutgoing } from './translate.js';
 import { protectFiles, encryptFile } from './e2ee.js';
 import { renderSchedBar } from './scheduled.js';
@@ -116,7 +116,7 @@ export function composer(ch, label) {
   });
   // GIF, emoji e gravar voz num botão só: abre uma fileira com os três ícones (o nome aparece ao passar o mouse)
   const extrasBtn = h('button.ibtn.extras-btn', { type: 'button', 'data-keepfloat': '', title: 'GIF, emoji e mensagem de voz', 'aria-label': 'GIF, emoji e mensagem de voz', 'aria-haspopup': 'true' }, icon('extras', 26));
-  const insertEmoji = (em) => { ta.setRangeText(em, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); };
+  const insertEmoji = (em) => { ta.setRangeText(emojiShown(ta, em), ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); }; // emoji do servidor: o campo mostra :nome:
   // abre ao passar o mouse (ou clicar) e fecha 0,5 s depois que o mouse sai do botão e do painel
   let cxEl = null, cxTimer = 0, cxAt = 0;
   const cxOpen = () => !!cxEl && cxEl.isConnected;
@@ -294,7 +294,7 @@ async function sendMsg(ta, ch) {
   if (!content.trim() && !atts.length) return;
   // modo lento: antes da hora não envia; o texto e os anexos ficam onde estão (public/slowmode.js)
   { const left = slowLeft(ch); if (left) { renderSlowBar(); return toast(`Modo lento: espere ${slowLabel(left)} para mandar outra mensagem neste canal. O texto continua no campo.`, true); } }
-  const typed = content; content = resolveMentions(ta, content);
+  const typed = content; content = customEmojiCodes(resolveMentions(ta, content), ta._emo, ch.guild_id); // @Nome e :emoji: viram os códigos
   if (S.prefs.cleanLinks !== false) content = cleanLinks(content); // tira utm_*, fbclid, si=… dos links
   if (/^\$[a-z]{2,3}(-[A-Z]{2})?\s/.test(content)) {
     try { const t = await translateOutgoing(content); if (t) content = t; } catch (e) { return toast('Não foi possível traduzir: ' + e.message, true); }
@@ -324,11 +324,11 @@ function autocomplete(ta) {
   const before = ta.value.slice(0, ta.selectionStart), m = before.match(/(?:^|\s)@([\p{L}\p{N}_.-]*)$/u);
   const em = before.match(/(?:^|\s):([a-z0-9_]{2,})$/i);
   if (em) {
-    const q = em[1].toLowerCase();
+    const q = em[1].toLowerCase(); refreshEmojis(S.view.gid); // emoji criado agora entra na lista sem recarregar
     const list = [...allEmojis().filter(e => e.name.toLowerCase().includes(q)).map(e => ({ label: e.name, node: h('img', { src: e.url, style: { width: '24px', height: '24px', objectFit: 'contain' } }), ins: `<:${e.name}:${e.id}> ` })),
       ...Object.entries(SHORT).filter(([k]) => k.startsWith(q)).map(([k, v]) => ({ label: k, node: h('span', { style: { fontSize: '22px' } }, v), ins: v + ' ' }))].slice(0, 10);
     if (!list.length) return;
-    const box = h('div.ac', list.map((x, i) => h('div.it' + (i ? '' : '.sel'), { onmousedown: (e) => { e.preventDefault?.(); ta.setRangeText(x.ins, ta.selectionStart - em[1].length - 1, ta.selectionStart, 'end'); box.remove(); ta.focus(); } }, x.node, h('b', ':' + x.label + ':'))));
+    const box = h('div.ac', list.map((x, i) => h('div.it' + (i ? '' : '.sel'), { onmousedown: (e) => { e.preventDefault?.(); ta.setRangeText(emojiShown(ta, x.ins.trim()) + ' ', ta.selectionStart - em[1].length - 1, ta.selectionStart, 'end'); box.remove(); ta.focus(); } }, x.node, h('b', ':' + x.label + ':'))));
     return $('#chat').append(box);
   }
   if (!m) return;

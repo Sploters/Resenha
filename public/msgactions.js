@@ -4,7 +4,7 @@ import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gi
 import { favMenuItems } from './mediafavs.js';
 import { lazy } from './lazy.js';
 import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin, scrollInBox } from './util.js';
-import { S, api, tryApi, user, channelById, mentionText, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating } from './state.js';
+import { S, api, tryApi, user, channelById, mentionText, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
 import { mentionUser } from './plugins.js';
@@ -42,7 +42,7 @@ function forwardModal(m) {
     count.textContent = picked.size ? `${picked.size} de 5 escolhidos` : 'Escolha até 5';
   };
   q.addEventListener('input', draw); draw();
-  const preview = h('div.fwd-prev', icon('arrowr', 14), h('span', mentionText(m.content, channelById(m.channel_id)?.guild_id).slice(0, 140) || (m.attachments.length === 1 ? m.attachments[0].name : `${m.attachments.length} anexos`)));
+  const preview = h('div.fwd-prev', icon('arrowr', 14), emojify(h('span', mentionText(m.content, channelById(m.channel_id)?.guild_id, true).slice(0, 140).replace(/<a?:\w*(:\d*)?$/, '') || (m.attachments.length === 1 ? m.attachments[0].name : `${m.attachments.length} anexos`))));
   modal('Encaminhar mensagem', null, h('div.fwd', preview, q, list, count, h('label.f', 'Recado', note)),
     [{ label: 'Cancelar', cls: 'link' }, { label: 'Encaminhar', fn: async () => {
       if (!picked.size) { toast('Escolha para onde encaminhar', true); return false; }

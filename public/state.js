@@ -209,7 +209,49 @@ export function applyTheme() {
 }
 // emojis personalizados de todos os servidores
 export const allEmojis = () => [...S.guilds.values()].flatMap(g => (g.emojis || []).map(e => ({ ...e, guild: g.name, gid: g.id })));
-export const emojiUrl = (id) => allEmojis().find(e => e.id === id)?.url;
+// id que a lista deste aparelho ainda não tem (emoji recém-criado, lista velha): pergunta ao servidor uma vez, guarda no
+// servidor certo (o campo passa a sugerir) e avisa para redesenhar ('emoji-found'); id que não existe fica como :nome:
+const emoAsked = new Map();
+export const emojiUrl = (id) => {
+  const e = allEmojis().find(x => x.id === id); if (e) return e.url;
+  if (emoAsked.has(id)) return emoAsked.get(id) || undefined;
+  emoAsked.set(id, null);
+  api('GET', `/emojis/${id}`).then(r => {
+    if (!r?.url) return; emoAsked.set(id, r.url);
+    const g = S.guilds.get(r.guild_id); if (g && !(g.emojis ||= []).some(x => x.id === r.id)) g.emojis.push({ id: r.id, name: r.name, url: r.url });
+    document.dispatchEvent(new Event('emoji-found'));
+  }).catch(() => { });
+};
+// lista do servidor conferida no máximo a cada 30 s (o campo vai sugerir/enviar :nome:): emoji novo funciona sem recarregar
+const emoFresh = new Map();
+export function refreshEmojis(gid) {
+  if (!S.guilds.has(gid) || Date.now() - (emoFresh.get(gid) || 0) < 30000) return; emoFresh.set(gid, Date.now());
+  api('GET', `/guilds/${gid}/emojis`).then(l => { const g = S.guilds.get(gid); if (g && Array.isArray(l)) g.emojis = l; }).catch(() => { });
+}
+const EMO_CODE = /<(a?):(\w+):(\d+)>/g;
+// :nome: no texto → <:nome:id> (ou <a:…>) ao enviar/salvar: primeiro o que foi escolhido no campo (picked: nome → código),
+// depois o emoji com esse nome no servidor aberto e, por fim, em outro servidor seu. Fora de `código`; "12:30:45" não conta
+export function customEmojiCodes(text, picked, gid) {
+  return String(text).split(/(```[\s\S]*?```|`[^`\n]+`)/).map((part, i) => i % 2 ? part : part.replace(/(?<![<\w]):(\w{2,32}):(?!\d)/g, (all, name) => {
+    const code = picked?.get(name); if (code) return code;
+    const e = (S.guilds.get(gid)?.emojis || []).find(x => x.name === name) || allEmojis().find(x => x.name === name);
+    return e ? `<:${e.name}:${e.id}>` : all;
+  })).join('');
+}
+// <:nome:id> nos nós de texto de um elemento (citação, prévias, busca) vira a imagem; sem imagem, fica :nome:
+export function emojify(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), hits = [];
+  for (let n; (n = w.nextNode());) if (n.data.includes(':') && /<a?:\w+:\d+>/.test(n.data)) hits.push(n);
+  for (const n of hits) {
+    const out = []; let last = 0;
+    n.data.replace(EMO_CODE, (all, a, name, id, at) => {
+      out.push(n.data.slice(last, at)); last = at + all.length;
+      const u = emojiUrl(id); out.push(u ? h('img.cemoji', { src: u, alt: `:${name}:`, title: `:${name}:`, draggable: false }) : `:${name}:`);
+    });
+    out.push(n.data.slice(last)); n.replaceWith(...out.filter(x => x !== ''));
+  }
+  return el;
+}
 
 // Chamadas à API.
 // - GET igual em andamento: quem pede de novo recebe a mesma resposta (uma ida ao servidor só; cada um ganha a sua cópia).
@@ -338,8 +380,9 @@ export const myNick = (uid) => (S.prefs.nicks && typeof S.prefs.nicks[uid] === '
 export const shownName = (uid) => myNick(uid) || user(uid).display_name || user(uid).username;
 export function setMyNick(uid, v) { const n = (S.prefs.nicks ||= {}); v = String(v || '').trim().slice(0, 32); if (v) n[uid] = v; else delete n[uid]; S.prefs.nicks = { ...n }; savePrefs(); }
 // texto sem markdown (resposta citada, notificação, prévias): <@id> → @Nome, <@&id> → @cargo, <#id> → #canal, <:nome:id> → :nome:
-export const mentionText = (s, gid) => String(s || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + (nameOf(id, gid) || 'desconhecido'))
-  .replace(/<@&(\d+)>/g, (_, id) => '@' + (guild(gid)?.roles?.find(r => r.id === id)?.name || 'cargo')).replace(/<#(\d+)>/g, (_, id) => '#' + (channelById(id)?.name || 'canal')).replace(/<a?:(\w+):\d+>/g, ':$1:');
+// (keepEmoji: o código do emoji fica, para o emojify trocar pela imagem depois)
+export const mentionText = (s, gid, keepEmoji) => (keepEmoji ? (x) => x : (x) => x.replace(/<a?:(\w+):\d+>/g, ':$1:'))(String(s || '').replace(/<@!?(\d+)>/g, (_, id) => '@' + (nameOf(id, gid) || 'desconhecido'))
+  .replace(/<@&(\d+)>/g, (_, id) => '@' + (guild(gid)?.roles?.find(r => r.id === id)?.name || 'cargo')).replace(/<#(\d+)>/g, (_, id) => '#' + (channelById(id)?.name || 'canal')));
 export function nameOf(uid, gid) { return myNick(uid) || member(gid, uid)?.nickname || user(uid).display_name || user(uid).username; }
 // Cores dos cargos (Acessibilidade): 'name' pinta o nome, 'dot' põe uma bolinha da cor ao lado do nome (o nome fica na cor
 // do texto, sempre legível em qualquer tema), 'off' não mostra. roleColors=false é a opção antiga (liga/desliga).

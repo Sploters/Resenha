@@ -49,6 +49,8 @@ console.log('— menções, emojis e código');
   const h = r('oi <@1> <@&2> <@9> :smile: <:pepe:5> @everyone');
   ok(h.includes('data-uid="1"') && h.includes('--rc:#ff0000') && h.includes('@desconhecido') && h.includes('😄') && h.includes('class="cemoji"') && wellFormed(h), 'menções, emoji de atalho e emoji do servidor', h);
   ok(/src="\/files\/e\/pepe_1_\.png"/.test(h), 'itálico não mexe no endereço do emoji (pepe_1_)', h);
+  const an = r('dança <a:pepe:5> e <a:sumiu:77>');
+  ok(an.includes('class="cemoji"') && an.includes(':sumiu:') && !an.includes('&lt;a:'), 'emoji animado <a:nome:id> vira imagem; sem imagem, :nome: (nunca o código cru)', an);
   const c = r('`**não** https://a.com` e ```\n<b>x</b>\n```');
   ok(c.includes('<span class="md-code">**não** https://a.com</span>') && c.includes('&lt;b&gt;x&lt;/b&gt;') && wellFormed(c), 'código fica cru (sem negrito, link ou HTML)', c);
   const t = r('# Título https://x.com\n> citação _it_');
