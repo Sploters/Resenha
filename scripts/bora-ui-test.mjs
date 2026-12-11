@@ -23,8 +23,8 @@ async function page(u) {
 try {
   const A = await page(ana), B = await page(beto);
   for (const P of [A, B]) await P.evaluate((gid) => window.__lc.go(gid), g.id);
-  await A.click('#rail .rail-item.add'); await A.waitForSelector('.menu .it');
-  await A.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Bora\?/.test(i.textContent)).click());
+  // o "+" da barra agora só adiciona servidor: a janela do Bora abre pelo módulo (no app, pelo "Bora jogar?" do Ativo agora)
+  await A.evaluate((gid) => window.__lc.import('bora.js').then(m => m.openBoraModal(gid)), g.id);
   await A.waitForSelector('.bora-modal .bora-chip');
   // cada botão procurado só na sua linha e pelo texto exato: antes, /^2/ em todos os botões pegava o horário "20h" da linha
   // "Quando" (que vem antes) quando o teste rodava entre ~15h e 20h, e o Bora saía "às 20:00" precisando de 3

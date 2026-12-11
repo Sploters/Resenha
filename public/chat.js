@@ -23,6 +23,7 @@ import { renderSide, shortWhen } from './side.js';
 import { profile, userMenu } from './usermenu.js';
 import { renderHomeIfHome, postTop, renderMain } from './mainview.js';
 import { impColor, deleteMenu, inviteCard, oldJoinCard, themeCard, reactionFace, appendAttachments, clipEmbed } from './msgcards.js';
+import { addMention, resolveMentions } from './plugins.js';
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
 import { renderPending, renderTyping } from './composer.js';
 import { renderMembers } from './members.js';
@@ -349,6 +350,18 @@ function presenceOnly(a, b) { for (const k of new Set([...Object.keys(a), ...Obj
 export function refreshAuthors(uid) { if ($('#msgs') && S.view.cid && S.messages.get(S.view.cid)?.some(m => m.author_id === uid)) renderMessages(true); }
 
 export const ctxFor = (gid) => ({ userName: (id) => (S.users.has(id) ? nameOf(id, gid) : null), roleOf: (id) => S.guilds.get(gid)?.roles.find(r => r.id === id), emojiUrl });
+// edição: <@id> e <@&id> aparecem como @Nome no campo e voltam a ser a menção ao salvar (resolveMentions, como no
+// compositor). Só troca onde a volta é garantida (início, espaço ou "(" antes; fim, espaço ou pontuação depois); o resto fica cru
+const MEN_AFTER = /^($|[\s.,!?;:)])/;
+export function namesForEdit(ta, text, gid) {
+  return String(text || '').replace(/<@(!?|&)(\d+)>/g, (all, k, id, at, str) => {
+    if ((at && !/[\s(]/.test(str[at - 1])) || !MEN_AFTER.test(str.slice(at + all.length, at + all.length + 1))) return all;
+    const name = k === '&' ? S.guilds.get(gid)?.roles.find(r => r.id === id)?.name : (S.users.has(id) ? nameOf(id, gid) : null);
+    const key = (k === '&' ? '&' : '') + id, had = ta._men?.get('@' + name);
+    if (!name || name.startsWith('@') || (had && had !== key)) return all; // dois com o mesmo nome: o segundo fica cru
+    addMention(ta, name, key); return '@' + name;
+  });
+}
 export function msgEl(m, prev) {
   const ch = channelById(m.channel_id), gid = ch?.guild_id, mine = m.author_id === S.me.id;
   const grouped = prev && prev.author_id === m.author_id && (prev.imported?.n || '') === (m.imported?.n || '') && m.created_at - prev.created_at < 600000 && !m.reply && !S.prefs.compact && prev.type !== 1;
@@ -373,8 +386,10 @@ export function msgEl(m, prev) {
   if (m.forwarded) el.append(h('div.fwd-tag', icon('arrowr', 14), 'Encaminhada'));
   const spoilFrom = el.childNodes.length; // daqui para baixo (texto, cartões, anexos) é o que o spoiler cobre
   if (S.editing === m.id) {
-    const ta = h('textarea', { value: m.content, rows: 1, onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(m, ta.value); } if (e.key === 'Escape') { S.editing = null; renderMessages(true); } } });
-    el.append(h('div.edit-box', ta, h('div.edit-hint', 'esc para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); S.editing = null; renderMessages(true); } }, 'cancelar'), ' • enter para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); saveEdit(m, ta.value); } }, 'salvar'))));
+    const save = () => saveEdit(m, resolveMentions(ta, ta.value));
+    const ta = h('textarea', { rows: 1, onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); save(); } if (e.key === 'Escape') { S.editing = null; renderMessages(true); } } });
+    ta.value = namesForEdit(ta, m.content, gid);
+    el.append(h('div.edit-box', ta, h('div.edit-hint', 'esc para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); S.editing = null; renderMessages(true); } }, 'cancelar'), ' • enter para ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); save(); } }, 'salvar'))));
     setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 0);
   } else if (typeof m.e2ee === 'string') { // protegida e não abriu aqui (trancada neste aparelho, chave apagada ou adulterada)
     el.append(h('div.body.e2-locked', h('span', m.content), m.e2ee === 'locked' && h('button.btn.link.sm', { onclick: () => unlockModal() }, 'Desbloquear')));

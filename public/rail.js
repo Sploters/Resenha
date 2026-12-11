@@ -20,7 +20,6 @@ import { favList, openFavs } from './favs.js';
 import { channelModal, muteHint } from './chmenu.js';
 import { profile, pinnedDMs, dmWith, ensureDM, initialsOf, openDM, userMenu } from './usermenu.js';
 import { jumpTo } from './msgactions.js';
-import { openBoraModal } from './bora.js';
 import { notifCard, inboxBadge, showInbox } from './inbox.js';
 import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refreshFolder, closeFolder, canJoin, join } from './gfolders.js';
 import { isPhone } from './phone.js';
@@ -90,7 +89,7 @@ export function renderRail() {
       if (rooms.length) { w.onmouseenter = () => { if (!sideHidden()) voiceCard(w, g); }; w.onmouseleave = () => document.getElementById('vcard')?.remove(); }
       return w;
     }),
-    wrap('', S.guilds.size ? 'Adicionar um servidor ou chamar a turma (Bora?)' : 'Criar ou entrar num servidor', h('div.rail-item.add', { role: 'button', 'aria-label': 'Adicionar um servidor', onclick: addMenu, style: { fontSize: '0' } }, icon('plus', 24))),
+    wrap('', S.guilds.size ? 'Adicionar um servidor' : 'Criar ou entrar num servidor', h('div.rail-item.add', { role: 'button', 'aria-label': 'Adicionar um servidor', onclick: () => addServerModal(), style: { fontSize: '0' } }, icon('plus', 24))),
     // caixa de entrada: no pé da barra, logo acima do seu perfil
     wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inbox', 24), inboxBadge())));
   document.dispatchEvent(new Event('lc-rail')); // celular: avatares na aba Amigos (mobile.js)
@@ -149,16 +148,7 @@ const srvNow = () => Date.now() + (S.clockOff || 0);
 export const callTimer = (users) => { const t = users.find(v => v.started_at)?.started_at; return t ? h('span.vtimer', { 'data-start': t, 'data-srv': '' }, fmtDur(srvNow() - t)) : null; };
 setInterval(() => document.querySelectorAll('.vtimer[data-start]').forEach(e => { e.textContent = fmtDur((e.hasAttribute('data-srv') ? srvNow() : Date.now()) - +e.dataset.start); }), 1000);
 
-// "+" da barra: escolher entre chamar a turma (Bora?) e criar/entrar num servidor
-function addMenu(e) {
-  // sem servidor ainda, o menu teria uma opção só: abre direto a janela (um clique a menos para quem está começando)
-  if (!S.guilds.size) return addServerModal();
-  const r = e.currentTarget.getBoundingClientRect();
-  menu({ preventDefault() { }, clientX: r.right + 8, clientY: r.top }, [
-    { label: 'Bora?', hint: 'Chamar a turma para jogar ou resenhar', icon: 'megaphone', fn: () => openBoraModal(S.view.gid) },
-    { label: 'Adicionar um servidor', hint: 'Criar, entrar com convite ou explorar', icon: 'plus', fn: addServerModal },
-  ]);
-}
+// "+" da barra: abre direto a janela de adicionar servidor (o "Bora?" saiu daqui; segue no "Bora jogar?" do Ativo agora)
 // criar ou entrar: primeiro a escolha (dois cartões grandes), depois só o campo daquele caminho. Antes os dois campos e
 // três botões vinham juntos, e quem tinha um convite digitava no "Nome do servidor" e apertava Criar
 export function addServerModal() {

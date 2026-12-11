@@ -147,7 +147,7 @@ export function resolveMentions(ta, text) {
   const m = ta._men; if (!m?.size) return text;
   for (const [tag, id] of [...m].sort((a, b) => b[0].length - a[0].length)) {
     const esc = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    text = text.replace(new RegExp('(^|\\s)' + esc + '(?=$|[\\s.,!?;:)])', 'g'), (_, p) => `${p}<@${id}>`);
+    text = text.replace(new RegExp('(^|[\\s(])' + esc + '(?=$|[\\s.,!?;:)])', 'g'), (_, p) => `${p}<@${id}>`);
   }
   return text;
 }
