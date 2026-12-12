@@ -138,6 +138,8 @@ Na call, o botão de máscara (painel de voz e controles da sala) abre 9 efeitos
 ## Cortar clipe
 No menu de clipes da transmissão, **Salvar e cortar…** abre os últimos 60 s numa linha do tempo para escolher o trecho; na galeria, **Cortar (cria uma cópia)…** faz o mesmo com um clipe já salvo. O corte não recomprime o vídeo (instantâneo, sem perda): o início encaixa no quadro-chave anterior (até ~1 s antes) e o fim é exato.
 
+**Volume de cada som:** um clipe novo feito no computador guarda, depois da mistura, o jogo, a sua voz e as vozes da call (com música e soundboard) em faixas separadas (`public/clipstems.js`). No editor, cada uma tem volume e mudo, ouvidos na hora (`public/clipmix.js`). A escolha fica ao lado do clipe e o vídeo guardado não muda; assistir toca nela, e enviar ou baixar gera um arquivo com um som só, já no volume escolhido. As faixas separadas nunca saem do aparelho por dentro do app. Ao cortar um clipe guardado dá para escolher entre substituir e salvar como cópia. Testes: `scripts/clip-stems-test.mjs` e `scripts/clip-mix-test.mjs`.
+
 ## Recuperação automática da voz
 Se a conexão de mídia oscila (troca de Wi-Fi, 4G), o app reinicia o ICE com credenciais novas do servidor; se não voltar em duas tentativas, refaz só a conexão de mídia, sem sair da sala (os outros não veem sair/entrar) e com microfone, câmera e transmissão voltando sozinhos; o painel de voz mostra "Reconectando a voz…". Worker do mediasoup que morre é recriado na mesma porta (espera de 1 s até 60 s entre tentativas) e quem estava nele reconecta em segundos. Teste: `node scripts/voice-recovery-test.mjs`.
 

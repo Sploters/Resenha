@@ -3,6 +3,7 @@
 // No app do Windows com a ponte clipFiles (clipfolder.js), o vídeo passa para um arquivo em Vídeos\Resenha\<Jogo> e o
 // registro fica só com os dados, a miniatura e o número do arquivo (c.file no lugar de c.blob): use clipVideo(c).
 import { clipFiles, writeClipFile, readClipFile } from './clipfolder.js';
+import { stemsIn } from './clipstems.js';
 const DB = 'resenha-clips', ST = 'clips';
 let dbp = null;
 function db() {
@@ -58,9 +59,10 @@ export async function makeThumb(blob) {
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// clip: { blob, title, secs, streamerId, who, game, hasAudio, guildId, channelId }
+// clip: { blob, title, secs, streamerId, who, game, hasAudio, guildId, channelId, mix (volume por faixa, clipmix.js) }
+// stems: o vídeo tem as faixas separadas
 export async function addLocalClip(clip) {
-  const rec = { id: newId(), created: Date.now(), ...clip, size: clip.blob.size, thumb: null };
+  const rec = { id: newId(), created: Date.now(), ...clip, size: clip.blob.size, thumb: null, stems: stemsIn(new Uint8Array(await clip.blob.slice(0, 65536).arrayBuffer())).length > 0 };
   await tx('readwrite', (s) => s.put(rec));
   setClipFlag(rec.id, { n: 1 }); changed(); moveClips();
   makeThumb(clip.blob).then((thumb) => thumb && updateLocalClip(rec.id, { thumb })).catch(() => { });

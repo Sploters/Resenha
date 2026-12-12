@@ -99,7 +99,7 @@ const fel = (id, v) => { const dv = new DataView(new ArrayBuffer(8)); dv.setFloa
 // faixa de áudio Opus a mais (clipstems.js): com nome, e marcada como não sendo a padrão (FlagDefault 0)
 export function audioEntry(num, name, ch) {
   const head = Uint8Array.from([0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, ch, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0]); // OpusHead: 312 amostras de preparo, 48 kHz
-  return el(0xae, uel(0xd7, num), uel(0x73c5, num), uel(0x83, 2), uel(0x88, 0), sel(0x536e, name), sel(0x86, 'A_OPUS'), el(0x63a2, head), uel(0x56aa, 6_500_000), uel(0x56bb, 80_000_000), el(0xe1, fel(0xb5, 48000), uel(0x9f, ch)));
+  return el(0xae, uel(0xd7, num), uel(0x73c5, num), uel(0x83, 2), uel(0x88, 0), ...(name ? [sel(0x536e, name)] : []), sel(0x86, 'A_OPUS'), el(0x63a2, head), uel(0x56aa, 6_500_000), uel(0x56bb, 80_000_000), el(0xe1, fel(0xb5, 48000), uel(0x9f, ch)));
 }
 // audioRaw: o TrackEntry da mistura, ou vários (a mistura primeiro)
 export function writeWebm(ebml, video, audioRaw, durMs, frames) {

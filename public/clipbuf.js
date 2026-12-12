@@ -1,7 +1,7 @@
 // Buffer circular de uma transmissão: MediaRecorder em WebM, ~65s, e corte dos últimos N segundos. Sem imports de UI (testável).
 import { findClusters, parseCluster, buildClip, videoTrack, splitWebm } from './webm.js';
 import { tracksOf, framesOf, writeWebm } from './cliprecode.js';
-import { createStems, addStems, stemTracks, stemsLead } from './clipstems.js';
+import { createStems, addStems, stemTracks, stemsLead, limiter } from './clipstems.js';
 
 const KEEP = 65000; // padrão: 60 s de clipe + folga (opts.keep muda: clipes de 2 min guardam ~125 s)
 // ms: com vídeo junto, o tempo 0 do MediaRecorder é o do 1º quadro que ele recebeu, capturado um pouco antes do start()
@@ -17,8 +17,7 @@ export const trackSig = (stream, audio) => liveTracks(stream, audio).map(t => t.
 // Limitador no fim: jogo + voz juntos não estouram.
 // stems (ms a guardar): grava também cada grupo na sua faixa (clipstems.js). Fonte: um MediaStream ou { g, stream }
 export function createMixer(ctx, { stems: keep } = {}) {
-  const dest = ctx.createMediaStreamDestination(), lim = ctx.createDynamicsCompressor(), conn = new Map(); // id da trilha -> nó
-  lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .15;
+  const dest = ctx.createMediaStreamDestination(), lim = limiter(ctx), conn = new Map(); // id da trilha -> nó
   lim.connect(dest);
   let had = false, stems = null; try { stems = keep ? createStems(ctx, keep) : null; } catch (e) { console.warn('clipes: sem as faixas separadas', e); }
   return {

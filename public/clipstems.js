@@ -13,6 +13,11 @@ export const STEMS = [
 ];
 const stemName = (t) => t.type === 2 && STEMS.find(s => s.name === t.name);
 
+// limitador da mistura: jogo + voz juntos não estouram. O mesmo ao gravar, ao tocar com outro volume e ao gerar o arquivo
+export function limiter(ctx) {
+  const l = ctx.createDynamicsCompressor(); l.threshold.value = -3; l.knee.value = 3; l.ratio.value = 20; l.attack.value = .002; l.release.value = .15; return l;
+}
+
 // ---------- gravar ----------
 // Um worklet para as 3 (o mesmo relógio) e um codificador Opus do navegador para cada. Os pacotes ficam na memória pelo
 // mesmo tempo do clipe. null: o navegador não tem como
@@ -96,8 +101,8 @@ export async function stemsLead(bytes, stems) {
 }
 
 // ---------- no arquivo ----------
-const ebmlOf = (h) => { for (let i = 0; i < Math.min(h.length - 4, 128); i++) if (h[i] === 0x18 && h[i + 1] === 0x53 && h[i + 2] === 0x80 && h[i + 3] === 0x67) return h.subarray(0, i); throw new Error('cabeçalho sem Segment'); };
-const order = (vt) => (a, b) => a.t - b.t || (a.track === vt ? -1 : b.track === vt ? 1 : a.track - b.track);
+export const ebmlOf = (h) => { for (let i = 0; i < Math.min(h.length - 4, 128); i++) if (h[i] === 0x18 && h[i + 1] === 0x53 && h[i + 2] === 0x80 && h[i + 3] === 0x67) return h.subarray(0, i); throw new Error('cabeçalho sem Segment'); };
+export const order = (vt) => (a, b) => a.t - b.t || (a.track === vt ? -1 : b.track === vt ? 1 : a.track - b.track);
 // as faixas numeradas a partir de `num`, prontas para o writeWebm: { raws, frames }
 export function stemTracks(stems, num) {
   const raws = [], frames = [];
