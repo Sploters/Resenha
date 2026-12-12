@@ -474,17 +474,28 @@ function buildTray() {
   // bandeja: no Windows o .ico (16 a 64 px, ele escolhe pela escala da tela); no Linux o PNG de 24 px (o @2x entra sozinho)
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', process.platform === 'win32' ? 'tray.ico' : 'tray-24.png')));
   tray.setToolTip('Resenha');
-  const send = (k) => liveWin()?.webContents.send('hotkey', k);
+  // menu do botão direito, pedido do usuário (11/12): só o título, Verificar atualizações, Trocar servidor e Sair
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir a Resenha', click: showWin },
-    { label: 'Silenciar / ativar microfone', click: () => send('mute') },
-    { label: 'Ensurdecer / ativar áudio', click: () => send('deafen') },
-    { label: 'Iniciar / encerrar transmissão', click: () => send('share') },
+    { label: 'Resenha', enabled: false },
     { type: 'separator' },
-    { label: 'Trocar servidor…', click: () => { showWin(); showConnect(); } },
+    { label: 'Verificar atualizações', click: () => trayCheckUpdate() },
+    { label: 'Trocar servidor', click: () => { showWin(); showConnect(); } },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
   tray.on('click', () => (liveWin()?.isVisible() ? win.focus() : showWin()));
+}
+// "Verificar atualizações" da bandeja: a mesma busca e download do botão da página (check-update). Achou: abre a janela e
+// a página mostra o aviso de sempre (botão de atualizar no topo). Não achou: avisa a versão instalada
+let trayChecking = false;
+async function trayCheckUpdate() {
+  if (trayChecking) return; trayChecking = true;
+  try {
+    await checkUpdate().catch(() => { });
+    if (update && !update.file) await prepareUpdate().catch((e) => log('download da atualização falhou', e.message));
+    if (update) { showWin(); liveWin()?.webContents.send('update-available', { version: update.version, ready: !!update.file }); return; }
+    const w = liveWin(), opts = { type: 'info', title: 'Resenha', message: 'Nenhuma atualização encontrada', detail: `Versão instalada: ${appVersion()}`, buttons: ['OK'], noLink: true };
+    await (w?.isVisible() ? dialog.showMessageBox(w, opts) : dialog.showMessageBox(opts));
+  } finally { trayChecking = false; }
 }
 function registerHotkeys() {
   globalShortcut.unregisterAll();
