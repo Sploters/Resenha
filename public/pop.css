@@ -13,8 +13,8 @@
   #rail .rail-wrap.active > .rail-item:not(.rail-tool) { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--pop-line); }
 }
 
-/* 2. contador de não lidas: rosa choque */
-#rail .badge, .ch .pill, .qs-it .pill, .ct-pill, .ibadge { background: var(--pop-pink); color: #fff; }
+/* 2. contador de não lidas: rosa choque, número preto (sobre o rosa, texto e ícone sempre pretos) */
+#rail .badge, .ch .pill, .qs-it .pill, .ct-pill, .ibadge { background: var(--pop-pink); color: var(--pop-ink); }
 
 /* 3. quem fala: anel amarelo fino no avatar, sem brilho espalhado */
 .avatar.speaking, .wt-person.speaking .avatar, .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--pop-line); }
@@ -31,9 +31,9 @@
 .btn.hero:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--pop-ink); }
 .btn.hero .icon { fill: currentColor; }
 
-/* 6. "Novas mensagens": linha e selo rosa choque */
+/* 6. "Novas mensagens": linha e selo rosa choque, texto preto no selo */
 .newsep { color: var(--pop-pink); }
-.newsep span { background: var(--pop-pink); color: #fff; border-radius: 4px; padding: 1px 6px; }
+.newsep span { background: var(--pop-pink); color: var(--pop-ink); border-radius: 4px; padding: 1px 6px; }
 
 /* 7. botão enviar: cinza; amarelo (ícone preto) só com texto digitado */
 #composer:has(textarea:not(:placeholder-shown)) .send-btn,
@@ -69,12 +69,12 @@
   #msgs.rolando .daysep span { background: #1F1F1F; color: #fff; border-color: var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); }
 }
 
-/* 16. tela da call: quem fala com moldura amarela (não verde); quem está mudo com selo rosa */
+/* 16. tela da call: quem fala com moldura amarela (não verde); quem está mudo com selo rosa, ícone preto */
 .tile.speaking { border-color: var(--pop-y); }
 .tile.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y); }
 .tile.hasvid.speaking::after, .tile.screen.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y), inset 0 0 0 3px rgba(0, 0, 0, .55); }
 .tile:fullscreen, .tile:fullscreen.speaking { border-color: transparent; }
-.tile .label .mico.lmute { background: var(--pop-pink); color: #fff; border-radius: 50%; padding: 2px; }
+.tile .label .mico.lmute { background: var(--pop-pink); color: var(--pop-ink); border-radius: 50%; padding: 2px; }
 
 /* 19. configurações: item aberto com tracinho amarelo; chave ligada amarela com bolinha preta */
 #settings .ni.active { box-shadow: inset 3px 0 0 var(--pop-line); }
