@@ -32,22 +32,23 @@ try {
   ok(st.w && st.w === st.ow, 'mesmo tamanho das outras bolas', [st.w, st.ow]);
   ok(!st.leave, 'Sair da chamada sai da barra enquanto transmite (continua no painel de voz)');
   ok(/AO VIVO .*Parar/.test(st.vp || ''), 'painel de voz: faixa AO VIVO com Parar (visível em qualquer tela)', st.vp);
-  // ao vivo, gravando e transmitindo: rosa com texto preto nos temas escuro e claro; "Parar transmissão" e sair seguem vermelhos
+  // ao vivo, gravando e transmitindo: rosa com texto preto nos temas escuro e claro; a bola "Parar transmissão" segue vermelha
   const cores = await P.evaluate(() => {
-    const PINK = 'rgb(255, 46, 136)', BLACK = 'rgb(0, 0, 0)', out = [], root = document.documentElement, was = root.dataset.theme;
+    const PINK = 'rgb(255, 46, 136)', BLACK = 'rgb(0, 0, 0)', BLUE = 'rgb(61, 91, 255)', out = [], root = document.documentElement, was = root.dataset.theme;
     const box = document.createElement('div'); document.body.append(box);
-    box.innerHTML = '<span class="live">x</span><div id="active-now"><span class="an-live">x</span></div><span class="wt-livedot">x</span><i class="live-dot"></i><i class="vdot"></i><button class="vstop">x</button><div class="tile"><div class="tctl"><button class="ibtn rec">x</button></div></div>';
+    box.innerHTML = '<span class="live">x</span><div id="active-now"><span class="an-live">x</span></div><span class="wt-livedot">x</span><i class="switch on"></i><i class="vdot"></i><button class="vstop">x</button><div class="tile"><div class="tctl"><button class="ibtn rec">x</button></div></div>';
     const all = (inBox, real) => [...box.querySelectorAll(inBox), ...document.querySelectorAll(real)];
     for (const t of ['dark', 'light']) {
       root.dataset.theme = t;
-      for (const e of all('.live, .an-live, .wt-livedot, .vstop', '.vuser .live, #voice-panel .vp-live b')) { const c = getComputedStyle(e); if (c.backgroundColor !== PINK || c.color !== BLACK) out.push([t, e.className || 'vp-live b', c.backgroundColor, c.color]); }
-      for (const e of all('.live-dot, .vdot', '#voice-panel .live-dot')) { const c = getComputedStyle(e).backgroundColor; if (c !== PINK) out.push([t, e.className, c]); }
+      for (const e of all('.live, .an-live, .wt-livedot, .vstop', '.vuser .live, #voice-panel .vp-live b')) { const c = getComputedStyle(e); if (c.backgroundColor !== PINK || c.color !== BLACK || (!e.matches('.vstop') && (c.borderTopWidth !== '3px' || c.borderTopColor !== BLACK || !/3px 3px 0px/.test(c.boxShadow) || getComputedStyle(e, '::before').animationName !== 'lc-blink'))) out.push([t, e.className || 'vp-live b', c.backgroundColor, c.color]); }
+      for (const e of all('.vdot', '.none')) { const c = getComputedStyle(e).backgroundColor; if (c !== PINK) out.push([t, e.className, c]); }
       const r = getComputedStyle(box.querySelector('.rec')).color; if (r !== PINK) out.push([t, 'rec', r]);
+      for (const [q, e] of [['chave', box.querySelector('.switch')], ...['#voice-panel .row .stopshare', '#stage .bar .sharing', '#rail .rail-wrap.active > .rail-item'].map(q => [q, document.querySelector(q)])]) { const c = e && getComputedStyle(e); if (c?.backgroundColor !== BLUE || (q[0] !== 'c' && c.color !== 'rgb(255, 255, 255)')) out.push([t, q, c?.backgroundColor, c?.color]); }
     }
     if (was) root.dataset.theme = was; else delete root.dataset.theme;
-    box.remove(); return { out, reais: document.querySelectorAll('.vuser .live, #voice-panel .vp-live b, #voice-panel .live-dot').length };
+    box.remove(); return { out, reais: document.querySelectorAll('.vuser .live, #voice-panel .vp-live b').length };
   });
-  ok(!cores.out.length && cores.reais >= 3, 'ao vivo, gravando e transmitindo em rosa com texto preto (temas escuro e claro)', cores);
+  ok(!cores.out.length && cores.reais >= 2, 'ao vivo em rosa com contorno preto e ponto piscando; ligado em azul (temas escuro e claro)', cores);
   // segunda pessoa assiste: o olho aparece ao lado do nome dela na lista da sala
   const tok2 = (await call('', 'POST', '/register', { username: 'bia', password: 'Teste.senha-123' })).token;
   const inv = await call(tok, 'POST', `/guilds/${g.id}/invites`, {}); await call(tok2, 'POST', `/invites/${inv.code}`);
@@ -62,7 +63,13 @@ try {
   const eye = await P.waitForFunction(() => [...document.querySelectorAll('.vuser')].some(r => r.querySelector('.vu-watch')), { timeout: 10000, polling: 500 }).then(() => true).catch(() => false);
   ok(eye, 'lista da sala: olho ao lado de quem está assistindo');
   await P.bringToFront(); await P.screenshot({ path: OUT + '/03-olho.png' });
-  await P.screenshot({ path: OUT + '/01-palco.png' });
+  // quem fala: moldura e anel azuis; avatar com contorno preto
+  const hq = await P.evaluate(() => { const t = document.querySelector('#stage .tile.utile'), a = t.querySelector(':scope > .avatar'); t.classList.remove('speaking'); const b = getComputedStyle(a).boxShadow; t.classList.add('speaking'); return { b, f: getComputedStyle(a).boxShadow, bd: getComputedStyle(t).borderTopColor }; });
+  ok(/^rgb\(0, 0, 0\) 0px 0px 0px [34]px/.test(hq.b) && !/61, 91, 255/.test(hq.b) && /^rgb\(0, 0, 0\) 0px 0px 0px [34]px, rgb\(61, 91, 255\)/.test(hq.f) && hq.bd === 'rgb(61, 91, 255)', 'avatar com contorno preto; falando, anel e moldura azuis', hq);
+  await P.evaluate(() => { document.querySelector('#stage .tile.utile').classList.add('speaking'); document.querySelector('.vuser .avatar')?.classList.add('speaking'); }); await P.screenshot({ path: OUT + '/01-palco.png' });
+  await P.hover('#voice-panel .row .stopshare'); await sleep(1800); await P.screenshot({ path: OUT + '/04-dica.png' }); await P.mouse.move(600, 20);
+  await P.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.body.dataset.theme = 'light'; }); await sleep(400); await P.evaluate(() => document.querySelector('#stage .tile.utile').classList.add('speaking')); await P.screenshot({ path: OUT + '/05-claro.png' });
+  await P.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.body.dataset.theme = 'dark'; });
   await (await P.$('#voice-panel')).screenshot({ path: OUT + '/02-painel.png' });
   await P.evaluate(() => document.querySelector('#voice-panel .vp-live-stop').click()); await sleep(800);
   ok(await P.evaluate(() => !window.__lc.voice.screen && window.__lc.voice.active && !document.querySelector('.vp-live')), '"Parar" do painel encerra só a transmissão (continua na chamada)');

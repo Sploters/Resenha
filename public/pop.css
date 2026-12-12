@@ -1,24 +1,25 @@
 /* ---------- Estilo Pop do Resenha (pedido do usuário, 11/12/2026) ----------
    Base minimalista como a de hoje (cinza, plana); a paleta Pop e a "assinatura" (borda preta grossa + sombra dura preta, sem
    desfoque) aparecem SÓ nos pontos abaixo, numerados como na lista de toques aprovados. Sobre amarelo, texto e ícone pretos.
+   Uma função por cor (12/12/2026): rosa = desligado, sair e ao vivo; azul = ativo, ligado e falando (texto branco); amarelo só
+   para destaque raro; vermelho só para erro e ação perigosa.
    Nos temas claros, linhas e anéis amarelos viram --pop-line (amarelo escuro legível no fundo claro). Carregado por último
    (index.html) para valer em todos os temas. Não mexe no cartão de perfil (12) nem na prévia de link (17). */
-:root { --pop-y: #FFE400; --pop-pink: #FF2E88; --pop-red: #ED4245; --pop-line: #FFE400; --pop-ink: #000; }
+:root { --pop-y: #FFE400; --pop-pink: #FF2E88; --pop-blue: #3D5BFF; --pop-red: #ED4245; --pop-line: #FFE400; --pop-ink: #000; }
 :root[data-theme="light"] { --pop-line: #8a7400; }
 
-/* 1. servidor ativo: ícone amarelo (letras pretas) + tracinho amarelo ao lado */
-#rail .rail-wrap.active > .rail-item:not(.rail-tool) { background: var(--pop-y); color: var(--pop-ink); }
-#rail .rail-wrap.active::before { background: var(--pop-line); }
+/* 1. servidor ativo: ícone azul (letras brancas) + tracinho azul ao lado. O logo do Início segue amarelo (ux.css) */
+#rail .rail-wrap.active > .rail-item:not(.rail-tool, .rail-logo) { background: var(--pop-blue); color: #fff; }
+#rail .rail-wrap.active::before { background: var(--pop-blue); }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  #rail .rail-wrap.active > .rail-item:not(.rail-tool) { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--pop-line); }
+  #rail .rail-wrap.active > .rail-item:not(.rail-tool) { box-shadow: 0 0 0 2px var(--bg-sec), 0 0 0 4px var(--pop-blue); }
 }
 
 /* 2. contador de não lidas: rosa choque, número preto (sobre o rosa, texto e ícone sempre pretos) */
 #rail .badge, .ch .pill, .qs-it .pill, .ct-pill, .ibadge { background: var(--pop-pink); color: var(--pop-ink); }
 
-/* 3. quem fala: anel amarelo fino no avatar, sem brilho espalhado */
-.avatar.speaking, .wt-person.speaking .avatar, .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--pop-line); }
-.tile .avatar.speaking { box-shadow: none; }
+/* 3. quem fala: anel azul fino no avatar, sem brilho espalhado */
+.avatar.speaking, .wt-person.speaking .avatar, .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--pop-blue); }
 
 /* 4. menção a você: fundo amarelo bem leve + linha amarela à esquerda */
 .msg.mentioned { background: color-mix(in srgb, var(--pop-y) 9%, transparent); box-shadow: inset 2px 0 0 var(--pop-line); }
@@ -51,8 +52,12 @@
 /* 9. texto selecionado: fundo amarelo, texto preto */
 ::selection { background: var(--pop-y); color: var(--pop-ink); }
 
-/* 10. dica ao passar o mouse: amarela com texto preto (as dicas desenhadas pelo Resenha; a do navegador não muda) */
-.rail-wrap[data-tip]:hover::after, .st-btn:hover::after, .st-btn:focus-visible::after { background: var(--pop-y); color: var(--pop-ink); }
+/* 10. dica ao passar o mouse: preta com letra amarela (as dicas desenhadas pelo Resenha; a do navegador não muda). A linha fina
+   em volta separa a dica dos fundos escuros */
+.rail-wrap[data-tip]:hover::after, .st-btn:hover::after, .st-btn:focus-visible::after, .rtip-in { background: var(--pop-ink); color: var(--pop-y); box-shadow: 0 0 0 1px color-mix(in srgb, var(--pop-y) 35%, transparent), 0 6px 14px rgba(0, 0, 0, .3); }
+.rtip-h b, .rtip-d, .rtip-c, .rtip-c span { color: var(--pop-y); }
+.rtip-c { border-top-color: color-mix(in srgb, var(--pop-y) 30%, transparent); }
+.rtip-h kbd { color: var(--pop-y); background: color-mix(in srgb, var(--pop-y) 16%, transparent); box-shadow: none; }
 
 /* 13. aviso rápido: escuro com linha de cor na lateral (amarela; vermelha no erro) */
 #toast { background: #1F1F1F; color: #fff; border-left-color: var(--pop-y); }
@@ -69,18 +74,22 @@
   #msgs.rolando .daysep span { background: #1F1F1F; color: #fff; border-color: var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); }
 }
 
-/* 16. tela da call: quem fala com moldura amarela (não verde); quem está mudo com selo rosa, ícone preto */
-.tile.speaking { border-color: var(--pop-y); }
-.tile.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y); }
-.tile.hasvid.speaking::after, .tile.screen.speaking::after { box-shadow: inset 0 0 0 1px var(--pop-y), inset 0 0 0 3px rgba(0, 0, 0, .55); }
+/* 16. tela da call: quem fala com moldura azul; quem está mudo com selo rosa, ícone preto. Avatares no estilo HQ: contorno preto
+   grosso e sombra dura preta; falando, anel azul por fora do contorno */
+.tile.speaking { border-color: var(--pop-blue); }
+.tile.speaking::after { box-shadow: inset 0 0 0 2px var(--pop-blue); }
+.tile.hasvid.speaking::after, .tile.screen.speaking::after { box-shadow: inset 0 0 0 2px var(--pop-blue), inset 0 0 0 4px rgba(0, 0, 0, .55); }
+#stage .tile { --hq: 4px; --hqs: 6px; }
+#stage .strip .tile { --hq: 3px; --hqs: 4px; }
+#stage .tile > .avatar { box-shadow: 0 0 0 var(--hq) var(--pop-ink), var(--hqs) var(--hqs) 0 var(--hq) var(--pop-ink); }
+#stage .tile.speaking > .avatar { box-shadow: 0 0 0 var(--hq) var(--pop-ink), 0 0 0 calc(var(--hq) * 2) var(--pop-blue), var(--hqs) var(--hqs) 0 calc(var(--hq) * 2) var(--pop-ink); }
 .tile:fullscreen, .tile:fullscreen.speaking { border-color: transparent; }
 .tile .label .mico.lmute { background: var(--pop-pink); color: var(--pop-ink); border-radius: 50%; padding: 2px; }
 
-/* 19. configurações: item aberto com tracinho amarelo; chave ligada amarela com bolinha preta */
-#settings .ni.active { box-shadow: inset 3px 0 0 var(--pop-line); }
-.switch.on { background: var(--pop-y); }
-.switch.on::after { background: var(--pop-ink); }
-:root[data-theme="light"] .switch.on { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
+/* 19. configurações: item aberto com tracinho azul; chave ligada azul com bolinha branca */
+#settings .ni.active { box-shadow: inset 3px 0 0 var(--pop-blue); }
+.switch.on { background: var(--pop-blue); }
+.switch.on::after { background: #fff; }
 
 /* 20a. enquete: vencedora em amarelo com 👑; seu voto com contorno preto grosso e "✓ seu voto", mesmo se perder */
 .pollcard .popt.win { background: var(--pop-y); border-color: var(--pop-y); }
@@ -96,9 +105,13 @@
 
 /* 21. ao vivo, gravando e transmitindo: rosa choque com texto e ícone pretos. Vermelho fica só para erro, perigo e para
    parar a transmissão */
-.live, #active-now .an-live, .wt-livedot, #voice-panel .vp-live b, .vstop { background: var(--pop-pink); color: var(--pop-ink); }
-#voice-panel .vp-live b { padding: 1px 6px; border-radius: 4px; }
-.live-dot, .live-dot::after, .vdot { background: var(--pop-pink); }
+.vstop { background: var(--pop-pink); color: var(--pop-ink); }
+.vdot { background: var(--pop-pink); }
+/* selo AO VIVO: pílula rosa, contorno e sombra dura pretos, ponto que pisca. A margem à direita é o espaço da sombra */
+.live, #active-now .an-live, .wt-livedot, #voice-panel .vp-live b { display: inline-flex; align-items: center; gap: 5px; flex: none; margin-right: 3px; padding: 0 7px; border: 3px solid var(--pop-ink); border-radius: 999px;
+  background: var(--pop-pink); color: var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); font-size: 11px; font-weight: 800; line-height: 16px; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.live::before, #active-now .an-live::before, .wt-livedot::before, #voice-panel .vp-live b::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: lc-blink 1s infinite; }
+@media (prefers-reduced-motion: reduce) { .live::before, #active-now .an-live::before, .wt-livedot::before, #voice-panel .vp-live b::before { animation: none; } }
 .tile .tctl .ibtn.rec, #stage .bar-ctl .tctl .ibtn.rec { color: var(--pop-pink); }
 
 /* 22. sair da chamada e microfone/som desligados: rosa no lugar do vermelho. Ícone solto fica rosa; em botão cheio, fundo rosa
@@ -108,3 +121,20 @@
 :root #stage .bar .roundbtn.leave:hover { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
 :root #stage .bar .roundbtn.off:is(.mic, .deaf) { color: var(--pop-pink); }
 #mcall .mc-btn.off { background: rgba(0, 0, 0, .6); color: var(--pop-pink); }
+
+/* 23. ligado na barra de voz e na barra da chamada (câmera, tela, atividades, efeitos): fundo azul, ícone branco */
+:root:root #voice-panel .row button:is(.on, .stopshare, .fxon), :root:root #voice-panel .vp-voice.fxon,
+:root:root #stage .bar .roundbtn:is(.sharing, .active, .fxon), :root:root #stage .bar .roundbtn.off:not(.mic, .deaf) { background: var(--pop-blue) !important; color: #fff; box-shadow: none; }
+:root:root #voice-panel .row button:is(.on, .stopshare, .fxon):hover, :root:root #stage .bar .roundbtn:is(.sharing, .active, .fxon):hover,
+:root:root #stage .bar .roundbtn.off:not(.mic, .deaf):hover { background: color-mix(in srgb, var(--pop-blue) 82%, #000) !important; }
+/* página de clipes (item aberto) e qualidade escolhida ao compartilhar */
+.cp-it.active::before { background: var(--pop-blue); }
+.qp-o:has(input:checked) { border-color: var(--pop-blue); } .qp-o input { accent-color: var(--pop-blue); }
+
+/* 24. editor de clipes: uma cor por som (Jogo azul, Sua voz rosa, call amarelo) na forma de onda e no controle. A onda fica
+   sobre fundo escuro também no tema claro; lá o controle da call usa o amarelo escuro */
+.trimmer .trst-game { --st: var(--pop-blue); --stc: var(--pop-blue); } .trimmer .trst-me { --st: var(--pop-pink); --stc: var(--pop-pink); } .trimmer .trst-call { --st: var(--pop-y); --stc: var(--pop-line); }
+.trimmer .trst input { accent-color: var(--stc); }
+.trimmer .trst-w { grid-column: 1 / -1; width: 100%; height: 32px; border-radius: 6px; background: #1F1F1F; color: var(--st); }
+.trimmer .trst { padding: 4px 0 8px; }
+.trimmer .trst.off .trst-w { opacity: .35; }

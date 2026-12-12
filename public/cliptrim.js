@@ -64,7 +64,8 @@ export function openTrimmer(src, opts = {}) {
   const rows = mixer ? STEMS.map(({ g }) => {
     const [name, ic, sub] = LABEL[g], range = h('input', { type: 'range', min: 0, max: MAX_VOL, step: 5, 'aria-label': `Volume: ${name}`, oninput: (e) => { mix[g] = +e.target.value; mix.off = mix.off.filter(x => x !== g); drawMix(); } }), pct = h('output');
     const mute = h('button.ibtn', { type: 'button', onclick: () => { mix.off = mix.off.includes(g) ? mix.off.filter(x => x !== g) : [...mix.off, g]; if (!mix.off.includes(g) && !mix[g]) mix[g] = 100; drawMix(); } });
-    return { g, name, range, pct, mute, el: h('div.trst', h('span.trst-n', icon(ic, 18), h('span', name, sub && h('small', sub))), mute, range, pct) };
+    const wave = h('canvas.trst-w', { width: 960, height: 64, 'aria-hidden': 'true' });
+    return { g, name, range, pct, mute, wave, el: h('div.trst.trst-' + g, h('span.trst-n', icon(ic, 18), h('span', name, sub && h('small', sub))), mute, range, pct, wave) };
   }) : [];
   const reset = h('button.btn.link.sm', { type: 'button', onclick: () => { Object.assign(mix, flatMix()); drawMix(); } }, 'Voltar ao original');
   const drawMix = () => {
@@ -73,10 +74,14 @@ export function openTrimmer(src, opts = {}) {
   };
   const mixNote = h('small.mut', 'O volume escolhido vale ao assistir, enviar e baixar. A gravação guardada não muda.');
   const mixBox = mixer && h('div.trstems', { role: 'group', 'aria-label': 'Volume de cada som' }, h('div.trst-h', h('b', 'Volume de cada som'), reset), rows.map(r => r.el), mixNote);
+  // a onda da faixa na cor dela (--st, pop.css); sem som, só a linha do meio
+  const drawWave = (c, peaks) => { const x = c.getContext('2d'), n = peaks?.length || 1, w = c.width / n; x.fillStyle = getComputedStyle(c).color; x.clearRect(0, 0, c.width, c.height);
+    if (!peaks) return x.fillRect(0, c.height / 2 - 1, c.width, 2); for (let i = 0; i < n; i++) { const t = Math.max(2, peaks[i] * (c.height - 8)); x.fillRect(i * w, (c.height - t) / 2, w - 1, t); } };
   if (mixer) {
     drawMix();
     mixer.ready.then((l) => { if (!l) { mixBox.classList.add('err'); mixNote.textContent = 'Não consegui abrir os sons separados deste clipe. O som completo continua normal.'; for (const r of rows) r.range.disabled = r.mute.disabled = true; return; }
-      for (const r of rows) if (l.find(x => x.g === r.g)?.quiet) { r.none = true; r.range.disabled = r.mute.disabled = true; r.el.classList.add('none'); r.el.title = 'Este som não apareceu no trecho gravado'; r.pct.textContent = 'Sem som'; } });
+      for (const r of rows) if (l.find(x => x.g === r.g)?.quiet) { r.none = true; r.range.disabled = r.mute.disabled = true; r.el.classList.add('none'); r.el.title = 'Este som não apareceu no trecho gravado'; r.pct.textContent = 'Sem som'; }
+      for (const r of rows) drawWave(r.wave, l.find(x => x.g === r.g)?.peaks); });
   }
   // cortar: no lugar do clipe ou como cópia (a última escolha fica lembrada)
   let copy = !!opts.copy && vPref.get('clipcopy', false);

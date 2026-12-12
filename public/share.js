@@ -257,7 +257,7 @@ export function liveStrip() {
   const watching = (S.viewers.get(S.me.id) || []).filter(id => id !== S.me.id);
   const names = watching.map(id => nameOf(id, channelById(voice.channelId)?.guild_id)).join(', ');
   return h('div.vp-live', { title: watching.length ? 'Assistindo: ' + names : 'Ninguém assistindo ainda' },
-    h('i.live-dot'), h('b', 'AO VIVO'), h('span.live-t', liveClock()),
+    h('b', 'AO VIVO'), h('span.live-t', liveClock()),
     h('span.vp-live-w', icon('eye', 14), String(watching.length)),
     h('button.vp-live-stop', { title: 'Parar transmissão' + shareKeyHint() + ' — você continua na chamada', onclick: stopSharing }, icon('screenoff', 14), h('span', 'Parar')));
 }

@@ -27,6 +27,13 @@ export async function decodeStems(bytes) {
   }));
 }
 
+// altura da onda em n colunas (0 a 1), para desenhar a faixa. Lê 1 amostra a cada 8: basta para o desenho e é rápido em 2 min
+function peaksOf(buf, n = 240) {
+  const d = buf.getChannelData(0), k = d.length / n, out = new Float32Array(n); let max = 0;
+  for (let i = 0; i < n; i++) { let p = 0; for (let j = Math.floor(i * k), e = Math.min(d.length, (i + 1) * k); j < e; j += 8) { const v = Math.abs(d[j]); if (v > p) p = v; } out[i] = p; if (p > max) max = p; }
+  return max ? out.map(p => Math.sqrt(p / max)) : out; // raiz: a fala baixa também aparece
+}
+
 // ---------- arquivo para sair do aparelho ----------
 // uma faixa de áudio só, no volume escolhido. Sem mudança de volume, a mistura gravada vai como está. Não deu para
 // aplicar: lança, porque mandar a mistura original levaria o som que a pessoa tirou
@@ -76,7 +83,7 @@ export function createMixPlayer(video, bytes, mix) {
   on('play', () => { if (ctx.state !== 'running') ctx.resume().catch(() => { }); }); on('playing seeked ratechange', go); on('pause seeking waiting ended', halt); on('volumechange', level);
   timer = setInterval(() => { if (src.length && Math.abs(video.currentTime - m0 - (ctx.currentTime - t0) * video.playbackRate) > .05) go(); }, 400);
   level();
-  const ready = decodeStems(bytes).then((b) => { if (!ab.signal.aborted) { bufs = b; go(); level(); } return b.map(x => ({ g: x.g, quiet: x.quiet })); })
+  const ready = decodeStems(bytes).then((b) => { if (!ab.signal.aborted) { bufs = b; go(); level(); } return b.map(x => ({ g: x.g, quiet: x.quiet, peaks: x.quiet ? null : peaksOf(x.buf) })); })
     .catch((e) => { console.warn('clipes: não abriu as faixas separadas', e); failed = true; if (!ab.signal.aborted) level(); return null; });
   return { ctx, dry, wet, ready, set(m) { mix = m; level(); }, stop() { if (ab.signal.aborted) return; ab.abort(); clearInterval(timer); halt(); bufs = null; ctx.close().catch(() => { }); } };
 }
