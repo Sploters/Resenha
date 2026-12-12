@@ -2098,6 +2098,9 @@ html.lc-desk:not(.lc-fs) #clipspage { top: 28px; }
 .cp-head p { margin: 0; font-size: 14px; color: var(--text-muted); }
 #clipspage .mc-q { flex: 0 1 280px; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--bg-tert); color: var(--header); font-size: 14px; }
 #clipspage .mc-q[hidden] { display: none; }
+.cp-folder { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; } .cp-folder .icon { fill: currentColor; }
+.cp-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 24px; padding: 10px 14px; border-radius: 8px; border-left: 3px solid var(--pop-line, #FFE400); background: var(--bg-sec); color: var(--text); font-size: 14px; }
+.cp-note[hidden] { display: none; } .cp-note span { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; } .cp-note small { display: block; color: var(--text-muted); }
 .cp-to { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; padding: 10px 14px; border-radius: 8px; border-left: 3px solid var(--pop-line, #FFE400); background: var(--bg-sec); font-size: 14px; }
 .cp-to .icon { flex: none; fill: currentColor; } .cp-to span { min-width: 0; overflow-wrap: anywhere; }
 .myclips { display: flex; flex-direction: column; gap: 32px; }
@@ -2127,6 +2130,8 @@ html.lc-desk:not(.lc-fs) #clipspage { top: 28px; }
   #clipspage.pick .mc-hover { display: flex; opacity: 1; background: none; align-content: end; padding-bottom: 8px; }
   #clipspage.pick .mc-hover .btn { pointer-events: auto; min-height: 44px; } #clipspage.pick .mc-hover .mc-edit { display: none; }
 }
+.mc-card.lost .mc-thumb img { opacity: .25; }
+.mc-lost { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; text-align: center; }
 .mc-info { position: relative; padding: 8px 40px 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mc-info b { color: var(--header); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mc-card.big .mc-info b { font-size: 16px; }
 .mc-info small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); font-size: 12px; } .mc-info small > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mc-info small .avatar { flex: none; }

@@ -34,6 +34,7 @@ import { openReport } from './diag.js';
 import { openVoiceHelp, resetVoiceSettings } from './voicehelp.js';
 import { storagePage, serverStoragePage } from './storagepage.js';
 import { localClipsUsage, clearLocalClips, onLocalClips } from './cliplocal.js';
+import { clipFiles } from './clipfolder.js';
 import { openMyClips, mb } from './myclips.js';
 import { stopAllBuffers } from './clips.js';
 import { openMyMessages } from './mymessages.js';
@@ -1121,9 +1122,10 @@ function clipsPage(reg) {
         row('Codificação pela placa de vídeo', 'Grava o clipe em H.264 com o codificador da placa (quando o aparelho tem), aliviando a CPU. Desligado, usa VP9 pela CPU: arquivo um pouco menor, mais peso no processador.',
           toggle(S.prefs.clipHw !== false, (v) => { S.prefs.clipHw = v; save(); restart(); }))),
       section('Armazenamento'),
-      card(row('Clipes guardados', 'Ficam nos dados do app (ou do navegador) neste aparelho e não vão para outros aparelhos. Baixar um clipe salva o arquivo .webm onde você quiser.', usage),
+      card(row('Clipes guardados', clipFiles() ? 'São arquivos normais em Vídeos\\Resenha, uma pasta por jogo, e não vão para outros aparelhos.' : 'Ficam nos dados do app (ou do navegador) neste aparelho e não vão para outros aparelhos. Baixar um clipe salva o arquivo .webm onde você quiser.', usage),
         h('div.btns.keybtns', h('button.btn', { onclick: () => openMyClips() }, icon('clip', 16), 'Ver meus clipes'),
-          h('button.btn.red', { onclick: async () => { const u = await localClipsUsage(); if (!u.count) return toast('Nenhum clipe para apagar'); if (await confirmBox('Apagar todos os clipes', `${u.count} ${u.count === 1 ? 'clipe' : 'clipes'} (${mb(u.bytes)}) serão apagados deste aparelho. Clipes já compartilhados continuam no chat. Não dá para desfazer.`, 'Apagar todos')) { await clearLocalClips(); toast('Clipes apagados deste aparelho'); } } }, 'Apagar todos'))),
+          clipFiles() && h('button.btn.grey', { onclick: () => clipFiles().show() }, icon('folder', 16), 'Abrir pasta'),
+          h('button.btn.red', { onclick: async () => { const u = await localClipsUsage(); if (!u.count) return toast('Nenhum clipe para apagar'); if (await confirmBox('Apagar todos os clipes', `${u.count} ${u.count === 1 ? 'clipe' : 'clipes'} (${mb(u.bytes)}) serão apagados deste aparelho. Clipes já compartilhados continuam no chat. ${clipFiles() ? 'Os arquivos vão para a Lixeira do Windows.' : 'Não dá para desfazer.'}`, 'Apagar todos')) { const n = await clearLocalClips(); toast(n ? `${n} ${n === 1 ? 'clipe não foi apagado' : 'clipes não foram apagados'}: o arquivo está em uso` : 'Clipes apagados deste aparelho', !!n); } } }, 'Apagar todos'))),
       section('Requisitos'),
       card(note('Funciona no app desktop e no navegador (Chrome, Edge). O clipe leva o vídeo e o áudio da transmissão, a voz da sala, o soundboard e o bot de música. Gravar as transmissões que você assiste é leve; gravar a sua própria pesa mais no jogo (menos no app desktop a 60/120 FPS, que reaproveita o vídeo da transmissão), por isso fica opcional.')));
     refreshUsage();
