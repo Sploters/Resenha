@@ -72,7 +72,7 @@ let sw = null;
 addEventListener('touchstart', (e) => {
   if (!narrow.matches || e.touches.length !== 1 || !S.me) return (sw = null);
   const t = e.touches[0], tg = e.target;
-  if (document.querySelector('.backdrop, #lightbox, #settings, .as-sheet, .sheet, .mscreen') || root.classList.contains('mob-mem')) return (sw = null);
+  if (document.querySelector('.backdrop, #lightbox, #settings, #clipspage, .as-sheet, .sheet, .mscreen') || root.classList.contains('mob-mem')) return (sw = null);
   if (!(tg instanceof Element) || tg.closest('input, textarea, select, [contenteditable=true]') || scrollsX(tg)) return (sw = null);
   // bem na borda esquerda o gesto é do sistema (voltar do Safari/Android): ele chega aqui como voltar do navegador
   if (t.clientX < 24 && !isOpen()) return (sw = null);

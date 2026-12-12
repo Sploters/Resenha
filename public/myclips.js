@@ -1,16 +1,21 @@
-// "Compartilhar um clipe" (+ do campo de mensagem) e "Meus clipes" (Configurações → Clipes): os clipes guardados só neste
-// aparelho, agrupados pelo jogo (ou por quem transmitia). Passar o mouse mostra Compartilhar / Editar; o menu ⋯ tem baixar,
-// renomear e excluir. Nada sobe para o servidor até "Compartilhar" ou "Enviar ao servidor" (escolhe o canal; entra na
-// galeria de clipes daquele servidor e no chat do canal).
-import { h, icon, whenGone } from './util.js';
-import { S, modal, toast, confirmBox, promptBox, menu, channelById, chCan, CH, CH_KINDS } from './state.js';
+// Página "Seus clipes" (tela cheia): os clipes guardados só neste aparelho, por jogo (ou por quem transmitia). Abre pela barra
+// da esquerda, pelo + do campo de mensagem → "Compartilhar um clipe" (já com o canal escolhido), pelo menu do clipe e pelas
+// Configurações → Clipes. Passar o mouse mostra Compartilhar / Editar; o menu ⋯ tem favoritar, baixar, renomear e excluir.
+// Nada sobe para o servidor até compartilhar (o clipe entra no chat do canal e na galeria de clipes daquele servidor).
+import { h, icon, avatar, whenGone } from './util.js';
+import { S, user, desktop, modal, toast, confirmBox, promptBox, menu, channelById, chCan, CH, CH_KINDS } from './state.js';
 import { chName } from './chnames.js';
-import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips } from './cliplocal.js';
+import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag } from './cliplocal.js';
 import { openTrimmer } from './cliptrim.js';
-import { postClip } from './clips.js';
+import { postClip, clipSecs, lenLabel } from './clips.js';
+import { gameIcon, gameTitle } from './activityjogo.js';
+import { backCloses } from './backclose.js';
+import { openSettings } from './nav.js';
+import { hotkey, comboLabel } from './ui.js';
+import { touchOnly } from './phone.js';
 
 const ago = (t) => { const s = (Date.now() - t) / 1000; if (s < 60) return 'agora'; if (s < 3600) return `há ${Math.floor(s / 60)} min`; if (s < 86400) return `há ${Math.floor(s / 3600)} h`; const d = Math.floor(s / 86400); return d < 30 ? `há ${d} d` : new Date(t).toLocaleDateString('pt-BR'); };
-export const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+export const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 const dur = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const fileName = (c) => (c.title || 'clipe').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.webm';
 
@@ -75,49 +80,134 @@ export async function editClip(id, ch, after) {
         secondary: { label: 'Salvar e enviar ao servidor', fn: async (r) => { await saveLocal(r); const ok = await sendToServer(await getLocalClip(id) || c, r); if (ok) after?.('shared'); } } }) });
 }
 
-// ch: canal/conversa onde "Compartilhar" posta (sem ele, a janela só gerencia os clipes)
+
+// assistir: o vídeo do aparelho numa janela, com Editar e Compartilhar. Abrir tira o selo NOVO
+async function playClip(id, { onShare, onEdit, label }) {
+  const c = await getLocalClip(id).catch(() => null); if (!c?.blob) return toast('Esse clipe não existe mais neste aparelho', true);
+  setClipFlag(id, { n: 0 });
+  const url = URL.createObjectURL(c.blob), v = h('video.mc-video', { src: url, controls: true, autoplay: true, playsInline: true });
+  v.onerror = () => { if (v.isConnected && v.getAttribute('src')) toast('Não consegui abrir o vídeo deste clipe', true); };
+  const m = modal(c.title, [c.who && `de ${c.who}`, ago(c.created), mb(c.size || 0)].filter(Boolean).join(' · '), v,
+    [{ label: 'Fechar', cls: 'link' }, { label: 'Editar', cls: 'grey', fn: () => { onEdit(c); } }, { label, cls: 'hero', fn: () => { onShare(c); } }], { width: '900px' });
+  whenGone(m.el, () => { v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); });
+}
+
+const RECENT = 3, PER_GAME = 8; // destaque do topo; cartões por jogo no início (o resto em "Ver todos")
+const groupOf = (c) => (c.game ? { key: 'g:' + gameTitle({ game: { title: c.game } }), name: gameTitle({ game: { title: c.game } }), game: c.game }
+  : c.who ? { key: 'p:' + c.who, name: `Transmissão de ${c.who}`, uid: c.streamerId } : { key: 'o', name: 'Outros' });
+const groupIcon = (g, size) => (g.game ? gameIcon({ game: { title: g.game } }, size) : g.uid && S.users.has(g.uid) ? avatar(user(g.uid), size, { status: false }) : icon('screen', Math.round(size * .8)));
+const count = (n) => `${n} ${n === 1 ? 'clipe' : 'clipes'}`;
+
+// ch: canal/conversa onde "Compartilhar" posta (sem ele, "Compartilhar" pergunta o canal)
 export function openMyClips({ ch } = {}) {
-  const body = h('div.myclips'), q = h('input.mc-q', { placeholder: 'Buscar por título, jogo ou pessoa', oninput: () => draw() });
-  const urls = []; // miniaturas criadas (soltas ao redesenhar e ao fechar)
-  const free = () => { urls.splice(0).forEach(u => URL.revokeObjectURL(u)); };
-  let clips = [];
-  const card = (c) => {
-    const th = c.thumb ? URL.createObjectURL(c.thumb) : null; if (th) urls.push(th);
-    const more = (e) => { e.stopPropagation(); menu(e, [
-      { label: 'Editar', icon: 'edit', fn: () => editClip(c.id, ch, (r) => (r === 'shared' ? m.close() : load())) },
-      { label: 'Enviar ao servidor…', icon: 'upload', hint: 'Chat de um canal e galeria de clipes', fn: () => sendToServer(c) },
-      { label: 'Renomear', icon: 'edit', fn: async () => { const t = await promptBox('Renomear clipe', 'Título', c.title, 'Salvar'); if (t) { await updateLocalClip(c.id, { title: t.slice(0, 100) }); } } },
-      { label: 'Baixar', icon: 'download', fn: () => download(c) },
-      '-',
-      { label: 'Excluir', icon: 'trash', danger: true, fn: async () => { if (await confirmBox('Excluir clipe', `"${c.title}" será apagado deste aparelho. Depois de excluído, não dá para recuperar.`, 'Excluir')) { await deleteLocalClip(c.id); toast('Clipe excluído'); } } }]); };
-    return h('div.mc-card', { title: c.title },
-      h('div.mc-thumb', th ? h('img', { src: th, alt: '', loading: 'eager' }) : icon('clip', 28), h('span.mc-dur', dur(c.secs || 0)), c.hasAudio === false && h('span.mc-mute', { title: 'Sem áudio' }, icon('volmute', 12)),
+  document.getElementById('settings')?._close?.(); // aberta pelas Configurações: entra no lugar delas
+  document.getElementById('clipspage')?._close?.('swap');
+  let clips = [], flags = {}, view = 'home', loaded = false;
+  const where = ch ? (ch.guild_id ? '#' + chName(ch) : 'esta conversa') : null;
+  const q = h('input.mc-q', { type: 'search', placeholder: 'Buscar por título, jogo ou pessoa', 'aria-label': 'Buscar clipe', oninput: () => draw() });
+  const sum = h('span'), nav = h('nav.cp-nav', { 'aria-label': 'Clipes' }), body = h('div.myclips');
+  const root = h('div#clipspage' + (ch ? '.pick' : ''), { role: 'dialog', 'aria-label': 'Seus clipes' }, nav,
+    h('div.cp-main',
+      h('header.cp-head', h('div.cp-ht', h('h1', 'Seus clipes'), h('p', desktop ? 'Ficam no seu PC.' : 'Ficam neste aparelho.', ' Só sobem quando você compartilhar', sum)), q),
+      ch && h('div.cp-to', icon('send', 16), h('span', 'Escolha um clipe para enviar em ', h('b', where), '.')),
+      body),
+    h('button.close', { type: 'button', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: () => close() }, icon('x', 20), h('small', 'ESC')));
+
+  // miniaturas: a mesma URL enquanto o clipe não muda (trocar a cada redesenho fazia a imagem piscar)
+  const urls = new Map();
+  const thumbUrl = (c) => { if (!c.thumb) return null; const k = c.id + ':' + c.thumb.size; if (!urls.has(k)) urls.set(k, URL.createObjectURL(c.thumb)); return urls.get(k); };
+  const freeUrls = (keep) => { for (const [k, u] of urls) if (!keep?.has(k)) { URL.revokeObjectURL(u); urls.delete(k); } };
+
+  let busy = false;
+  const doShare = async (c, btn) => { // com o canal já escolhido a página fecha ao enviar; sem ele, pergunta o canal
+    if (busy) return; busy = true; if (btn) btn.disabled = true;
+    try { setClipFlag(c.id, { n: 0 }); if (ch ? await share(c, ch) : await sendToServer(c)) { if (ch) close(); } }
+    finally { busy = false; if (btn) btn.disabled = false; }
+  };
+  const doEdit = (c) => { setClipFlag(c.id, { n: 0 }); editClip(c.id, ch, (r) => { if (r === 'shared' && ch) close(); }); };
+  const shareLabel = ch ? `Compartilhar em ${where}` : 'Compartilhar';
+  const play = (c) => playClip(c.id, { onShare: (x) => doShare(x), onEdit: doEdit, label: shareLabel });
+  const more = (e, c) => { e.stopPropagation(); const fav = !!flags[c.id]?.f; menu(e, [
+    { label: 'Assistir', icon: 'play', fn: () => play(c) },
+    { label: shareLabel + (ch ? '' : '…'), icon: 'send', hint: ch ? null : 'Escolha um canal de servidor', fn: () => doShare(c) },
+    { label: 'Editar', icon: 'edit', fn: () => doEdit(c) },
+    ch && { label: 'Enviar ao servidor…', icon: 'upload', hint: 'Chat de um canal e galeria de clipes', fn: () => sendToServer(c) },
+    { label: fav ? 'Tirar dos favoritos' : 'Favoritar', icon: 'star', fn: () => setClipFlag(c.id, { f: fav ? 0 : 1 }) },
+    { label: 'Renomear', icon: 'edit', fn: async () => { const t = await promptBox('Renomear clipe', 'Título', c.title, 'Salvar'); if (t) await updateLocalClip(c.id, { title: t.slice(0, 100) }); } },
+    { label: 'Baixar', icon: 'clipdl', fn: () => download(c) },
+    '-',
+    { label: 'Excluir', icon: 'trash', danger: true, fn: async () => { if (await confirmBox('Excluir clipe', `"${c.title}" será apagado deste aparelho. Depois de excluído, não dá para recuperar.`, 'Excluir')) { await deleteLocalClip(c.id); toast('Clipe excluído'); } } }].filter(Boolean)); };
+
+  const card = (c, big) => {
+    const th = thumbUrl(c), fl = flags[c.id] || {};
+    return h('div.mc-card' + (big ? '.big' : ''), { 'data-id': c.id, oncontextmenu: (e) => { e.preventDefault(); more(e, c); } },
+      h('div.mc-thumb', th ? h('img', { src: th, alt: '', loading: 'lazy', decoding: 'async' }) : icon('clip', 28),
+        fl.n && h('span.mc-new', 'Novo'), fl.f && h('span.mc-fav', { title: 'Favorito' }, icon('star', 14)),
+        c.hasAudio === false && h('span.mc-mute', { title: 'Sem áudio' }, icon('volmute', 12)), h('span.mc-dur', dur(c.secs || 0)),
+        h('button.mc-open', { type: 'button', title: 'Assistir', 'aria-label': `Assistir ${c.title}`, onclick: () => play(c) }),
         h('div.mc-hover',
-          ch ? h('button.btn.green.sm', { onclick: async (e) => { const b = e.currentTarget; b.disabled = true; if (await share(c, ch)) m.close(); else b.disabled = false; } }, 'Compartilhar')
-            : h('button.btn.green.sm', { title: 'Escolher um canal de servidor: o clipe vai para o chat dele e para a galeria de clipes', onclick: async (e) => { const b = e.currentTarget; b.disabled = true; await sendToServer(c); b.disabled = false; } }, icon('upload', 14), 'Enviar ao servidor'),
-          h('button.btn.grey.sm', { onclick: () => editClip(c.id, ch, (r) => (r === 'shared' ? m.close() : load())) }, icon('edit', 14), 'Editar'))),
-      h('div.mc-info', h('b', c.title), h('small', [c.who && `de ${c.who}`, ago(c.created), mb(c.size || 0), c.sent?.length && 'no servidor'].filter(Boolean).join(' · ')),
-        h('button.ibtn.mc-more', { title: 'Mais opções', 'aria-label': 'Mais opções', onclick: more }, icon('more', 16))));
+          h('button.btn.hero.sm', { type: 'button', title: ch ? shareLabel : 'Escolher um canal de servidor: o clipe vai para o chat dele e para a galeria de clipes', onclick: (e) => doShare(c, e.currentTarget) }, 'Compartilhar'),
+          h('button.btn.grey.sm.mc-edit', { type: 'button', onclick: () => doEdit(c) }, icon('edit', 14), 'Editar'))),
+      h('div.mc-info', h('b', { title: c.title }, c.title),
+        h('small', c.streamerId && S.users.has(c.streamerId) && avatar(user(c.streamerId), 16, { status: false }), h('span', [c.who, ago(c.created), mb(c.size || 0), c.sent?.length && 'no servidor'].filter(Boolean).join(' · '))),
+        h('button.ibtn.mc-more', { type: 'button', title: 'Mais opções', 'aria-label': 'Mais opções', onclick: (e) => more(e, c) }, icon('more', 16))));
   };
-  const draw = () => {
-    free();
-    const t = q.value.trim().toLowerCase();
-    const list = clips.filter(c => !t || [c.title, c.game, c.who].some(x => x?.toLowerCase().includes(t)));
-    if (!clips.length) return body.replaceChildren(h('div.mc-empty', icon('clip', 36), h('b', 'Nenhum clipe neste aparelho'),
-      h('p', 'Durante uma transmissão na sala de voz, aperte o atalho do clipe (Configurações → Clipes) ou o botão de clipe no quadro da transmissão. O clipe fica guardado aqui até você compartilhar.')));
-    // agrupado pelo jogo (como no Discord), ou por quem transmitia quando não se sabe o jogo
-    const groups = new Map();
-    for (const c of list) { const g = c.game || (c.who ? `Transmissão de ${c.who}` : 'Outros'); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); }
-    body.replaceChildren(q, ...[...groups].map(([g, l]) => h('section.mc-group', h('h4', g, h('small', ` · ${l.length}`)), h('div.mc-grid', l.map(card)))),
-      !list.length && h('div.mc-empty', h('b', 'Nada encontrado')));
+  const grid = (l, big) => h('div.mc-grid' + (big ? '.big' : ''), l.map(c => card(c, big)));
+  const groupsOf = (list) => { const m = new Map(); for (const c of list) { const g = groupOf(c); if (!m.has(g.key)) m.set(g.key, { ...g, list: [] }); m.get(g.key).list.push(c); } return [...m.values()]; };
+  const section = (g, all) => h('section.mc-group', h('div.mc-gh', h('span.mc-gi', groupIcon(g, 32)), h('div', h('h4', g.name), h('small', `${count(g.list.length)} · ${ago(g.list[0].created)}`)),
+    !all && g.list.length > PER_GAME && h('button.btn.grey.sm', { type: 'button', onclick: () => go(g.key) }, 'Ver todos')), grid(all ? g.list : g.list.slice(0, PER_GAME)));
+  const empty = () => { const key = hotkey('keyClip');
+    return h('div.mc-empty', h('span.mc-eic', icon('clip', 36)), h('b', 'Nenhum clipe por aqui ainda'),
+      h('ol', h('li', 'Entre numa sala de voz em que alguém esteja transmitindo a tela.'),
+        h('li', 'Rolou um lance? ', !touchOnly() && key ? ['Aperte ', h('kbd', comboLabel(key)), ' na hora, ou o'] : 'Toque no', ' botão de clipe no quadro da transmissão.'),
+        h('li', `Os últimos ${lenLabel(clipSecs()).replace('s', ' s')} aparecem aqui, para cortar, guardar ou compartilhar.`)),
+      S.prefs.clipsOn === false && h('p', 'A gravação de clipes está desligada.'),
+      h('button.btn.grey', { type: 'button', onclick: () => openSettings('clips') }, icon('gear', 16), 'Configurações dos clipes')); };
+
+  const go = (v) => { view = v; q.value = ''; draw(); root.querySelector('.cp-main').scrollTop = 0; };
+  const drawNav = (groups) => {
+    const it = (key, label, ic, cls = '') => h('button.cp-it' + cls + (view === key ? '.active' : ''), { type: 'button', title: label, 'aria-label': label, 'aria-current': view === key ? 'page' : null, onclick: () => go(key) }, ic);
+    nav.replaceChildren(it('home', 'Início', icon('home', 22)), it('all', 'Todos os clipes', icon('clip', 22)), it('fav', 'Favoritos', icon('star', 22)),
+      groups.length > 0 && h('i.cp-sep'), ...groups.map(g => it(g.key, `${g.name} (${g.list.length})`, groupIcon(g, 28), '.cp-g')));
   };
-  const load = async () => { clips = await listLocalClips().catch(() => []); draw(); };
+  function draw() {
+    if (!loaded) return;
+    const groups = groupsOf(clips);
+    if (!['home', 'all', 'fav'].includes(view) && !groups.some(g => g.key === view)) view = 'home'; // o último clipe do jogo saiu
+    drawNav(groups);
+    sum.textContent = clips.length ? ` · ${count(clips.length)} · ${mb(clips.reduce((n, c) => n + (c.size || 0), 0))}` : '';
+    q.hidden = !clips.length;
+    if (!clips.length) return body.replaceChildren(empty());
+    const t = q.value.trim().toLowerCase(), base = view === 'fav' ? clips.filter(c => flags[c.id]?.f) : groups.find(g => g.key === view)?.list || clips;
+    const list = base.filter(c => !t || [c.title, c.game, c.who].some(x => x?.toLowerCase().includes(t)));
+    if (!list.length) return body.replaceChildren(h('div.mc-empty', h('b', t ? 'Nada encontrado' : 'Nenhum favorito ainda'), !t && h('p', 'No menu ⋯ de um clipe, escolha Favoritar para ele aparecer aqui.')));
+    if (t) return body.replaceChildren(...groupsOf(list).map(g => section(g, true)));
+    if (view === 'home') return body.replaceChildren(h('section.mc-recent', h('h3', 'Mais recentes'), grid(list.slice(0, RECENT), true)), ...groups.map(g => section(g)));
+    if (view === 'all' || view === 'fav') return body.replaceChildren(h('section.mc-group', h('div.mc-gh', h('div', h('h4', view === 'all' ? 'Todos os clipes' : 'Favoritos'), h('small', count(list.length)))), grid(list)));
+    body.replaceChildren(section({ ...groups.find(g => g.key === view), list }, true));
+  }
+  const load = async () => {
+    const l = await listLocalClips().catch((e) => { console.warn('clipes: não abriu a lista', e); return null; });
+    if (!root.isConnected) return;
+    if (!l) return body.replaceChildren(h('div.mc-empty', h('b', 'Não consegui abrir os clipes guardados'), h('p', 'Feche e abra o app. Os clipes continuam no aparelho.')));
+    clips = l; flags = clipFlags(); loaded = true; freeUrls(new Set(l.filter(c => c.thumb).map(c => c.id + ':' + c.thumb.size)));
+    // redesenhar com o foco num botão do cartão (favoritar, renomear): o foco volta para o mesmo cartão
+    const had = document.activeElement?.closest?.('#clipspage .mc-card')?.dataset.id; draw();
+    if (had) body.querySelector(`.mc-card[data-id="${had}"] .mc-more`)?.focus({ preventScroll: true });
+  };
   const off = onLocalClips(() => load());
-  const where = ch ? (ch.guild_id ? `#${ch.name}` : 'esta conversa') : null;
-  const m = modal(ch ? 'Compartilhar um clipe' : 'Meus clipes', ch ? `Os clipes estão guardados só neste aparelho. Escolha um para enviar em ${where}.` : 'Guardados só neste aparelho: ninguém vê até você enviar. "Enviar ao servidor" põe o clipe no chat de um canal e na galeria de clipes do servidor.', body,
-    [{ label: 'Fechar', cls: 'link' }], { width: '760px' });
-  whenGone(m.el, () => { off(); free(); });
+
+  // Esc fecha a página, menos quando há algo por cima dela (janela, menu, configurações)
+  const esc = (e) => { if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.backdrop:not(.leaving), #settings, #lightbox, .menu, .popout, .emoji-picker')) return; e.preventDefault(); close(); };
+  const onNav = () => close('nav'); // trocou de tela (aviso, busca, link): a página sai da frente
+  let done = false;
+  const tidy = (keep) => { if (done) return; done = true; off(); freeUrls(); document.removeEventListener('keydown', esc); removeEventListener('hashchange', onNav); if (keep !== 'back') unBack(!!keep); };
+  function close(how) { tidy(typeof how === 'string' ? how : undefined); root.remove(); }
+  root._close = close;
+  document.getElementById('layer').append(root);
+  document.addEventListener('keydown', esc); addEventListener('hashchange', onNav);
+  const unBack = backCloses(() => close('back')); whenGone(root, () => tidy());
   load();
-  return m;
+  return { el: root, close };
 }
 export const openShareClip = (ch) => openMyClips({ ch: typeof ch === 'string' ? channelById(ch) : ch });

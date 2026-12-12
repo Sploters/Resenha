@@ -55,7 +55,7 @@ export function qsItems() {
 let cur = null; // janela aberta
 export function quickSwitch() {
   if (cur && !cur.el.classList.contains('leaving')) return cur.close(); // Ctrl+K de novo fecha (como no Discord) e devolve o foco
-  document.getElementById('settings')?._close?.(); // com as Configurações abertas, a janela ficaria atrás delas
+  document.getElementById('settings')?._close?.(); document.getElementById('clipspage')?._close?.(); // com as Configurações abertas, a janela ficaria atrás delas
   const prev = document.activeElement !== document.body ? document.activeElement : null; // o campo de mensagem, por exemplo
   const inp = h('input.qs-in', { placeholder: 'Para onde você quer ir?', 'aria-label': 'Buscar servidor, canal, pessoa ou conversa', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'qs-list', 'aria-autocomplete': 'list', autocomplete: 'off', spellcheck: false });
   const res = h('div#qs-list.qs-list', { role: 'listbox' }), tip = h('div.qs-tip');

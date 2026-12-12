@@ -185,11 +185,11 @@ try {
   ok(hasItem, '+ do campo de mensagem tem "Compartilhar um clipe"');
   if (hasItem) await B.evaluate(() => [...document.querySelectorAll('.menu .it')].find(x => /Compartilhar um clipe/.test(x.textContent)).click());
   else await B.evaluate(async () => (await import('/myclips.js')).openShareClip(window.__lc.S.view.cid));
-  await B.waitForSelector('.myclips .mc-card', { timeout: 5000 }).catch(() => { });
-  const pick = await B.evaluate(() => ({ cards: document.querySelectorAll('.myclips .mc-card').length, group: document.querySelector('.myclips .mc-group h4')?.textContent }));
+  await B.waitForSelector('.mc-group .mc-card', { timeout: 5000 }).catch(() => { });
+  const pick = await B.evaluate(() => ({ cards: document.querySelectorAll('.mc-group .mc-card').length, group: document.querySelector('.myclips .mc-group h4')?.textContent }));
   ok(pick.cards === 1 && /alice/.test(pick.group || ''), 'janela "Compartilhar um clipe" lista o clipe agrupado', pick);
-  if (process.env.SHOTS) { await B.hover('.myclips .mc-card'); await sleep(200); await B.screenshot({ path: `${OUT}/05-compartilhar.png` }); }
-  await B.evaluate(() => [...document.querySelectorAll('.myclips .mc-card .btn')].find(b => /Compartilhar/.test(b.textContent)).click());
+  if (process.env.SHOTS) { await B.hover('.mc-group .mc-card'); await sleep(200); await B.screenshot({ path: `${OUT}/05-compartilhar.png` }); }
+  await B.evaluate(() => [...document.querySelectorAll('.mc-group .mc-card .btn')].find(b => /Compartilhar/.test(b.textContent)).click());
   let shared = null; for (let i = 0; i < 40 && !shared; i++) { await sleep(500); const l = await call(a.tok, 'GET', `/guilds/${g.id}/clips`); if (l.total > before3) shared = l.clips[0]; }
   ok(shared && shared.title === loc[0].title && shared.author.id === b.id, 'compartilhar sobe o clipe e posta no chat/galeria', shared && { t: shared.title });
   ok(!(await B.evaluate(() => !!document.querySelector('.myclips'))), 'janela fecha depois de compartilhar');

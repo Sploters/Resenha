@@ -25,6 +25,7 @@ import { initFolders, folder, inAnyFolder, folderRailItem, moveMenuItems, refres
 import { isPhone } from './phone.js';
 // boca da logo na posição da Resenha-Rounded.png (vb = o círculo inteiro): desce e vai à direita, já inclinada
 const logoMark = () => { const s = icon('resenha'); s.style.width = s.style.height = '100%'; return s; };
+const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 const discordImpMod = lazy('discordimport', () => import('./discordimport.js')); // carregado só quando usado (lazy.js)
 initFolders({ change: () => { renderRail(); refreshFolder(); }, go: (gid) => { gFlyHide(); S.favMode = false; go(gid); } });
 // ---------- trilho de servidores ----------
@@ -90,6 +91,8 @@ export function renderRail() {
       return w;
     }),
     wrap('', S.guilds.size ? 'Adicionar um servidor' : 'Criar ou entrar num servidor', h('div.rail-item.add', { role: 'button', 'aria-label': 'Adicionar um servidor', onclick: () => addServerModal(), style: { fontSize: '0' } }, icon('plus', 24))),
+    // os seus clipes (guardados neste aparelho): página em tela cheia (myclips.js)
+    wrap('.rail-clips', 'Seus clipes', h('div.rail-item.rail-tool.clips-btn', { role: 'button', 'aria-label': 'Seus clipes', onclick: () => myClipsMod.call('openMyClips'), style: { fontSize: '0' } }, icon('clip', 24))),
     // caixa de entrada: no pé da barra, logo acima do seu perfil
     wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inbox', 24), inboxBadge())));
   document.dispatchEvent(new Event('lc-rail')); // celular: avatares na aba Amigos (mobile.js)
