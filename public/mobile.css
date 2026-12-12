@@ -544,6 +544,7 @@ html, body { overscroll-behavior: none; }
   #rail::-webkit-scrollbar { display: none; }
   #app.nav-open #rail { z-index: 33; }
   #rail .sep, #rail .rail-msgs, #rail .rail-inbox { display: none; }
+  #rail .rail-clips { margin: 0; padding: 0; }
   #rail .rail-wrap { width: auto; }
   #rail .rail-wrap::before, #rail .rail-wrap[data-tip]::after { display: none; }
   #rail .rail-item { width: 52px; height: 52px; border-radius: 17px; }

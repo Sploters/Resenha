@@ -170,7 +170,7 @@ button.mgroup .mg-n::before { content: '— '; }
 #rail .rail-wrap:hover .rail-tool, #rail .rail-wrap.active .rail-tool { background: var(--bg-pri); color: var(--header); }
 #rail .rail-wrap.active .rail-tool { background: var(--brand); color: #fff; }
 #rail .rail-tool .icon { fill: currentColor; }
-#rail .rail-inbox { margin-top: auto; padding-top: 8px; }
+#rail .rail-clips { margin-top: auto; padding-top: 8px; } /* seus clipes e caixa de entrada: juntos no pé da barra */
 #rail .rail-inbox .ibadge { top: 2px; right: 2px; }
 #rail .rail-inbox .rail-item { overflow: visible; }
 /* conversa fixada: bolinha de status grande, de borda escura, embaixo à direita */

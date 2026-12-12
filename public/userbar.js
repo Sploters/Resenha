@@ -283,7 +283,7 @@ addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const t = e.target, typingElsewhere = (/^(INPUT|SELECT)$/.test(t?.tagName) || (t?.tagName === 'TEXTAREA' && !t.closest('#composer')) || t?.isContentEditable);
   escBusy = !!(typingElsewhere || S.replyTo || S.editing || document.fullscreenElement
-    || document.querySelector('.backdrop:not(.leaving), #lightbox, #settings, #tedit, .ac, .capturing, .menu:not(.leaving), .popout:not(.static):not(.leaving), .emoji-picker:not(.leaving)'));
+    || document.querySelector('.backdrop:not(.leaving), #lightbox, #settings, #clipspage, #tedit, .ac, .capturing, .menu:not(.leaving), .popout:not(.static):not(.leaving), .emoji-picker:not(.leaving)'));
 }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || escBusy || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
