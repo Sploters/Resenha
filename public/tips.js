@@ -58,7 +58,7 @@ function place() {
 }
 function show(el) {
   const c = content(el); if (!c) return;
-  cur = el; tip ||= document.body.appendChild(h('div.rtip', { role: 'tooltip', 'aria-hidden': 'true' }));
+  cur = el; watchCur(); tip ||= document.body.appendChild(h('div.rtip', { role: 'tooltip', 'aria-hidden': 'true' }));
   tip.replaceChildren(c); tip.classList.remove('on'); place();
   requestAnimationFrame(() => tip?.classList.add('on'));
 }
@@ -125,8 +125,14 @@ export function initTips() {
   // o painel de voz redesenha (ping, efeito, quem fala): se o botão sob o aviso foi trocado, o aviso passa para o botão novo
   // no mesmo lugar (ou some, se não há mais botão ali)
   document.addEventListener('pointermove', (e) => { pt = [e.clientX, e.clientY]; }, { passive: true });
-  setInterval(() => {
-    if (!cur || cur.isConnected) return;
+}
+// só enquanto há um aviso na tela (antes rodava 5x/s o tempo todo, acordando a página parada à toa)
+let follow = 0;
+function watchCur() {
+  if (follow) return;
+  follow = setInterval(() => {
+    if (!cur) { clearInterval(follow); follow = 0; return; }
+    if (cur.isConnected) return;
     const el = pt && document.elementFromPoint(pt[0], pt[1])?.closest(SCOPE);
     if (el) { claim(el); show(el); } else hide();
   }, 200);
