@@ -352,6 +352,7 @@ export function renderVoiceUI(speakOnly) {
   const members = roomVoice(ch.id);
   const inRoom = voice.channelId === ch.id;
   const tiles = [], live = new Set();
+  let heroLeft = 1; // estilo Pop 5 (pop.css .btn.hero): só o 1º "Assistir" leva a assinatura; no máximo 1 por tela
   const nm = (uid) => dm ? user(uid).display_name : nameOf(uid, gid);
   for (const v of members) {
     if (v.bot) { tiles.push(botTile(v, gid)); continue; }
@@ -366,7 +367,7 @@ export function renderVoiceUI(speakOnly) {
       // você já está assistindo (e o destaque)
       tiles.push(h('div.tile.cstream', { 'data-key': 's:' + uid }, h('div.cs', icon('screen', 36), h('b', `${nm(uid)} está transmitindo`), streamGameName(uid, v) && h('span.cs-game', streamGameName(uid, v)),
         h('div.cs-acts',
-          h('button.btn.green', { title: 'Assistir só esta (fecha as outras transmissões abertas)', onclick: (e) => { e.stopPropagation(); watchOnly(uid); renderVoiceUI(); } }, 'Assistir'),
+          h('button.btn.green' + (heroLeft-- > 0 ? '.hero' : ''), { title: 'Assistir só esta (fecha as outras transmissões abertas)', onclick: (e) => { e.stopPropagation(); watchOnly(uid); renderVoiceUI(); } }, 'Assistir'),
           h('button.cs-multi', { title: 'Assistir junto com as outras (multistream): entra no palco sem mudar o destaque', 'aria-label': 'Assistir junto com as outras transmissões', onclick: (e) => { e.stopPropagation(); voice.openStream(uid); renderVoiceUI(); } }, icon('eye', 18))))));
     } else if (scr && v.screen) {
       const key = 's:' + uid; live.add(key);
@@ -452,8 +453,8 @@ export function renderVoiceUI(speakOnly) {
     voice.screen ? btn('screenoff', 'Parar transmissão' + shareKeyHint() + ' — você continua na chamada', false, () => stopSharing(), '.red.stopshare')
       : btn('phoneoff', 'Sair da chamada', false, () => voice.leave(), '.red'),
   ] : !dm && !chCan(ch, CH.CONNECT) ? h('div.vc-noconnect', icon('lock', 16), 'Você não tem permissão para entrar nesta sala')
-    : S.prefs.joinBtn === 'compact' ? h('button.btn.green.sm.join-compact', { onclick: () => joinVoice(ch.id) }, icon(dm ? 'callstart' : 'voice', 16), dm ? 'Atender' : 'Entrar')
-    : h('button.btn.green', { style: { minWidth: '220px', minHeight: '46px', fontSize: '16px' }, onclick: () => joinVoice(ch.id) }, dm ? 'Atender / entrar na chamada' : 'Entrar na sala de voz'));
+    : S.prefs.joinBtn === 'compact' ? h('button.btn.green.sm.join-compact.hero', { onclick: () => joinVoice(ch.id) }, icon(dm ? 'callstart' : 'voice', 16), dm ? 'Atender' : 'Entrar')
+    : h('button.btn.green.hero', { style: { minWidth: '220px', minHeight: '46px', fontSize: '16px' }, onclick: () => joinVoice(ch.id) }, dm ? 'Atender / entrar na chamada' : 'Entrar na sala de voz'));
   // "Entrar" do topo só quando o palco não mostra o dele (Watch Together cobrindo a barra); dentro da sala, nunca. Os dois
   // juntos eram a mesma ação repetida
   document.querySelector('.vc-join-top')?.classList.toggle('hidden', !!inRoom || !stage.classList.contains('wt-cover'));

@@ -9,6 +9,8 @@ import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImag
 import { S, isIgnored, toast, tryApi, user, guild, channelById, mentionText, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible, customEmojiCodes, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
+// separador de dia: o de hoje vira a pílula amarela "HOJE" (pop.css, estilo Pop 15a)
+const daySep = (t) => { const today = sameDay(t, Date.now()); return h('div.daysep' + (today ? '.today' : ''), h('span', today ? 'Hoje' : dayLabel(t))); };
 import { track, stopTimer } from './ux.js';
 import { postHead } from './forum.js';
 import { callCard } from './callinvite.js';
@@ -236,7 +238,7 @@ export function renderMessages(keepPos) {
   const frag = document.createDocumentFragment(); frag.append(h('div.grow')); if (S.loaded.get(ch.id)) frag.append(welcomeBlock(ch));
   let prev = null; const nf = newFrom.get(ch.id);
   for (const m of list) {
-    if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(h('div.daysep', h('span', dayLabel(m.created_at))));
+    if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(daySep(m.created_at));
     if (m.id === nf) frag.append(h('div.newsep', h('span', 'Novas'))); // também quando a 1ª não lida é a 1ª carregada (DM nova)
     frag.append(msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null)); prev = m;
   }
@@ -259,7 +261,7 @@ function prependMessages(cid, older) {
   if (S.loaded.get(cid) && !box.querySelector(':scope > .welcome')) frag.append(welcomeBlock(ch));
   const nf = newFrom.get(cid);
   for (const m of older) {
-    if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(h('div.daysep', h('span', dayLabel(m.created_at))));
+    if (!prev || !sameDay(prev.created_at, m.created_at)) frag.append(daySep(m.created_at));
     if (m.id === nf) frag.append(h('div.newsep', h('span', 'Novas')));
     frag.append(msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null)); prev = m;
   }
@@ -277,7 +279,7 @@ export function appendMessage(m) {
   const box = $('#msgs'), list = S.messages.get(m.channel_id); if (!box) return;
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 160 || m.author_id === S.me.id;
   const prev = list[list.length - 2];
-  if (!prev || !sameDay(prev.created_at, m.created_at)) box.append(h('div.daysep', h('span', dayLabel(m.created_at))));
+  if (!prev || !sameDay(prev.created_at, m.created_at)) box.append(daySep(m.created_at));
   const mel = msgEl(m, prev && sameDay(prev.created_at, m.created_at) ? prev : null);
   // animação de entrada só na própria mensagem: em cada quadro dela o Chrome recompõe as camadas do chat inteiro (receber
   // 30 mensagens dos outros: 4,8 s de trabalho da página com a animação, 1,0 s sem, CPU 4x)
@@ -333,7 +335,7 @@ function trimChat(cid) {
   list.splice(0, cut); S.loaded.set(cid, false);
   const grow = box.querySelector(':scope > .grow');
   while (grow && grow.nextSibling && grow.nextSibling !== firstEl) grow.nextSibling.remove(); // mensagens, separadores e o "começo do canal"
-  grow.after(h('div.daysep', h('span', dayLabel(first.created_at)))); firstEl.replaceWith(msgEl(first, null)); // a nova primeira não agrupa com quem saiu
+  grow.after(daySep(first.created_at)); firstEl.replaceWith(msgEl(first, null)); // a nova primeira não agrupa com quem saiu
 }
 export function applyUser(d, quiet) { // quiet: muitos de uma vez (PRESENCE_SYNC), quem chamou redesenha
   const old = S.users.get(d.id), presence = !!old && presenceOnly(old, d);
