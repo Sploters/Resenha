@@ -28,11 +28,11 @@ try {
     await P.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(x => /Entrar/.test(x.textContent))?.click());
     await P.waitForFunction(() => window.__lc.voice?.sfu?.ready, { timeout: 20000 }); }
   await A.evaluate(() => window.__lc.voice.toggleScreen({ res: 720, fps: 30, audio: false, hint: 'motion' }));
-  await A.waitForFunction(() => document.querySelector(".live-dot"), { timeout: 15000 }).catch(() => { });
+  await A.waitForFunction(() => document.querySelector(".vp-live b"), { timeout: 15000 }).catch(() => { });
   await sleep(4000);
   const cdp = await A.createCDPSession(); await cdp.send('Performance.enable');
   const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value]));
-  R.liveDots = await A.evaluate(() => document.querySelectorAll('.live-dot').length);
+  R.liveDots = await A.evaluate(() => document.querySelectorAll('.vp-live b').length);
   R.anims = await A.evaluate(() => document.getAnimations().map(x => x.animationName + ' @ ' + x.effect?.target?.className + (x.effect?.pseudoElement || '')));
   for (let r = 0; r < ROUNDS; r++) {
     const m0 = await m(), t0 = threads(root); await sleep(SECS * 1000); const m1 = await m(), c = pct(diff(t0, threads(root)), SECS, { main: /^renderer \/ chrome$/, compositor: /Compositor|Viz/ });

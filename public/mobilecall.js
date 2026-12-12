@@ -45,7 +45,7 @@ function syncBar(voice) {
     rj ? [h('button.mc-btn.mc-rj', { type: 'button', onclick: () => hooks?.rejoin() }, 'Reconectar'),
       h('button.mc-btn.mc-ic', { type: 'button', 'aria-label': 'Dispensar', title: 'Dispensar', onclick: () => hooks?.dismiss() }, icon('x', 20))]
       : [h('button.mc-btn.mc-ic' + (voice.muted ? '.off' : ''), { type: 'button', 'aria-label': voice.muted ? 'Ativar microfone' : 'Silenciar', 'aria-pressed': String(!!voice.muted), onclick: () => hooks?.toggle('mute') }, icon(voice.muted ? 'micoff' : 'mic', 20)),
-        h('button.mc-btn.mc-ic.mc-leave', { type: 'button', 'aria-label': 'Sair da chamada', title: 'Sair da chamada', onclick: () => voice.leave() }, icon('phoneoff', 20))]);
+        h('button.mc-btn.mc-ic.mc-leave', { type: 'button', 'aria-label': 'Sair da chamada', title: 'Sair da chamada', onclick: () => voice.leave() }, icon('callleave', 20))]);
   if (bar?.isConnected) bar.replaceWith(el); else document.body.append(el);
   bar = el;
 }

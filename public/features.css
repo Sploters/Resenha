@@ -617,8 +617,7 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .livepip .lp-btns .ibtn { color: #fff; }
 .livepip .lp-resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
 .tile .selfpause { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px; text-align: center; background: var(--bg-tert, var(--c-bg-tert)); color: #fff; }
-.tile .selfpause b { font-size: 16px; } .tile .selfpause span { font-size: 13px; color: var(--text-muted); }
-.tile .selfpause .sp-live { position: absolute; top: 10px; left: 10px; font-size: 11px; padding: 1px 6px; }
+.tile .selfpause b { font-size: 16px; color: var(--header); } .tile .selfpause span:not(.live) { font-size: 13px; color: var(--text-muted); }
 /* controles da transmissão no canto inferior direito (como no Discord) */
 .tile .tctl { top: auto; bottom: 8px; right: 8px; }
 #stage .strip .tile .tctl { gap: 2px; padding: 0 2px; } #stage .strip .tile .tctl .ibtn svg { width: 14px !important; height: 14px !important; }

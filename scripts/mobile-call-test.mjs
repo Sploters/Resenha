@@ -17,6 +17,7 @@ import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', SH = '.testshots';
 fs.mkdirSync(SH, { recursive: true });
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && !c ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
+const PINK = 'rgb(255, 46, 136)', INK = 'rgb(0, 0, 0)'; // --pop-pink e o preto que vai sobre ele
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const BASE = await ownServer('mobcall', 3511, 41811, { DISCOVER_OFF: '1' });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -76,12 +77,19 @@ try {
   ok(b3 && b3.top === 0 && b3.appTop >= b3.h, '3) o app desce para a barra caber', b3);
   ok(b3 && b3.btns.every(([w, hh]) => w >= 44 && hh >= 44), '3) botões da barra com 44 px', b3?.btns);
   await tap(p, '#mcall .mc-btn:not(.mc-leave)'); await sleep(400);
+  await p.screenshot({ path: `${SH}/mcall-2b-mudo.png` });
+  const c3 = await p.evaluate(() => { const c = (s) => { const x = getComputedStyle(document.querySelector(s)); return [x.backgroundColor, x.color]; }; return { leave: c('#mcall .mc-leave'), off: c('#mcall .mc-btn.off'), box: document.querySelector('#mcall .mc-leave svg').getAttribute('viewBox') }; });
+  ok(c3.leave[0] === PINK && c3.leave[1] === INK && c3.off[1] === PINK && c3.box === '0 0 32 32', '3) barra: sair em rosa com a porta, microfone mudo em rosa', c3);
   const m3 = await p.evaluate(() => ({ muted: window.__lc.voice.muted, off: !!document.querySelector('#mcall .mc-btn.off') }));
   ok(m3.muted && m3.off, '3) microfone da barra silencia', m3);
   await tap(p, '#mcall .mc-btn:not(.mc-leave)'); await sleep(300);
   await tap(p, '#mcall .mc-go'); await sleep(900);
   const b3b = await p.evaluate((v) => ({ view: window.__lc.S.view.cid === v, bar: !!document.getElementById('mcall'), cls: document.documentElement.classList.contains('m-incall'), muted: window.__lc.voice.muted }), ch.v);
   ok(b3b.view && !b3b.bar && !b3b.cls && !b3b.muted, '3) tocar na barra volta para a sala e ela some', b3b);
+  const c3b = await p.evaluate(async () => { const { voiceToggle } = window.__lc, w = () => new Promise(r => setTimeout(r, 500)); voiceToggle('mute'); await w(); voiceToggle('deaf'); await w(); return [...document.querySelectorAll('#stage .bar .roundbtn.off')].filter(b => b.offsetWidth).map(b => getComputedStyle(b).color); });
+  await p.screenshot({ path: `${SH}/mcall-3b-sala-mudo.png` });
+  ok(c3b.length === 2 && c3b.every(x => x === PINK), '3) na sala: microfone e som desligados em rosa', c3b);
+  await p.evaluate(async () => { window.__lc.voiceToggle('deaf'); if (window.__lc.voice.muted) window.__lc.voiceToggle('mute'); }); await sleep(400);
 
   // 4) transmissão: participantes em folha e tela cheia
   await pb.evaluate(() => window.__lc.voice.toggleScreen({ res: 360, fps: 30, audio: false, hint: 'motion' }));
@@ -164,6 +172,12 @@ try {
   await d.evaluate(([gid, c]) => window.__lc.go(gid, c), [g.id, ch.v]); await sleep(600);
   await d.evaluate((c) => window.__lc.joinVoice(c), ch.v);
   await d.waitForFunction(() => window.__lc.voice?.active, { timeout: 15000 }); await sleep(800);
+  // sair da chamada e microfone/som desligados em rosa: palco, painel de voz e barra do usuário
+  await d.evaluate(() => { window.__lc.voiceToggle('mute'); window.__lc.voiceToggle('deaf'); }); await sleep(600); await d.mouse.move(700, 300); await sleep(300);
+  const c7 = await d.evaluate(() => { const c = (s) => { const e = document.querySelector(s), x = e && getComputedStyle(e); return x && [x.backgroundColor, x.color]; }; return { stage: c('#stage .bar .roundbtn.leave'), panel: c('#voice-panel .vp-leave'), mic: c('.pb-mic.on'), deaf: c('.pb-deaf.on'), badge: c('.pb-off'), badgeIc: c('.pb-off svg') }; });
+  await d.screenshot({ path: `${SH}/mcall-7-rosa.png` });
+  ok(c7.stage?.[0] === PINK && c7.stage[1] === INK && c7.panel?.[1] === PINK && c7.mic?.[1] === PINK && c7.deaf?.[1] === PINK && c7.badge?.[0] === PINK && c7.badgeIc[1] === INK, '7) sair, microfone e som desligados em rosa', c7);
+  await d.evaluate(() => { window.__lc.voiceToggle('deaf'); if (window.__lc.voice.muted) window.__lc.voiceToggle('mute'); }); await sleep(300);
   const s7 = await d.evaluate(() => ({ share: [...document.querySelectorAll('#stage > .bar > button')].some(b => /^Transmitir tela/.test(b.title)), wl: window.__wl.req, meta: navigator.mediaSession?.metadata ?? null }));
   await d.evaluate(([gid, c]) => window.__lc.go(gid, c), [g.id, ch.t]); await sleep(600);
   s7.bar = await d.evaluate(() => !!document.getElementById('mcall') || document.documentElement.classList.contains('m-incall'));
