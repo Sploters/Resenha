@@ -11,6 +11,8 @@ import { toast } from './state.js';
 
 const REPO = 'Sploters/Resenha';
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
+// Resenha Next (desktop-next/montar.mjs, lcDesktop.flavor = 'next'): versões próprias, em /api/desktop-next/update; nunca o atual
+const NEXT = () => window.lcDesktop?.flavor === 'next', API = () => (NEXT() ? '/api/desktop-next/update' : '/api/desktop/update');
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
 // versão instalada e a mais nova publicada: { current, latest, available, url }
@@ -20,8 +22,8 @@ export async function checkAppUpdate() {
   const d = window.lcDesktop; if (!d) return null;
   const current = (await d.getSettings?.().catch(() => null))?.version || null;
   const found = [];
-  try { const r = await fetch('/api/desktop/update', { cache: 'no-store' }); const j = r.ok ? await r.json() : null; if (j?.version) { found.push(j.version); dlUrl = j.url || null; } } catch { }
-  { // o GitHub direto também (repositório público): o servidor pode estar com a resposta guardada de minutos atrás
+  try { const r = await fetch(API(), { cache: 'no-store' }); const j = r.ok ? await r.json() : null; if (j?.version) { found.push(j.version); dlUrl = j.url || null; } } catch { }
+  if (!NEXT()) { // o GitHub direto também (repositório público): o servidor pode estar com a resposta guardada de minutos atrás
     try {
       const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
       if (r.ok) { const j = await r.json(); if (j.assets?.some(a => /^Resenha-Setup-.*\.exe$/i.test(a.name))) found.push(String(j.tag_name || '').replace(/^v/i, '')); }
@@ -165,7 +167,7 @@ export async function refreshDesktopVersion() {
 // versão mais nova publicada (perguntada ao servidor uma vez e renovada de hora em hora)
 let latestP = null, latestAt = 0;
 export function latestDesktop() {
-  if (!latestP || Date.now() - latestAt > 3600e3) { latestAt = Date.now(); latestP = fetch('/api/desktop/update', { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).then(j => j?.version || null).catch(() => null); }
+  if (!latestP || Date.now() - latestAt > 3600e3) { latestAt = Date.now(); latestP = fetch(API(), { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).then(j => j?.version || null).catch(() => null); }
   return latestP;
 }
 export const isOlder = (v, than) => !!v && !!than && newer(than, v);

@@ -22,9 +22,22 @@ const L = log('desktop-update');
 const SETUP = /^Resenha-Setup-\d+\.\d+\.\d+\.exe$/i, ASAR = /^Resenha-app-\d+\.\d+\.\d+\.asar$/;
 const MAX_SIZE = 512 * 2 ** 20, MAX_MS = 20 * 60e3; // instalador: no máximo 512 MB e 20 min para baixar do GitHub
 
+// Resenha Next (desktop-next/montar.mjs), o app de PC novo instalado ao lado do atual: só as pré-releases next-v<versão>,
+// com Resenha-Next-Setup-<versão>.exe. O "latest" do GitHub nunca é pré-release, então o atual não enxerga o Next.
+//   GET /api/desktop-next/update  e  GET /desktop-next/download/<instalador>  (mesmo formato do atual, sem o .asar)
+export const NEXT_SETUP = /^Resenha-Next-Setup-\d+\.\d+\.\d+\.exe$/i;
+// lista de releases (mais nova primeiro) -> a pré-release do Next mais nova que tenha o instalador, ou null
+export const pickNext = (list) => (Array.isArray(list) ? list : []).find(r => r && r.prerelease && !r.draft && /^next-v\d+\.\d+\.\d+$/.test(r.tag_name || '') && (r.assets || []).some(a => NEXT_SETUP.test(a.name))) || null;
+
 export function mountDesktopUpdate(app, dataDir) {
+  mountChannel(app, dataDir, { api: '/api/desktop/update', dl: '/desktop/download', folder: 'desktop', setup: SETUP, asar: true, find: (json, repo) => json(`https://api.github.com/repos/${repo}/releases/latest`) });
+  mountChannel(app, dataDir, { api: '/api/desktop-next/update', dl: '/desktop-next/download', folder: 'desktop-next', setup: NEXT_SETUP, asar: false, find: async (json, repo) => pickNext(await json(`https://api.github.com/repos/${repo}/releases?per_page=30`)) || {} });
+}
+
+function mountChannel(app, dataDir, ch) {
+  const SETUP = ch.setup;
   const REPO = process.env.DESKTOP_REPO || 'Sploters/Resenha';
-  const dir = path.join(dataDir, 'desktop');
+  const dir = path.join(dataDir, ch.folder);
   const token = () => {
     if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN.trim();
     try { return fs.readFileSync(path.join(dataDir, 'github-token.txt'), 'utf8').trim(); } catch { return ''; }
@@ -45,7 +58,7 @@ export function mountDesktopUpdate(app, dataDir) {
   });
   const json = async (url) => { const r = await get(url, 'application/vnd.github+json'); let b = ''; for await (const c of r) b += c; if (r.statusCode !== 200) throw new Error(`GitHub ${r.statusCode}`); return JSON.parse(b); };
 
-  const asarOn = () => process.env.DESKTOP_ASAR === '1' || (() => { try { return fs.readFileSync(path.join(dataDir, 'desktop-asar.txt'), 'utf8').trim() === '1'; } catch { return false; } })();
+  const asarOn = () => ch.asar && process.env.DESKTOP_ASAR === '1' || ch.asar && (() => { try { return fs.readFileSync(path.join(dataDir, 'desktop-asar.txt'), 'utf8').trim() === '1'; } catch { return false; } })();
   const sigOf = async (j, a) => { // .sig pequeno (~300-500 bytes): vai junto na resposta
     const sa = a && (j.assets || []).find(x => x.name === a.name + '.sig'); if (!sa) return null;
     const r = await get(`https://api.github.com/repos/${REPO}/releases/assets/${sa.id}`, 'application/octet-stream');
@@ -56,7 +69,7 @@ export function mountDesktopUpdate(app, dataDir) {
   async function latest() {
     if (Date.now() - cache.at < 2 * 60e3) return cache.rel; // 2 min: versão recém-publicada aparece logo
     try {
-      const j = await json(`https://api.github.com/repos/${REPO}/releases/latest`);
+      const j = await ch.find(json, REPO);
       const a = (j.assets || []).find(x => SETUP.test(x.name)), sa = a && (j.assets || []).find(x => x.name === a.name + '.sig');
       let signature = null;
       if (sa) { // pequeno (~300 bytes): vai junto na resposta
@@ -66,7 +79,7 @@ export function mountDesktopUpdate(app, dataDir) {
       }
       if (a && !signature) L.warn(`a release ${j.tag_name} não tem assinatura (${a.name}.sig); os apps novos vão recusá-la`);
       if (a && !(a.size > 0 && a.size <= MAX_SIZE)) throw new Error(`tamanho do instalador inválido (${a.size})`);
-      const version = String(j.tag_name || '').replace(/^v/i, ''), aa = (j.assets || []).find(x => x.name === `Resenha-app-${version}.asar` && ASAR.test(x.name) && x.size > 0 && x.size <= 64 * 2 ** 20);
+      const version = String(j.tag_name || '').replace(/^(next-)?v/i, ''), aa = ch.asar && (j.assets || []).find(x => x.name === `Resenha-app-${version}.asar` && ASAR.test(x.name) && x.size > 0 && x.size <= 64 * 2 ** 20);
       const asar = aa ? { id: aa.id, name: aa.name, size: aa.size, signature: await sigOf(j, aa) } : null;
       cache = { at: Date.now(), rel: a ? { version, id: a.id, name: a.name, size: a.size, signature, asar: asar?.signature ? asar : null } : null, err: '' };
     } catch (e) {
@@ -76,11 +89,11 @@ export function mountDesktopUpdate(app, dataDir) {
     return cache.rel;
   }
 
-  app.get('/api/desktop/update', async (req, res) => {
+  app.get(ch.api, async (req, res) => {
     const r = await latest().catch(() => null);
     res.set('Cache-Control', 'no-store');
-    res.json(r ? { version: r.version, name: r.name, size: r.size, url: `/desktop/download/${encodeURIComponent(r.name)}`, signature: r.signature || null,
-      ...(r.asar && asarOn() ? { asar: { name: r.asar.name, size: r.asar.size, url: `/desktop/download/${encodeURIComponent(r.asar.name)}`, signature: r.asar.signature } } : {}) } : {});
+    res.json(r ? { version: r.version, name: r.name, size: r.size, url: `${ch.dl}/${encodeURIComponent(r.name)}`, signature: r.signature || null,
+      ...(r.asar && asarOn() ? { asar: { name: r.asar.name, size: r.asar.size, url: `${ch.dl}/${encodeURIComponent(r.asar.name)}`, signature: r.asar.signature } } : {}) } : {});
   });
 
   const pending = new Map(); // nome -> Promise (vários apps pedindo ao mesmo tempo baixam do GitHub uma vez só)
@@ -109,7 +122,7 @@ export function mountDesktopUpdate(app, dataDir) {
     })().finally(() => pending.delete(r.name)));
     return pending.get(r.name);
   }
-  app.get('/desktop/download/:name', async (req, res) => {
+  app.get(`${ch.dl}/:name`, async (req, res) => {
     const r = await latest().catch(() => null);
     const want = r && (req.params.name === r.name ? r : r.asar && asarOn() && req.params.name === r.asar.name ? r.asar : null);
     if (!want) return res.sendStatus(404);

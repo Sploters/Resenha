@@ -36,3 +36,6 @@ referencia/
 google-services.json
 firebase-conta.json
 *firebase-adminsdk*.json
+
+# Resenha Next: montado por desktop-next/montar.mjs a partir de desktop/ (não versionar)
+desktop-next/app/

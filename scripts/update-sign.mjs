@@ -15,7 +15,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { message, asarMessage, PUBLIC_KEY } = require('../desktop/updatekey.js');
+// UPDATE_APP_DIR: a pasta do app cuja chave pública vale (padrão desktop/; o Resenha Next usa desktop-next/app)
+const APP_DIR = process.env.UPDATE_APP_DIR ? path.resolve(process.env.UPDATE_APP_DIR) : '../desktop';
+const { message, asarMessage, PUBLIC_KEY } = require(APP_DIR === '../desktop' ? '../desktop/updatekey.js' : path.join(APP_DIR, 'updatekey.js'));
 const { nativesHash, NATIVES } = require('../desktop/overlay.js');
 // O segredo colado no GitHub costuma chegar estragado: quebras de linha viradas em espaços ou em "\n" literal, só o miolo
 // sem as linhas BEGIN/END, a linha de comentário do keygen junto. O OpenSSL só diz "DECODER routines::unsupported".

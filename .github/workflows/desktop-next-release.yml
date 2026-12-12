@@ -1,0 +1,113 @@
+# Resenha Next (o app de PC novo, ao lado do atual; Shared/resenha-next-plano.md): monta o instalador a partir de desktop/
+# com a identidade do Next (desktop-next/montar.mjs). Roda só com mudanças em desktop-next/ e native/next/: uma mudança em
+# desktop/ solta só o atual (desktop-release.yml), e o Next a recebe na versão seguinte dele.
+# Push na main: só monta e confere (o instalador fica 7 dias nos artefatos da execução, para testar). Versão nova só à mão
+# (Actions > este workflow > Run workflow > publicar), como pré-release next-v<versão>: o "latest" do GitHub nunca é
+# pré-release, então o app atual e a página de download nunca enxergam o Next. Assinada com a chave própria do Next
+# (segredo DESKTOP_NEXT_UPDATE_KEY; pública em desktop-next/updatekey.pub): um app recusa o instalador do outro.
+name: Resenha Next — instalador (pré-release)
+
+on:
+  push:
+    branches: [main]
+    paths: ['desktop-next/**', 'native/next/**', '.github/workflows/desktop-next-release.yml']
+  pull_request: # PR que mexe no Next: só monta e confere, como no push
+    paths: ['desktop-next/**', 'native/next/**', '.github/workflows/desktop-next-release.yml']
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar a pré-release next-v<versão> (os apps Next instalados atualizam)'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: desktop-next-release
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      # versão: a de desktop-next/versao.txt se for maior que a última next-v*; senão, a última + 1 no último número
+      - name: Número da versão
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASE=$(tr -d ' \r\n' < desktop-next/versao.txt)
+          LAST=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' | grep -E '^next-v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^next-v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 || true)
+          V=$(node -e '
+            const p = (s) => (/^\d+\.\d+\.\d+$/.test(s || "") ? s : "0.0.0").split(".").map(Number);
+            const [b, l] = [p(process.argv[1]), p(process.argv[2])];
+            const gt = (x, y) => { for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+            console.log((gt(b, l) ? b : [l[0], l[1], l[2] + 1]).join("."));
+          ' "$BASE" "$LAST")
+          echo "Última do Next: ${LAST:-nenhuma} · versao.txt: $BASE · nova: $V"
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Dependências
+        working-directory: desktop
+        run: npm ci
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/lc-input/target
+            native/lc-stream/target
+            native/lc-audio/target
+          key: cargo-win-${{ hashFiles('native/lc-input/Cargo.lock', 'native/lc-stream/Cargo.lock', 'native/lc-audio/Cargo.lock') }}
+
+      - name: Compilar os programas nativos
+        working-directory: desktop
+        env:
+          NATIVE_REQUIRE_BUILD: '1'
+        run: node build-native.mjs
+
+      - name: Montar o app do Next (desktop/ com a identidade do Next)
+        run: node desktop-next/montar.mjs && node scripts/desktop-files-check.mjs desktop-next/app
+
+      - name: Montar o instalador
+        working-directory: desktop-next/app
+        run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=${{ steps.ver.outputs.v }}
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.publicar }}
+        with:
+          name: Resenha-Next-Setup-${{ steps.ver.outputs.v }}
+          path: desktop-next/app/dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe
+          retention-days: 7
+
+      - name: Assinar o instalador
+        if: ${{ inputs.publicar }}
+        env:
+          DESKTOP_UPDATE_KEY: ${{ secrets.DESKTOP_NEXT_UPDATE_KEY }}
+          UPDATE_APP_DIR: desktop-next/app
+        run: node scripts/update-sign.mjs sign "desktop-next/app/dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe" "${{ steps.ver.outputs.v }}"
+
+      - name: Publicar a pré-release
+        if: ${{ inputs.publicar }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.ver.outputs.v }}
+          NOTES=$(git log -12 --format='- %s' -- desktop-next native/next | head -12)
+          gh release create "next-v$V" "desktop-next/app/dist/Resenha-Next-Setup-$V.exe" "desktop-next/app/dist/Resenha-Next-Setup-$V.exe.sig" \
+            --repo "$GITHUB_REPOSITORY" --prerelease --title "Resenha Next $V" --notes "${NOTES:-Resenha Next}"
