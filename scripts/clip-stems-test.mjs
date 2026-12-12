@@ -67,7 +67,7 @@ function check(f, what) {
   ok(lv[0].every(v => v > .03), `${what}: a mistura tem os 3 sons`, lv[0]);
   ok(lv[1][0] > .05 && lv[1][1] < .01 && lv[1][2] < .01 && lv[2][1] > .05 && lv[2][0] < .01 && lv[2][2] < .01 && lv[3][2] > .02 && lv[3][0] < .01 && lv[3][1] < .01, `${what}: cada faixa só com o seu som`, lv.slice(1));
   const d = [lag(t[0].g, t[1].g), lag(t[0].m, t[2].m), lag(t[0].c, t[3].c)];
-  ok(d.every(x => Math.abs(x) <= 45), `${what}: faixas no tempo da mistura (atraso em ms)`, d);
+  ok(d.every(x => Math.abs(x) <= 30), `${what}: faixas no tempo da mistura (atraso em ms)`, d);
 }
 try {
   const a = await reg('alice'), b = await reg('bruno'), g = await call(a.tok, 'POST', '/guilds', { name: 'Jogo' }), inv = (await call(a.tok, 'POST', `/guilds/${g.id}/invites`)).code; await call(b.tok, 'POST', '/invites/' + inv);

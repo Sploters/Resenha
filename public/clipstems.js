@@ -64,6 +64,37 @@ export function createStems(ctx, keep) {
   };
 }
 
+// ---------- abrir ----------
+const RATE = 48000;
+// pacotes Opus [{ t (ms), data }] -> amostras a 48 kHz em chs (um Float32Array por canal), a partir do tempo t0. Devolve o pico
+export async function decodeOpus(frames, chs, t0 = 0) {
+  if (!window.AudioDecoder) throw new Error('este navegador não abre as faixas');
+  const len = chs[0].length; let at = -1, err = null, peak = 0;
+  const dec = new AudioDecoder({ error: (e) => { err ||= e; }, output: (d) => {
+    // os pacotes emendam um no outro (o tempo gravado é em ms redondos, colar por ele daria estalos); só um buraco de verdade pula
+    const n = d.numberOfFrames, want = Math.max(0, Math.round(d.timestamp * RATE / 1e6)); if (at < 0 || Math.abs(want - at) > RATE * .04) at = want;
+    for (let c = 0; c < chs.length && at < len; c++) {
+      const p = new Float32Array(n); d.copyTo(p, { planeIndex: Math.min(c, d.numberOfChannels - 1), format: 'f32-planar' }); chs[c].set(at + n > len ? p.subarray(0, len - at) : p, at);
+      for (let i = 0; i < n; i += 4) { const v = Math.abs(p[i]); if (v > peak) peak = v; }
+    }
+    at += n; d.close();
+  } });
+  dec.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: chs.length });
+  for (const f of frames) if (f.t >= t0) dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: (f.t - t0) * 1000, data: f.data }));
+  await dec.flush(); dec.close(); if (err) throw err; return peak;
+}
+// quantos ms as faixas estão à frente da mistura, pelo som: a soma delas é a própria mistura, então basta achar o
+// deslocamento em que as duas ondas mais combinam nos últimos 5 s. 0: pouco som para comparar
+export async function stemsLead(bytes, stems) {
+  const sp = splitWebm(bytes), a = tracksOf(sp.header).find(t => t.type === 2), mix = a ? framesOf(sp).filter(f => f.track === a.num) : []; if (!mix.length || !stems) return 0;
+  const D = 24, K = RATE / D, end = mix.at(-1).t, t0 = Math.max(0, end - 5000), len = Math.ceil((end - t0) * RATE / 1000); if (len < RATE) return 0;
+  const add = async (frames, ch, out) => { const c = Array.from({ length: ch }, () => new Float32Array(len)); await decodeOpus(frames, c, t0); for (const x of c) for (let i = 0; i < out.length; i++) { let s = 0; for (let j = i * D; j < i * D + D; j++) s += x[j]; out[i] += s / D / ch; } return out; };
+  const x = await add(mix, 2, new Float32Array(Math.floor(len / D))), y = new Float32Array(x.length); for (const s of stems) await add(s.frames, s.ch, y);
+  const M = K / 4, pow = (l) => l.reduce((s, v) => s + v * v, 0), norm = Math.sqrt(pow(x) * pow(y)); if (norm < 1e-3) return 0;
+  let best = 0, at = 0; for (let d = -M; d <= M; d++) { let s = 0; for (let i = M; i < x.length - M; i++) s += x[i] * y[i - d]; if (s > best) { best = s; at = d; } }
+  return best / norm > .4 ? Math.round(at / K * 1000) : 0;
+}
+
 // ---------- no arquivo ----------
 const ebmlOf = (h) => { for (let i = 0; i < Math.min(h.length - 4, 128); i++) if (h[i] === 0x18 && h[i + 1] === 0x53 && h[i + 2] === 0x80 && h[i + 3] === 0x67) return h.subarray(0, i); throw new Error('cabeçalho sem Segment'); };
 const order = (vt) => (a, b) => a.t - b.t || (a.track === vt ? -1 : b.track === vt ? 1 : a.track - b.track);

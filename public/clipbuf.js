@@ -1,11 +1,11 @@
 // Buffer circular de uma transmissão: MediaRecorder em WebM, ~65s, e corte dos últimos N segundos. Sem imports de UI (testável).
 import { findClusters, parseCluster, buildClip, videoTrack, splitWebm } from './webm.js';
 import { tracksOf, framesOf, writeWebm } from './cliprecode.js';
-import { createStems, addStems, stemTracks } from './clipstems.js';
+import { createStems, addStems, stemTracks, stemsLead } from './clipstems.js';
 
 const KEEP = 65000; // padrão: 60 s de clipe + folga (opts.keep muda: clipes de 2 min guardam ~125 s)
 // ms: com vídeo junto, o tempo 0 do MediaRecorder é o do 1º quadro que ele recebeu, capturado um pouco antes do start()
-// (medido: 30 a 80 ms). As faixas separadas (clipstems.js) descontam isso para cair junto com a mistura
+// (medido: 30 a 160 ms). As faixas separadas (clipstems.js) partem desta estimativa e se acertam pelo som (stemsLead)
 const REC_LAG = 50;
 
 // faixas que entram no clipe (vídeo da transmissão + áudio da transmissão, que chega num stream separado)
@@ -126,7 +126,11 @@ export function createBuffer(stream, audio, opts = {}) {
     if (pick < 0) pick = info.findIndex(x => x?.keyStart); // buffer menor que o pedido: tudo desde o 1º quadro-chave
     if (pick < 0) return null;
     let out = buildClip(buf.header, list.slice(pick), endTs);
-    if (out && opts.stems) try { const zero = buf.anchor - REC_LAG, from = info[pick].ts; out = addStems(out, await opts.stems.cut(zero + from, zero + endTs), endTs - from); } catch (e) { console.warn('clipes: foi só com a mistura', e); }
+    if (out && opts.stems) try {
+      const from = info[pick].ts, zero = buf.anchor - REC_LAG, at = (z) => opts.stems.cut(z + from, z + endTs);
+      let st = await at(zero); const lead = await stemsLead(out, st).catch(() => 0); if (lead) st = await at(zero - lead);
+      out = addStems(out, st, endTs - from);
+    } catch (e) { console.warn('clipes: foi só com a mistura', e); }
     return out && new Blob([out], { type: 'video/webm' });
   };
   buf.stop = () => { buf.stopped = true; buf.onEnd = null; try { if (buf.rec && buf.rec.state !== 'inactive') buf.rec.stop(); } catch { /* já parado */ } buf.limiter?.stop(); buf.chunks = []; buf.clusters = []; buf.header = null; };
