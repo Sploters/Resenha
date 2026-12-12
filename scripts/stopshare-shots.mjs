@@ -32,6 +32,22 @@ try {
   ok(st.w && st.w === st.ow, 'mesmo tamanho das outras bolas', [st.w, st.ow]);
   ok(!st.leave, 'Sair da chamada sai da barra enquanto transmite (continua no painel de voz)');
   ok(/AO VIVO .*Parar/.test(st.vp || ''), 'painel de voz: faixa AO VIVO com Parar (visível em qualquer tela)', st.vp);
+  // ao vivo, gravando e transmitindo: rosa com texto preto nos temas escuro e claro; "Parar transmissão" e sair seguem vermelhos
+  const cores = await P.evaluate(() => {
+    const PINK = 'rgb(255, 46, 136)', BLACK = 'rgb(0, 0, 0)', out = [], root = document.documentElement, was = root.dataset.theme;
+    const box = document.createElement('div'); document.body.append(box);
+    box.innerHTML = '<span class="live">x</span><div id="active-now"><span class="an-live">x</span></div><span class="wt-livedot">x</span><i class="live-dot"></i><i class="vdot"></i><button class="vstop">x</button><div class="tile"><div class="tctl"><button class="ibtn rec">x</button></div></div>';
+    const all = (inBox, real) => [...box.querySelectorAll(inBox), ...document.querySelectorAll(real)];
+    for (const t of ['dark', 'light']) {
+      root.dataset.theme = t;
+      for (const e of all('.live, .an-live, .wt-livedot, .vstop', '.vuser .live, #voice-panel .vp-live b')) { const c = getComputedStyle(e); if (c.backgroundColor !== PINK || c.color !== BLACK) out.push([t, e.className || 'vp-live b', c.backgroundColor, c.color]); }
+      for (const e of all('.live-dot, .vdot', '#voice-panel .live-dot')) { const c = getComputedStyle(e).backgroundColor; if (c !== PINK) out.push([t, e.className, c]); }
+      const r = getComputedStyle(box.querySelector('.rec')).color; if (r !== PINK) out.push([t, 'rec', r]);
+    }
+    if (was) root.dataset.theme = was; else delete root.dataset.theme;
+    box.remove(); return { out, reais: document.querySelectorAll('.vuser .live, #voice-panel .vp-live b, #voice-panel .live-dot').length };
+  });
+  ok(!cores.out.length && cores.reais >= 3, 'ao vivo, gravando e transmitindo em rosa com texto preto (temas escuro e claro)', cores);
   // segunda pessoa assiste: o olho aparece ao lado do nome dela na lista da sala
   const tok2 = (await call('', 'POST', '/register', { username: 'bia', password: 'Teste.senha-123' })).token;
   const inv = await call(tok, 'POST', `/guilds/${g.id}/invites`, {}); await call(tok2, 'POST', `/invites/${inv.code}`);
