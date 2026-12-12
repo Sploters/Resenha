@@ -6,11 +6,12 @@
 import { h, icon, avatar, whenGone } from './util.js';
 import { S, user, desktop, modal, toast, confirmBox, promptBox, menu, channelById, chCan, CH, CH_KINDS } from './state.js';
 import { chName } from './chnames.js';
-import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag, clipVideo, missingClips, clipsMove, moveClips } from './cliplocal.js';
+import { listLocalClips, getLocalClip, addLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag, clipVideo, missingClips, clipsMove, moveClips } from './cliplocal.js';
 import { clipFiles } from './clipfolder.js';
 import { openTrimmer } from './cliptrim.js';
 import { postClip, clipSecs, lenLabel } from './clips.js';
 import { clipEstimate } from './videolight.js';
+import { finalClip, viewBlob, gainsOf, createMixPlayer } from './clipmix.js';
 import { maxUpload, canCompress } from './upload.js';
 import { gameIcon, gameTitle } from './activityjogo.js';
 import { backCloses } from './backclose.js';
@@ -31,12 +32,14 @@ async function withVideo(c) {
 const openFolder = async (c) => { if (!await clipFiles().show(c?.file?.id)) toast('O Windows não abriu a pasta Vídeos\\Resenha', true); };
 export async function download(c) {
   c = await withVideo(c); if (!c) return;
-  const url = URL.createObjectURL(c.blob), a = h('a', { href: url, download: fileName(c) });
+  let blob; try { blob = await finalClip(c.blob, c.mix); } catch (e) { return toast('Não deu para baixar: ' + e.message, true); }
+  const url = URL.createObjectURL(blob), a = h('a', { href: url, download: fileName(c) });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 // compartilhar = subir o vídeo e postar no canal (entra também na galeria do servidor, se for um servidor)
-async function share(c, ch, quality, blob = c.blob, secs = c.secs, title = c.title) {
-  const ok = await postClip(blob, { quality, channelId: ch.id, secs, streamerId: c.streamerId, hasAudio: c.hasAudio !== false, title, who: c.who, quiet: true });
+async function share(c, ch, quality) {
+  const { blob, secs, title } = c;
+  const ok = await postClip(blob, { quality, channelId: ch.id, secs, streamerId: c.streamerId, hasAudio: c.hasAudio !== false, title, who: c.who, quiet: true, mix: c.mix });
   if (ok) {
     toast(ch.guild_id ? `Clipe "${title}" enviado para #${chName(ch)} e para a galeria de clipes do servidor` : `Clipe "${title}" compartilhado`);
     const cur = await getLocalClip(c.id).catch(() => null); // marca no aparelho para onde ele já foi
@@ -57,7 +60,7 @@ function qualityBox(blob, secs) {
   return { el, get value() { return value; } };
 }
 // canal já escolhido (+ → Compartilhar um clipe): só confirma a qualidade. Devolve 'light', 'original' ou null (desistiu)
-function confirmSend(c, ch, blob = c.blob, secs = c.secs, title = c.title) {
+function confirmSend({ blob, secs, title }, ch) {
   return new Promise((done) => {
     const box = qualityBox(blob, secs); let r = null;
     const m = modal(ch.guild_id ? `Compartilhar em #${chName(ch)}` : 'Compartilhar nesta conversa', `"${title}". O clipe guardado neste aparelho não muda.`, box.el,
@@ -70,8 +73,8 @@ function confirmSend(c, ch, blob = c.blob, secs = c.secs, title = c.title) {
 // gravado aparece primeiro
 const canPost = (ch) => !!ch?.guild_id && [0, 2].includes(ch.type) && chCan(ch, CH.SEND) && chCan(ch, CH.ATTACH);
 // devolve { ch, quality } ou null
-function pickServerChannel(c, blob, secs, title) {
-  return new Promise((done) => {
+function pickServerChannel(c) {
+  const { blob, secs, title } = c; return new Promise((done) => {
     let picked = null; const box = qualityBox(blob, secs);
     const q = h('input', { type: 'search', placeholder: 'Buscar canal ou servidor', 'aria-label': 'Buscar canal ou servidor', oninput: () => draw() });
     const list = h('div.share-list');
@@ -93,38 +96,43 @@ function pickServerChannel(c, blob, secs, title) {
     draw(); setTimeout(() => q.focus());
   });
 }
-// "Enviar ao servidor": escolhe o canal e sobe o clipe (inteiro, ou o resultado do editor)
-export async function sendToServer(c, r) {
-  if (!r?.blob && !(c = await withVideo(c))) return false;
-  const blob = r?.blob || c.blob, secs = r?.secs || c.secs, title = r?.title || c.title;
-  const to = await pickServerChannel(c, blob, secs, title); if (!to) return false;
-  return share(c, to.ch, to.quality, blob, secs, title);
+// "Enviar ao servidor": escolhe o canal e sobe o clipe (c.blob já na mão: o resultado do editor)
+export async function sendToServer(c) {
+  if (!c.blob && !(c = await withVideo(c))) return false;
+  const to = await pickServerChannel(c); if (!to) return false;
+  return share(c, to.ch, to.quality);
 }
-// editor: corta o trecho e troca o título; ✓ salva no aparelho (substitui o clipe) e, com um canal, dá para já compartilhar
+// editor: corta o trecho, muda o volume de cada faixa e troca o título; ✓ salva no aparelho (no lugar do clipe ou, cortando,
+// como uma cópia, o que a pessoa escolher) e, com um canal, dá para já compartilhar. Devolve o clipe que ficou
 export async function editClip(id, ch, after) {
   const c = await withVideo(await getLocalClip(id)); if (!c) return;
-  const saveLocal = async ({ blob, secs, title, whole }) => {
-    await updateLocalClip(id, { ...(whole ? {} : { blob, secs, thumb: null }), title: title || c.title });
+  const saveLocal = async ({ blob, secs, title, whole, mix, copy }) => {
+    if (copy) {
+      const { id: _, created: _c, file: _f, old: _o, rev: _r, sent: _s, auto: _a, ...rest } = c, t = title && title !== c.title ? title : `${c.title.slice(0, 92)} (corte)`;
+      const nid = await addLocalClip({ ...rest, blob, secs, mix, title: t }); toast('Corte salvo como um clipe novo. O original continua como estava'); after?.();
+      return { ...rest, id: nid, blob, secs, mix, title: t };
+    }
+    await updateLocalClip(id, { ...(whole ? {} : { blob, secs, thumb: null }), mix, title: title || c.title });
     if (!whole) import('./cliplocal.js').then(m => m.makeThumb(blob)).then(t => t && updateLocalClip(id, { thumb: t }));
-    toast('Clipe salvo neste aparelho'); after?.();
+    toast('Clipe salvo neste aparelho'); after?.(); return { ...c, blob, secs, mix, title: title || c.title };
   };
-  openTrimmer(new Uint8Array(await c.blob.arrayBuffer()), { heading: 'Editar clipe', title: c.title,
+  openTrimmer(new Uint8Array(await c.blob.arrayBuffer()), { heading: 'Editar clipe', title: c.title, mix: c.mix, mine: c.streamerId === S.me.id, copy: true,
     ...(ch ? { action: 'Compartilhar clipe', secondary: { label: 'Salvar', fn: saveLocal },
-      onSave: async (r) => { await saveLocal(r); const t = r.title || c.title, q = await confirmSend(c, ch, r.blob, r.secs, t); if (q) { after?.('shared'); share(c, ch, q, r.blob, r.secs, t); } } }
+      onSave: async (r) => { const n = await saveLocal(r), q = await confirmSend(n, ch); if (q) { after?.('shared'); share(n, ch, q); } } }
       : { action: 'Salvar', onSave: saveLocal,
-        secondary: { label: 'Salvar e enviar ao servidor', fn: async (r) => { await saveLocal(r); sendToServer(await getLocalClip(id) || c, r); } } }) });
+        secondary: { label: 'Salvar e enviar ao servidor', fn: async (r) => { sendToServer(await saveLocal(r)); } } }) });
 }
-
 
 // assistir: o vídeo do aparelho numa janela, com Editar e Compartilhar. Abrir tira o selo NOVO
 async function playClip(id, { onShare, onEdit, label }) {
   const c = await withVideo(await getLocalClip(id).catch(() => null)); if (!c) return;
   setClipFlag(id, { n: 0 });
-  const url = URL.createObjectURL(c.blob), v = h('video.mc-video', { src: url, controls: true, autoplay: true, playsInline: true });
+  const raw = new Uint8Array(await c.blob.arrayBuffer()), vols = gainsOf(c.mix), url = URL.createObjectURL(viewBlob(raw)), v = h('video.mc-video', { src: url, controls: true, autoplay: !vols, playsInline: true });
+  const mp = vols && createMixPlayer(v, raw, c.mix); mp?.ready.then(() => { if (v.isConnected) v.play().catch(() => { }); });
   v.onerror = () => { if (v.isConnected && v.getAttribute('src')) toast('Não consegui abrir o vídeo deste clipe', true); };
   const m = modal(c.title, [c.who && `de ${c.who}`, ago(c.created), mb(c.size || 0)].filter(Boolean).join(' · '), v,
     [{ label: 'Fechar', cls: 'link' }, { label: 'Editar', cls: 'grey', fn: () => { onEdit(c); } }, { label, cls: 'hero', fn: () => { onShare(c); } }], { width: '900px' });
-  whenGone(m.el, () => { v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); });
+  whenGone(m.el, () => { mp?.stop(); v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); });
 }
 
 const RECENT = 3, PER_GAME = 8; // destaque do topo; cartões por jogo no início (o resto em "Ver todos")
@@ -175,7 +183,8 @@ export function openMyClips({ ch } = {}) {
     ch && { label: 'Enviar ao servidor…', icon: 'upload', hint: 'Chat de um canal e galeria de clipes', fn: () => sendToServer(c) },
     { label: fav ? 'Tirar dos favoritos' : 'Favoritar', icon: 'star', fn: () => setClipFlag(c.id, { f: fav ? 0 : 1 }) },
     { label: 'Renomear', icon: 'edit', fn: async () => { const t = await promptBox('Renomear clipe', 'Título', c.title, 'Salvar'); if (t) await updateLocalClip(c.id, { title: t.slice(0, 100) }); } },
-    folder && c.file ? { label: 'Mostrar na pasta', icon: 'folder', fn: () => openFolder(c) } : { label: 'Baixar', icon: 'clipdl', fn: () => download(c) },
+    folder && c.file && { label: 'Mostrar na pasta', icon: 'folder', hint: c.stems ? 'Esse arquivo leva as 3 faixas separadas, no volume em que foram gravadas' : null, fn: () => openFolder(c) },
+    (!folder || !c.file || c.stems) && { label: 'Baixar', icon: 'clipdl', hint: folder && c.stems ? 'Para mandar fora daqui: um som só, no volume que você escolheu' : null, fn: () => download(c) },
     '-',
     { label: 'Excluir', icon: 'trash', danger: true, fn: async () => { if (await confirmBox('Excluir clipe', c.file ? `"${c.title}" sai da lista e o arquivo vai para a Lixeira do Windows.` : `"${c.title}" será apagado ${here}. Depois de excluído, não dá para recuperar.`, 'Excluir')) { try { await deleteLocalClip(c.id); toast('Clipe excluído'); } catch (e) { toast('O clipe não foi excluído: ' + e.message, true); } } } }].filter(Boolean)); };
 

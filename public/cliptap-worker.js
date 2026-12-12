@@ -28,12 +28,13 @@ onrtctransform = (ev) => {
     .pipeTo(t.writable).catch(() => { });
 };
 
-// enviador: o quadro é da camada maior? (escolhe pelo quadro-chave mais largo; troca de camada recomeça o buffer)
+// enviador: o quadro é da camada maior? (escolhe pelo quadro-chave mais largo; troca de camada recomeça o buffer e o relógio:
+// cada camada tem o seu carimbo RTP, e comparado com o da outra ele parecia "antes da volta": todo quadro era descartado)
 function isTop(s, frame) {
   const md = frame.getMetadata?.() || {}, ssrc = md.synchronizationSource, w = md.width || 0, now = Date.now();
   if (frame.type === 'key' && w > 0) {
     if (ssrc === s.top) s.topW = w;
-    else if (s.top == null || w > s.topW || now - s.topAt > 3000) { if (s.top != null) reset(s); s.top = ssrc; s.topW = w; s.topAt = now; }
+    else if (s.top == null || w > s.topW || now - s.topAt > 3000) { if (s.top != null) { reset(s); s.lastRtp = null; s.wraps = 0; } s.top = ssrc; s.topW = w; s.topAt = now; }
   }
   if (ssrc !== s.top) return false;
   s.topAt = now; return true;

@@ -93,3 +93,10 @@
 .pollcard .pwin { margin-left: 6px; font-size: 15px; line-height: 1; }
 .pollcard .pyours { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--pop-ink); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 :root[data-theme="light"] .pollcard .popt.mine:not(.win) .pfill { background: color-mix(in srgb, #000 6%, transparent); }
+
+/* 21. ao vivo, gravando e transmitindo: rosa choque com texto e ícone pretos. Vermelho fica só para erro, perigo e para o que
+   encerra (sair da chamada, parar transmissão) */
+.live, #active-now .an-live, .wt-livedot, #voice-panel .vp-live b, .vstop { background: var(--pop-pink); color: var(--pop-ink); }
+#voice-panel .vp-live b { padding: 1px 6px; border-radius: 4px; }
+.live-dot, .live-dot::after, .vdot { background: var(--pop-pink); }
+.tile .tctl .ibtn.rec, #stage .bar-ctl .tctl .ibtn.rec { color: var(--pop-pink); }

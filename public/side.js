@@ -23,6 +23,7 @@ import { favList, isFav, favSide } from './favs.js';
 import { channelModal, channelMenu, channelSettings } from './chmenu.js';
 import { roomWatchMark, roomWatchItem } from './voicewatch.js';
 import { voicePanel, rejoinPanel, joinVoice, userbar } from './userbar.js';
+import { gamePanel } from './gamepanel.js';
 import { sync as syncMobileCall } from './mobilecall.js';
 import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './usermenu.js';
 import { renderVoiceUI } from './stage.js';
@@ -131,12 +132,15 @@ export function renderSide() {
   }
   // painel do usuário: aberto (nome, status, microfone, fone, engrenagem) ou recolhido na barra dos servidores
   // a barra do perfil fica sempre aberta com a lista visível; o painel de voz ocupa só a largura da lista de canais
-  const area = h('div#user-area', voice?.active ? h('div.ua-vp', voicePanel()) : S.rejoin && h('div.ua-vp', rejoinPanel()), userbar());
+  const gp = gamePanel(), vp = voice?.active ? voicePanel() : S.rejoin && rejoinPanel(), was = side.querySelector(':scope > #user-area');
+  let area = was; // jogo aberto (gamepanel.js) em cima da voz: se ele não mudou, fica parado e só o resto é refeito (mexer nele no meio de um clique engole o clique)
+  if (gp && was?.contains(gp)) { while (gp.nextSibling) gp.nextSibling.remove(); vp && gp.after(vp); while (gp.parentElement.nextSibling) gp.parentElement.nextSibling.remove(); was.append(userbar()); }
+  else area = h('div#user-area', (gp || vp) && h('div.ua-vp', gp, vp), userbar());
   syncMobileCall(); // celular: barra "Na chamada" e Reconectar no topo (mobilecall.js)
   const oldHead = side.querySelector(':scope > #side-head'), oldList = side.querySelector(':scope > #side-list'), oldArea = side.querySelector(':scope > #user-area');
   if (oldHead && oldList && oldArea && head.id === 'side-head' && side.children.length === 3) {
     // mesma tela: atualiza só o que mudou (a área do usuário guarda referências a elementos e é recriada)
-    morph(oldHead, head); list = morph(oldList, list); oldArea.replaceWith(area);
+    morph(oldHead, head); list = morph(oldList, list); if (area !== oldArea) oldArea.replaceWith(area);
     if (sideScroll.last !== sideKey()) list.scrollTop = sideScroll.get(sideKey()) || 0; // outra lista (servidor ↔ conversas)
   } else {
     side.replaceChildren(head, list, area);

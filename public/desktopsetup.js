@@ -12,6 +12,7 @@ import { go } from './nav.js';
 import { fxHotkey, joinVoice, voiceToggle } from './userbar.js';
 import { clipHotkey } from './stage.js';
 import { shareKey, shareHotkey, offerGameShare } from './share.js';
+import { setLocalGame } from './gamepanel.js';
 export function incomingCall(dm, uid) {
   if (!alertAllowed('dm')) return; // não perturbe: sem toque (o cartão da chamada continua na conversa)
   const u = user(uid); document.getElementById('call-banner')?.remove();
@@ -36,6 +37,7 @@ export function startGameDetect() {
     if (!share && !liteAutoOn() && !voice?.active) return;
     const g = await desktop.detectGame().catch(() => null), id = g?.id || null;
     gameChanged(g, voice); // modo leve automático enquanto o jogo está aberto (lite.js)
+    setLocalGame(g); // painel do jogo, acima do painel de voz (gamepanel.js)
     offerGameShare(g); // na chamada e sem transmitir: "Jogando X? Transmitir" 
     if (!share) return;
     // o ícone (PNG ~10 KB) só vai quando o jogo muda ou a conexão é nova; nas outras vezes o servidor usa o que já tem

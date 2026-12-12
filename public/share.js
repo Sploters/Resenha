@@ -14,7 +14,7 @@ import { openSettings, go, ctxSettings } from './nav.js';
 import { srcInfo, voiceAct } from './userbar.js';
 import { isLocalMuted, toggleLocalMute } from './usermenu.js';
 import { stopStreamItem } from './mod.js';
-import { fullscreenStream, pollQstats, renderVoiceUI, clipCtx, clipCaptured, clipFlash, clipMenu } from './stage.js';
+import { fullscreenStream, pollQstats, renderVoiceUI, clipCtx, clipCaptured, clipFlash, clipMenu, enableClips } from './stage.js';
 // mesmos nomes dos cartões de Configurações (Sem filtro / Leve / Forte / Máxima)
 const NOISE_OPTS = () => Object.entries(NOISE_INFO).map(([k, [n, d]]) => [k, `${n} — ${d}`]);
 export function noiseMenu(e) {
@@ -304,6 +304,13 @@ async function quickShare(src, { best = false } = {}) {
   if (voice.screen) clipFlash(true, 'Transmitindo', src?.name, 'share');
   else clipFlash(false, 'Transmissão não iniciada', null, 'share');
 }
+// transmite a janela do jogo direto; se ela não aparecer na lista do Windows, abre a escolha de tela
+export async function shareGame(g) {
+  if (shareBusy || !voice?.active || voice.screen) return;
+  shareBusy = true;
+  try { const s = await findGameSource(g); if (s) return await quickShare(s, { best: true }); } finally { shareBusy = false; }
+  hideGameOffer(); startShare();
+}
 // jogo aberto na chamada e sem transmitir: oferece transmitir o jogo (uma vez por jogo em cada sala)
 const offeredGames = new Set();
 export function hideGameOffer() { document.getElementById('gameoffer')?.remove(); }
@@ -316,7 +323,7 @@ export function offerGameShare(g) {
     g.icon ? h('img.go-ic', { src: String(g.icon).startsWith('data:') ? g.icon : 'data:image/png;base64,' + g.icon, alt: '' }) : h('div.go-ic.ph', icon('gamepad', 22)),
     h('div.go-txt', h('b', `Jogando ${g.title}?`), h('small', 'Transmita o jogo para a sala com a melhor qualidade automática.' + (shareKey() ? ` Atalho: ${key}` : ''))),
     h('div.go-acts',
-      h('button.btn.green', { type: 'button', onclick: async () => { const s = await findGameSource(g); s ? quickShare(s, { best: true }) : (hideGameOffer(), startShare()); } }, icon('screen', 16), 'Transmitir'),
+      h('button.btn.green', { type: 'button', onclick: () => shareGame(g) }, icon('screen', 16), 'Transmitir'),
       h('button.btn.link', { type: 'button', onclick: hideGameOffer }, 'Agora não'),
       h('button.go-x', { type: 'button', title: 'Não perguntar mais (dá para religar em Configurações → Atalhos)', 'aria-label': 'Não perguntar mais', onclick: () => { S.prefs.gameShareOffer = false; savePrefs(); hideGameOffer(); toast('Não vou mais perguntar. Para religar: Configurações → Atalhos.'); } }, icon('x', 14))));
   document.body.append(el);
@@ -410,7 +417,7 @@ export function clipButton(key, who, cls) {
     'aria-label': on ? `Salvar clipe dos últimos ${lenLabel(secs)}` : 'Ativar clipes',
     onclick: (e) => {
       e.stopPropagation();
-      if (!clipping(key)) { S.prefs.clipsOn = true; savePrefs(); renderVoiceUI(); return toast('Clipes ativados: em alguns segundos já dá para clipar'); }
+      if (!clipping(key)) return enableClips();
       saveClip(key, secs, { ...clipCtx(key, who), onCaptured: clipCaptured(secs) });
     },
     oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); clipMenu(e, key, who); },

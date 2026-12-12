@@ -5,6 +5,8 @@ import { S, api, toast } from './state.js';
 import { addLocalClip } from './cliplocal.js';
 import { createBuffer, createMixer, createNativeBuffer, createTapBuffer } from './clipbuf.js';
 import { lazy } from './lazy.js';
+import { plainClip } from './clipstems.js';
+import { touchOnly } from './phone.js';
 import { uploadFile, maxUpload } from './upload.js';
 import { lightClip } from './videolight.js';
 import { sendBox } from './sendbox.js';
@@ -24,7 +26,7 @@ export const clipFps = () => ([30, 60, 0].includes(S.prefs.clipFps) ? S.prefs.cl
 export const clipDest = () => (S.prefs.clipDest === 'post' ? 'post' : 'local');
 export const clipKeys = () => [...bufs.keys()];
 // diagnóstico (relatório de problema / testes): quantas fontes de áudio entram no clipe de cada transmissão
-export const clipInfo = (key) => { const b = bufs.get(key); return b && { hasAudio: !!b.hasAudio, audioSources: b.mixer?.size ?? (b.hasAudio ? 1 : 0), fps: b.fps, maxFps: b.maxFps, limiter: b.how, bps: b.bps, mime: b.mimeType, native: !!b.native, mode: b.mode, last: b.last || null, error: b.error || null }; };
+export const clipInfo = (key) => { const b = bufs.get(key); return b && { hasAudio: !!b.hasAudio, audioSources: b.mixer?.size ?? (b.hasAudio ? 1 : 0), fps: b.fps, maxFps: b.maxFps, limiter: b.how, bps: b.bps, mime: b.mimeType, native: !!b.native, mode: b.mode, stems: b.mixer?.stems ? { ...b.mixer.stems.st, packs: b.mixer.stems.st.packs.map(l => l.length) } : null, last: b.last || null, error: b.error || null }; };
 
 // audio: fontes de áudio do clipe — o áudio da transmissão e o MICROFONE de quem transmite (só no clipe: na transmissão ao
 // vivo a voz continua indo separada, como voz da call). ctx: AudioContext para misturar (sem ele, usa só a primeira fonte).
@@ -36,7 +38,7 @@ export const clipInfo = (key) => { const b = bufs.get(key); return b && { hasAud
 // - nenhum dos dois (ou não deu): MediaRecorder grava e comprime o vídeo da tela (createBuffer), como sempre
 const vsig = (stream) => stream.getVideoTracks().map(t => t.id).join(',');
 export function startBuffer(key, stream, audio = [], ctx = null, opts = {}) {
-  const sources = (Array.isArray(audio) ? audio : [audio]).filter(Boolean), cur = bufs.get(key);
+  const sources = (Array.isArray(audio) ? audio : [audio]).filter(x => x?.stream || x?.getAudioTracks), cur = bufs.get(key);
   const mode = opts.native ? 'native' : opts.tap ? 'tap' : 'rec';
   const same = cur && cur.mode === mode && cur.keep === keepMs() && (mode === 'native' || mode === 'tap' && cur.tap === opts.tap
     || mode === 'rec' && cur.stream === stream && cur.vsig === vsig(stream) && cur.hw === (S.prefs.clipHw !== false) && cur.maxFps === clipFps());
@@ -44,13 +46,13 @@ export function startBuffer(key, stream, audio = [], ctx = null, opts = {}) {
   const fellBack = cur && mode === 'tap' && cur.mode === 'rec' && cur.tapFailed === opts.tap && cur.stream === stream && cur.keep === keepMs();
   if (same || fellBack) { cur.stream = stream; cur.mixer?.set(sources); return; } // áudio mudou (microfone trocado, chegou depois): só remistura, sem perder o que já foi gravado
   if (cur) stopBuffer(key);
-  const mixer = ctx ? createMixer(ctx) : null;
+  const mixer = ctx ? createMixer(ctx, { stems: touchOnly() ? 0 : keepMs() }) : null; // faixas separadas: só no computador
   mixer?.set(sources);
-  const hw = S.prefs.clipHw !== false, audioIn = mixer ? mixer.stream : sources.find(s => s.getAudioTracks().length);
-  let b = mode === 'native' ? createNativeBuffer(audioIn, { keep: keepMs() }) : mode === 'tap' ? createTapBuffer(opts.tap, audioIn, { keep: keepMs() }) : null;
+  const hw = S.prefs.clipHw !== false, audioIn = mixer ? mixer.stream : sources.map(s => s.stream || s).find(s => s.getAudioTracks().length), stems = mixer?.stems;
+  let b = mode === 'native' ? createNativeBuffer(audioIn, { keep: keepMs(), stems }) : mode === 'tap' ? createTapBuffer(opts.tap, audioIn, { keep: keepMs(), stems }) : null;
   if (b) b.mode = mode;
   else if (mode !== 'native') {
-    b = createBuffer(new MediaStream(stream.getVideoTracks()), audioIn, { keep: keepMs(), hw, maxFps: clipFps() });
+    b = createBuffer(new MediaStream(stream.getVideoTracks()), audioIn, { keep: keepMs(), hw, maxFps: clipFps(), stems });
     if (b) { b.mode = 'rec'; if (mode === 'tap') b.tapFailed = opts.tap; }
   }
   if (!b) { mixer?.stop(); return; }
@@ -70,9 +72,11 @@ const stampTitle = (who) => { const d = new Date(); return `${who} — ${p2(d.ge
 // 'original'. O clipe guardado no aparelho não muda. Um envio por vez (a placa de vídeo comprime um de cada vez).
 let queue = Promise.resolve();
 export function postClip(blob, opts) { const box = sendBox(opts.title || stampTitle(opts.who)), p = queue.then(() => send(blob, opts, box)); queue = p.catch(() => { }); return p; }
-async function send(blob, { channelId, secs, streamerId, hasAudio = true, title, who, quiet, quality = 'light' }, box) {
+async function send(blob, { channelId, secs, streamerId, hasAudio = true, title, who, quiet, quality = 'light', mix }, box) {
   const d = new Date(), name = `clipe-${secs}s-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.webm`;
   try {
+    // nada sobe com as faixas separadas escondidas; com volume escolhido no editor, sobe a mistura refeita nele
+    if (mix) box.set('Preparando…'); blob = mix ? await (await import('./clipmix.js')).finalClip(blob, mix) : await plainClip(blob);
     const max = await maxUpload(), orig = blob.size;
     if (quality !== 'original') { box.set('Preparando…'); blob = (await lightClip(blob, secs, { max, signal: box.signal, onProgress: (p) => box.set('Deixando mais leve…', p) })) || blob; }
     if (blob.size > max) throw new Error(`o vídeo passa do limite do servidor (${Math.round(max / 1048576)} MB)`);
@@ -94,13 +98,13 @@ const mbTxt = (n) => (n >= 10485760 ? Math.round(n / 1048576) : (n / 1048576).to
 
 // guarda no aparelho (padrão) ou posta no chat da sala, conforme Configurações → Clipes
 // auto: clipe automático (autoclip.js) — sempre fica no aparelho, nunca posta sozinho
-async function keepClip(blob, { channelId, secs, streamerId, hasAudio, title, who, game, guildId, auto }) {
-  if (clipDest() === 'post' && !auto) return postClip(blob, { channelId, secs, streamerId, hasAudio, title, who });
+async function keepClip(blob, { channelId, secs, streamerId, hasAudio, title, who, game, guildId, auto, mix }) {
+  if (clipDest() === 'post' && !auto) return postClip(blob, { channelId, secs, streamerId, hasAudio, title, who, mix });
   try {
-    await addLocalClip({ blob, title: title || (auto ? 'Automático: ' : '') + stampTitle(who), secs, streamerId, who, game: game || '', hasAudio, guildId: guildId || null, channelId, ...(auto ? { auto } : {}) });
+    await addLocalClip({ blob, title: title || (auto ? 'Automático: ' : '') + stampTitle(who), secs, streamerId, who, game: game || '', hasAudio, guildId: guildId || null, channelId, ...(auto ? { auto } : {}), ...(mix ? { mix } : {}) });
     // "Mandar para a turma" no próprio aviso: compartilhar sem ir ao + do campo de mensagem
     let sent = false;
-    const share = h('button.btn.green.sm', { style: { marginLeft: '10px' }, onclick: () => { if (sent) return; sent = true; document.getElementById('toast')?.remove(); postClip(blob, { channelId, secs, streamerId, hasAudio, title, who }); } }, 'Mandar para a turma');
+    const share = h('button.btn.green.sm', { style: { marginLeft: '10px' }, onclick: () => { if (sent) return; sent = true; document.getElementById('toast')?.remove(); postClip(blob, { channelId, secs, streamerId, hasAudio, title, who, mix }); } }, 'Mandar para a turma');
     toast(h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, auto ? 'Clipe automático salvo neste aparelho.' : hasAudio ? 'Clipe salvo neste aparelho.' : 'Clipe salvo neste aparelho, mas sem áudio.', share), !hasAudio, 8000);
     return true;
   } catch (e) { toast('Não consegui guardar o clipe neste aparelho: ' + (e?.message || 'sem espaço'), true); return false; }
@@ -125,7 +129,7 @@ export async function saveClipTrim(key, { channelId, who, game, guildId }) {
   if (!blob) return toast('Ainda não há vídeo suficiente gravado. Aguarde alguns segundos.', true);
   const base = { channelId, streamerId: key.slice(2), hasAudio: !!b.hasAudio, who, game, guildId };
   const local = clipDest() === 'local';
-  trimMod.call('openTrimmer', new Uint8Array(await blob.arrayBuffer()), { title: stampTitle(who), action: local ? 'Salvar no aparelho' : 'Postar clipe',
-    secondary: local ? { label: 'Postar no chat da sala', fn: ({ blob: cut, secs, title }) => postClip(cut, { ...base, secs, title }) } : null,
-    onSave: ({ blob: cut, secs, title }) => keepClip(cut, { ...base, secs, title }) });
+  trimMod.call('openTrimmer', new Uint8Array(await blob.arrayBuffer()), { title: stampTitle(who), mine: base.streamerId === S.me.id, action: local ? 'Salvar no aparelho' : 'Postar clipe',
+    secondary: local ? { label: 'Postar no chat da sala', fn: ({ blob: cut, secs, title, mix }) => postClip(cut, { ...base, secs, title, mix }) } : null,
+    onSave: ({ blob: cut, secs, title, mix }) => keepClip(cut, { ...base, secs, title, mix }) });
 }

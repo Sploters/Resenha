@@ -1,8 +1,12 @@
 // Buffer circular de uma transmissão: MediaRecorder em WebM, ~65s, e corte dos últimos N segundos. Sem imports de UI (testável).
 import { findClusters, parseCluster, buildClip, videoTrack, splitWebm } from './webm.js';
 import { tracksOf, framesOf, writeWebm } from './cliprecode.js';
+import { createStems, addStems, stemTracks, stemsLead, limiter } from './clipstems.js';
 
 const KEEP = 65000; // padrão: 60 s de clipe + folga (opts.keep muda: clipes de 2 min guardam ~125 s)
+// ms: com vídeo junto, o tempo 0 do MediaRecorder é o do 1º quadro que ele recebeu, capturado um pouco antes do start()
+// (medido: 30 a 160 ms). As faixas separadas (clipstems.js) partem desta estimativa e se acertam pelo som (stemsLead)
+const REC_LAG = 50;
 
 // faixas que entram no clipe (vídeo da transmissão + áudio da transmissão, que chega num stream separado)
 const liveTracks = (stream, audio) => [...stream.getVideoTracks(), ...(audio?.getAudioTracks() || []), ...stream.getAudioTracks()].filter(t => t.readyState === 'live');
@@ -11,22 +15,22 @@ export const trackSig = (stream, audio) => liveTracks(stream, audio).map(t => t.
 // Mistura várias fontes de áudio numa trilha só, para o clipe (o MediaRecorder grava só UMA trilha de áudio).
 // Fontes podem entrar e sair sem reiniciar a gravação: trocar de microfone, o áudio da transmissão chegar depois do vídeo...
 // Limitador no fim: jogo + voz juntos não estouram.
-export function createMixer(ctx) {
-  const dest = ctx.createMediaStreamDestination(), lim = ctx.createDynamicsCompressor(), conn = new Map(); // id da trilha -> nó
-  lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .15;
+// stems (ms a guardar): grava também cada grupo na sua faixa (clipstems.js). Fonte: um MediaStream ou { g, stream }
+export function createMixer(ctx, { stems: keep } = {}) {
+  const dest = ctx.createMediaStreamDestination(), lim = limiter(ctx), conn = new Map(); // id da trilha -> nó
   lim.connect(dest);
-  let had = false;
+  let had = false, stems = null; try { stems = keep ? createStems(ctx, keep) : null; } catch (e) { console.warn('clipes: sem as faixas separadas', e); }
   return {
-    stream: dest.stream,
+    stream: dest.stream, stems,
     get had() { return had; }, // alguma fonte de áudio já entrou (senão o clipe é mudo)
     get size() { return conn.size; }, // fontes ligadas agora
     set(streams) {
       const want = new Map();
-      for (const s of streams) for (const t of s?.getAudioTracks?.() || []) if (t.readyState === 'live') want.set(t.id, t);
+      for (const s of streams) for (const t of (s?.stream || s)?.getAudioTracks?.() || []) if (t.readyState === 'live') want.set(t.id, { t, g: s.g });
       for (const [id, n] of conn) if (!want.has(id)) { n.disconnect(); conn.delete(id); }
-      for (const [id, t] of want) if (!conn.has(id)) { try { const n = ctx.createMediaStreamSource(new MediaStream([t])); n.connect(lim); conn.set(id, n); had = true; } catch { /* trilha inválida */ } }
+      for (const [id, { t, g }] of want) if (!conn.has(id)) { try { const n = ctx.createMediaStreamSource(new MediaStream([t])), own = stems?.input(g); n.connect(lim); if (own) n.connect(own); conn.set(id, n); had = true; } catch { /* trilha inválida */ } }
     },
-    stop() { for (const n of conn.values()) n.disconnect(); conn.clear(); lim.disconnect(); dest.stream.getTracks().forEach(t => t.stop()); },
+    stop() { stems?.stop(); for (const n of conn.values()) n.disconnect(); conn.clear(); lim.disconnect(); dest.stream.getTracks().forEach(t => t.stop()); },
   };
 }
 
@@ -98,7 +102,7 @@ export function createBuffer(stream, audio, opts = {}) {
     buf.rec = rec;
     rec.ondataavailable = (e) => { if (e.data?.size) { const t = Date.now(); buf.q = buf.q.then(() => ingest(e.data, t)).catch(() => { }); } };
     rec.onerror = rec.onstop = () => buf.onEnd?.();
-    rec.start(1000);
+    rec.start(1000); buf.anchor = Date.now();
   };
 
   // devolve um Blob WebM com os últimos `secs` segundos (começa no quadro-chave mais próximo, até ~1s antes), ou null
@@ -120,7 +124,12 @@ export function createBuffer(stream, audio, opts = {}) {
     for (let i = 0; i < list.length; i++) if (info[i]?.keyStart && info[i].ts <= endTs - secs * 1000) pick = i; // quadro-chave mais recente que ainda cobre o pedido
     if (pick < 0) pick = info.findIndex(x => x?.keyStart); // buffer menor que o pedido: tudo desde o 1º quadro-chave
     if (pick < 0) return null;
-    const out = buildClip(buf.header, list.slice(pick), endTs);
+    let out = buildClip(buf.header, list.slice(pick), endTs);
+    if (out && opts.stems) try {
+      const from = info[pick].ts, zero = buf.anchor - REC_LAG, at = (z) => opts.stems.cut(z + from, z + endTs);
+      let st = await at(zero); const lead = await stemsLead(out, st).catch(() => 0); if (lead) st = await at(zero - lead);
+      out = addStems(out, st, endTs - from);
+    } catch (e) { console.warn('clipes: foi só com a mistura', e); }
     return out && new Blob([out], { type: 'video/webm' });
   };
   buf.stop = () => { buf.stopped = true; buf.onEnd = null; try { if (buf.rec && buf.rec.state !== 'inactive') buf.rec.stop(); } catch { /* já parado */ } buf.limiter?.stop(); buf.chunks = []; buf.clusters = []; buf.header = null; };
@@ -159,7 +168,8 @@ const segStart = (h) => { for (let i = 0; i < Math.min(h.length - 4, 128); i++) 
 
 // vídeo já comprimido (parseNativeClip, ou o worker dos quadros recebidos: codec V_VP8 sem avcC) + áudio gravado ao vivo ({ bytes: WebM de áudio, anchor: hora do tempo 0 dele }) ->
 // WebM com cluster novo em cada quadro-chave (onde o corte pode começar). Os dois se alinham pela hora do relógio.
-export function muxNativeClip(nv, audio) {
+// stems: as faixas separadas (clipstems.js cut), ou null
+export function muxNativeClip(nv, audio, stems) {
   const base = nv.frames[0].at, video = { num: 1, codec: nv.codec || 'V_MPEG4/ISO/AVC', priv: nv.avcc || null, w: nv.w, h: nv.h };
   let ebml = EBML_WEBM, araw = null, af = [];
   const sp = audio?.bytes?.length ? splitWebm(audio.bytes) : null, tr = sp && tracksOf(sp.header).find(t => t.type === 2);
@@ -171,13 +181,14 @@ export function muxNativeClip(nv, audio) {
   // fim: o último quadro mais a duração típica de um quadro
   const gaps = vf.slice(1).map((f, i) => f.t - vf[i].t).filter(x => x > 0).sort((a, b) => a - b), step = gaps[gaps.length >> 1] || 16;
   const end = vf[vf.length - 1].t + step;
-  const frames = [...vf, ...(araw ? af.filter(f => f.t >= 0 && f.t < end) : [])].sort((a, b) => a.t - b.t || (a.track === video.num ? -1 : 1));
-  return { bytes: writeWebm(ebml, video, araw, end, frames), ms: end, audio: !!araw };
+  const x = stemTracks(araw ? stems : null, 3); // sem a mistura as faixas não vão: a 1ª de áudio é a que toca
+  const frames = [...vf, ...(araw ? af.filter(f => f.t >= 0 && f.t < end) : []), ...x.frames.filter(f => f.t < end)].sort((a, b) => a.t - b.t || (a.track === video.num ? -1 : 1));
+  return { bytes: writeWebm(ebml, video, araw ? [araw, ...x.raws] : null, end, frames), ms: end, audio: !!araw };
 }
 
 // Buffer em que o VÍDEO já vem comprimido de fora (programa nativo ou receptor do WebRTC) e só o ÁUDIO é gravado aqui.
 // src: { fetch(secs) -> Promise<{ ok, nv (como parseNativeClip) } | { ok: false, error }>, keep(ms), stop(), how, mime }
-function createSplicedBuffer(src, audio, keep) {
+function createSplicedBuffer(src, audio, keep, stems) {
   const buf = { keep, fps: 0, maxFps: 0, bps: 0, how: src.how, mimeType: src.mime, hasAudio: false, rec: null,
     header: null, chunks: [], clusters: [], size: 0, tail: new Uint8Array(0), anchor: 0, q: Promise.resolve(), onEnd: null, ready: Promise.resolve() };
   src.keep(keep);
@@ -219,7 +230,8 @@ function createSplicedBuffer(src, audio, keep) {
     const r = await src.fetch(secs);
     if (!r?.ok) { buf.error = r?.error || 'sem resposta'; return null; }
     const nv = r.nv;
-    const out = muxNativeClip(nv, buf.rec || buf.chunks.length ? { bytes: await audioBytes(), anchor: buf.anchor } : null);
+    const au = buf.rec || buf.chunks.length ? { bytes: await audioBytes(), anchor: buf.anchor } : null; let out;
+    try { const at = (f) => f.at; out = muxNativeClip(nv, au, await stems?.cut(at(nv.frames[0]), at(nv.frames.at(-1)) + 100)); } catch (e) { console.warn('clipes: foi só com a mistura', e); out = muxNativeClip(nv, au); }
     buf.last = { frames: nv.frames.length, ms: out.ms, w: nv.w, h: nv.h, codec: nv.codec || 'V_MPEG4/ISO/AVC', audio: out.audio, fps: Math.round(nv.frames.length / Math.max(0.001, out.ms / 1000)), ...(r.stats ? { src: r.stats } : {}) };
     return new Blob([out.bytes], { type: 'video/webm' });
   };
@@ -244,7 +256,7 @@ export function createNativeBuffer(audio, opts = {}) {
       const nv = parseNativeClip(r.bytes);
       return nv ? { ok: true, nv } : { ok: false, error: 'arquivo do programa ilegível' };
     },
-  }, audio, opts.keep || KEEP);
+  }, audio, opts.keep || KEEP, opts.stems);
   buf.native = true;
   return buf;
 }
@@ -289,7 +301,7 @@ export function createTapBuffer(tap, audio, opts = {}) {
       for (let i = 0; i < m.lens.length; i++) { frames.push({ at: m.ats[i] + delay, key: m.keys[i] === 1, data: m.data.subarray(o, o + m.lens[i]) }); o += m.lens[i]; }
       return { ok: true, nv: { codec: m.codec, avcc: m.avcc, w: m.w || sz.w || 1920, h: m.h || sz.h || 1080, frames }, stats: { ...m.stats, ...stats, delay: Math.round(delay) } };
     },
-  }, audio, keep);
+  }, audio, keep, opts.stems);
   buf.tap = tap;
   return buf;
 }

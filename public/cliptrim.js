@@ -6,6 +6,8 @@ import { h, icon, whenGone } from './util.js';
 import { modal, toast } from './state.js';
 import { trimWebm, keyframeTimes } from './webm.js';
 import { exactTrim } from './cliprecode.js';
+import { STEMS, stemsIn } from './clipstems.js';
+import { createMixPlayer, viewBlob, flatMix, gainsOf, MAX_VOL } from './clipmix.js';
 
 const fmt = (ms) => { const s = Math.max(0, ms) / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 // volume do editor: o mesmo lembrado pelo player de vídeo do app
@@ -30,12 +32,13 @@ async function filmstrip(url, durMs, n, box) {
  * { url, keys: () => Promise<[ms]>, strip: (durS) => url da faixa de miniaturas, download: () => Promise<Uint8Array>,
  *   serverCut: async ({ startMs, endMs, title }) => bool } — o vídeo toca do servidor (abre na hora); ao salvar, se o início
  *   cai num quadro-chave o próprio servidor recorta (sem baixar nada); se não, baixa e corta no ponto exato aqui.
- * opts: { heading, title, action, onSave(resultado), secondary: { label, fn(resultado) } }
- * resultado: { blob, secs, title, startMs, endMs, whole }. onSave/fn devolvem false para manter o editor aberto.
+ * opts: { heading, title, action, onSave(resultado), secondary: { label, fn(resultado) }, mix (volume por faixa já escolhido),
+ *   mine (a transmissão era a própria: a faixa chama Jogo; senão, Transmissão), copy (pergunta se o corte fica no lugar ou vira cópia) }
+ * resultado: { blob, secs, title, startMs, endMs, whole, mix (null: como foi gravado), copy }. onSave/fn devolvem false para manter o editor aberto.
  */
 export function openTrimmer(src, opts = {}) {
   const local = src instanceof Uint8Array; let bytes = local ? src : null;
-  const url = local ? URL.createObjectURL(new Blob([src], { type: 'video/webm' })) : src.url;
+  const url = local ? URL.createObjectURL(viewBlob(src)) : src.url;
   const video = h('video.trvid', { src: url, playsInline: true, preload: local ? 'auto' : 'metadata' });
   video.volume = vPref.get('vol', 1); video.muted = vPref.get('muted', false);
   const strip = h('div.trstrip', Array.from({ length: 10 }, () => h('i')));
@@ -48,13 +51,37 @@ export function openTrimmer(src, opts = {}) {
   // volume: mudo + barra (lembrados)
   const volIco = () => icon(video.muted || video.volume === 0 ? 'volmute' : 'vol', 18);
   const muteBtn = h('button.ibtn.trmute', { type: 'button', title: 'Silenciar (M)', 'aria-label': 'Silenciar', onclick: () => setVol(video.volume || 1, !video.muted) }, volIco());
-  const volRange = h('input.trvol', { type: 'range', min: 0, max: 100, step: 1, value: Math.round((video.muted ? 0 : video.volume) * 100), 'aria-label': 'Volume', title: 'Volume',
+  const volRange = h('input.trvol', { type: 'range', min: 0, max: 100, step: 1, value: Math.round((video.muted ? 0 : video.volume) * 100), 'aria-label': 'Volume', title: 'Volume ao assistir (não muda o clipe)',
     oninput: (e) => { const v = +e.target.value / 100; setVol(v, v === 0); } });
   const setVol = (v, muted) => {
     video.volume = Math.max(0, Math.min(1, v)); video.muted = muted;
     if (!muted) vPref.set('vol', video.volume); vPref.set('muted', muted);
     volRange.value = String(Math.round((muted ? 0 : video.volume) * 100)); muteBtn.replaceChildren(volIco());
   };
+  // faixas separadas (clipstems.js): volume e mudo de cada uma, ouvindo na hora. Clipe antigo ou do servidor não tem
+  const mix = { ...flatMix(), ...opts.mix }, mixer = local && stemsIn(src).length ? createMixPlayer(video, src, mix) : null;
+  const LABEL = { game: [opts.mine === false ? 'Transmissão' : 'Jogo', opts.mine === false ? 'screen' : 'gamepad'], me: ['Sua voz', 'mic'], call: ['Vozes da call', 'users', 'com música e soundboard'] };
+  const rows = mixer ? STEMS.map(({ g }) => {
+    const [name, ic, sub] = LABEL[g], range = h('input', { type: 'range', min: 0, max: MAX_VOL, step: 5, 'aria-label': `Volume: ${name}`, oninput: (e) => { mix[g] = +e.target.value; mix.off = mix.off.filter(x => x !== g); drawMix(); } }), pct = h('output');
+    const mute = h('button.ibtn', { type: 'button', onclick: () => { mix.off = mix.off.includes(g) ? mix.off.filter(x => x !== g) : [...mix.off, g]; if (!mix.off.includes(g) && !mix[g]) mix[g] = 100; drawMix(); } });
+    return { g, name, range, pct, mute, el: h('div.trst', h('span.trst-n', icon(ic, 18), h('span', name, sub && h('small', sub))), mute, range, pct) };
+  }) : [];
+  const reset = h('button.btn.link.sm', { type: 'button', onclick: () => { Object.assign(mix, flatMix()); drawMix(); } }, 'Voltar ao original');
+  const drawMix = () => {
+    for (const r of rows) { if (r.none) continue; const off = mix.off.includes(r.g); r.range.value = String(off ? 0 : mix[r.g]); r.pct.textContent = off ? 'Mudo' : mix[r.g] + '%'; r.el.classList.toggle('off', off); r.mute.title = `${off ? 'Ativar' : 'Silenciar'}: ${r.name}`; r.mute.setAttribute('aria-label', r.mute.title); r.mute.setAttribute('aria-pressed', String(off)); r.mute.replaceChildren(icon(off || !mix[r.g] ? 'volmute' : 'vol', 18)); }
+    reset.hidden = !gainsOf(mix); mixer?.set(mix);
+  };
+  const mixNote = h('small.mut', 'O volume escolhido vale ao assistir, enviar e baixar. A gravação guardada não muda.');
+  const mixBox = mixer && h('div.trstems', { role: 'group', 'aria-label': 'Volume de cada som' }, h('div.trst-h', h('b', 'Volume de cada som'), reset), rows.map(r => r.el), mixNote);
+  if (mixer) {
+    drawMix();
+    mixer.ready.then((l) => { if (!l) { mixBox.classList.add('err'); mixNote.textContent = 'Não consegui abrir os sons separados deste clipe. O som completo continua normal.'; for (const r of rows) r.range.disabled = r.mute.disabled = true; return; }
+      for (const r of rows) if (l.find(x => x.g === r.g)?.quiet) { r.none = true; r.range.disabled = r.mute.disabled = true; r.el.classList.add('none'); r.el.title = 'Este som não apareceu no trecho gravado'; r.pct.textContent = 'Sem som'; } });
+  }
+  // cortar: no lugar do clipe ou como cópia (a última escolha fica lembrada)
+  let copy = !!opts.copy && vPref.get('clipcopy', false);
+  const keep = opts.copy && h('div.trkeep', { hidden: true, role: 'radiogroup', 'aria-label': 'Ao salvar o corte' }, h('b', 'Ao salvar o corte'), [[false, 'Substituir o clipe', 'O trecho que ficou de fora é apagado'], [true, 'Salvar como cópia', 'O clipe original continua como está']].map(([v, name, sub]) =>
+    h('label', h('input', { type: 'radio', name: 'trkeep', checked: copy === v, onchange: () => { copy = v; vPref.set('clipcopy', v); } }), h('span', name, h('small', sub)))));
   let dur = 0, a = 0, b = 0, snapped = 0, busy = false;
   let keysAt = local ? keyframeTimes(bytes) : []; // calculado uma vez: arrastar não relê o arquivo
   let status = '', failed = false;
@@ -72,7 +99,7 @@ export function openTrimmer(src, opts = {}) {
     lab.replaceChildren(h('span', 'Início ', h('b', fmt(a))), h('span', 'Fim ', h('b', fmt(b))), h('span', 'Duração ', h('b', ((b - a) / 1000).toFixed(1) + ' s')));
     note.textContent = status || (exact() ? 'O corte não recomprime o vídeo: é instantâneo e sem perda de qualidade.'
       : 'O início não cai num quadro-chave: ao salvar, o trecho é recodificado para começar exatamente aí (leva alguns segundos).');
-    note.classList.toggle('err', failed);
+    note.classList.toggle('err', failed); if (keep) keep.hidden = !dur || (a <= 0 && b >= dur);
   };
   // assistir/pausar: pausar mantém o ponto; continuar segue de onde parou. Fora do trecho (ou no fim), recomeça do início dele
   const toggle = () => {
@@ -129,18 +156,18 @@ export function openTrimmer(src, opts = {}) {
   };
   addEventListener('keydown', keys);
   let done = false;
-  const cleanup = () => { done = true; removeEventListener('keydown', keys); video.pause(); video.removeAttribute('src'); video.load(); if (local) URL.revokeObjectURL(url); };
+  const cleanup = () => { done = true; removeEventListener('keydown', keys); mixer?.stop(); video.pause(); video.removeAttribute('src'); video.load(); if (local) URL.revokeObjectURL(url); };
   const body = h('div.trimmer', video, track, lab,
-    h('div.trrow', play, h('div.trvolbox', muteBtn, volRange), h('small.mut', 'Espaço: assistir/pausar · I / O: marcar início / fim no ponto atual · M: som')), note, h('label.f', 'Título', title));
+    h('div.trrow', play, h('div.trvolbox', muteBtn, volRange), h('small.mut', 'Espaço: assistir/pausar · I / O: marcar início / fim no ponto atual · M: som')), note, mixBox, keep, h('label.f', 'Título', title));
   frameLoop();
   // corta e entrega o resultado; o trecho inteiro não é recortado de novo (mantém o arquivo como está)
   const result = async () => {
-    const t = title.value.trim();
+    const t = title.value.trim(), extra = { mix: mixer && gainsOf(mix) ? { ...mix } : null };
     if (!bytes) { // clipe do servidor: baixa só agora, para cortar no ponto exato
       status = 'Baixando o clipe para cortar no ponto exato…'; failed = false; paint();
       try { bytes = await src.download(); } finally { status = ''; paint(); }
     }
-    if (a <= 0 && b >= dur) return { blob: new Blob([bytes], { type: 'video/webm' }), secs: Math.max(1, Math.round(dur / 1000)), title: t, startMs: 0, endMs: dur, whole: true };
+    if (a <= 0 && b >= dur) return { blob: new Blob([bytes], { type: 'video/webm' }), secs: Math.max(1, Math.round(dur / 1000)), title: t, startMs: 0, endMs: dur, whole: true, ...extra };
     let r = null;
     if (!exact()) {
       status = 'Recortando no ponto exato… 0%'; failed = false; paint();
@@ -149,7 +176,7 @@ export function openTrimmer(src, opts = {}) {
       status = ''; paint();
     }
     r ||= trimWebm(bytes, a, b);
-    return r && { blob: new Blob([r.bytes], { type: 'video/webm' }), secs: Math.max(1, Math.round((r.endMs - r.startMs) / 1000)), title: t, startMs: r.startMs, endMs: r.endMs };
+    return r && { blob: new Blob([r.bytes], { type: 'video/webm' }), secs: Math.max(1, Math.round((r.endMs - r.startMs) / 1000)), title: t, startMs: r.startMs, endMs: r.endMs, copy, ...extra };
   };
   const run = (cb) => async () => {
     if (busy) return false;

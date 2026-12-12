@@ -5,6 +5,7 @@
 // - Vídeo vai "mais leve" por padrão (videolight.js). Se ainda passar do limite do servidor, é apertado no próprio aparelho
 //   até caber (compressVideo, por WebCodecs, com o Mediabunny carregado só nessa hora), em vez do "arquivo muito grande".
 import { S, api, tabId } from './state.js';
+import { plainClip } from './clipstems.js';
 
 const SMALL = 8 * 1024 * 1024;
 // velocidade de envio deste aparelho (bytes/s), medida nos envios de verdade (média que puxa para o mais recente)
@@ -60,6 +61,7 @@ function postSmall(file, onProgress, signal) {
 
 // opts: { onProgress(fração), signal }
 export async function uploadFile(file, opts = {}) {
+  file = await plainClip(file); // clipe da pasta Vídeos\Resenha anexado à mão: vai sem as faixas separadas
   const onProgress = opts.onProgress || (() => { });
   if (file.size <= SMALL) {
     // sem XHR (ambiente de teste antigo): o envio de sempre
