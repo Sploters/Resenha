@@ -1,8 +1,8 @@
 // Compositor: caixa de texto, rascunhos, anexos (com compressão de imagem), envio otimista, autocompletar e digitando.
 import { needsRules, rulesLock } from './onboarding.js';
 import { exprPicker } from './exprpicker.js';
-import { uploadFile, compressVideo, maxUpload, isVideo, canCompress } from './upload.js';
-import { lightVideo } from './videolight.js';
+import { uploadFile, maxUpload, isVideo } from './upload.js';
+import { readyFile, upEl, upTick, videoRow } from './videopost.js';
 import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
 import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
 import { toneHold } from './tone.js';
@@ -213,27 +213,14 @@ function setQuality(item, q) { if (item.quality === q) return; item.quality = q;
 async function prepare(item) {
   let file = item.orig; const cid = item.cid, ctrl = item.ctrl = new AbortController();
   Object.assign(item, { name: file.name, size: file.size, file, state: 'up', stage: 'prep', pct: 0, wait: false, url: null, note: '', e2ee: undefined }); renderPendingPrev();
-  const pct = (stage) => (f) => { if (ctrl.signal.aborted) return; const p = Math.floor(f * 100); if (p !== item.pct || item.stage !== stage) { item.pct = p; item.stage = stage; renderPendingPrev(); } };
+  const pct = (stage) => (f) => { if (!ctrl.signal.aborted && !upTick(item, stage, f)) renderPendingPrev(); };
   try {
     file = await compressImage(file); if (ctrl.signal.aborted) return;
     Object.assign(item, { name: file.name, size: file.size, file });
     const max = await maxUpload(); item.over = item.orig.size > max;
-    if (item.video && item.quality === 'light' && file.size > LIGHT_MIN) {
-      pct('compress')(0);
-      const before = file.size, light = await lightVideo(file, { max, signal: ctrl.signal, onProgress: pct('compress') });
-      if (ctrl.signal.aborted) return;
-      if (light) { file = light; Object.assign(item, { name: file.name, size: file.size, file, note: `${bytes(file.size)} (era ${bytes(before)})` }); }
-    }
+    const small = file.size, r0 = await readyFile(file, { light: item.quality === 'light', max, signal: ctrl.signal, onCompress: pct('compress') }); if (ctrl.signal.aborted) return;
+    if (r0.file !== file) { file = r0.file; Object.assign(item, { name: file.name, size: file.size, file, note: r0.note }); if (r0.squeezed) toast(`Vídeo comprimido: ${bytes(small)} → ${bytes(file.size)}`); }
     pct('up')(0);
-    // ainda acima do limite do servidor: aperta o quanto precisar (upload.js), em vez do "arquivo muito grande"
-    if (file.size > max) {
-      if (!isVideo(file)) throw new Error(`arquivo muito grande (limite de ${Math.round(max / 1048576)} MB)`);
-      const before = file.size;
-      try { file = await compressVideo(file, max, pct('compress'), ctrl.signal); } catch (e) { if (ctrl.signal.aborted) return; throw new Error(`vídeo maior que o limite de ${Math.round(max / 1048576)} MB e não deu para comprimir: ${e.message}`); }
-      if (ctrl.signal.aborted) return;
-      Object.assign(item, { name: file.name, size: file.size, file, note: `${bytes(file.size)} (era ${bytes(before)})` });
-      toast(`Vídeo comprimido: ${bytes(before)} → ${bytes(file.size)}`);
-    }
     let up = file;
     if (await protectFiles(cid)) { const x = await encryptFile(file); if (ctrl.signal.aborted) return; up = x.file; item.e2ee = x.meta; } // conversa protegida: sobe cifrado (public/e2ee.js)
     if (ctrl.signal.aborted) return;
@@ -244,16 +231,6 @@ async function prepare(item) {
   } catch (e) { if (ctrl.signal.aborted) return; toast(`Falha ao enviar ${file.name}: ${e.message}`, true); freePending([item]); S.pending = S.pending.filter(p => p !== item); } // (cancelado: quem cancelou já tirou da lista, ou está refazendo)
   renderPendingPrev();
 }
-const LIGHT_MIN = 1.5 * 1048576; // vídeo menor que isto vai como está
-// linha do vídeo na prévia: tamanho (antes e depois) e o botão que troca entre mais leve e original
-function videoRow(p) {
-  if (!p.video || p.orig.size <= LIGHT_MIN || !canCompress()) return null;
-  const light = p.quality === 'light', done = p.state === 'ok';
-  return h('div.pv-q', done && h('small', p.note || `${bytes(p.size)} · original`),
-    light ? (!done || p.note) && h('button.btn.grey.sm', { type: 'button', disabled: p.over, title: p.over ? 'O original passa do limite do servidor' : 'Enviar sem compactar', onclick: () => setQuality(p, 'original') }, `Usar original (${bytes(p.orig.size)})`)
-      : h('button.btn.grey.sm', { type: 'button', title: 'Compactar neste aparelho antes de enviar', onclick: () => setQuality(p, 'light') }, 'Mais leve'));
-}
-const upLabel = (p) => p.wait ? 'Sem conexão — continua quando voltar' : p.stage === 'prep' ? 'Preparando…' : p.stage === 'compress' ? `Comprimindo… ${p.pct || 0}%` : p.stage === 'up' && p.pct < 100 ? `Enviando… ${p.pct || 0}%` : 'Enviando…';
 // a mesma <img> da prévia em todo redesenho (o progresso redesenha a lista várias vezes por segundo: criar outra imagem
 // a cada vez decodificava a foto inteira de novo e piscava)
 const prevImg = (p) => p.imgEl ||= h('img', { src: p.preview, alt: '', decoding: 'async', onerror: () => { freePending([p]); renderPendingPrev(); } });
@@ -263,7 +240,7 @@ function renderPendingPrev() {
   // olho: marca o anexo como spoiler (borrado para todos até clicarem; mediasafe.js)
   box.replaceChildren(...S.pending.map(p => h('div.prev-item' + (p.spoiler ? '.spoil' : '') + (p.video ? '.vid' : ''), p.preview ? prevImg(p) : icon('file', 40),
     h('button.pv-spoil' + (p.spoiler ? '.on' : ''), { type: 'button', title: p.spoiler ? 'Tirar o spoiler' : 'Marcar como spoiler', 'aria-label': p.spoiler ? 'Tirar o spoiler' : 'Marcar como spoiler', 'aria-pressed': String(!!p.spoiler), onclick: () => { p.spoiler = !p.spoiler; renderPendingPrev(); } }, icon(p.spoiler ? 'eyeoff' : 'eye', 14)),
-    p.preview && !p.e2ee && h('button.pv-alt' + (p.alt ? '.on' : ''), { type: 'button', title: p.alt ? 'Texto alternativo: ' + p.alt : 'Adicionar texto alternativo (descrição para quem usa leitor de tela)', 'aria-label': p.alt ? 'Editar texto alternativo' : 'Adicionar texto alternativo', onclick: async () => { const v = await promptBox('Texto alternativo', 'Descreva a imagem para quem não consegue vê-la (leitores de tela leem este texto)', p.alt || '', 'Salvar'); if (v == null) return; p.alt = v.trim().slice(0, 1000); renderPendingPrev(); } }, 'ALT'), h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, p.name), p.state === 'up' && h('div.up-st' + (p.wait ? '.wait' : ''), upLabel(p), p.stage && h('i.up-bar', { style: { width: (p.pct || 0) + '%' } })), videoRow(p),
+    p.preview && !p.e2ee && h('button.pv-alt' + (p.alt ? '.on' : ''), { type: 'button', title: p.alt ? 'Texto alternativo: ' + p.alt : 'Adicionar texto alternativo (descrição para quem usa leitor de tela)', 'aria-label': p.alt ? 'Editar texto alternativo' : 'Adicionar texto alternativo', onclick: async () => { const v = await promptBox('Texto alternativo', 'Descreva a imagem para quem não consegue vê-la (leitores de tela leem este texto)', p.alt || '', 'Salvar'); if (v == null) return; p.alt = v.trim().slice(0, 1000); renderPendingPrev(); } }, 'ALT'), h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, p.name), p.state === 'up' && upEl(p), videoRow(p, (q) => setQuality(p, q)),
     h('button.x', { onclick: () => { p.ctrl?.abort(); freePending([p]); S.pending = S.pending.filter(x => x !== p); renderPendingPrev(); } }, icon('x', 14)))));
 }
 export const renderPending = () => { };

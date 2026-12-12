@@ -5,7 +5,7 @@
 // Os posts ficam em S.posts (channelById procura lá): não vêm no READY, chegam pela lista ou pelo link do post.
 import { h, icon, avatar, md, whenGone, publicOrigin } from './util.js';
 import { S, api, tryApi, toast, modal, confirmBox, menu, can, PERM, guild, channelById, user, nameOf, lightbox } from './state.js';
-import { uploadFile } from './upload.js';
+import { postFile, upEl } from './videopost.js';
 
 const ctx = {}; // injetado por app.js: go, renderMain, profile, userMenu, mdCtx, attachEl, chName
 export const initForum = (c) => Object.assign(ctx, c);
@@ -247,17 +247,13 @@ function newPostModal(f, edit) {
   const tagBox = h('div.fo-tags.fo-pick');
   const drawTags = () => tagBox.replaceChildren(...cfg.tags.filter(t => !t.modOnly || mod).map(t => tagEl(t, tags.includes(t.id), () => { tags = tags.includes(t.id) ? tags.filter(x => x !== t.id) : [...tags, t.id].slice(-5); drawTags(); })));
   const thumbs = h('div.fo-thumbs');
-  const drawThumbs = () => thumbs.replaceChildren(...files.map((a, i) => h('div.fo-thumb', /^image\//.test(a.type) ? h('img', { src: a.preview || a.url, alt: '' }) : h('span', icon('file', 22), a.name),
-    a.uploading && h('div.fo-upl', a.uploading), h('button.ibtn', { type: 'button', title: 'Tirar', onclick: () => { if (files[i]?.preview) URL.revokeObjectURL(files[i].preview); files.splice(i, 1); drawThumbs(); } }, icon('x', 14)))));
-  const pick = h('input', { type: 'file', multiple: true, accept: 'image/*,video/*', hidden: true, onchange: async () => {
-    for (const file of [...pick.files].slice(0, 10 - files.length)) {
-      const a = { name: file.name, type: file.type, size: file.size, preview: /^image\//.test(file.type) ? URL.createObjectURL(file) : null, uploading: '0%' }; // prévia: solta ao tirar, ao falhar e ao fechar
-      files.push(a); drawThumbs();
-      try { const r = await uploadFile(file, { onProgress: (x) => { a.uploading = Math.round(x * 100) + '%'; drawThumbs(); } }); Object.assign(a, { url: r.url, name: r.name || file.name, size: r.size || file.size, type: r.type || file.type }); delete a.uploading; }
-      catch (e) { files = files.filter(x => x !== a); if (a.preview) URL.revokeObjectURL(a.preview); toast(e.message, true); }
-      drawThumbs();
-    }
-    pick.value = '';
+  // vídeo: prévia larga, com o andamento e a escolha entre mais leve e original (videopost.js)
+  const drawThumbs = () => thumbs.replaceChildren(...files.map((a) => { const up = a.state === 'up', x = up ? 'Cancelar o envio' : 'Tirar'; return h('div.pf-it' + (a.video ? '.vid' : ''),
+    h('div.fo-thumb', /^image\//.test(a.type) ? h('img', { src: a.preview || a.url, alt: '' }) : h('span', icon(a.video ? 'video' : 'file', 22), a.name), up && h('div.fo-upl', upEl(a)),
+      h('button.ibtn', { type: 'button', title: x, 'aria-label': x, onclick: () => { a.drop?.(); files = files.filter(f => f !== a); drawThumbs(); } }, icon('x', 14))), a.row?.()); }));
+  const pick = h('input', { type: 'file', multiple: true, accept: 'image/*,video/*', hidden: true, onchange: () => {
+    const fail = (a, e) => { a.drop(); files = files.filter(x => x !== a); drawThumbs(); toast(e.message, true); };
+    files.push(...[...pick.files].slice(0, 10 - files.length).map(f => postFile(f, { draw: drawThumbs, fail }))); pick.value = '';
   } });
   const tabs = h('div.fo-wtabs', ...[['write', 'Escrever'], ['preview', 'Prévia']].map(([k, l]) => h('button' + (k === tab ? '.on' : ''), { type: 'button', onclick: () => { tab = k; body.hidden = k !== 'write'; prev.hidden = k === 'write'; if (k === 'preview') prev.innerHTML = body.value.trim() ? md(body.value, ctx.mdCtx(f.guild_id)) : '<p class="fo-muted">Nada para mostrar ainda.</p>'; for (const b of tabs.children) b.classList.toggle('on', b.textContent === l); } }, l)));
   prev.hidden = true;
@@ -271,7 +267,7 @@ function newPostModal(f, edit) {
   [{ label: 'Cancelar', cls: 'link' }, { label: edit ? 'Salvar' : 'Postar', fn: async () => {
     if (busy) return false;
     if (!title.value.trim()) { toast('Dê um título ao post', true); title.focus(); return false; }
-    if (files.some(a => a.uploading)) { toast('Espere os arquivos terminarem de enviar', true); return false; }
+    if (files.some(a => a.state === 'up')) { toast('Espere os arquivos terminarem de enviar', true); return false; }
     busy = true;
     const payload = { title: title.value, content: body.value, tags, attachments: files.map(({ url, name, size, type }) => ({ url, name, size, type })) };
     const r = await tryApi(edit ? 'PATCH' : 'POST', edit ? `/posts/${edit.id}` : `/forums/${f.id}/posts`, edit ? { title: payload.title, content: payload.content, tags } : payload);
@@ -279,7 +275,7 @@ function newPostModal(f, edit) {
     rememberPost(r);
     if (!edit) ctx.go(f.guild_id, r.id); else refreshPost(S.posts.get(r.id).post);
   } }], { width: '640px' });
-  whenGone(dlg.el, () => { for (const a of files) if (a.preview) URL.revokeObjectURL(a.preview); });
+  whenGone(dlg.el, () => files.forEach(a => a.drop?.()));
 }
 
 // ---------- ajustes do fórum (tags e regras) ----------
