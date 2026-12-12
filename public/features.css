@@ -3689,3 +3689,12 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 .onb-hl-h small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .onb-hl-t { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .onb-hl-f { color: var(--text-muted); font-size: 12px; }
+
+/* painel do jogo aberto no PC (gamepanel.js), em cima do painel de voz e no mesmo quadro: só tons neutros */
+#game-panel { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; background: var(--bg-user); min-width: 0; }
+#game-panel + #voice-panel { border-top: 1px solid var(--divider); }
+#game-panel > .gicon { border-radius: 8px; background: var(--bg-tert); color: var(--interactive); }
+#game-panel .gp-txt { flex: 1; min-width: 0; } #game-panel .gp-txt b { display: block; color: var(--header); font-size: 14px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#game-panel .gp-st { display: flex; align-items: center; gap: 4px; margin-top: 2px; min-width: 0; color: var(--text-muted); font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; } #game-panel .gp-st > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+#game-panel .gp-keys { display: inline-flex; gap: 2px; flex: none; } #game-panel kbd { padding: 0 4px; border: 0; border-radius: 4px; background: var(--bg-mod-sel); color: var(--text); font-size: 10px; font-weight: 700; line-height: 16px; text-transform: uppercase; }
+#game-panel .ibtn + .ibtn { margin-left: -8px; } #game-panel .ibtn .icon { fill: currentColor; } #game-panel .ibtn.off { opacity: .6; }

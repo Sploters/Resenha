@@ -11,7 +11,7 @@ import { feed, uOf, since, durShort, ctx, isIgdb, artSrcs, coverSrcs, chainImg }
 export const steamIdOf = (a) => (a.platform === 'steam' ? a.game.id : a.game.steam) || null;
 // quem está jogando agora um jogo da Steam (pelo appid), para o cartão de link da loja
 export const playingSteam = (appid) => [...new Set([...S.activities.values()].filter(a => String(steamIdOf(a)) === String(appid)).map(a => a.user_id))];
-const iconUrl = (a) => (a.game.icon && /^[a-f0-9]{64}$/.test(a.game.icon) ? `/game-icons/${a.game.icon}.png` : null);
+const iconUrl = (a) => (a.game.icon && /^[a-f0-9]{64}$/.test(a.game.icon) ? `/game-icons/${a.game.icon}.png` : /^data:image\//.test(a.game.icon) ? a.game.icon : null); // data: só do jogo deste PC (gamepanel.js)
 const art = new Map(); let artQ = new Set(), artTimer = null;
 const ART_MAX = 20; // o servidor (/api/steam-art) responde no máximo 20 jogos por pedido
 export function steamArt(id) { // Promise<{ image, thumb, icon… } | null>, em lote (vários cartões ao mesmo tempo = poucos pedidos)

@@ -33,6 +33,7 @@ import { readyButton, readyPanel } from './readycheck.js';
 import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
+import { refreshGamePanel } from './gamepanel.js';
 import { muteIco, userMenu } from './usermenu.js';
 import { sheet } from './sheet.js';
 import { saidaAudio, saidaBotao } from './saidaaudio.js';
@@ -345,8 +346,9 @@ export function renderVoiceUI(speakOnly) {
   // alguém da sala mudou "Permitir que minha voz entre em clipes": a mistura de áudio dos clipes é montada no começo da
   // gravação, então recomeça sem (ou com) a voz da pessoa
   if (voice.active) { const nc = [...S.voice.values()].filter(v => v.channel_id === voice.channelId && v.noclip).map(v => v.user_id).sort().join() + '|' + !!S.prefs.clipVoiceOff; if (lastNoClip !== null && nc !== lastNoClip) stopAllBuffers(); lastNoClip = nc; } else lastNoClip = null;
-  const stage = $('#stage'); if (!stage) return syncWatching(null);
-  const ch = channelById(S.view.cid); if (!ch || ![1, 2].includes(ch.type)) return syncWatching(null);
+  recOwn();
+  const stage = $('#stage'); if (!stage) return syncRec(), syncWatching(null);
+  const ch = channelById(S.view.cid); if (!ch || ![1, 2].includes(ch.type)) return syncRec(), syncWatching(null);
   const dm = ch.type === 1, gid = ch.guild_id;
   rulesBar(stage, gid);
   const members = roomVoice(ch.id);
@@ -374,9 +376,8 @@ export function renderVoiceUI(speakOnly) {
       const vid = mine && !S.selfPreview && S.annot !== key ? h('div.selfpause', h('span.live.sp-live', 'Ao vivo'), h('b', 'Sua transmissão continua ativa!'), h('span', 'Pausamos esta prévia para economizar recursos.')) : videoFor(key, scr), info = h('span.sinfo');
       // clipe = vídeo + áudio da transmissão + tudo da Resenha: voz de quem transmite e de todos na sala (com os efeitos de voz),
       // bot de música e soundboard. Na transmissão ao vivo nada disso vai (lá a voz segue separada, como voz da call)
-      if (mine) voice.syncPreview(); // transmissão nativa: prévia leve, ou 30 fps se ela também alimenta o clipe próprio
-      if (!clipsAuto(mine) && clipping(key)) stopBuffer(key); // desligou (clipes ou clipes automáticos): para de gravar
-      if (clipsAuto(mine) && inRoom) startBuffer(key, scr, [mine ? scr : p?.screenAudioEl?.raw, ...voice.clipAudio()], voice.getCtx(), { native: mine && voice.nativeClips(), tap: mine ? voice.ownTap() : voice.screenTap(uid) });
+      if (!mine && !clipsAuto(false) && clipping(key)) stopBuffer(key); // desligou os clipes: para de gravar
+      if (!mine && clipsAuto(false) && inRoom) startBuffer(key, scr, [p?.screenAudioEl?.raw, ...voice.clipAudio()], voice.getCtx(), { native: false, tap: voice.screenTap(uid) }); // a sua: recOwn
       if (vid.tagName === 'VIDEO') liveInfo(vid, info, !mine);
             const sctl = streamControls({ key, uid, mine, scr, inRoom, who: nm(uid) });
             tiles.push(h('div.tile.screen' + (vid.classList.contains('nofr') ? '.waitvid' : '') + (S.focus === key ? '.focus' : '') + (S.annot === key ? '.annotating' : '') + (remoteControlling(uid) ? '.controlling' : '') + (S.room?.cid === voice.channelId && S.room.spot === key ? '.spotlit' : ''), { 'data-key': key, 'data-sid': uid, 'data-uid': uid, onclick: () => { if (touchPhone() && vid.tagName === 'VIDEO') return fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null, () => voice.peers.get(uid)?.streams.screen); S.focus = S.focus === key ? null : key; renderVoiceUI(); },
@@ -419,7 +420,7 @@ export function renderVoiceUI(speakOnly) {
   pruneZoom(live); pruneBoardCanvases(new Set([...live, ...(inRoom && room?.wb ? ['wb'] : [])]));
   if (inRoom) pruneBuffers(live);
   syncAutoClip({ voice, clipCtx, clipFlash }); // clipes automáticos da sua transmissão (autoclip.js)
-  { const rec = clipKeys().length > 0; if (voice.clipRec !== rec) { voice.clipRec = rec; voice.sendState(); } } // indicador "gravando clipes" para a sala
+  syncRec();
   syncWatching(inRoom ? members.filter(v => v.screen && v.user_id !== S.me.id && !rivalOf(v.user_id) && !voice.closedStreams.has(v.user_id) && voice.peers.get(v.user_id)?.streams.screen).map(v => v.user_id) : null);
   const hasFocus = tiles.some(t => t.dataset.key === S.focus);
   const screens = tiles.filter(t => t.classList.contains('screen')); // várias transmissões e nenhuma em destaque: grade com todas, do mesmo tamanho
@@ -511,11 +512,25 @@ function flipTiles(stage, from) {
     t.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 260, easing: ease });
   }
 }
+// a sua transmissão grava para o clipe mesmo com a sala fora da tela (o atalho e o painel do jogo valem de qualquer canal)
+function recOwn() {
+  const key = 's:' + S.me.id, scr = voice.active && voice.screen;
+  if (scr) voice.syncPreview(); // transmissão nativa: prévia leve, ou 30 fps se ela também alimenta o clipe próprio
+  if (scr && clipsAuto(true)) startBuffer(key, scr, [scr, ...voice.clipAudio()], voice.getCtx(), { native: voice.nativeClips(), tap: voice.ownTap() });
+  else if (clipping(key)) stopBuffer(key);
+}
+// indicador "gravando clipes" para a sala e o painel do jogo (gamepanel.js)
+function syncRec() {
+  const rec = clipKeys().length > 0; if (voice.active && voice.clipRec !== rec) { voice.clipRec = rec; voice.sendState(); }
+  refreshGamePanel();
+}
+export function enableClips() { S.prefs.clipsOn = true; savePrefs(); renderVoiceUI(); toast('Clipes ativados: em alguns segundos já dá para clipar'); }
 // atalho de clipe: salva os últimos segundos da transmissão em destaque (ou da primeira que está sendo gravada)
+export const clipTarget = () => { const keys = clipKeys(); return [S.focus, S.ctlKey].find(k => k && keys.includes(k)) || keys[0]; };
 export const hasScreenOf = (key) => !!S.voice.get(key.slice(2))?.screen;
 export function clipHotkey() {
   if (!voice?.active) return clipFlash(false, 'Nenhuma transmissão');
-  const keys = clipKeys(), key = [S.focus, S.ctlKey].find(k => k && keys.includes(k)) || keys[0];
+  const key = clipTarget();
   if (!key) {
     // clipes desligados (à mão ou pelo modo leve) e a pessoa apertou o atalho de propósito: liga na hora, como o botão de
     // clipe da transmissão já faz (share.js). Antes só avisava "desativados" (o erro mais visto da telemetria de clipes)
@@ -525,9 +540,8 @@ export function clipHotkey() {
       clipFlash(true, 'Clipes ligados', 'já dá para clipar em alguns segundos'); // por cima do jogo, no app desktop
       return toast('Os clipes estavam desligados: liguei agora. Em alguns segundos já dá para clipar.');
     }
-    const why = voice.screen && keys.length === 0 ? 'Ative os clipes na sua transmissão (botão de clipe no quadro dela).' : 'Nenhuma transmissão sendo gravada ainda.';
     clipFlash(false, 'Clipe não salvo');
-    return toast(why, true);
+    return toast(voice.screen ? 'Ative os clipes na sua transmissão (botão de clipe no quadro dela).' : 'Nenhuma transmissão sendo gravada ainda.', true);
   }
   const secs = clipSecs();
   saveClip(key, secs, { ...clipCtx(key), onCaptured: clipCaptured(secs) });
