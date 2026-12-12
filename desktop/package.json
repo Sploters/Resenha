@@ -36,6 +36,7 @@
       "build/icon.ico",
       "native.js",
       "clipflash.js",
+      "clipstore.js",
       "speakoverlay.js",
       "frontwatch.js",
       "appaudio.js",

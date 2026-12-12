@@ -86,6 +86,15 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   // clipe da própria transmissão nativa: { ok, bytes (Uint8Array), frames, ms } dos últimos `secs` segundos
   nativeClip: (secs) => ipcRenderer.invoke('native-clip', secs),
   nativeClipKeep: (ms) => ipcRenderer.send('native-clip-keep', ms),
+  // clipes como arquivos em Vídeos\Resenha\<Jogo> (só Windows; desktop/clipstore.js). A página manda nomes e pedaços do
+  // vídeo, nunca caminhos, e recebe o id do arquivo
+  ...(process.platform === 'win32' ? { clipFiles: {
+    begin: (o) => ipcRenderer.invoke('clips-begin', o), // { key, folder, title, size } → { ok, id } | { ok, done: { id, rel, sha } }
+    write: (id, bytes) => ipcRenderer.invoke('clips-write', id, bytes), finish: (id) => ipcRenderer.invoke('clips-finish', id), abort: (id) => ipcRenderer.invoke('clips-abort', id),
+    stat: (list) => ipcRenderer.invoke('clips-stat', list), read: (id, off, len) => ipcRenderer.invoke('clips-read', id, off, len),
+    rename: (id, title) => ipcRenderer.invoke('clips-rename', id, title), remove: (id) => ipcRenderer.invoke('clips-remove', id),
+    show: (id) => ipcRenderer.invoke('clips-show', id || null),
+  } } : {}),
   onNativeEvent: (cb) => ipcRenderer.on('native-event', (_e, ev) => cb(ev)),
   // codecs: o Windows tem a Media Foundation (edições "N" vêm sem)? e atalho para instalar (Configurações > Transmissão)
   codecEnv: () => ipcRenderer.invoke('codec-env'),

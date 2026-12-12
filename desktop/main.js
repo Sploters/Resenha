@@ -724,6 +724,16 @@ ipcMain.on('native-stop', () => native.stop());
 ipcMain.handle('native-clip', (_e, secs) => native.clip(secs));
 ipcMain.on('native-clip-keep', (_e, ms) => native.clipKeep(ms));
 ipcMain.handle('codec-env', () => native.codecEnv());
+// clipes em Vídeos\Resenha\<Jogo> (desktop/clipstore.js). LC_TEST_VIDEOS: só nos testes (com LC_TEST_APPDATA)
+if (process.platform === 'win32') {
+  const { createClipStore, wireClipStore } = require('./clipstore');
+  const videos = () => (process.env.LC_TEST_APPDATA && process.env.LC_TEST_VIDEOS) || app.getPath('videos');
+  const store = createClipStore({ root: () => path.join(videos(), 'Resenha'), index: () => path.join(app.getPath('userData'), 'clipes-arquivos.json'), trash: (p) => shell.trashItem(p), log });
+  wireClipStore({ ipcMain, shell, store, originOf: (e) => {
+    const w = liveWin(); if (!w || e.sender !== w.webContents || e.senderFrame !== w.webContents.mainFrame) return null;
+    try { const o = new URL(e.senderFrame.url).origin; return /^https?:/.test(o) && o === new URL(cfg.server).origin ? o : null; } catch { return null; }
+  } });
+}
 // só esta página das Configurações do Windows (onde fica o Pacote de Recursos de Mídia das edições "N")
 ipcMain.on('open-optional-features', () => { if (process.platform === 'win32') shell.openExternal('ms-settings:optionalfeatures').catch(() => { }); });
 native.onNativeEvent((ev) => { if (win && !win.isDestroyed()) win.webContents.send('native-event', ev); });

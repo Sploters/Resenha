@@ -2,10 +2,12 @@
 // da esquerda, pelo + do campo de mensagem → "Compartilhar um clipe" (já com o canal escolhido), pelo menu do clipe e pelas
 // Configurações → Clipes. Passar o mouse mostra Compartilhar / Editar; o menu ⋯ tem favoritar, baixar, renomear e excluir.
 // Nada sobe para o servidor até compartilhar (o clipe entra no chat do canal e na galeria de clipes daquele servidor).
+// No app do Windows os vídeos são arquivos em Vídeos\Resenha\<Jogo> (cliplocal.js): o registro vem sem o vídeo (withVideo).
 import { h, icon, avatar, whenGone } from './util.js';
 import { S, user, desktop, modal, toast, confirmBox, promptBox, menu, channelById, chCan, CH, CH_KINDS } from './state.js';
 import { chName } from './chnames.js';
-import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag } from './cliplocal.js';
+import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag, clipVideo, missingClips, clipsMove, moveClips } from './cliplocal.js';
+import { clipFiles } from './clipfolder.js';
 import { openTrimmer } from './cliptrim.js';
 import { postClip, clipSecs, lenLabel } from './clips.js';
 import { clipEstimate } from './videolight.js';
@@ -21,7 +23,14 @@ export const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1).replace(
 const dur = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const fileName = (c) => (c.title || 'clipe').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.webm';
 
-export function download(c) {
+// o clipe com o vídeo na mão, ou null (avisando) se o arquivo saiu da pasta
+async function withVideo(c) {
+  const blob = c && await clipVideo(c).catch((e) => { console.warn('clipes: não leu o vídeo', e); return null; }); if (blob) return { ...c, blob };
+  toast(c?.file ? 'O arquivo deste clipe não está mais na pasta Vídeos\\Resenha' : 'Esse clipe não existe mais neste aparelho', true); return null;
+}
+const openFolder = async (c) => { if (!await clipFiles().show(c?.file?.id)) toast('O Windows não abriu a pasta Vídeos\\Resenha', true); };
+export async function download(c) {
+  c = await withVideo(c); if (!c) return;
   const url = URL.createObjectURL(c.blob), a = h('a', { href: url, download: fileName(c) });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
@@ -86,13 +95,14 @@ function pickServerChannel(c, blob, secs, title) {
 }
 // "Enviar ao servidor": escolhe o canal e sobe o clipe (inteiro, ou o resultado do editor)
 export async function sendToServer(c, r) {
+  if (!r?.blob && !(c = await withVideo(c))) return false;
   const blob = r?.blob || c.blob, secs = r?.secs || c.secs, title = r?.title || c.title;
   const to = await pickServerChannel(c, blob, secs, title); if (!to) return false;
   return share(c, to.ch, to.quality, blob, secs, title);
 }
 // editor: corta o trecho e troca o título; ✓ salva no aparelho (substitui o clipe) e, com um canal, dá para já compartilhar
 export async function editClip(id, ch, after) {
-  const c = await getLocalClip(id); if (!c) return toast('Esse clipe não existe mais', true);
+  const c = await withVideo(await getLocalClip(id)); if (!c) return;
   const saveLocal = async ({ blob, secs, title, whole }) => {
     await updateLocalClip(id, { ...(whole ? {} : { blob, secs, thumb: null }), title: title || c.title });
     if (!whole) import('./cliplocal.js').then(m => m.makeThumb(blob)).then(t => t && updateLocalClip(id, { thumb: t }));
@@ -108,7 +118,7 @@ export async function editClip(id, ch, after) {
 
 // assistir: o vídeo do aparelho numa janela, com Editar e Compartilhar. Abrir tira o selo NOVO
 async function playClip(id, { onShare, onEdit, label }) {
-  const c = await getLocalClip(id).catch(() => null); if (!c?.blob) return toast('Esse clipe não existe mais neste aparelho', true);
+  const c = await withVideo(await getLocalClip(id).catch(() => null)); if (!c) return;
   setClipFlag(id, { n: 0 });
   const url = URL.createObjectURL(c.blob), v = h('video.mc-video', { src: url, controls: true, autoplay: true, playsInline: true });
   v.onerror = () => { if (v.isConnected && v.getAttribute('src')) toast('Não consegui abrir o vídeo deste clipe', true); };
@@ -127,13 +137,16 @@ const count = (n) => `${n} ${n === 1 ? 'clipe' : 'clipes'}`;
 export function openMyClips({ ch } = {}) {
   document.getElementById('settings')?._close?.(); // aberta pelas Configurações: entra no lugar delas
   document.getElementById('clipspage')?._close?.('swap');
-  let clips = [], flags = {}, view = 'home', loaded = false;
+  let clips = [], flags = {}, view = 'home', loaded = false, lost = new Set(); // lost: clipes sem o arquivo na pasta
+  const folder = !!clipFiles(), here = folder ? 'do seu PC' : 'deste aparelho';
   const where = ch ? (ch.guild_id ? '#' + chName(ch) : 'esta conversa') : null;
   const q = h('input.mc-q', { type: 'search', placeholder: 'Buscar por título, jogo ou pessoa', 'aria-label': 'Buscar clipe', oninput: () => draw() });
-  const sum = h('span'), nav = h('nav.cp-nav', { 'aria-label': 'Clipes' }), body = h('div.myclips');
+  const sum = h('span'), note = h('div.cp-note', { hidden: true, role: 'status' }), nav = h('nav.cp-nav', { 'aria-label': 'Clipes' }), body = h('div.myclips');
   const root = h('div#clipspage' + (ch ? '.pick' : ''), { role: 'dialog', 'aria-label': 'Seus clipes' }, nav,
     h('div.cp-main',
-      h('header.cp-head', h('div.cp-ht', h('h1', 'Seus clipes'), h('p', desktop ? 'Ficam no seu PC.' : 'Ficam neste aparelho.', ' Só sobem quando você compartilhar', sum)), q),
+      h('header.cp-head', h('div.cp-ht', h('h1', 'Seus clipes'), h('p', folder ? 'Ficam no seu PC, em Vídeos\\Resenha.' : desktop ? 'Ficam no seu PC.' : 'Ficam neste aparelho.', ' Só sobem quando você compartilhar', sum)),
+        folder && h('button.btn.grey.cp-folder', { type: 'button', title: 'Abrir a pasta Vídeos\\Resenha', onclick: () => openFolder() }, icon('folder', 16), 'Abrir pasta'), q),
+      note,
       ch && h('div.cp-to', icon('send', 16), h('span', 'Escolha um clipe para enviar em ', h('b', where), '.')),
       body),
     h('button.close', { type: 'button', title: 'Fechar (Esc)', 'aria-label': 'Fechar', onclick: () => close() }, icon('x', 20), h('small', 'ESC')));
@@ -146,30 +159,34 @@ export function openMyClips({ ch } = {}) {
   // o envio segue no cartão do canto (sendbox.js). Com o canal já escolhido a página fecha; sem ele, pergunta o canal
   const doShare = async (c) => {
     setClipFlag(c.id, { n: 0 }); if (!ch) return sendToServer(c);
+    c = await withVideo(c); if (!c) return;
     const q = await confirmSend(c, ch); if (q) { close(); share(c, ch, q); }
   };
   const doEdit = (c) => { setClipFlag(c.id, { n: 0 }); editClip(c.id, ch, (r) => { if (r === 'shared' && ch) close(); }); };
   const shareLabel = ch ? `Compartilhar em ${where}` : 'Compartilhar';
   const play = (c) => playClip(c.id, { onShare: (x) => doShare(x), onEdit: doEdit, label: shareLabel });
-  const more = (e, c) => { e.stopPropagation(); const fav = !!flags[c.id]?.f; menu(e, [
+  const unlist = async (c) => { try { await deleteLocalClip(c.id); toast('Clipe tirado da lista'); } catch (e) { toast('Não deu para tirar da lista: ' + e.message, true); } };
+  const more = (e, c) => { e.stopPropagation(); const fav = !!flags[c.id]?.f; if (lost.has(c.id)) return menu(e, [
+    { label: 'Abrir pasta', icon: 'folder', fn: () => openFolder() }, { label: 'Tirar da lista', icon: 'trash', danger: true, fn: () => unlist(c) }]);
+  menu(e, [
     { label: 'Assistir', icon: 'play', fn: () => play(c) },
     { label: shareLabel + (ch ? '' : '…'), icon: 'send', hint: ch ? null : 'Escolha um canal de servidor', fn: () => doShare(c) },
     { label: 'Editar', icon: 'edit', fn: () => doEdit(c) },
     ch && { label: 'Enviar ao servidor…', icon: 'upload', hint: 'Chat de um canal e galeria de clipes', fn: () => sendToServer(c) },
     { label: fav ? 'Tirar dos favoritos' : 'Favoritar', icon: 'star', fn: () => setClipFlag(c.id, { f: fav ? 0 : 1 }) },
     { label: 'Renomear', icon: 'edit', fn: async () => { const t = await promptBox('Renomear clipe', 'Título', c.title, 'Salvar'); if (t) await updateLocalClip(c.id, { title: t.slice(0, 100) }); } },
-    { label: 'Baixar', icon: 'clipdl', fn: () => download(c) },
+    folder && c.file ? { label: 'Mostrar na pasta', icon: 'folder', fn: () => openFolder(c) } : { label: 'Baixar', icon: 'clipdl', fn: () => download(c) },
     '-',
-    { label: 'Excluir', icon: 'trash', danger: true, fn: async () => { if (await confirmBox('Excluir clipe', `"${c.title}" será apagado deste aparelho. Depois de excluído, não dá para recuperar.`, 'Excluir')) { await deleteLocalClip(c.id); toast('Clipe excluído'); } } }].filter(Boolean)); };
+    { label: 'Excluir', icon: 'trash', danger: true, fn: async () => { if (await confirmBox('Excluir clipe', c.file ? `"${c.title}" sai da lista e o arquivo vai para a Lixeira do Windows.` : `"${c.title}" será apagado ${here}. Depois de excluído, não dá para recuperar.`, 'Excluir')) { try { await deleteLocalClip(c.id); toast('Clipe excluído'); } catch (e) { toast('O clipe não foi excluído: ' + e.message, true); } } } }].filter(Boolean)); };
 
   const card = (c, big) => {
-    const th = thumbUrl(c), fl = flags[c.id] || {};
-    return h('div.mc-card' + (big ? '.big' : ''), { 'data-id': c.id, oncontextmenu: (e) => { e.preventDefault(); more(e, c); } },
+    const th = thumbUrl(c), fl = flags[c.id] || {}, off = lost.has(c.id);
+    return h('div.mc-card' + (big ? '.big' : '') + (off ? '.lost' : ''), { 'data-id': c.id, oncontextmenu: (e) => { e.preventDefault(); more(e, c); } },
       h('div.mc-thumb', th ? h('img', { src: th, alt: '', loading: 'lazy', decoding: 'async' }) : icon('clip', 28),
         fl.n && h('span.mc-new', 'Novo'), fl.f && h('span.mc-fav', { title: 'Favorito' }, icon('star', 14)),
         c.hasAudio === false && h('span.mc-mute', { title: 'Sem áudio' }, icon('volmute', 12)), h('span.mc-dur', dur(c.secs || 0)),
-        h('button.mc-open', { type: 'button', title: 'Assistir', 'aria-label': `Assistir ${c.title}`, onclick: () => play(c) }),
-        h('div.mc-hover',
+        !off && h('button.mc-open', { type: 'button', title: 'Assistir', 'aria-label': `Assistir ${c.title}`, onclick: () => play(c) }),
+        off ? h('div.mc-lost', h('b', 'O arquivo não está mais na pasta'), h('button.btn.grey.sm', { type: 'button', onclick: () => unlist(c) }, 'Tirar da lista')) : h('div.mc-hover',
           h('button.btn.hero.sm', { type: 'button', title: ch ? shareLabel : 'Escolher um canal de servidor: o clipe vai para o chat dele e para a galeria de clipes', onclick: () => doShare(c) }, 'Compartilhar'),
           h('button.btn.grey.sm.mc-edit', { type: 'button', onclick: () => doEdit(c) }, icon('edit', 14), 'Editar'))),
       h('div.mc-info', h('b', { title: c.title }, c.title),
@@ -210,22 +227,32 @@ export function openMyClips({ ch } = {}) {
     if (view === 'all' || view === 'fav') return body.replaceChildren(h('section.mc-group', h('div.mc-gh', h('div', h('h4', view === 'all' ? 'Todos os clipes' : 'Favoritos'), h('small', count(list.length)))), grid(list)));
     body.replaceChildren(section({ ...groups.find(g => g.key === view), list }, true));
   }
+  // andamento da passagem para a pasta, ou por que algum clipe ainda não foi
+  const drawNote = () => {
+    const m = clipsMove(), n = `${m.left} ${m.left === 1 ? 'clipe' : 'clipes'}`; note.hidden = !folder || !m.left || (!m.busy && !m.err); if (note.hidden) return;
+    note.replaceChildren(...(m.busy ? [h('span', `Passando para a pasta Vídeos\\Resenha… Falta${m.left === 1 ? '' : 'm'} ${n}.`)]
+      : [h('span', `${m.err.why === 'espaco' ? 'Falta espaço no disco' : 'Não deu para gravar na pasta'}: ${n} ${m.left === 1 ? 'continua guardado' : 'continuam guardados'} no app, sem perder nada.`, m.err.why !== 'espaco' && h('small', m.err.msg)), h('button.btn.grey.sm', { type: 'button', onclick: () => moveClips(true) }, 'Tentar de novo')]));
+  };
   const load = async () => {
     const l = await listLocalClips().catch((e) => { console.warn('clipes: não abriu a lista', e); return null; });
     if (!root.isConnected) return;
     if (!l) return body.replaceChildren(h('div.mc-empty', h('b', 'Não consegui abrir os clipes guardados'), h('p', 'Feche e abra o app. Os clipes continuam no aparelho.')));
+    if (folder) { lost = await missingClips(l); if (!root.isConnected) return; drawNote(); }
     clips = l; flags = clipFlags(); loaded = true; freeUrls(new Set(l.filter(c => c.thumb).map(c => c.id + ':' + c.thumb.size)));
     // redesenhar com o foco num botão do cartão (favoritar, renomear): o foco volta para o mesmo cartão
     const had = document.activeElement?.closest?.('#clipspage .mc-card')?.dataset.id; draw();
     if (had) body.querySelector(`.mc-card[data-id="${had}"] .mc-more`)?.focus({ preventScroll: true });
   };
   const off = onLocalClips(() => load());
+  // a pessoa pode ter apagado ou devolvido um arquivo pelo Explorador: confere ao voltar para o app
+  const onFocus = async () => { const now = await missingClips(clips); if (root.isConnected && (now.size !== lost.size || [...now].some(id => !lost.has(id)))) { lost = now; draw(); } };
+  if (folder) addEventListener('focus', onFocus);
 
   // Esc fecha a página, menos quando há algo por cima dela (janela, menu, configurações)
   const esc = (e) => { if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.backdrop:not(.leaving), #settings, #lightbox, .menu, .popout, .emoji-picker')) return; e.preventDefault(); close(); };
   const onNav = () => close('nav'); // trocou de tela (aviso, busca, link): a página sai da frente
   let done = false;
-  const tidy = (keep) => { if (done) return; done = true; off(); freeUrls(); document.removeEventListener('keydown', esc); removeEventListener('hashchange', onNav); if (keep !== 'back') unBack(!!keep); };
+  const tidy = (keep) => { if (done) return; done = true; off(); freeUrls(); document.removeEventListener('keydown', esc); removeEventListener('hashchange', onNav); removeEventListener('focus', onFocus); if (keep !== 'back') unBack(!!keep); };
   function close(how) { tidy(typeof how === 'string' ? how : undefined); root.remove(); }
   root._close = close;
   document.getElementById('layer').append(root);
