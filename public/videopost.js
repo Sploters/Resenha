@@ -4,6 +4,7 @@
 import { h, bytes } from './util.js';
 import { uploadFile, compressVideo, maxUpload, isVideo, canCompress } from './upload.js';
 import { lightVideo } from './videolight.js';
+import { plainClip } from './clipstems.js';
 
 const LIGHT_MIN = 1.5 * 1048576; // vídeo menor que isto vai como está
 // a placa de vídeo comprime um de cada vez; quem foi cancelado na fila não ocupa a vez
@@ -12,6 +13,7 @@ const inLine = (signal, fn) => { const p = line.then(() => (signal.aborted ? nul
 
 // devolve { file, note, squeezed }: note é o "antes e depois"; squeezed, que só coube apertando. Lança se não cabe no limite
 export async function readyFile(file, { light, max, signal, onCompress }) {
+  file = await plainClip(file); // antes de comprimir: o clipe não leva as faixas separadas
   const before = file.size, lim = `${Math.round(max / 1048576)} MB`, was = () => `${bytes(file.size)} (era ${bytes(before)})`; let note = '';
   if (light && isVideo(file) && file.size > LIGHT_MIN) {
     const l = await inLine(signal, () => { onCompress(0); return lightVideo(file, { max, signal, onProgress: onCompress }); });

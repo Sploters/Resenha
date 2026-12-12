@@ -30,12 +30,12 @@ async function filmstrip(url, durMs, n, box) {
  * { url, keys: () => Promise<[ms]>, strip: (durS) => url da faixa de miniaturas, download: () => Promise<Uint8Array>,
  *   serverCut: async ({ startMs, endMs, title }) => bool } — o vídeo toca do servidor (abre na hora); ao salvar, se o início
  *   cai num quadro-chave o próprio servidor recorta (sem baixar nada); se não, baixa e corta no ponto exato aqui.
- * opts: { heading, title, action, onSave(resultado), secondary: { label, fn(resultado) } }
+ * opts: { heading, title, view (o que toca na tela, quando não é o próprio src), action, onSave(resultado), secondary: { label, fn(resultado) } }
  * resultado: { blob, secs, title, startMs, endMs, whole }. onSave/fn devolvem false para manter o editor aberto.
  */
 export function openTrimmer(src, opts = {}) {
   const local = src instanceof Uint8Array; let bytes = local ? src : null;
-  const url = local ? URL.createObjectURL(new Blob([src], { type: 'video/webm' })) : src.url;
+  const url = local ? URL.createObjectURL(opts.view || new Blob([src], { type: 'video/webm' })) : src.url;
   const video = h('video.trvid', { src: url, playsInline: true, preload: local ? 'auto' : 'metadata' });
   video.volume = vPref.get('vol', 1); video.muted = vPref.get('muted', false);
   const strip = h('div.trstrip', Array.from({ length: 10 }, () => h('i')));

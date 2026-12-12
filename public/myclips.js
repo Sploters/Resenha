@@ -11,6 +11,7 @@ import { clipFiles } from './clipfolder.js';
 import { openTrimmer } from './cliptrim.js';
 import { postClip, clipSecs, lenLabel } from './clips.js';
 import { clipEstimate } from './videolight.js';
+import { plainClip } from './clipstems.js';
 import { maxUpload, canCompress } from './upload.js';
 import { gameIcon, gameTitle } from './activityjogo.js';
 import { backCloses } from './backclose.js';
@@ -31,9 +32,12 @@ async function withVideo(c) {
 const openFolder = async (c) => { if (!await clipFiles().show(c?.file?.id)) toast('O Windows não abriu a pasta Vídeos\\Resenha', true); };
 export async function download(c) {
   c = await withVideo(c); if (!c) return;
-  const url = URL.createObjectURL(c.blob), a = h('a', { href: url, download: fileName(c) });
+  let blob; try { blob = await plainClip(c.blob); } catch (e) { return toast('Não deu para baixar: ' + e.message, true); }
+  const url = URL.createObjectURL(blob), a = h('a', { href: url, download: fileName(c) });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+// para tocar na tela: só a mistura, porque o próprio navegador deixa salvar o vídeo (botão direito, menu do player)
+const viewOf = (blob) => plainClip(blob).catch(() => blob);
 // compartilhar = subir o vídeo e postar no canal (entra também na galeria do servidor, se for um servidor)
 async function share(c, ch, quality, blob = c.blob, secs = c.secs, title = c.title) {
   const ok = await postClip(blob, { quality, channelId: ch.id, secs, streamerId: c.streamerId, hasAudio: c.hasAudio !== false, title, who: c.who, quiet: true });
@@ -108,7 +112,7 @@ export async function editClip(id, ch, after) {
     if (!whole) import('./cliplocal.js').then(m => m.makeThumb(blob)).then(t => t && updateLocalClip(id, { thumb: t }));
     toast('Clipe salvo neste aparelho'); after?.();
   };
-  openTrimmer(new Uint8Array(await c.blob.arrayBuffer()), { heading: 'Editar clipe', title: c.title,
+  openTrimmer(new Uint8Array(await c.blob.arrayBuffer()), { heading: 'Editar clipe', title: c.title, view: await viewOf(c.blob),
     ...(ch ? { action: 'Compartilhar clipe', secondary: { label: 'Salvar', fn: saveLocal },
       onSave: async (r) => { await saveLocal(r); const t = r.title || c.title, q = await confirmSend(c, ch, r.blob, r.secs, t); if (q) { after?.('shared'); share(c, ch, q, r.blob, r.secs, t); } } }
       : { action: 'Salvar', onSave: saveLocal,
@@ -120,7 +124,7 @@ export async function editClip(id, ch, after) {
 async function playClip(id, { onShare, onEdit, label }) {
   const c = await withVideo(await getLocalClip(id).catch(() => null)); if (!c) return;
   setClipFlag(id, { n: 0 });
-  const url = URL.createObjectURL(c.blob), v = h('video.mc-video', { src: url, controls: true, autoplay: true, playsInline: true });
+  const url = URL.createObjectURL(await viewOf(c.blob)), v = h('video.mc-video', { src: url, controls: true, autoplay: true, playsInline: true });
   v.onerror = () => { if (v.isConnected && v.getAttribute('src')) toast('Não consegui abrir o vídeo deste clipe', true); };
   const m = modal(c.title, [c.who && `de ${c.who}`, ago(c.created), mb(c.size || 0)].filter(Boolean).join(' · '), v,
     [{ label: 'Fechar', cls: 'link' }, { label: 'Editar', cls: 'grey', fn: () => { onEdit(c); } }, { label, cls: 'hero', fn: () => { onShare(c); } }], { width: '900px' });

@@ -1948,10 +1948,12 @@ export class Voice {
   }
   // todas as fontes de áudio da Resenha que entram no clipe: minha voz (com efeito), a voz de cada um na sala
   // (como eu ouço, já com o efeito deles; inclui o bot de música) e o soundboard. O áudio da transmissão entra à parte.
-  clipAudio() {
-    const out = [this.prefs?.clipVoiceOff ? null : this.clipVoice(), this.clipSounds()];
-    for (const p of this.peers.values()) if (p.audioEl && !this.noClip?.(p.uid)) out.push(p.audioEl.srcObject || p.audioEl.raw); // quem desligou "Permitir que minha voz entre em clipes" fica de fora
-    return out.filter(Boolean);
+  // g: a faixa separada de cada uma (clipstems.js)
+  clipAudio() { return this.clipTracks().map(x => x.stream); }
+  clipTracks() {
+    const out = [{ g: 'me', stream: this.prefs?.clipVoiceOff ? null : this.clipVoice() }, { g: 'call', stream: this.clipSounds() }];
+    for (const p of this.peers.values()) if (p.audioEl && !this.noClip?.(p.uid)) out.push({ g: 'call', stream: p.audioEl.srcObject || p.audioEl.raw }); // quem desligou "Permitir que minha voz entre em clipes" fica de fora
+    return out.filter(x => x.stream);
   }
   unboost(p, key) { const b = p[key + 'Boost']; if (!b) return; b.src.disconnect(); b.fxNode?.stop(); b.hold.srcObject = null; delete p[key + 'Boost']; }
   // volumes por usuário ficam nas preferências (salvas e sincronizadas)

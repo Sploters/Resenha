@@ -377,7 +377,7 @@ export function renderVoiceUI(speakOnly) {
       // clipe = vídeo + áudio da transmissão + tudo da Resenha: voz de quem transmite e de todos na sala (com os efeitos de voz),
       // bot de música e soundboard. Na transmissão ao vivo nada disso vai (lá a voz segue separada, como voz da call)
       if (!mine && !clipsAuto(false) && clipping(key)) stopBuffer(key); // desligou os clipes: para de gravar
-      if (!mine && clipsAuto(false) && inRoom) startBuffer(key, scr, [p?.screenAudioEl?.raw, ...voice.clipAudio()], voice.getCtx(), { native: false, tap: voice.screenTap(uid) }); // a sua: recOwn
+      if (!mine && clipsAuto(false) && inRoom) startBuffer(key, scr, [{ g: 'game', stream: p?.screenAudioEl?.raw }, ...voice.clipTracks()], voice.getCtx(), { native: false, tap: voice.screenTap(uid) }); // a sua: recOwn
       if (vid.tagName === 'VIDEO') liveInfo(vid, info, !mine);
             const sctl = streamControls({ key, uid, mine, scr, inRoom, who: nm(uid) });
             tiles.push(h('div.tile.screen' + (vid.classList.contains('nofr') ? '.waitvid' : '') + (S.focus === key ? '.focus' : '') + (S.annot === key ? '.annotating' : '') + (remoteControlling(uid) ? '.controlling' : '') + (S.room?.cid === voice.channelId && S.room.spot === key ? '.spotlit' : ''), { 'data-key': key, 'data-sid': uid, 'data-uid': uid, onclick: () => { if (touchPhone() && vid.tagName === 'VIDEO') return fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null, () => voice.peers.get(uid)?.streams.screen); S.focus = S.focus === key ? null : key; renderVoiceUI(); },
@@ -516,7 +516,7 @@ function flipTiles(stage, from) {
 function recOwn() {
   const key = 's:' + S.me.id, scr = voice.active && voice.screen;
   if (scr) voice.syncPreview(); // transmissão nativa: prévia leve, ou 30 fps se ela também alimenta o clipe próprio
-  if (scr && clipsAuto(true)) startBuffer(key, scr, [scr, ...voice.clipAudio()], voice.getCtx(), { native: voice.nativeClips(), tap: voice.ownTap() });
+  if (scr && clipsAuto(true)) startBuffer(key, scr, [{ g: 'game', stream: scr }, ...voice.clipTracks()], voice.getCtx(), { native: voice.nativeClips(), tap: voice.ownTap() });
   else if (clipping(key)) stopBuffer(key);
 }
 // indicador "gravando clipes" para a sala e o painel do jogo (gamepanel.js)

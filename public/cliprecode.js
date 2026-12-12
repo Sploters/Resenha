@@ -17,18 +17,19 @@ function children(b, from, to) {
   return out;
 }
 
-// trilhas do cabeçalho: [{ num, type (1 vídeo, 2 áudio), codec, priv, w, h, raw (o TrackEntry inteiro) }]
+// trilhas do cabeçalho: [{ num, type (1 vídeo, 2 áudio), name, codec, priv, w, h, raw (o TrackEntry inteiro) }]
 export function tracksOf(h) {
   for (let i = 0; i < h.length - 4; i++) {
     if (h[i] !== 0x16 || h[i + 1] !== 0x54 || h[i + 2] !== 0xae || h[i + 3] !== 0x6b || seekIdAt(h, i)) continue;
     const s = readSize(h, i + 4); if (!s) return [];
     const end = s.unknown ? h.length : Math.min(h.length, i + 4 + s.len + s.value);
     return children(h, i + 4 + s.len, end).filter(e => e.id === 0xae).map((e) => {
-      const t = { num: 0, type: 0, codec: '', priv: null, w: 0, h: 0, raw: h.subarray(e.from, e.end) };
+      const t = { num: 0, type: 0, name: '', codec: '', priv: null, w: 0, h: 0, raw: h.subarray(e.from, e.end) };
       for (const c of children(h, e.data, e.end)) {
         if (c.id === 0xd7) t.num = uint(h, c.data, c.end - c.data);
         else if (c.id === 0x83) t.type = uint(h, c.data, c.end - c.data);
         else if (c.id === 0x86) t.codec = txt(h, c.data, c.end - c.data);
+        else if (c.id === 0x536e) t.name = txt(h, c.data, c.end - c.data);
         else if (c.id === 0x63a2) t.priv = h.slice(c.data, c.end);
         else if (c.id === 0xe0) for (const v of children(h, c.data, c.end)) { if (v.id === 0xb0) t.w = uint(h, v.data, v.end - v.data); else if (v.id === 0xba) t.h = uint(h, v.data, v.end - v.data); }
       }
@@ -95,12 +96,18 @@ const sel = (id, s) => el(id, new TextEncoder().encode(s));
 const fel = (id, v) => { const dv = new DataView(new ArrayBuffer(8)); dv.setFloat64(0, v); return el(id, new Uint8Array(dv.buffer)); };
 
 // ebml: bytes do cabeçalho EBML original (antes do Segment). frames: [{ track, t (ms), key, data }] já na ordem do tempo
+// faixa de áudio Opus a mais (clipstems.js): com nome, e marcada como não sendo a padrão (FlagDefault 0)
+export function audioEntry(num, name, ch) {
+  const head = Uint8Array.from([0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, 1, ch, 0x38, 0x01, 0x80, 0xbb, 0, 0, 0, 0, 0]); // OpusHead: 312 amostras de preparo, 48 kHz
+  return el(0xae, uel(0xd7, num), uel(0x73c5, num), uel(0x83, 2), uel(0x88, 0), sel(0x536e, name), sel(0x86, 'A_OPUS'), el(0x63a2, head), uel(0x56aa, 6_500_000), uel(0x56bb, 80_000_000), el(0xe1, fel(0xb5, 48000), uel(0x9f, ch)));
+}
+// audioRaw: o TrackEntry da mistura, ou vários (a mistura primeiro)
 export function writeWebm(ebml, video, audioRaw, durMs, frames) {
-  const vEntry = el(0xae, uel(0xd7, video.num), uel(0x73c5, video.num), uel(0x83, 1), sel(0x86, video.codec),
+  const vEntry = video.raw || el(0xae, uel(0xd7, video.num), uel(0x73c5, video.num), uel(0x83, 1), sel(0x86, video.codec),
     ...(video.priv ? [el(0x63a2, video.priv)] : []), el(0xe0, uel(0xb0, video.w), uel(0xba, video.h)));
   const parts = [ebml, Uint8Array.from([0x18, 0x53, 0x80, 0x67, 0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]),
     el(0x1549a966, uel(0x2ad7b1, 1000000), sel(0x4d80, 'Resenha'), sel(0x5741, 'Resenha'), fel(0x4489, durMs)),
-    el(0x1654ae6b, vEntry, ...(audioRaw ? [audioRaw] : []))];
+    el(0x1654ae6b, vEntry, ...(Array.isArray(audioRaw) ? audioRaw : audioRaw ? [audioRaw] : []))];
   let cl = null; // { t, blocks: [] }
   const flush = () => { if (cl) parts.push(el(0x1f43b675, uel(0xe7, cl.t), ...cl.blocks)); cl = null; };
   for (const f of frames) {
@@ -120,13 +127,14 @@ const below = (c, n) => (c.state !== 'configured' || (c.decodeQueueSize ?? c.enc
 /**
  * Corta bytes (WebM) entre startMs e endMs exatamente. onProgress(0..1). Devolve { bytes, startMs, endMs }.
  * opts.bitrate: taxa do vídeo de saída (sem ela, a do original + 20%). opts.signal: cancela (lança 'cancelado').
+ * As faixas separadas (clipstems.js) vão junto, menos com opts.onlyMix.
  * opts.maxShort: lado menor máximo da imagem (diminui se passar). opts.maxFps: quadros por segundo no máximo (pula o resto).
  */
 export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   if (!window.VideoDecoder || !window.VideoEncoder) throw new Error('este navegador não tem WebCodecs');
   const sp = splitWebm(bytes); if (!sp) throw new Error('arquivo ilegível');
-  const tracks = tracksOf(sp.header), vt = tracks.find(t => t.type === 1), at = tracks.find(t => t.type === 2);
-  if (!vt || vt.num > 126 || (at && at.num > 126)) throw new Error('trilhas inesperadas');
+  const tracks = tracksOf(sp.header), vt = tracks.find(t => t.type === 1), ats = tracks.filter(t => t.type === 2).slice(0, opts.onlyMix ? 1 : undefined);
+  if (!vt || [vt, ...ats].some(t => t.num > 126)) throw new Error('trilhas inesperadas');
   const all = framesOf(sp), vid = all.filter(f => f.track === vt.num);
   const a = Math.max(0, startMs), b = endMs;
   let from = -1; for (let i = 0; i < vid.length; i++) if (vid[i].key && vid[i].t <= a) from = i;
@@ -208,13 +216,13 @@ export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   if (!out.length || !vinfo) throw new Error('nada foi codificado');
   if (vinfo.codec === 'V_MPEG4/ISO/AVC' && !vinfo.priv) throw new Error('codificador H.264 sem avcC');
   // áudio: os blocos do trecho, copiados, no tempo novo
-  const aud = at ? all.filter(f => f.track === at.num && f.t >= a && f.t < b).map(f => ({ ...f, t: f.t - a, key: true })) : [];
+  const heard = new Set(ats.map(t => t.num)), aud = ats.length ? all.filter(f => heard.has(f.track) && f.t >= a && f.t < b).map(f => ({ ...f, t: f.t - a, key: true })) : [];
   out.sort((x, y) => x.t - y.t);
   const frames = [...out, ...aud].sort((x, y) => x.t - y.t || (x.track === vt.num ? -1 : 1));
   // cabeçalho EBML original (antes do Segment)
   let seg = -1; for (let i = 0; i < Math.min(sp.header.length - 4, 64); i++) if (sp.header[i] === 0x18 && sp.header[i + 1] === 0x53 && sp.header[i + 2] === 0x80 && sp.header[i + 3] === 0x67) { seg = i; break; }
   if (seg < 0) throw new Error('cabeçalho sem Segment');
-  const res = writeWebm(sp.header.subarray(0, seg), vinfo, at ? at.raw : null, span, frames);
+  const res = writeWebm(sp.header.subarray(0, seg), vinfo, ats.map(t => t.raw), span, frames);
   onProgress?.(1);
   return { bytes: res, startMs: a, endMs: b };
 }
@@ -227,6 +235,6 @@ export async function shrinkClip(bytes, bitrate, onProgress, signal, limits = {}
   const vid = framesOf(sp).filter(f => f.track === vt.num); if (vid.length < 2) throw new Error('trecho sem vídeo');
   const first = vid.find(f => f.key)?.t ?? 0, step = (vid.at(-1).t - vid[0].t) / (vid.length - 1);
   const end = vid.at(-1).t + Math.max(1, Math.round(step));
-  const r = await exactTrim(bytes, first, end, onProgress, { ...limits, bitrate, signal });
+  const r = await exactTrim(bytes, first, end, onProgress, { ...limits, bitrate, signal, onlyMix: true });
   return { bytes: r.bytes, ms: end - first };
 }
