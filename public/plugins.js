@@ -208,7 +208,9 @@ export function initPlugins(deps) {
   window.addEventListener('hashchange', () => setTimeout(sync, 0));
   // setas: acendem/apagam conforme o histórico; botões laterais do mouse (voltar/avançar) também navegam
   hist()?.addEventListener?.('currententrychange', () => setTimeout(paintArrows, 0));
-  addEventListener('mouseup', (e) => { if ((e.button === 3 || e.button === 4) && tabsOn()) { e.preventDefault(); goStep(e.button === 3 ? -1 : 1); } });
+  // (menos quando o botão é atalho da pessoa, como o "apertar para falar" no Mouse4: aí ele só fala, não navega)
+  const bound = (code) => Object.entries(D.S.prefs || {}).some(([k, v]) => /^(key|ptt)/i.test(k) && typeof v === 'string' && v.split('+').includes(code));
+  addEventListener('mouseup', (e) => { if ((e.button === 3 || e.button === 4) && tabsOn() && !bound('Mouse' + (e.button + 1))) { e.preventDefault(); goStep(e.button === 3 ? -1 : 1); } });
   // a barra antiga (e o botão dentro dela) chega depois da página: o botão vem para a faixa quando aparecer
   const watchTb = () => { const tb = document.getElementById('lc-titlebar'); if (tb && !tb._lcw) { tb._lcw = true; new MutationObserver(() => adoptUpd()).observe(tb, { childList: true }); } adoptUpd(); };
   new MutationObserver(watchTb).observe(document.documentElement, { childList: true }); watchTb();
