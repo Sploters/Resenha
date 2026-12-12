@@ -47,7 +47,7 @@ try {
   ok(/^Ficam neste aparelho\. Só sobem quando você compartilhar · 5 clipes · /.test(s.head), 'frase, quantidade e espaço usado', s.head);
   ok(JSON.stringify(s.recent) === JSON.stringify(['Roubo do barão', 'Pentakill', 'Ace na B']), 'os 3 mais recentes em destaque', s.recent);
   ok(JSON.stringify(s.groups) === JSON.stringify(['League of Legends', 'VALORANT', 'Outros', 'Transmissão de beto']), 'uma seção por jogo, por pessoa e "Outros"', s.groups);
-  ok(s.cards === 5 && s.news === 5, 'clipes novos com o selo NOVO', { c: s.cards, n: s.news }); ok(s.navs.length === 7 && s.active === 'Início', 'barra: início, todos, favoritos e um por grupo', s.navs);
+  ok(s.cards === 5 && s.news === 5, 'clipes novos com o selo NOVO', { c: s.cards, n: s.news }); ok(s.navs.length === 6 && s.active === 'Início' && !s.navs.includes('Todos os clipes'), 'barra: início, favoritos e um por grupo', s.navs);
   const pink = await p.evaluate(() => { const c = getComputedStyle(document.querySelector('.mc-new')); return [c.color, c.backgroundColor]; }); ok(pink[0] === 'rgb(0, 0, 0)' && pink[1] === 'rgb(255, 46, 136)', 'selo rosa com texto preto', pink);
   await p.hover('.mc-recent .mc-card'); await sleep(250); await shot(p, '2-inicio');
   const btn = await p.evaluate(() => { const b = document.querySelector('.mc-recent .mc-hover .btn'), c = getComputedStyle(b); return [b.textContent, c.backgroundColor, c.color, c.borderTopWidth, getComputedStyle(b.parentElement).opacity]; });
@@ -62,7 +62,13 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(x => /^Favoritar/.test(x.textContent)).click()); await sleep(400);
   await p.click('#clipspage .cp-it[title="Favoritos"]'); s = await st(p); ok(s.cards === 1 && s.active === 'Favoritos' && /Roubo do barão/.test(s.text), 'aba Favoritos', s.cards);
   await p.click('#clipspage .cp-it[title^="League"]'); s = await st(p); ok(s.cards === 2 && s.groups[0] === 'League of Legends', 'ícone do jogo filtra', s.groups); await shot(p, '4-jogo');
-  await p.click('#clipspage .cp-it[title="Todos os clipes"]'); s = await st(p); ok(s.cards === 5, 'todos os clipes'); await p.type('#clipspage .mc-q', 'valo'); s = await st(p); ok(s.cards === 1 && /Ace na B/.test(s.text), 'busca por jogo', s.cards);
+  await p.click('#clipspage .cp-it[title="Início"]'); s = await st(p); ok(s.cards === 5, 'o Início mostra todos os clipes');
+  // grupo com mais de 8: o Início corta e "Ver todos" (ou o botão do grupo) mostra o resto; nenhum clipe some da página
+  const extra = await p.evaluate(async () => { const L = await window.__lc.import('cliplocal.js'), ids = []; for (let i = 0; i < 9; i++) ids.push(await L.addLocalClip({ blob: new Blob([new Uint8Array(64)], { type: 'video/webm' }), secs: 5, title: 'Avulso ' + i })); return ids; });
+  await sleep(700); s = await st(p); ok(s.cards === 12, 'Início: até 8 por grupo', s.cards);
+  await p.evaluate(() => [...document.querySelectorAll('#clipspage .mc-gh .btn')].find(b => b.textContent === 'Ver todos').click()); s = await st(p); ok(s.cards === 10 && s.groups[0] === 'Outros' && /Sem dono/.test(s.text), '"Ver todos" mostra o grupo inteiro', [s.cards, s.groups]);
+  await p.evaluate(async (ids) => { const L = await window.__lc.import('cliplocal.js'); for (const id of ids) await L.deleteLocalClip(id); }, extra); await sleep(500); await p.click('#clipspage .cp-it[title="Início"]');
+  await p.type('#clipspage .mc-q', 'valo'); s = await st(p); ok(s.cards === 1 && /Ace na B/.test(s.text), 'busca por jogo', s.cards);
   // Compartilhar sem canal: pergunta o canal; Esc fecha só a janela
   await p.evaluate(() => document.querySelector('#clipspage .mc-card .mc-hover .btn').click()); await p.waitForSelector('.share-box .qpick', { timeout: 4000 }); await sleep(400); await shot(p, '4b-canal-e-qualidade'); await p.keyboard.press('Escape'); await sleep(350);
   ok(!!(await st(p)), 'cancelar a escolha do canal mantém a página'); await p.evaluate(() => history.back()); ok(await gone(p), 'voltar do navegador fecha a página');

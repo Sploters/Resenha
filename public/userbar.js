@@ -47,7 +47,7 @@ export function voicePanel() {
     h('div.t' + (voice.recovering ? '.recovering' : voice.hold ? '.onhold' : ''), h('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, voice.recovering ? [pingEl(), h('span.vp-spin', { 'aria-hidden': 'true' }), 'Reconectando a voz…'] : voice.hold ? [icon('pause', 14), 'Em espera'] : [pingEl(), 'Voz conectada']),
       h('span.vp-btns', voiceBtn(),
         h('button.ibtn.vp-hold' + (voice.hold ? '.on' : ''), { title: voice.hold ? 'Voltar da espera (microfone e áudio voltam como estavam)' : 'Ficar em espera: desliga microfone e áudio sem sair da sala; os outros veem "Em espera"', 'aria-pressed': String(!!voice.hold), onclick: () => voice.setHold(!voice.hold) }, icon(voice.hold ? 'play' : 'pause', 20)),
-        h('button.ibtn', { title: 'Sair da chamada', onclick: () => voice.leave() }, icon('phoneoff', 20)))),
+        h('button.ibtn.vp-leave', { title: 'Sair da chamada', onclick: () => voice.leave() }, icon('callleave', 20)))),
     voice.screen && liveStrip(),
     h('div.sub', { title: 'Ir para a sala', onclick: () => ch && (ch.type === 1 ? go('@me', ch.id) : go(ch.guild_id, ch.id)) }, `${ch?.type === 1 ? 'Chamada com ' + user(dmPeer(ch).id).display_name : (ch?.name || '')}${g ? ' / ' + g.name : ''}`,
       fxInfo(voice.fx) && h('span.vp-fx', { title: 'Efeito de voz ligado' }, '·', fxIcon(voice.fx, 12), fxInfo(voice.fx).label),

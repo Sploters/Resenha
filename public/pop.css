@@ -94,9 +94,17 @@
 .pollcard .pyours { margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--pop-ink); color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: 1px; }
 :root[data-theme="light"] .pollcard .popt.mine:not(.win) .pfill { background: color-mix(in srgb, #000 6%, transparent); }
 
-/* 21. ao vivo, gravando e transmitindo: rosa choque com texto e ícone pretos. Vermelho fica só para erro, perigo e para o que
-   encerra (sair da chamada, parar transmissão) */
+/* 21. ao vivo, gravando e transmitindo: rosa choque com texto e ícone pretos. Vermelho fica só para erro, perigo e para
+   parar a transmissão */
 .live, #active-now .an-live, .wt-livedot, #voice-panel .vp-live b, .vstop { background: var(--pop-pink); color: var(--pop-ink); }
 #voice-panel .vp-live b { padding: 1px 6px; border-radius: 4px; }
 .live-dot, .live-dot::after, .vdot { background: var(--pop-pink); }
 .tile .tctl .ibtn.rec, #stage .bar-ctl .tctl .ibtn.rec { color: var(--pop-pink); }
+
+/* 22. sair da chamada e microfone/som desligados: rosa no lugar do vermelho. Ícone solto fica rosa; em botão cheio, fundo rosa
+   e ícone preto */
+.ibtn.vp-leave, .ibtn.vp-leave:hover, .pb-body .ibtn.on, .pb-body .ibtn.on:hover { color: var(--pop-pink); }
+:root #stage .bar .roundbtn.leave, #mcall .mc-leave, .pb-av .pb-off, .pb-av .pb-off .icon { background: var(--pop-pink); color: var(--pop-ink); }
+:root #stage .bar .roundbtn.leave:hover { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
+:root #stage .bar .roundbtn.off:is(.mic, .deaf) { color: var(--pop-pink); }
+#mcall .mc-btn.off { background: rgba(0, 0, 0, .6); color: var(--pop-pink); }

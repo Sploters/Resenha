@@ -217,13 +217,13 @@ export function openMyClips({ ch } = {}) {
   const go = (v) => { view = v; q.value = ''; draw(); root.querySelector('.cp-main').scrollTop = 0; };
   const drawNav = (groups) => {
     const it = (key, label, ic, cls = '') => h('button.cp-it' + cls + (view === key ? '.active' : ''), { type: 'button', title: label, 'aria-label': label, 'aria-current': view === key ? 'page' : null, onclick: () => go(key) }, ic);
-    nav.replaceChildren(it('home', 'Início', icon('home', 22)), it('all', 'Todos os clipes', icon('clip', 22)), it('fav', 'Favoritos', icon('star', 22)),
+    nav.replaceChildren(it('home', 'Início', icon('home', 22)), it('fav', 'Favoritos', icon('star', 22)),
       groups.length > 0 && h('i.cp-sep'), ...groups.map(g => it(g.key, `${g.name} (${g.list.length})`, groupIcon(g, 28), '.cp-g')));
   };
   function draw() {
     if (!loaded) return;
     const groups = groupsOf(clips);
-    if (!['home', 'all', 'fav'].includes(view) && !groups.some(g => g.key === view)) view = 'home'; // o último clipe do jogo saiu
+    if (!['home', 'fav'].includes(view) && !groups.some(g => g.key === view)) view = 'home'; // o último clipe do jogo saiu
     drawNav(groups);
     sum.textContent = clips.length ? ` · ${count(clips.length)} · ${mb(clips.reduce((n, c) => n + (c.size || 0), 0))}` : '';
     q.hidden = !clips.length;
@@ -233,7 +233,7 @@ export function openMyClips({ ch } = {}) {
     if (!list.length) return body.replaceChildren(h('div.mc-empty', h('b', t ? 'Nada encontrado' : 'Nenhum favorito ainda'), !t && h('p', 'No menu ⋯ de um clipe, escolha Favoritar para ele aparecer aqui.')));
     if (t) return body.replaceChildren(...groupsOf(list).map(g => section(g, true)));
     if (view === 'home') return body.replaceChildren(h('section.mc-recent', h('h3', 'Mais recentes'), grid(list.slice(0, RECENT), true)), ...groups.map(g => section(g)));
-    if (view === 'all' || view === 'fav') return body.replaceChildren(h('section.mc-group', h('div.mc-gh', h('div', h('h4', view === 'all' ? 'Todos os clipes' : 'Favoritos'), h('small', count(list.length)))), grid(list)));
+    if (view === 'fav') return body.replaceChildren(h('section.mc-group', h('div.mc-gh', h('div', h('h4', 'Favoritos'), h('small', count(list.length)))), grid(list)));
     body.replaceChildren(section({ ...groups.find(g => g.key === view), list }, true));
   }
   // andamento da passagem para a pasta, ou por que algum clipe ainda não foi

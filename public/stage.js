@@ -440,7 +440,7 @@ export function renderVoiceUI(speakOnly) {
     // centro = sala e transmissão; microfone, fone, câmera, efeitos, soundboard e música ficam no painel da esquerda
     // (em tela estreita o painel some: aí eles voltam a aparecer aqui, .solo-narrow)
     btn(voice.muted ? 'micoff' : 'mic', voice.muted ? 'Ativar microfone (clique direito: redução de ruído)' : 'Silenciar (clique direito: redução de ruído)', voice.muted, () => voiceToggle('mute'), '.mic.solo-narrow'),
-    btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.solo-narrow'),
+    btn(voice.deafened ? 'headoff' : 'headset', 'Ensurdecer', voice.deafened, () => voiceToggle('deaf'), '.deaf.solo-narrow'),
     ctxOpts(btn('video', 'Câmera (clique direito: escolher a câmera)', !!voice.cam, () => voiceAct(() => voice.toggleCam()), '.solo-narrow'), async () => camOptItems(await mediaDevs())),
     inRoom && saidaAudio(renderVoiceUI) && saidaBotao(), // app Android: alto-falante, celular, fone com fio ou Bluetooth (saidaaudio.js, #156)
     !noShare && ctxOpts(btn('screen', voice.screen ? 'Configurar a transmissão (qualidade, fonte, áudio) · clique direito: opções rápidas' : 'Transmitir tela', false, startShare, voice.screen ? '.sharing' : ''), async () => [...screenOptItems(), ...(watchOptItems().length ? ['-', ...watchOptItems()] : [])]),
@@ -452,7 +452,7 @@ export function renderVoiceUI(speakOnly) {
     // para sair da chamada continua o botão do painel de voz (ou parar a transmissão e o Sair volta aqui)
     h('button.roundbtn.only-narrow.morebtn' + (barMore ? '.on' : ''), { type: 'button', title: barMore ? 'Menos opções' : 'Mais opções', 'aria-label': 'Mais opções', 'aria-expanded': String(barMore), onclick: () => { barMore = !barMore; renderVoiceUI(); } }, icon('more', 24)),
     voice.screen ? btn('screenoff', 'Parar transmissão' + shareKeyHint() + ' — você continua na chamada', false, () => stopSharing(), '.red.stopshare')
-      : btn('phoneoff', 'Sair da chamada', false, () => voice.leave(), '.red'),
+      : btn('callleave', 'Sair da chamada', false, () => voice.leave(), '.leave'),
   ] : !dm && !chCan(ch, CH.CONNECT) ? h('div.vc-noconnect', icon('lock', 16), 'Você não tem permissão para entrar nesta sala')
     : S.prefs.joinBtn === 'compact' ? h('button.btn.green.sm.join-compact.hero', { onclick: () => joinVoice(ch.id) }, icon(dm ? 'callstart' : 'voice', 16), dm ? 'Atender' : 'Entrar')
     : h('button.btn.green.hero', { style: { minWidth: '220px', minHeight: '46px', fontSize: '16px' }, onclick: () => joinVoice(ch.id) }, dm ? 'Atender / entrar na chamada' : 'Entrar na sala de voz'));
