@@ -346,6 +346,34 @@ html.lc-desk:not(.lc-fs) #lightbox.viewer.real .vwrap { margin-top: 98px; }
   #main > #chtabs { margin-left: calc(-1 * var(--side-w)); position: relative; z-index: 21; }
 }
 
+/* app de PC, topo numa linha só (html.ct-top, plugins.js), como no Discord: a faixa de abas vira a barra de título da janela.
+   A barra "Resenha" de 28 px que o app desenha (desktop/main.js, #lc-titlebar) some e a faixa ocupa o lugar dela, com a
+   mesma altura e a mesma cor (#1e1f22) dos botões do Windows (minimizar, maximizar, fechar), que o app desenha por cima, à
+   direita, em todos os temas. A faixa livre arrasta a janela e o duplo clique maximiza (app-region); abas e botões não.
+   O app continua descendo o #app, as Configurações e a página de clipes em 28 px, agora para esta faixa */
+html.ct-top #lc-titlebar { display: none !important; }
+html.ct-top #app { --ct-h: 0px; }
+html.ct-top #main > #chtabs { position: fixed; top: 0; left: 0; right: 0; z-index: 90; height: 28px; margin: 0; padding: 0 146px 0 6px; gap: 2px; border: 0; background: #1e1f22 !important;
+  -webkit-app-region: drag; app-region: drag; color-scheme: dark;
+  --interactive: #b5bac1; --interactive-hover: #f2f3f5; --text-muted: #949ba4; --divider: rgba(255,255,255,.1); --bg-mod-hover: rgba(255,255,255,.07); --hov: rgba(255,255,255,.07); --bg-pri: #313338; }
+html.ct-top.lc-fs #main > #chtabs { display: none; }
+html.ct-top #chtabs :is(button, .ct-tab, .ct-fav) { -webkit-app-region: no-drag; app-region: no-drag; }
+html.ct-top #chtabs .ct-tab { height: 24px; border-radius: 6px; font-size: 12.5px; }
+html.ct-top #chtabs .ct-tab.active { color: #fff; }
+html.ct-top #chtabs .ct-add { background: #1e1f22; }
+html.ct-top #chtabs .ct-fav { padding: 1px 8px; }
+/* voltar, avançar e a lupa: ícones neutros; apagados quando não há para onde ir */
+#chtabs :is(.ct-nav, .ct-search) { flex: none; width: 28px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--interactive); cursor: pointer; }
+#chtabs :is(.ct-nav, .ct-search):hover:not(:disabled) { background: var(--bg-mod-hover); color: var(--interactive-hover); }
+#chtabs .ct-nav:disabled { opacity: .35; cursor: default; }
+#chtabs .ct-search { margin-right: 4px; }
+#chtabs :is(.ct-nav, .ct-search) svg { fill: currentColor; }
+/* botão "Atualizar" do app, trazido da barra antiga: fica no fim da faixa, antes dos botões do Windows */
+html.ct-top #chtabs #lc-upd { margin: 0 0 0 6px; flex: none; }
+/* a busca das conversas no app de PC: só a lupa da faixa; o campo aparece quando ela (ou o Ctrl+Shift+F) abre a busca */
+#side-head .dm-q.lupa { display: none; }
+#side-head .dm-q.lupa + .dm-sort { margin-left: auto; }
+
 /* invisível aparece para todos como offline (bolinha cinza) */
 .status.s-invisible { background: #80848e; }
 

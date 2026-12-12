@@ -15,6 +15,7 @@ import { renderSide } from './side.js';
 import { isFav } from './favs.js';
 import { renderMain } from './mainview.js';
 import { inboxBadge, showInbox } from './inbox.js';
+import { focusSearch } from './gsearch.js';
 import { clearPending, addFile } from './composer.js';
 import { syncWatching, applyCamFlow } from './stage.js';
 import { pipCtx } from './share.js';
@@ -132,7 +133,7 @@ export function buildShell() {
   $('#app').addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && $('#composer')) { e.preventDefault(); if (!$('#dropzone')) $('#chat').append(h('div#dropzone', 'Solte para anexar')); } });
   $('#app').addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('#dropzone')?.remove(); });
   railSortable(railEl);
-  initPlugins({ S, go, channelById, guild, user, dmPeer, menu, showInbox: (e) => showInbox(e), inboxBadge: () => inboxBadge() });
+  initPlugins({ S, go, channelById, guild, user, dmPeer, menu, showInbox: (e) => showInbox(e), inboxBadge: () => inboxBadge(), focusSearch: () => focusSearch() });
   $('#app').addEventListener('drop', (e) => { $('#dropzone')?.remove(); if (e.dataTransfer?.files?.length && $('#composer')) { e.preventDefault(); [...e.dataTransfer.files].forEach(addFile); } });
 }
 export const ctxSettings = () => ({ voice, logout, go });
