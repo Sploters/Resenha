@@ -2166,7 +2166,10 @@ html.lc-desk:not(.lc-fs) #clipspage { top: 28px; }
 .sb-it { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; border-left: 4px solid #FFE400; background: #1F1F1F; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); } .sb-it > .icon { flex: none; fill: currentColor; }
 .sb-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; } .sb-tx b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sb-tx small { color: #c7c9ce; font-size: 12px; font-variant-numeric: tabular-nums; }
 .sb-bar { height: 4px; border-radius: 2px; background: #3a3a3a; overflow: hidden; } .sb-bar i { display: block; width: 0; height: 100%; background: #FFE400; transition: width .2s; } .sb-it .btn { flex: none; }
-#attach-prev .prev-item.vid { width: 200px; } .pv-q { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; } .pv-q small { color: var(--text-muted); } .pv-q .btn { width: 100%; justify-content: center; }
+#attach-prev .prev-item.vid { width: 200px; }
+/* anexos das janelas de postar (fórum e galeria): o vídeo tem a prévia larga, com o andamento e a escolha da qualidade */
+.pf-it.vid { width: 200px; max-width: 100%; } .pf-it.vid > .fo-thumb, .pf-it.vid > .gal-pv { width: 100%; }
+.fo-upl .up-st { position: relative; padding: 2px 6px 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fo-upl .up-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--pop-line, #FFE400); transition: width .3s; } .pv-q { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; } .pv-q small { color: var(--text-muted); } .pv-q .btn { width: 100%; justify-content: center; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #sendbox { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); } .sb-it .btn, .pv-q .btn { min-height: 44px; } }
 
 /* ---------- "A fim de jogar" (public/intents.js): topo do Ativo agora, janela e avisos ---------- */

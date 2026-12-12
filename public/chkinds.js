@@ -4,9 +4,9 @@
 //   ao post). "Conversa" mostra o mesmo canal como chat normal, para quem prefere.
 // - Documento (17): uma página em markdown (regras, guias, listas). "- [ ] tarefa" vira caixinha que quem pode editar marca
 //   com um clique. Edição com prévia ao lado; duas pessoas salvando ao mesmo tempo não perdem nada (server/docchannel.js).
-import { h, icon, avatar, md, imgUrl, thumbUrl, stamp, debounce } from './util.js';
+import { h, icon, avatar, md, imgUrl, thumbUrl, stamp, debounce, whenGone } from './util.js';
 import { S, api, tryApi, toast, modal, confirmBox, menu, can, PERM, guild, user, nameOf, lightbox, emojiPicker, chCan, CH } from './state.js';
-import { uploadFile } from './upload.js';
+import { postFile, upEl, settled } from './videopost.js';
 import { coverMedia, coverReason, freezeGif, isGifName } from './mediasafe.js';
 
 const ctx = {}; // injetado por app.js: go, renderMain, profile, mdCtx, chName, attachEl, jumpTo, setReply, react, reactionFace, galleryChat
@@ -103,31 +103,32 @@ function openPost(mid) {
   openRefresh = () => { if (!dlg.el.isConnected) { openRefresh = null; return; } paint(); };
 }
 let openRefresh = null;
-// postar: escolhe fotos/vídeos, legenda e spoiler; sobe e manda uma mensagem só
+// postar: escolhe fotos/vídeos, legenda e spoiler; os arquivos sobem enquanto a pessoa escreve (videopost.js: vídeo mais
+// leve ou original) e "Postar" espera o que faltar e manda uma mensagem só
 function postModal(ch) {
   const inp = h('input', { type: 'file', accept: 'image/*,video/*', multiple: true, style: { display: 'none' } });
-  let files = [];
+  let files = [], busy = false, failed = false;
   const prev = h('div.gal-prev'), cap = h('textarea', { rows: 3, maxLength: 4000, placeholder: 'Legenda (opcional)' }), spoil = h('input', { type: 'checkbox' });
   const status = h('small.mut');
-  const paint = () => prev.replaceChildren(...files.map((f, i) => h('div.gal-pv', f.type.startsWith('image/') ? h('img', { src: f._u ||= URL.createObjectURL(f), alt: '' }) : h('span.gal-vid', h('i', icon('play', 18)), h('small', f.name)),
-    h('button.x', { type: 'button', title: 'Tirar', onclick: () => { URL.revokeObjectURL(f._u); files.splice(i, 1); paint(); } }, icon('x', 12)))),
-    h('button.gal-pick', { type: 'button', onclick: () => inp.click() }, icon('plus', 22), h('small', files.length ? 'Mais' : 'Escolher fotos ou vídeos')));
-  inp.onchange = () => { files.push(...[...inp.files].filter(f => /^(image|video)\//.test(f.type))); files = files.slice(0, 10); inp.value = ''; paint(); };
+  const paint = () => prev.replaceChildren(...files.map((a) => { const up = a.state === 'up', x = up ? 'Cancelar o envio' : 'Tirar'; return h('div.pf-it' + (a.video ? '.vid' : ''),
+    h('div.gal-pv', a.preview ? h('img', { src: a.preview, alt: '' }) : h('span.gal-vid', h('i', icon('play', 18)), !up && h('small', a.name)), up && h('div.fo-upl', upEl(a)),
+      h('button.x', { type: 'button', title: x, 'aria-label': x, onclick: () => { a.drop(); files = files.filter(f => f !== a); paint(); } }, icon('x', 12))), a.row()); }),
+    files.length < 10 && h('button.gal-pick', { type: 'button', onclick: () => inp.click() }, icon('plus', 22), h('small', files.length ? 'Mais' : 'Escolher fotos ou vídeos')));
+  const fail = (a, e) => { failed = true; a.drop(); files = files.filter(f => f !== a); paint(); toast(e.message, true); };
+  inp.onchange = () => { files.push(...[...inp.files].filter(f => /^(image|video)\//.test(f.type)).slice(0, 10 - files.length).map(f => postFile(f, { draw: paint, fail }))); inp.value = ''; };
   paint();
-  modal('Postar na galeria', `#${ctx.chName(ch)}`, h('div.gal-new', inp, prev, h('label.f', 'Legenda', cap), h('label.chk', spoil, h('span', 'Marcar como spoiler (fica borrado até clicarem)')), status),
-    [{ label: 'Cancelar', cls: 'link', fn: () => files.forEach(f => f._u && URL.revokeObjectURL(f._u)) }, { label: 'Postar', fn: async () => {
+  const dlg = modal('Postar na galeria', `#${ctx.chName(ch)}`, h('div.gal-new', inp, prev, h('label.f', 'Legenda', cap), h('label.chk', spoil, h('span', 'Marcar como spoiler (fica borrado até clicarem)')), status),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Postar', fn: async () => {
+      if (busy) return false;
       if (!files.length) { toast('Escolha pelo menos uma foto ou vídeo', true); return false; }
-      const atts = [];
+      busy = true; failed = false;
       try {
-        for (const [i, f] of files.entries()) {
-          status.textContent = `Enviando ${i + 1} de ${files.length}…`;
-          const r = await uploadFile(f, { onProgress: (p) => { status.textContent = `Enviando ${i + 1} de ${files.length}… ${Math.round(p * 100)}%`; } });
-          atts.push({ url: r.url, name: r.name || f.name, size: r.size || f.size, type: r.type || f.type, ...(spoil.checked ? { spoiler: true } : {}) });
-        }
-        await api('POST', `/channels/${ch.id}/messages`, { content: cap.value.trim(), attachments: atts });
-        files.forEach(f => f._u && URL.revokeObjectURL(f._u));
-      } catch (e) { status.textContent = ''; toast(e.message, true); return false; }
+        if (files.some(a => a.state === 'up')) { status.textContent = 'Posta assim que os arquivos terminarem de enviar…'; await settled(() => files); status.textContent = ''; }
+        if (failed || !files.length || !dlg.el.isConnected || dlg.el.classList.contains('leaving')) return false; // algum não foi, tirou todos ou fechou a janela
+        await api('POST', `/channels/${ch.id}/messages`, { content: cap.value.trim(), attachments: files.map(({ url, name, size, type }) => ({ url, name, size, type, ...(spoil.checked ? { spoiler: true } : {}) })) });
+      } catch (e) { toast(e.message, true); return false; } finally { busy = false; }
     } }], { width: '520px' });
+  whenGone(dlg.el, () => files.forEach(a => a.drop()));
 }
 const reloadSoon = debounce(() => { if (gal.grid?.isConnected) load(true); }, 400);
 
