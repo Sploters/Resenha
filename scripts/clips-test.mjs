@@ -189,7 +189,7 @@ try {
   const pick = await B.evaluate(() => ({ cards: document.querySelectorAll('.mc-group .mc-card').length, group: document.querySelector('.myclips .mc-group h4')?.textContent }));
   ok(pick.cards === 1 && /alice/.test(pick.group || ''), 'janela "Compartilhar um clipe" lista o clipe agrupado', pick);
   if (process.env.SHOTS) { await B.hover('.mc-group .mc-card'); await sleep(200); await B.screenshot({ path: `${OUT}/05-compartilhar.png` }); }
-  await B.evaluate(() => [...document.querySelectorAll('.mc-group .mc-card .btn')].find(b => /Compartilhar/.test(b.textContent)).click());
+  await B.evaluate(() => [...document.querySelectorAll('.mc-group .mc-card .btn')].find(b => /Compartilhar/.test(b.textContent)).click()); await B.waitForSelector('.modal .qpick', { timeout: 5000 }); await sleep(400); await B.evaluate(() => [...document.querySelectorAll('.modal .mf .btn')].find(b => b.textContent === 'Compartilhar').click());
   let shared = null; for (let i = 0; i < 40 && !shared; i++) { await sleep(500); const l = await call(a.tok, 'GET', `/guilds/${g.id}/clips`); if (l.total > before3) shared = l.clips[0]; }
   ok(shared && shared.title === loc[0].title && shared.author.id === b.id, 'compartilhar sobe o clipe e posta no chat/galeria', shared && { t: shared.title });
   ok(!(await B.evaluate(() => !!document.querySelector('.myclips'))), 'janela fecha depois de compartilhar');

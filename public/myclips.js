@@ -8,6 +8,8 @@ import { chName } from './chnames.js';
 import { listLocalClips, getLocalClip, updateLocalClip, deleteLocalClip, onLocalClips, clipFlags, setClipFlag } from './cliplocal.js';
 import { openTrimmer } from './cliptrim.js';
 import { postClip, clipSecs, lenLabel } from './clips.js';
+import { clipEstimate } from './videolight.js';
+import { maxUpload, canCompress } from './upload.js';
 import { gameIcon, gameTitle } from './activityjogo.js';
 import { backCloses } from './backclose.js';
 import { openSettings } from './nav.js';
@@ -24,8 +26,8 @@ export function download(c) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 // compartilhar = subir o vídeo e postar no canal (entra também na galeria do servidor, se for um servidor)
-async function share(c, ch, blob = c.blob, secs = c.secs, title = c.title) {
-  const ok = await postClip(blob, { channelId: ch.id, secs, streamerId: c.streamerId, hasAudio: c.hasAudio !== false, title, who: c.who, quiet: true });
+async function share(c, ch, quality, blob = c.blob, secs = c.secs, title = c.title) {
+  const ok = await postClip(blob, { quality, channelId: ch.id, secs, streamerId: c.streamerId, hasAudio: c.hasAudio !== false, title, who: c.who, quiet: true });
   if (ok) {
     toast(ch.guild_id ? `Clipe "${title}" enviado para #${chName(ch)} e para a galeria de clipes do servidor` : `Clipe "${title}" compartilhado`);
     const cur = await getLocalClip(c.id).catch(() => null); // marca no aparelho para onde ele já foi
@@ -34,12 +36,34 @@ async function share(c, ch, blob = c.blob, secs = c.secs, title = c.title) {
   return ok;
 }
 
+// "Mais leve" (padrão: compactado neste aparelho antes de subir) ou "Original". Clipe que já é leve vai como está, sem pergunta
+function qualityBox(blob, secs) {
+  let value = 'light'; const el = h('div.qpick', h('small.mut', 'Calculando o tamanho…'));
+  const opt = (v, name, sub, off) => h('label.qp-o' + (off ? '.off' : ''), h('input', { type: 'radio', name: 'clipq', value: v, checked: value === v, disabled: !!off, onchange: () => { value = v; } }), h('span', h('b', name), h('small', sub)));
+  maxUpload().then(async (max) => {
+    const est = await clipEstimate(blob, secs, max).catch(() => null), over = blob.size > max, lim = `passa do limite do servidor (${mb(max)})`;
+    if (!est) { value = 'original'; return el.replaceChildren(h('small.mut', over ? `Este clipe (${mb(blob.size)}) ${lim}. Corte um trecho em Editar.` : canCompress() ? `Este clipe já é leve (${mb(blob.size)}): vai como está.` : `Este aparelho não compacta vídeo: vai o original (${mb(blob.size)}).`)); }
+    el.replaceChildren(opt('light', 'Mais leve', `Recomendado · cerca de ${mb(est)}`), opt('original', 'Original', over ? `${mb(blob.size)} · ${lim}` : mb(blob.size), over));
+  });
+  return { el, get value() { return value; } };
+}
+// canal já escolhido (+ → Compartilhar um clipe): só confirma a qualidade. Devolve 'light', 'original' ou null (desistiu)
+function confirmSend(c, ch, blob = c.blob, secs = c.secs, title = c.title) {
+  return new Promise((done) => {
+    const box = qualityBox(blob, secs); let r = null;
+    const m = modal(ch.guild_id ? `Compartilhar em #${chName(ch)}` : 'Compartilhar nesta conversa', `"${title}". O clipe guardado neste aparelho não muda.`, box.el,
+      [{ label: 'Cancelar', cls: 'link' }, { label: 'Compartilhar', cls: 'hero', fn: () => { r = box.value; } }], { width: '440px' });
+    whenGone(m.el, () => done(r));
+  });
+}
+
 // canais de servidor onde dá para enviar um clipe (texto e salas de voz, cujo chat recebe os clipes); a sala onde ele foi
 // gravado aparece primeiro
 const canPost = (ch) => !!ch?.guild_id && [0, 2].includes(ch.type) && chCan(ch, CH.SEND) && chCan(ch, CH.ATTACH);
-export function pickServerChannel(c, heading = 'Enviar clipe ao servidor') {
+// devolve { ch, quality } ou null
+function pickServerChannel(c, blob, secs, title) {
   return new Promise((done) => {
-    let picked = null;
+    let picked = null; const box = qualityBox(blob, secs);
     const q = h('input', { type: 'search', placeholder: 'Buscar canal ou servidor', 'aria-label': 'Buscar canal ou servidor', oninput: () => draw() });
     const list = h('div.share-list');
     const origin = c.channelId && channelById(c.channelId);
@@ -51,19 +75,20 @@ export function pickServerChannel(c, heading = 'Enviar clipe ao servidor') {
       const vis = rows.filter(r => !t || (r.label + ' ' + r.sub).toLowerCase().includes(t)).slice(0, 80);
       list.replaceChildren(...vis.map(r => h('div.share-row', h('span.share-ic', icon(CH_KINDS[r.ch.type]?.[0] || 'hash', 18)),
         h('div.share-txt', h('b', r.label), h('small', [r.sub, origin?.id === r.ch.id && 'onde foi gravado', sentTo.has(r.ch.id) && 'já enviado aqui'].filter(Boolean).join(' · '))),
-        h('button.btn', { type: 'button', onclick: () => { picked = r.ch; m.close(); } }, 'Enviar'))),
+        h('button.btn', { type: 'button', onclick: () => { picked = { ch: r.ch, quality: box.value }; m.close(); } }, 'Enviar'))),
         !vis.length && h('div.dm-empty', rows.length ? 'Nada encontrado' : 'Você não pode enviar arquivos em nenhum canal de servidor'));
     };
-    const m = modal(heading, `"${c.title}" sobe para o servidor: vai para o chat do canal escolhido e para a galeria de clipes do servidor.`,
-      h('div.share-box', h('label.f', q), list), [{ label: 'Cancelar', cls: 'link' }], { width: '480px' });
+    const m = modal('Compartilhar clipe', `"${title}" vai para o chat do canal escolhido e para a galeria de clipes do servidor. O clipe guardado neste aparelho não muda.`,
+      h('div.share-box', box.el, h('label.f', q), list), [{ label: 'Cancelar', cls: 'link' }], { width: '480px' });
     whenGone(m.el, () => done(picked));
     draw(); setTimeout(() => q.focus());
   });
 }
 // "Enviar ao servidor": escolhe o canal e sobe o clipe (inteiro, ou o resultado do editor)
 export async function sendToServer(c, r) {
-  const ch = await pickServerChannel(c); if (!ch) return false;
-  return share(c, ch, r?.blob || c.blob, r?.secs || c.secs, r?.title || c.title);
+  const blob = r?.blob || c.blob, secs = r?.secs || c.secs, title = r?.title || c.title;
+  const to = await pickServerChannel(c, blob, secs, title); if (!to) return false;
+  return share(c, to.ch, to.quality, blob, secs, title);
 }
 // editor: corta o trecho e troca o título; ✓ salva no aparelho (substitui o clipe) e, com um canal, dá para já compartilhar
 export async function editClip(id, ch, after) {
@@ -75,9 +100,9 @@ export async function editClip(id, ch, after) {
   };
   openTrimmer(new Uint8Array(await c.blob.arrayBuffer()), { heading: 'Editar clipe', title: c.title,
     ...(ch ? { action: 'Compartilhar clipe', secondary: { label: 'Salvar', fn: saveLocal },
-      onSave: async (r) => { await saveLocal(r); return share(c, ch, r.blob, r.secs, r.title || c.title).then(ok => { if (ok) after?.('shared'); return ok; }); } }
+      onSave: async (r) => { await saveLocal(r); const t = r.title || c.title, q = await confirmSend(c, ch, r.blob, r.secs, t); if (q) { after?.('shared'); share(c, ch, q, r.blob, r.secs, t); } } }
       : { action: 'Salvar', onSave: saveLocal,
-        secondary: { label: 'Salvar e enviar ao servidor', fn: async (r) => { await saveLocal(r); const ok = await sendToServer(await getLocalClip(id) || c, r); if (ok) after?.('shared'); } } }) });
+        secondary: { label: 'Salvar e enviar ao servidor', fn: async (r) => { await saveLocal(r); sendToServer(await getLocalClip(id) || c, r); } } }) });
 }
 
 
@@ -118,11 +143,10 @@ export function openMyClips({ ch } = {}) {
   const thumbUrl = (c) => { if (!c.thumb) return null; const k = c.id + ':' + c.thumb.size; if (!urls.has(k)) urls.set(k, URL.createObjectURL(c.thumb)); return urls.get(k); };
   const freeUrls = (keep) => { for (const [k, u] of urls) if (!keep?.has(k)) { URL.revokeObjectURL(u); urls.delete(k); } };
 
-  let busy = false;
-  const doShare = async (c, btn) => { // com o canal já escolhido a página fecha ao enviar; sem ele, pergunta o canal
-    if (busy) return; busy = true; if (btn) btn.disabled = true;
-    try { setClipFlag(c.id, { n: 0 }); if (ch ? await share(c, ch) : await sendToServer(c)) { if (ch) close(); } }
-    finally { busy = false; if (btn) btn.disabled = false; }
+  // o envio segue no cartão do canto (sendbox.js). Com o canal já escolhido a página fecha; sem ele, pergunta o canal
+  const doShare = async (c) => {
+    setClipFlag(c.id, { n: 0 }); if (!ch) return sendToServer(c);
+    const q = await confirmSend(c, ch); if (q) { close(); share(c, ch, q); }
   };
   const doEdit = (c) => { setClipFlag(c.id, { n: 0 }); editClip(c.id, ch, (r) => { if (r === 'shared' && ch) close(); }); };
   const shareLabel = ch ? `Compartilhar em ${where}` : 'Compartilhar';
@@ -146,7 +170,7 @@ export function openMyClips({ ch } = {}) {
         c.hasAudio === false && h('span.mc-mute', { title: 'Sem áudio' }, icon('volmute', 12)), h('span.mc-dur', dur(c.secs || 0)),
         h('button.mc-open', { type: 'button', title: 'Assistir', 'aria-label': `Assistir ${c.title}`, onclick: () => play(c) }),
         h('div.mc-hover',
-          h('button.btn.hero.sm', { type: 'button', title: ch ? shareLabel : 'Escolher um canal de servidor: o clipe vai para o chat dele e para a galeria de clipes', onclick: (e) => doShare(c, e.currentTarget) }, 'Compartilhar'),
+          h('button.btn.hero.sm', { type: 'button', title: ch ? shareLabel : 'Escolher um canal de servidor: o clipe vai para o chat dele e para a galeria de clipes', onclick: () => doShare(c) }, 'Compartilhar'),
           h('button.btn.grey.sm.mc-edit', { type: 'button', onclick: () => doEdit(c) }, icon('edit', 14), 'Editar'))),
       h('div.mc-info', h('b', { title: c.title }, c.title),
         h('small', c.streamerId && S.users.has(c.streamerId) && avatar(user(c.streamerId), 16, { status: false }), h('span', [c.who, ago(c.created), mb(c.size || 0), c.sent?.length && 'no servidor'].filter(Boolean).join(' · '))),

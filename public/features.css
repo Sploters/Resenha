@@ -2152,6 +2152,18 @@ html.lc-desk:not(.lc-fs) #clipspage { top: 28px; }
   .mc-info .mc-more { top: 2px; right: 0; width: 44px; height: 44px; }
 }
 
+/* mais leve / original (myclips.js qualityBox) e o andamento do envio (sendbox.js) */
+.qpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; } .qpick > .mut { grid-column: 1 / -1; padding: 8px 0; }
+.qp-o { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; border: 2px solid var(--divider); border-radius: 8px; cursor: pointer; }
+.qp-o:has(input:checked) { border-color: var(--pop-line, #FFE400); } .qp-o:has(input:focus-visible) { outline: 2px solid var(--pop-line, #FFE400); outline-offset: 2px; } .qp-o.off { opacity: .6; cursor: default; }
+.qp-o input { flex: none; margin: 0; accent-color: #FFE400; } .qp-o span { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .qp-o b { color: var(--header); } .qp-o small { color: var(--text-muted); font-size: 12px; }
+#sendbox { position: fixed; right: 16px; bottom: 88px; z-index: 190; display: flex; flex-direction: column; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.sb-it { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; border-left: 4px solid #FFE400; background: #1F1F1F; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); } .sb-it > .icon { flex: none; fill: currentColor; }
+.sb-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; } .sb-tx b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sb-tx small { color: #c7c9ce; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sb-bar { height: 4px; border-radius: 2px; background: #3a3a3a; overflow: hidden; } .sb-bar i { display: block; width: 0; height: 100%; background: #FFE400; transition: width .2s; } .sb-it .btn { flex: none; }
+#attach-prev .prev-item.vid { width: 200px; } .pv-q { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6px; } .pv-q small { color: var(--text-muted); } .pv-q .btn { width: 100%; justify-content: center; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #sendbox { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); } .sb-it .btn, .pv-q .btn { min-height: 44px; } }
+
 /* ---------- "A fim de jogar" (public/intents.js): topo do Ativo agora, janela e avisos ---------- */
 #active-now .an-intents { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
 #active-now .an-intents:empty { display: none; }

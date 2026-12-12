@@ -2,13 +2,12 @@
 // - Até 8 MB: um envio só (POST /api/upload), como sempre.
 // - Maior: em pedaços de 8 MB (server/uploads.js). Se a internet cair (4G, troca de Wi-Fi, celular bloqueado), espera
 //   voltar, pergunta ao servidor quanto já chegou e continua dali, sem recomeçar. Mostra o progresso.
-// - Vídeo maior que o limite do servidor: é comprimido no próprio aparelho antes (compressVideo, por WebCodecs, com o
-//   Mediabunny carregado só nessa hora) para caber no limite, em vez do aviso "arquivo muito grande".
+// - Vídeo vai "mais leve" por padrão (videolight.js). Se ainda passar do limite do servidor, é apertado no próprio aparelho
+//   até caber (compressVideo, por WebCodecs, com o Mediabunny carregado só nessa hora), em vez do "arquivo muito grande".
 import { S, api, tabId } from './state.js';
 
 const SMALL = 8 * 1024 * 1024;
-// velocidade de envio deste aparelho (bytes/s), medida nos envios de verdade (média que puxa para o mais recente). O clipe
-// usa para decidir se vale comprimir antes de mandar (clips.js)
+// velocidade de envio deste aparelho (bytes/s), medida nos envios de verdade (média que puxa para o mais recente)
 const SPEED_KEY = 'lc_upBps';
 export function upSpeed() { try { const v = +localStorage.getItem(SPEED_KEY); return v > 0 ? v : null; } catch { return null; } }
 export function noteSpeed(bytes, ms) {
@@ -98,7 +97,7 @@ export async function uploadFile(file, opts = {}) {
 // menor, em pé ou deitado) e no máximo 30 fps. H.264 + AAC quando o aparelho codifica (toca em todo lugar); senão VP9/Opus.
 // Se ainda passar do limite, tenta mais uma vez com 70% da taxa. onProgress(fração).
 export const canCompress = () => typeof VideoEncoder !== 'undefined' && typeof VideoDecoder !== 'undefined';
-export async function compressVideo(file, maxBytes, onProgress = () => { }) {
+export async function compressVideo(file, maxBytes, onProgress = () => { }, signal = null) {
   if (!canCompress()) throw new Error('este aparelho não consegue comprimir vídeo');
   const MB = await import('/vendor/mediabunny/mediabunny.js');
   const run = async (factor) => {
@@ -118,6 +117,7 @@ export async function compressVideo(file, maxBytes, onProgress = () => { }) {
     const conv = await MB.Conversion.init({ input, output, video: { ...size, codec: vcodec, bitrate: vbps, ...(fps > 31 ? { frameRate: 30 } : {}) }, audio: acodec ? { codec: acodec, bitrate: audioBps } : { discard: true } });
     if (!conv.isValid) throw new Error('formato não suportado');
     conv.onProgress = (p) => onProgress(Math.min(1, p));
+    if (signal?.aborted) throw new Error('Envio cancelado'); signal?.addEventListener('abort', () => conv.cancel().catch(() => { }), { once: true });
     await conv.execute();
     const ext = vcodec === 'avc' ? 'mp4' : 'webm';
     return new File([output.target.buffer], file.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: 'video/' + ext, lastModified: file.lastModified });

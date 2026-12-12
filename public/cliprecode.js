@@ -120,6 +120,7 @@ const below = (c, n) => (c.state !== 'configured' || (c.decodeQueueSize ?? c.enc
 /**
  * Corta bytes (WebM) entre startMs e endMs exatamente. onProgress(0..1). Devolve { bytes, startMs, endMs }.
  * opts.bitrate: taxa do vídeo de saída (sem ela, a do original + 20%). opts.signal: cancela (lança 'cancelado').
+ * opts.maxShort: lado menor máximo da imagem (diminui se passar). opts.maxFps: quadros por segundo no máximo (pula o resto).
  */
 export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   if (!window.VideoDecoder || !window.VideoEncoder) throw new Error('este navegador não tem WebCodecs');
@@ -138,20 +139,23 @@ export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   const span = Math.max(1, b - a);
   const srcBytes = todo.slice(firstKeep).reduce((n, f) => n + f.data.length, 0);
   const bitrate = opts.bitrate ? Math.round(opts.bitrate) : Math.round(Math.min(25e6, Math.max(2e6, (srcBytes * 8) / (span / 1000) * 1.2)));
-  const framerate = Math.min(240, Math.max(1, Math.round(kept / (span / 1000))));
+  const srcFps = kept / (span / 1000), step = opts.maxFps && srcFps > opts.maxFps * 1.1 ? 1000 / opts.maxFps : 0; // step: pula quadros
+  const framerate = Math.min(240, Math.max(1, Math.round(step ? opts.maxFps : srcFps))), expect = step ? Math.max(1, Math.round(span / step)) : kept;
 
-  let err = null, enc = null, vinfo = null, lastKey = -Infinity, done = 0;
+  let err = null, enc = null, vinfo = null, lastKey = -Infinity, done = 0, nextT = -Infinity, cv = null;
   const out = [];
   const fail = (e) => { err ||= e instanceof Error ? e : new Error(String(e?.message || e)); };
   const startEnc = async (w, h) => {
-    const pick = await pickEncoder(w & ~1, h & ~1, bitrate, framerate, vt.codec);
-    vinfo = { num: vt.num, codec: pick.id, priv: null, w: w & ~1, h: h & ~1 };
+    const k = opts.maxShort ? Math.min(1, opts.maxShort / Math.min(w, h)) : 1, ow = Math.round(w * k) & ~1, oh = Math.round(h * k) & ~1;
+    if (k < 1) cv = new OffscreenCanvas(ow, oh);
+    const pick = await pickEncoder(ow, oh, bitrate, framerate, vt.codec);
+    vinfo = { num: vt.num, codec: pick.id, priv: null, w: ow, h: oh };
     enc = new VideoEncoder({
       output: (chunk, meta) => {
         if (meta?.decoderConfig?.description && !vinfo.priv) { const d = meta.decoderConfig.description; vinfo.priv = new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0)); }
         const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data);
         out.push({ track: vt.num, t: Math.round(chunk.timestamp / 1000), key: chunk.type === 'key', data });
-        onProgress?.(Math.min(0.99, ++done / kept));
+        onProgress?.(Math.min(0.99, ++done / expect));
       },
       error: fail,
     });
@@ -162,6 +166,7 @@ export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
     output: (frame) => {
       const t = Math.round(frame.timestamp / 1000);
       if (t < keepFrom || t >= b || err) { frame.close(); return; }
+      if (step) { if (t < nextT - 2) { frame.close(); return; } nextT = nextT < t - step ? t + step : nextT + step; }
       pend.push(frame);
       encReady ||= startEnc(frame.displayWidth, frame.displayHeight).catch(fail);
     },
@@ -174,7 +179,8 @@ export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
     await encReady; if (err) { pend.forEach(f => f.close()); pend = []; return; }
     while (pend.length) {
       const f = pend.shift(), t = Math.max(0, Math.round(f.timestamp / 1000) - a);
-      const nf = new VideoFrame(f, { timestamp: t * 1000, duration: f.duration ?? undefined }); f.close();
+      let src = f; if (cv) { cv.getContext('2d', { alpha: false }).drawImage(f, 0, 0, cv.width, cv.height); src = cv; }
+      const nf = new VideoFrame(src, { timestamp: t * 1000, duration: f.duration ?? undefined }); f.close();
       const key = t - lastKey >= 1000; if (key) lastKey = t;
       enc.encode(nf, { keyFrame: key }); nf.close();
       await below(enc, 6);
@@ -213,14 +219,14 @@ export async function exactTrim(bytes, startMs, endMs, onProgress, opts = {}) {
   return { bytes: res, startMs: a, endMs: b };
 }
 
-// o clipe inteiro de novo, com menos bits (para quem tem internet de envio lenta: server/clips aceita igual, é o mesmo
+// o clipe inteiro de novo, com menos bits (o "Mais leve" do videolight.js: server/clips aceita igual, é o mesmo
 // WebM com quadro-chave a cada ~1 s e o áudio copiado). Devolve { bytes, ms (duração) }.
-export async function shrinkClip(bytes, bitrate, onProgress, signal) {
+export async function shrinkClip(bytes, bitrate, onProgress, signal, limits = {}) {
   const sp = splitWebm(bytes); if (!sp) throw new Error('arquivo ilegível');
   const vt = tracksOf(sp.header).find(t => t.type === 1); if (!vt) throw new Error('sem vídeo');
   const vid = framesOf(sp).filter(f => f.track === vt.num); if (vid.length < 2) throw new Error('trecho sem vídeo');
   const first = vid.find(f => f.key)?.t ?? 0, step = (vid.at(-1).t - vid[0].t) / (vid.length - 1);
   const end = vid.at(-1).t + Math.max(1, Math.round(step));
-  const r = await exactTrim(bytes, first, end, onProgress, { bitrate, signal });
+  const r = await exactTrim(bytes, first, end, onProgress, { ...limits, bitrate, signal });
   return { bytes: r.bytes, ms: end - first };
 }

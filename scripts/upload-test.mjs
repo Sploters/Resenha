@@ -93,12 +93,27 @@ try {
   ok(comp, 'mostra "Comprimindo… N%"');
   pend = null; for (let i = 0; i < 600; i++) { pend = await p.evaluate(() => window.__lc.S.pending.map(x => ({ state: x.state, url: x.url, size: x.size, name: x.name }))[0]); if (pend?.state === 'ok' || !pend) break; await sleep(200); }
   ok(pend?.state === 'ok' && pend.size <= 12 * 1048576 && pend.size < big, 'vídeo comprimido e enviado dentro do limite', pend && { ...pend, mb: (pend.size / 1048576).toFixed(1) });
-  ok(await p.evaluate(() => /Vídeo comprimido/.test(document.getElementById('toast')?.textContent || '')), 'aviso com o antes → depois');
+  ok(await p.evaluate(() => /\(era 17[.,]\d MB\)/.test(document.querySelector('#attach-prev .pv-q')?.textContent || '') && document.querySelector('#attach-prev .pv-q .btn').disabled), 'prévia com o antes e o depois; o original, acima do limite, fica desligado');
   if (pend?.url) {
     const f = DATA + '/out.' + pend.name.split('.').pop(); fs.writeFileSync(f, Buffer.from(await (await fetch(BASE + pend.url)).arrayBuffer()));
     const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name,width,height', '-of', 'json', f], { windowsHide: true }));
     const v = probe.streams.find(s => s.width), au = probe.streams.find(s => !s.width);
     ok(Math.abs(+probe.format.duration - 12) < 0.6 && v && au, 'resultado toca: duração, imagem e som', { dur: probe.format.duration, v: v && `${v.codec_name} ${v.width}x${v.height}`, a: au?.codec_name });
   }
+  // --- vídeo abaixo do limite: "mais leve" por padrão, com a opção de mandar o original e de cancelar ---
+  await p.evaluate(() => document.querySelector('#attach-prev .x')?.click()); await sleep(200);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=60', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '5', '-c:v', 'libx264', '-b:v', '16M', '-minrate', '16M', '-maxrate', '16M', '-bufsize', '2M', '-x264-params', 'nal-hrd=cbr', '-c:a', 'aac', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', DATA + '/in/jogo.mp4'], { windowsHide: true });
+  const orig = fs.readFileSync(DATA + '/in/jogo.mp4'); ok(orig.length < 12 * 1048576, 'vídeo de teste dentro do limite', (orig.length / 1048576).toFixed(1) + ' MB');
+  const pendOk = async () => { let x = null; for (let i = 0; i < 400; i++) { x = await p.evaluate(() => window.__lc.S.pending.map(x => ({ state: x.state, url: x.url, size: x.size, name: x.name, txt: document.querySelector('#attach-prev .pv-q')?.textContent || '' }))[0]); if (x?.state === 'ok' || !x) break; await sleep(150); } return x; };
+  const get = async (u) => Buffer.from(await (await fetch(BASE + u)).arrayBuffer()), clickQ = (re) => p.evaluate((re) => { const b = [...document.querySelectorAll('#attach-prev .pv-q .btn')].find(x => new RegExp(re).test(x.textContent)); b?.click(); return !!b; }, re);
+  await input.uploadFile(DATA + '/in/jogo.mp4');
+  const l = await pendOk(); ok(l?.state === 'ok' && l.size < orig.length * 0.7 && /\(era .+\)Usar original/.test(l.txt), 'vai mais leve e mostra o antes e o depois', l);
+  if (l?.url) { const f = DATA + '/leve.' + l.name.split('.').pop(); fs.writeFileSync(f, await get(l.url));
+    const st = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,width,nb_read_packets', '-of', 'json', f], { windowsHide: true })).streams, v = st.find(x => x.width);
+    ok(v?.width === 1280 && +v.nb_read_packets > 270 && st.length === 2, 'mantém 60 FPS e o som', st.map(x => [x.codec_name, x.nb_read_packets])); }
+  ok(await clickQ('^Usar original'), 'botão para mandar o original'); const o2 = await pendOk();
+  ok(o2?.state === 'ok' && o2.name === 'jogo.mp4' && sha(await get(o2.url)) === sha(orig), 'original: sobe byte a byte igual', o2?.size);
+  ok(await clickQ('^Mais leve'), 'e dá para voltar ao mais leve'); await p.waitForFunction(() => /Comprimindo… \d/.test(document.querySelector('#attach-prev .up-st')?.textContent || ''), { timeout: 20000, polling: 10 }).catch(() => { });
+  await p.evaluate(() => document.querySelector('#attach-prev .x').click()); await sleep(1200); ok(await p.evaluate(() => !window.__lc.S.pending.length && !document.querySelector('#attach-prev .prev-item')), 'o X cancela no meio e nada volta');
 } finally { await browser.close(); srv.kill(); rmRetry(DATA); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
