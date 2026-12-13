@@ -4,6 +4,7 @@
 // Horários no fuso e formato de quem lê (o servidor guarda em UTC).
 import { h, icon, avatar, skeleton, imgUrl } from './util.js';
 import { helpBtn } from './tips.js';
+import { winIdle, onWake } from './idle.js';
 import { S, api, tryApi, toast, modal, confirmBox, can, PERM, user, channelById, chVisible, guild, notify, menu } from './state.js';
 import { steamInfo, steamApp } from './steamcard.js';
 import { uploadFile } from './upload.js';
@@ -43,7 +44,10 @@ export function eventCard(ev0, { compact } = {}) {
   paint(el, ev0, compact);
   return el;
 }
+// o que no cartão depende do relógio: só repinta quando isso muda (antes repintava todos a cada 30 s, capa inclusive)
+const clockKey = (ev0) => { const ev = live(ev0); return [ev.status, relText(ev), whenText(ev), ev.starts_at - Date.now() <= 15 * 60e3].join('|'); };
 function paint(el, ev0, compact) {
+  el.dataset.ck = clockKey(ev0);
   const ev = live(ev0), g = guild(ev.guild_id), room = ev.channel_id && channelById(ev.channel_id);
   const wait = ev.wait || [], roles = ev.roles || [], myRole = ev.picks?.[S.me.id] || null;
   const mine = ev.yes.includes(S.me.id) ? 'yes' : wait.includes(S.me.id) ? 'wait' : ev.maybe.includes(S.me.id) ? 'maybe' : ev.no.includes(S.me.id) ? 'no' : null;
@@ -107,7 +111,8 @@ function paint(el, ev0, compact) {
   else if (appid) steamInfo(appid).then(i => { if (i?.image) { banner.append(h('img', { src: i.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', onerror: (e) => e.target.remove() })); el.classList.add('has-art'); } });
 }
 // redesenha os cartões na tela quando o horário vira (agendado -> acontecendo -> encerrado)
-setInterval(() => { for (const el of document.querySelectorAll('.evcard')) { const ev = S.events.get(el.dataset.ev); if (ev) paint(el, ev, el.classList.contains('compact')); } }, 30e3);
+const clockTick = () => { for (const el of document.querySelectorAll('.evcard')) { const ev = S.events.get(el.dataset.ev); if (ev && el.dataset.ck !== clockKey(ev)) paint(el, ev, el.classList.contains('compact')); } };
+setInterval(() => { if (!winIdle()) clockTick(); }, 30e3); onWake(clockTick);
 
 async function downloadIcs(ev) {
   const r = await fetch(`/api/events/${ev.id}.ics`, { headers: { authorization: 'Bearer ' + localStorage.lc_token } }).catch(() => null);

@@ -156,6 +156,16 @@ export function litePage(ctx) {
   return h('div', h('h2', 'Modo leve'), box);
 }
 
+// Configurações → Desempenho: o que o Resenha está gastando agora (memória e processador por parte do app), ao vivo
+export function perfPage(ctx) {
+  const goLite = () => document.querySelector('.ni[data-k="lite"]')?.click();
+  return h('div', h('h2', 'Desempenho'),
+    h('p.hintline.keep', desktop?.appMetrics ? 'O que o Resenha está gastando agora no seu computador, por parte do app. Atualiza a cada 2 segundos enquanto esta tela está aberta.'
+      : 'O que esta página do Resenha está gastando agora. O consumo completo do navegador fica no gerenciador de tarefas dele (Shift+Esc no Chrome e no Edge). No app de PC aparece cada parte do app.'),
+    usagePanel(ctx),
+    h('div.card2', row('Está pesando no jogo?', 'O Modo leve corta o que mais gasta com um clique e volta tudo como estava quando você desligar.', h('button.btn.sm', { type: 'button', onclick: goLite }, 'Abrir o Modo leve'))));
+}
+
 // ---------- consumo agora ----------
 // App desktop: CPU e memória de cada processo do Chromium agrupados pelo que fazem (atualiza a cada 2 s enquanto a página
 // está aberta). Navegador: só a memória da página (o resto aparece no gerenciador de tarefas do navegador, Shift+Esc).
