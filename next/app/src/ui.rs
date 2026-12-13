@@ -1,0 +1,374 @@
+// Janela do Resenha Next (egui sobre wgpu) com o tema Pop/HQ do site: base cinza e plana, amarelo só no destaque
+// (borda preta grossa e sombra dura, sem desfoque), azul para ativo, rosa para ao vivo.
+// A tela só é redesenhada quando algo acontece (mouse, teclado, bandeja, atualização): nada de animação parada.
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use eframe::egui_wgpu::{self, wgpu};
+use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke, StrokeKind, Vec2};
+use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+
+use crate::{ident, update};
+
+const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
+const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
+const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
+const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
+const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
+const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
+const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
+const TEXT: Color32 = Color32::from_rgb(0xf4, 0xf5, 0xf8);
+const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9e, 0xa8);
+const ICON_PNG: &[u8] = include_bytes!("../icone.png");
+const NOTICES: &str = include_str!("../avisos.txt");
+
+#[derive(Clone)]
+enum Upd {
+    Idle,
+    Checking,
+    UpToDate,
+    Downloading(String, u64, u64),
+    Ready(String, PathBuf),
+    Failed(String),
+}
+
+struct Shared {
+    upd: Mutex<Upd>,
+    show: AtomicBool,
+    quit: AtomicBool,
+    check: AtomicBool,
+}
+
+pub fn run() -> Result<(), String> {
+    let mut vp = egui::ViewportBuilder::default()
+        .with_title(ident::NAME)
+        .with_inner_size([960.0, 640.0])
+        .with_min_inner_size([640.0, 440.0]);
+    if let Ok(i) = eframe::icon_data::from_png_bytes(ICON_PNG) {
+        vp = vp.with_icon(Arc::new(i));
+    }
+    let mut opts = eframe::NativeOptions { viewport: vp, ..Default::default() };
+    // placa de vídeo econômica (num notebook, a integrada: não acorda a dedicada só para desenhar o app) e memória de
+    // vídeo pequena. Medido numa janela parada: ~350 MB de memória privada no padrão (alto desempenho) contra o pedido aqui
+    let mut setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+    setup.power_preference = wgpu::PowerPreference::from_env().unwrap_or(wgpu::PowerPreference::LowPower);
+    setup.device_descriptor = Arc::new(|adapter| {
+        let base = if adapter.get_info().backend == wgpu::Backend::Gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
+        wgpu::DeviceDescriptor {
+            label: Some("resenha-next"),
+            required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, ..base },
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            ..Default::default()
+        }
+    });
+    opts.wgpu_options.wgpu_setup = egui_wgpu::WgpuSetup::CreateNew(setup);
+    eframe::run_native(ident::NAME, opts, Box::new(|cc| Ok(Box::new(App::new(cc))))).map_err(|e| e.to_string())
+}
+
+struct App {
+    sh: Arc<Shared>,
+    _tray: Option<TrayIcon>,
+    allow_close: bool,
+    hidden_once: bool,
+    notices: bool,
+}
+
+fn bold() -> FontFamily {
+    FontFamily::Name("bold".into())
+}
+
+fn fonts(ctx: &egui::Context) {
+    let mut f = FontDefinitions::default();
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
+    let mut bold_list = Vec::new();
+    // Segoe UI do próprio Windows (lida do sistema, não vai junto no app); sem ela, a fonte padrão do egui
+    if let Ok(b) = std::fs::read(dir.join("segoeui.ttf")) {
+        f.font_data.insert("segoe".into(), Arc::new(FontData::from_owned(b)));
+        f.families.entry(FontFamily::Proportional).or_default().insert(0, "segoe".into());
+    }
+    if let Ok(b) = std::fs::read(dir.join("segoeuib.ttf")) {
+        f.font_data.insert("segoe-b".into(), Arc::new(FontData::from_owned(b)));
+        bold_list.push("segoe-b".to_string());
+    }
+    if let Ok(b) = std::fs::read(dir.join("seguiemj.ttf")) {
+        f.font_data.insert("emoji".into(), Arc::new(FontData::from_owned(b)));
+        f.families.entry(FontFamily::Proportional).or_default().push("emoji".into());
+    }
+    bold_list.extend(f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
+    f.families.insert(bold(), bold_list);
+    ctx.set_fonts(f);
+}
+
+fn theme(ctx: &egui::Context) {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = BG_PRI;
+    v.window_fill = BG_SEC;
+    v.extreme_bg_color = BG_INPUT;
+    v.override_text_color = Some(TEXT);
+    v.hyperlink_color = POP_Y;
+    v.selection.bg_fill = POP_BLUE;
+    v.widgets.inactive.bg_fill = BG_INPUT;
+    v.widgets.inactive.weak_bg_fill = BG_INPUT;
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x2c, 0x2f, 0x36);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x2c, 0x2f, 0x36);
+    ctx.set_visuals(v);
+    ctx.global_style_mut(|s| s.spacing.item_spacing = Vec2::new(8.0, 10.0));
+}
+
+fn tray_icon_rgba() -> Option<tray_icon::Icon> {
+    let img = image::load_from_memory_with_format(ICON_PNG, image::ImageFormat::Png).ok()?;
+    let small = img.resize_exact(32, 32, image::imageops::FilterType::Lanczos3).to_rgba8();
+    tray_icon::Icon::from_rgba(small.into_raw(), 32, 32).ok()
+}
+
+fn tray(sh: &Arc<Shared>, ctx: &egui::Context) -> Option<TrayIcon> {
+    let menu = Menu::new();
+    let open = MenuItem::new("Abrir o Resenha Next", true, None);
+    let check = MenuItem::new("Procurar atualização", true, None);
+    let quit = MenuItem::new("Sair", true, None);
+    menu.append_items(&[&open, &check, &PredefinedMenuItem::separator(), &quit]).ok()?;
+    let (open_id, check_id, quit_id) = (open.id().clone(), check.id().clone(), quit.id().clone());
+    let t = TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip(ident::NAME)
+        .with_icon(tray_icon_rgba()?)
+        .build()
+        .ok()?;
+    {
+        let (sh, ctx) = (sh.clone(), ctx.clone());
+        TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                sh.show.store(true, Ordering::SeqCst);
+                ctx.request_repaint();
+            }
+        }));
+    }
+    {
+        let (sh, ctx) = (sh.clone(), ctx.clone());
+        MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
+            if e.id == open_id {
+                sh.show.store(true, Ordering::SeqCst);
+            } else if e.id == check_id {
+                sh.show.store(true, Ordering::SeqCst);
+                sh.check.store(true, Ordering::SeqCst);
+            } else if e.id == quit_id {
+                sh.quit.store(true, Ordering::SeqCst);
+            }
+            ctx.request_repaint();
+        })));
+    }
+    Some(t)
+}
+
+// procura atualização 5 s depois de abrir, a cada 6 h e quando a pessoa pede; baixa e confere sozinha
+fn updater(sh: Arc<Shared>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let mut wait = Duration::from_secs(5);
+        loop {
+            let mut waited = Duration::ZERO;
+            while waited < wait && !sh.check.swap(false, Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(500));
+                waited += Duration::from_millis(500);
+            }
+            wait = Duration::from_secs(6 * 3600);
+            if matches!(*sh.upd.lock().unwrap(), Upd::Ready(..) | Upd::Downloading(..)) {
+                continue;
+            }
+            let set = |u: Upd| {
+                *sh.upd.lock().unwrap() = u;
+                ctx.request_repaint();
+            };
+            set(Upd::Checking);
+            let r = update::check().and_then(|info| match info {
+                None => Ok(None),
+                Some(info) => {
+                    set(Upd::Downloading(info.version.clone(), 0, info.size));
+                    let last = std::cell::Cell::new(0u64);
+                    let p = update::download(&info, &|n| {
+                        if n - last.get() > info.size / 50 || n == info.size {
+                            last.set(n);
+                            *sh.upd.lock().unwrap() = Upd::Downloading(info.version.clone(), n, info.size);
+                            ctx.request_repaint();
+                        }
+                    })?;
+                    Ok(Some((info.version, p)))
+                }
+            });
+            match r {
+                Ok(None) => set(Upd::UpToDate),
+                Ok(Some((v, p))) => {
+                    crate::log::line(&format!("atualização {v} baixada e conferida"));
+                    set(Upd::Ready(v, p));
+                }
+                Err(e) => {
+                    crate::log::line(&format!("atualização: {e}"));
+                    set(Upd::Failed(e));
+                }
+            }
+        }
+    });
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        fonts(&cc.egui_ctx);
+        theme(&cc.egui_ctx);
+        let sh = Arc::new(Shared { upd: Mutex::new(Upd::Idle), show: AtomicBool::new(false), quit: AtomicBool::new(false), check: AtomicBool::new(false) });
+        let t = tray(&sh, &cc.egui_ctx);
+        {
+            let (a, b) = (sh.clone(), sh.clone());
+            let (ca, cb) = (cc.egui_ctx.clone(), cc.egui_ctx.clone());
+            crate::win::listen(
+                move || {
+                    a.show.store(true, Ordering::SeqCst);
+                    ca.request_repaint();
+                },
+                move || {
+                    b.quit.store(true, Ordering::SeqCst);
+                    cb.request_repaint();
+                },
+            );
+        }
+        updater(sh.clone(), cc.egui_ctx.clone());
+        App { sh, _tray: t, allow_close: false, hidden_once: false, notices: false }
+    }
+
+    fn restart_to_update(&mut self, ctx: &egui::Context, setup: &PathBuf) {
+        match update::apply(setup, true) {
+            Ok(()) => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(e) => *self.sh.upd.lock().unwrap() = Upd::Failed(e),
+        }
+    }
+}
+
+/// O botão de destaque do Pop: amarelo, texto preto, borda preta de 2 px e sombra dura de 4 px (no máximo 1 por tela).
+fn hero(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(15.0, bold()), Color32::BLACK);
+    let size = galley.size() + Vec2::new(36.0, 20.0);
+    let (rect, resp) = ui.allocate_exact_size(size + Vec2::splat(6.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let down = enabled && resp.is_pointer_button_down_on();
+    let hover = enabled && resp.hovered();
+    let (off, sh) = if down { (2.0, 2.0) } else if hover { (-1.0, 5.0) } else { (0.0, 4.0) };
+    let r = egui::Rect::from_min_size(rect.min + Vec2::splat(1.0 + off), size);
+    let p = ui.painter();
+    p.rect_filled(r.translate(Vec2::splat(sh)), 0.0, Color32::BLACK);
+    p.rect(r, 0.0, if enabled { POP_Y } else { Color32::from_rgb(0x8a, 0x86, 0x6a) }, Stroke::new(2.0, Color32::BLACK), StrokeKind::Inside);
+    p.galley(r.center() - galley.size() / 2.0, galley, Color32::BLACK);
+    if hover {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+fn mb(n: u64) -> String {
+    format!("{:.1}", n as f64 / 1048576.0).replace('.', ",")
+}
+
+impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.sh.show.swap(false, Ordering::SeqCst) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if self.sh.quit.swap(false, Ordering::SeqCst) {
+            self.allow_close = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        // fechar a janela deixa o app na bandeja (como o app atual); sair é pela bandeja
+        if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            if !self.hidden_once {
+                self.hidden_once = true;
+                crate::log::line("janela fechada: o app continua na bandeja");
+            }
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        egui::Panel::left("rail")
+            .exact_size(72.0)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(BG_TERT).inner_margin(12.0))
+            .show(ui, |ui| {
+                // logo do Início: amarelo com a assinatura Pop
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(48.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(r.translate(Vec2::splat(3.0)), 10.0, Color32::BLACK);
+                p.rect(r, 10.0, POP_Y, Stroke::new(2.0, Color32::BLACK), StrokeKind::Inside);
+                p.text(r.center(), egui::Align2::CENTER_CENTER, "R", FontId::new(24.0, bold()), Color32::BLACK);
+            });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(32.0)).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.set_max_width(620.0);
+                ui.label(RichText::new(ident::NAME).font(FontId::new(32.0, bold())).color(TEXT));
+                ui.horizontal(|ui| {
+                    egui::Frame::new().fill(BG_INPUT).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
+                        ui.label(RichText::new("PRÉVIA").font(FontId::new(12.0, bold())).color(TEXT));
+                    });
+                    ui.label(RichText::new(format!("versão {}", ident::VERSION)).color(MUTED));
+                });
+                ui.add_space(4.0);
+                ui.label(
+                    "Esta é a base do app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Ainda não tem chat \
+                     nem voz: esta versão serve para testar a instalação, a bandeja e a atualização automática.",
+                );
+                ui.label(RichText::new("O app atual do Resenha continua instalado e funcionando ao lado, sem mudar nada.").color(MUTED));
+                ui.add_space(12.0);
+                egui::Frame::new().fill(BG_SEC).corner_radius(10.0).inner_margin(20.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Atualização").font(FontId::new(18.0, bold())));
+                    let u = self.sh.upd.lock().unwrap().clone();
+                    let status = match &u {
+                        Upd::Idle => "Procura sozinha poucos segundos depois de abrir e a cada 6 horas.".to_string(),
+                        Upd::Checking => "Procurando…".into(),
+                        Upd::UpToDate => format!("Você está na versão mais nova ({}).", ident::VERSION),
+                        Upd::Downloading(v, n, t) => format!("Baixando a versão {v}: {} de {} MB…", mb(*n), mb(*t)),
+                        Upd::Ready(v, _) => format!("A versão {v} foi baixada e conferida. Reinicie para usar."),
+                        Upd::Failed(e) => format!("Não deu para atualizar agora: {e}."),
+                    };
+                    ui.label(RichText::new(status).color(if matches!(u, Upd::Failed(_)) { POP_PINK } else { TEXT }));
+                    ui.add_space(6.0);
+                    match u {
+                        Upd::Ready(_, p) => {
+                            if hero(ui, "Reiniciar e atualizar", true).clicked() {
+                                self.restart_to_update(&ctx, &p);
+                            }
+                        }
+                        Upd::Checking | Upd::Downloading(..) => {
+                            hero(ui, "Procurar atualização", false);
+                        }
+                        _ => {
+                            if hero(ui, "Procurar atualização", true).clicked() {
+                                self.sh.check.store(true, Ordering::SeqCst);
+                            }
+                        }
+                    }
+                });
+                ui.add_space(12.0);
+                ui.label(RichText::new("Fechar a janela deixa o app na bandeja, perto do relógio. Para sair, clique com o botão direito no ícone e escolha Sair.").color(MUTED));
+                ui.horizontal(|ui| {
+                    ui.hyperlink_to("Abrir o resenha.io", "https://resenha.io");
+                    ui.label(RichText::new("·").color(MUTED));
+                    if ui.link(if self.notices { "Esconder as licenças" } else { "Licenças de código aberto" }).clicked() {
+                        self.notices = !self.notices;
+                    }
+                });
+                if self.notices {
+                    egui::Frame::new().fill(BG_SEC).corner_radius(10.0).inner_margin(16.0).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new(NOTICES).font(FontId::monospace(12.0)).color(MUTED));
+                    });
+                }
+            });
+        });
+    }
+}

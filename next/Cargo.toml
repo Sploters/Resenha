@@ -1,0 +1,9 @@
+[workspace]
+resolver = "3"
+members = ["app"]
+exclude = ["spikes"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

@@ -1,0 +1,28 @@
+[package]
+name = "resenha-next"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Resenha Next: o app de PC nativo do Resenha"
+
+[[bin]]
+name = "resenha-next"
+path = "src/main.rs"
+
+[features]
+# chave pública de teste (next/app/testkey.pub) no lugar da do Next: só para next/teste-atualizacao.mjs
+chave-teste = []
+
+[dependencies]
+eframe = "0.38"
+tray-icon = "0.28"
+image = { version = "0.25", default-features = false, features = ["png"] }
+ureq = "3"
+serde_json = "1"
+ed25519-dalek = "2.2"
+sha2 = "0.10"
+base64 = "0.22"
+winreg = "0.55"
+mslnk = "0.1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+raw-window-handle = "0.6"

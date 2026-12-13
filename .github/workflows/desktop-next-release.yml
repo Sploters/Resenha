@@ -1,0 +1,144 @@
+# Resenha Next (next/, app nativo em Rust): compila, testa e monta o instalador Resenha-Next-Setup-<versão>.exe.
+# PR e push na main que mexem no Next: só compila e confere (o instalador fica como artefato por 7 dias).
+# Publicar é manual (Run workflow com "publicar"): assina com a chave do Next (segredo DESKTOP_NEXT_UPDATE_KEY), soma
+# SHA-256, atesta a origem e cria a PRÉ-release next-v<versão>. O app atual usa só a release "latest", que nunca é
+# pré-release: ele não enxerga o Next, e o Next só enxerga o canal /api/desktop-next/update.
+name: Resenha Next — instalador (pré-release)
+
+on:
+  push:
+    branches: [main]
+    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml']
+  pull_request:
+    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml']
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar a pré-release next-v<versão> (os apps Next instalados atualizam)'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: desktop-next-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Avisos de licença em dia
+        run: node next/avisos.mjs --check # antes de mudar a versão (o --locked compara com o Cargo.lock)
+
+      - name: Número da versão
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BASE=$(sed -n 's/^version = "\(.*\)"/\1/p' next/app/Cargo.toml | head -1)
+          LAST=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' | grep -E '^next-v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^next-v//' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1 || true)
+          V=$(node -e '
+            const p = (s) => (/^\d+\.\d+\.\d+$/.test(s || "") ? s : "0.0.0").split(".").map(Number);
+            const [b, l] = [p(process.argv[1]), p(process.argv[2])];
+            const gt = (x, y) => { for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+            console.log((gt(b, l) || !process.argv[2] ? b : [l[0], l[1], l[2] + 1]).join("."));
+          ' "$BASE" "$LAST")
+          echo "Última do Next: ${LAST:-nenhuma} · Cargo.toml: $BASE · nova: $V"
+          echo "RESENHA_NEXT_VERSION=$V" >> "$GITHUB_ENV" # vai embutida no app (ident.rs)
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            next/target
+          key: next-win-${{ hashFiles('next/Cargo.lock') }}
+          restore-keys: next-win-
+
+      - name: Testes do app
+        working-directory: next
+        run: cargo test --release
+
+      - name: Atualização de ponta a ponta (chave de teste, servidor local)
+        run: node next/teste-atualizacao.mjs
+
+      - name: Compilar
+        working-directory: next
+        run: cargo build --release
+
+      - name: Montar o instalador
+        run: |
+          mkdir -p dist
+          cp next/target/release/resenha-next.exe "dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe"
+          ls -l dist
+
+      - name: Conferir o instalador (resumo, instalar e desinstalar numa pasta de teste)
+        shell: pwsh
+        env:
+          V: ${{ steps.ver.outputs.v }}
+        run: |
+          $exe = "dist/Resenha-Next-Setup-$env:V.exe"
+          $env:RESENHA_NEXT_INSTALL = Join-Path $env:RUNNER_TEMP 'rn-programa'
+          $env:RESENHA_NEXT_DATA = Join-Path $env:RUNNER_TEMP 'rn-dados'
+          Start-Process -FilePath $exe -ArgumentList '--selftest', 'selftest.json' -Wait -NoNewWindow
+          $s = Get-Content selftest.json -Raw | ConvertFrom-Json
+          if ($s.version -ne $env:V -or $s.key -ne 'ok' -or $s.app_id -ne 'br.resenha.next') { throw "resumo inesperado: $(Get-Content selftest.json -Raw)" }
+          $p = Start-Process -FilePath $exe -ArgumentList '--install', '--quiet', '--no-launch' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "instalação saiu com $($p.ExitCode)" }
+          $inst = Join-Path $env:RESENHA_NEXT_INSTALL 'Resenha Next.exe'
+          if (-not (Test-Path $inst)) { throw 'o programa não foi copiado' }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\7b46069f-22e4-4307-9108-6787acc62589'
+          $r = Get-ItemProperty $key
+          if ($r.DisplayVersion -ne $env:V -or $r.DisplayName -ne 'Resenha Next') { throw 'registro do desinstalador errado' }
+          Start-Process -FilePath $inst -ArgumentList '--uninstall', '--quiet' -Wait -NoNewWindow
+          if (Test-Path $key) { throw 'o desinstalador não limpou o registro' }
+          Write-Output "ok: resumo, instalação e desinstalação da versão $env:V"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.publicar }}
+        with:
+          name: Resenha-Next-Setup-${{ steps.ver.outputs.v }}
+          path: dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe
+          retention-days: 7
+
+      - name: Assinar o instalador
+        if: ${{ inputs.publicar }}
+        env:
+          DESKTOP_NEXT_UPDATE_KEY: ${{ secrets.DESKTOP_NEXT_UPDATE_KEY }}
+        run: node next/assinar.mjs "dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe" "${{ steps.ver.outputs.v }}"
+
+      - name: Somas SHA-256
+        if: ${{ inputs.publicar }}
+        working-directory: dist
+        run: for f in *.exe; do sha256sum "$f" > "$f.sha256"; done
+
+      - uses: actions/attest-build-provenance@v4
+        if: ${{ inputs.publicar }}
+        with:
+          subject-path: dist/Resenha-Next-Setup-${{ steps.ver.outputs.v }}.exe
+
+      - name: Publicar a pré-release
+        if: ${{ inputs.publicar }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.ver.outputs.v }}
+          NOTES=$(git log -12 --format='- %s' -- next ':!next/spikes' | head -12)
+          gh release create "next-v$V" dist/Resenha-Next-Setup-$V.exe dist/Resenha-Next-Setup-$V.exe.sig dist/Resenha-Next-Setup-$V.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Resenha Next $V" --notes "${NOTES:-Resenha Next}"
