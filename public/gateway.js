@@ -24,6 +24,8 @@ import { onLfgEvent, onLfgActivity } from './lfg.js';
 import { loadIntents, onIntentEvent } from './intents.js';
 import { loadBora, onBoraEvent } from './bora.js';
 import { loadVoiceWatches, onVoiceWatchEvent } from './voicewatch.js';
+import { onCallMessage } from './callbubble.js';
+import { onNet } from './netsig.js';
 import { loadReminders, onReminderEvent } from './reminders.js';
 import { loadScheduled, onScheduledEvent } from './scheduled.js';
 import { initCallRating } from './callrate.js';
@@ -622,7 +624,8 @@ export function onEvent(t, d) {
       let m = S.typing.get(d.channel_id); if (!m) S.typing.set(d.channel_id, m = new Map());
       m.set(d.user_id, Date.now() + 8000); renderTyping(); previewTyping(); setTimeout(() => { renderTyping(); previewTyping(); }, 8100); break;
     }
-    case 'MESSAGE_CREATE': seenSent(d); onMessage(d); onKindsEvent(t, d); break;
+    case 'MESSAGE_CREATE': seenSent(d); onMessage(d); onKindsEvent(t, d); onCallMessage(d); break;
+    case 'VOICE_NET': onNet(d); break; // sinal de internet de quem está na chamada (netsig.js)
     case 'MEDIA_FAVS': onMediaFavs(d); break;
     case 'CHANNEL_DOC': onKindsEvent(t, d); break;
     case 'MESSAGES_IMPORTED': onImported(d); break;
