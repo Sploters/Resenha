@@ -7,8 +7,9 @@
 import { h, icon } from './util.js';
 import { S, toast } from './state.js';
 import { nativeApp } from './pwa.js';
+import { touchOnly } from './phone.js';
 
-const pcOnly = () => !nativeApp() && (window.matchMedia?.('(any-pointer: fine)').matches ?? true);
+const pcOnly = () => !nativeApp() && !touchOnly(); // celular/tablet só de toque: não (mesma regra do resto da interface)
 export const joinOf = (uid) => { for (const a of S.activities?.values() || []) if (a.user_id === uid && a.join?.app) return a; return null; };
 const steamUrl = (j) => (j.lobby ? `steam://joinlobby/${j.app}/${j.lobby}/${j.sid}` : `steam://connect/${j.server}`);
 const pageUrl = (j) => '/api/steam/entrar?' + new URLSearchParams(j.lobby ? { app: j.app, lobby: j.lobby, sid: j.sid } : { app: j.app, server: j.server });
