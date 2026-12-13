@@ -308,6 +308,7 @@ export async function api(method, path, body) {
 // bilhete de uso único (~30 s) para abrir o WebSocket sem pôr a chave da sessão na URL (server/wsticket.js). Sem rede ou
 // sem resposta em 6 s: '' (a conexão abre, o servidor recusa e a reconexão de sempre tenta de novo)
 export async function wsTicket() {
+  if (hooks.api) return '';
   try {
     const r = await fetch('/api/ws-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + (S.token || ''), 'X-LC-Tab': tabId }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
     return r.ok ? String((await r.json()).ticket || '') : '';
@@ -328,7 +329,10 @@ async function sendWithRetry(path, body) {
     }
   }
 }
+// modo demonstração (public/demo.js): as chamadas à API são respondidas lá, sem servidor
+export const hooks = { api: null };
 async function request(method, path, body) {
+  if (hooks.api) return hooks.api(method, path, body);
   // conversa direta protegida: o texto sai daqui já cifrado (public/e2ee.js); o que volta cifrado é aberto antes de usar
   const mp = (method === 'POST' || method === 'PATCH') && body && !(body instanceof Blob) && MSG_PATH.exec(path);
   if (mp) body = await e2eeOutgoing(mp[1], body);

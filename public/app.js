@@ -1,5 +1,7 @@
 // Entrada do app (index.html): carrega os módulos, liga os módulos de fora (initX com as funções do app), o gancho de
 // testes (window.__lc) e a abertura. O app em si está dividido em módulos próprios (gateway.js, nav.js, side.js, chat.js…).
+// modo demonstração (/demo): troca o armazenamento por memória ANTES de qualquer módulo ler (public/demoboot.js)
+import { DEMO } from './demoboot.js';
 // módulos de fora primeiro, na mesma ordem de antes da divisão: o que cada um faz ao carregar (ouvintes, timers) segue a mesma ordem
 import './nativetest.js';
 import './nativepip.js'; // app Android: transmissão na janelinha do sistema (BG4)
@@ -136,6 +138,7 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
 
 // =============== Boot ===============
 (async function boot() {
+  if (DEMO) return void import('./demo.js').then(m => m.startDemo()).catch((e) => { console.error('demonstração', e); location.replace('/'); }); // sem conta e sem servidor
   const m = location.pathname.match(/^\/invite\/([\w-]+)/);
   if (m) setPendingInvite(m[1], new URLSearchParams(location.search).get('sala')); // ?sala=: "Chamar no WhatsApp" (public/whatsapp.js)
   const sv = location.pathname.match(/^\/s\/(\d{1,24})\/?$/); // link de servidor público (rail.js "Copiar link do servidor")

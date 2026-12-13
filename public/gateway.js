@@ -227,6 +227,7 @@ let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 30000) probeNow('sem resposta ao voltar à janela (PC dormiu?)'); });
 export async function connect() {
   clearTimeout(connect.t);
+  if (S.demo) return; // modo demonstração: sem conexão (public/demo.js)
   // a chave da sessão não vai na URL: um bilhete de uso único (public/state.js wsTicket). Duas chamadas seguidas (rede
   // voltou + vez da tentativa): só a última abre a conexão
   const n = connect.n = (connect.n || 0) + 1, ticket = await wsTicket();
