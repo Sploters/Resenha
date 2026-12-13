@@ -31,7 +31,7 @@ const perms = job && block(job.lines, /^ {4}permissions:\s*$/);
 ok(perms && perms.lines.map(l => l.trim()).join(',') === 'issues: write', 'permissão do job: só issues: write', perms?.lines);
 ok(/^permissions: \{\}$/m.test(yml.join('\n')), 'o workflow não dá permissão nenhuma por padrão (cada job pede a sua)');
 const rel = block(yml, /^ {2}release:\s*$/), relPerms = rel && block(rel.lines, /^ {4}permissions:\s*$/);
-ok(relPerms && relPerms.lines.map(l => l.trim()).join(',') === 'contents: write', 'o job release continua com contents: write (para publicar)', relPerms?.lines);
+ok(relPerms && relPerms.lines.map(l => l.trim().replace(/\s*#.*$/, '')).join(',') === 'contents: write,id-token: write,attestations: write', 'o job release continua com contents: write (para publicar) e só o do atestado de origem a mais', relPerms?.lines);
 const step = job && block(job.lines, /- name: Abrir ou atualizar a issue de aviso/);
 const run = step && block(step.lines, /^\s*run: \|\s*$/);
 ok(!!run, 'o passo de aviso tem um script');

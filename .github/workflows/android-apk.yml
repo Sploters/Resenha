@@ -78,6 +78,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write # atestado de origem do APK publicado
+      attestations: write
     env:
       HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
       BUILD: ${{ (secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '') || github.event_name == 'pull_request' }}
@@ -164,13 +166,33 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/Resenha-Android.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Publicar na release android (só na main, no push ou no Run workflow)
-        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      # push na main só publica APK novo se o app (mobile/) mudou: mexer só neste workflow não solta versão. Sem conseguir
+      # conferir, não publica (dá para publicar pelo Run workflow)
+      - name: O app (mobile/) mudou neste push?
+        id: mob
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/compare/${{ github.event.before }}...${{ github.sha }}" --jq '[.files[].filename | select(startswith("mobile/"))] | length' 2>/dev/null || echo erro)
+          echo "arquivos do app mudados: $n"
+          if [ "$n" != erro ] && [ "$n" -gt 0 ]; then echo "app=1" >> "$GITHUB_OUTPUT"; else echo "app=0" >> "$GITHUB_OUTPUT"; echo "Sem mudança no app (mobile/): APK não publicado." >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Soma SHA-256 e atestado de origem (só o que vai ser publicado)
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || steps.mob.outputs.app == '1')
+        working-directory: mobile/android/app/build/outputs/apk/release
+        run: sha256sum Resenha-Android.apk > Resenha-Android.apk.sha256
+      - uses: actions/attest-build-provenance@v4
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || steps.mob.outputs.app == '1')
+        with:
+          subject-path: mobile/android/app/build/outputs/apk/release/Resenha-Android.apk
+      - name: Publicar na release android (só na main, no push com o app mudado ou no Run workflow)
+        if: env.HAS_KEY == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || steps.mob.outputs.app == '1')
         working-directory: mobile/android/app/build/outputs/apk/release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="1.0.${{ github.run_number }}"
           gh release view android --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create android --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false --title "Resenha para Android" --notes "App Android assinado."
-          gh release upload android Resenha-Android.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload android Resenha-Android.apk Resenha-Android.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit android --repo "$GITHUB_REPOSITORY" --latest=false --notes "App Android assinado, versão $V (commit ${GITHUB_SHA:0:7}). Baixe o Resenha-Android.apk no celular e instale. Quem tinha o APK de teste (debug) precisa desinstalar uma vez antes."
