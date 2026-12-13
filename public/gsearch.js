@@ -9,6 +9,7 @@ import { joinVoice } from './userbar.js';
 import { initialsOf, openDM } from './usermenu.js';
 import { jumpTo } from './msgactions.js';
 import { isPhone } from './phone.js';
+import { tabsOn } from './plugins.js';
 // ---------- busca no topo da coluna das conversas ----------
 // O campo fica no topo da coluna da tela Resenha (side.js). Vazio, a coluna é a de sempre. Digitando, aparecem uma linha de
 // filtros (onde: Tudo, DMs ou um servidor; ordem: Novas, Antigas, Relevantes) e, no lugar da lista, os resultados: Conversas
@@ -17,6 +18,10 @@ import { isPhone } from './phone.js';
 // Substituiu o painel "Buscar em tudo": Ctrl+Shift+F foca este campo (userbar.js); o Ctrl+K abre a busca rápida (quickswitch.js).
 export const GS = { q: '', scope: 'all', sort: 'new', groups: null, msgs: null, raw: 0, more: false, loading: false, open: false, convAll: false, placeAll: false, seq: 0, hold: null };
 export const gsActive = () => !!GS.q.trim();
+// app de PC: a lupa da faixa do topo (plugins.js) faz as vezes da barra. O campo só aparece aberto pela lupa ou pelo
+// Ctrl+Shift+F e volta a ser só a lupa quando fica vazio e perde o foco, ou com X/Esc. No site e no celular, nada muda
+const tucked = () => tabsOn() && !GS.shown && !gsActive();
+function tuck() { if (!tabsOn() || gsActive() || document.activeElement?.id === 'dm-q') return; GS.shown = false; document.querySelector('#side-head .dm-q')?.classList.add('lupa'); }
 // resultado de um servidor aberto: a coluna continua com a busca enquanto a pessoa estiver nele; qualquer outra navegação
 // (barra dos servidores, link, notificação) devolve a lista de canais
 export const gsHolding = () => gsActive() && !!GS.hold && S.view.gid === GS.hold.gid && S.view.cid === GS.hold.cid;
@@ -33,6 +38,7 @@ const guildTarget = (g) => { const vis = g.channels.filter(c => c.type !== 4 && 
 export function focusSearch() {
   document.getElementById('settings')?._close?.(); document.getElementById('clipspage')?._close?.(); // com as Configurações abertas, o campo ficaria escondido atrás delas
   if (sideHidden()) document.querySelector('#hide-side.sel')?.click();
+  GS.shown = true; document.querySelector('#side-head .dm-q.lupa')?.classList.remove('lupa');
   const here = S.view.gid === '@me' || gsHolding();
   if (!here) go('@me');
   if (isPhone()) setTimeout(() => $('#app')?.classList.add('nav-open'), here ? 0 : 120);
@@ -40,6 +46,7 @@ export function focusSearch() {
   setTimeout(f, here ? 0 : 80);
 }
 export function clearSearch(focus = true) {
+  if (focus && tabsOn()) { GS.shown = false; focus = false; } // X ou Esc no app de PC: volta a ser só a lupa
   GS.q = ''; GS.seq++; GS.groups = GS.msgs = null; GS.raw = 0; GS.more = GS.loading = GS.open = GS.convAll = GS.placeAll = false; GS.hold = null;
   const i = $('#dm-q'); if (i) i.value = '';
   renderSide(); if (focus) setTimeout(() => $('#dm-q')?.focus());
@@ -115,14 +122,14 @@ const later = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn)); //
 // o campo do topo da coluna (side.js). Setas descem para os resultados; Enter abre o primeiro nome achado
 export function searchField() {
   const inp = h('input#dm-q', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar pessoas, conversas e mensagens', value: GS.q, autocomplete: 'off', spellcheck: false, enterkeyhint: 'search',
-    oninput: (e) => setQuery(e.target.value),
+    oninput: (e) => setQuery(e.target.value), onblur: () => setTimeout(tuck, 0),
     onkeydown: (e) => {
       if (e.isComposing || !gsActive()) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearSearch(); }
       else if (e.key === 'ArrowDown') { e.preventDefault(); document.querySelector('#side-list .gs-nav')?.focus(); }
       else if (e.key === 'Enter') { e.preventDefault(); setQuery(e.target.value); later(() => { const hit = document.querySelector('#side-list .gs-hit'); if (hit) hit.click(); else runSearch(); }); }
     } });
-  return h('label.dm-q', icon('search', 14), inp,
+  return h('label.dm-q' + (tucked() ? '.lupa' : ''), icon('search', 14), inp,
     gsActive() && h('button.gs-x', { type: 'button', title: 'Limpar a busca', 'aria-label': 'Limpar a busca', onclick: (e) => { e.preventDefault(); clearSearch(); } }, icon('x', 14)));
 }
 // setas entre os resultados (a primeira para cima volta ao campo); Esc limpa a busca
