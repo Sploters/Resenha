@@ -149,7 +149,7 @@ const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), hh = Math
 // usam a hora do servidor (o "Tempo na chamada" do painel de voz usa a hora deste aparelho)
 const srvNow = () => Date.now() + (S.clockOff || 0);
 export const callTimer = (users) => { const t = users.find(v => v.started_at)?.started_at; return t ? h('span.vtimer', { 'data-start': t, 'data-srv': '' }, fmtDur(srvNow() - t)) : null; };
-setInterval(() => document.querySelectorAll('.vtimer[data-start]').forEach(e => { e.textContent = fmtDur((e.hasAttribute('data-srv') ? srvNow() : Date.now()) - +e.dataset.start); }), 1000);
+setInterval(() => !document.hidden && document.querySelectorAll('.vtimer[data-start]').forEach(e => { e.textContent = fmtDur((e.hasAttribute('data-srv') ? srvNow() : Date.now()) - +e.dataset.start); }), 1000);
 
 // "+" da barra: abre direto a janela de adicionar servidor (o "Bora?" saiu daqui; segue no "Bora jogar?" do Ativo agora)
 // criar ou entrar: primeiro a escolha (dois cartões grandes), depois só o campo daquele caminho. Antes os dois campos e

@@ -13,6 +13,7 @@ import { fxHotkey, joinVoice, voiceToggle } from './userbar.js';
 import { clipHotkey } from './stage.js';
 import { shareKey, shareHotkey, offerGameShare } from './share.js';
 import { setLocalGame } from './gamepanel.js';
+import { initIdle } from './idle.js';
 export function incomingCall(dm, uid) {
   if (!alertAllowed('dm')) return; // não perturbe: sem toque (o cartão da chamada continua na conversa)
   const u = user(uid); document.getElementById('call-banner')?.remove();
@@ -83,6 +84,7 @@ function migrateAgc() {
 }
 export function setupDesktop() {
   if (setupDesktop.done) return; setupDesktop.done = true;
+  initIdle(); // janela fora de foco/minimizada: animações sem fim e vídeos em loop param (idle.js)
   // Wallpaper Engine aberto (desktop/main.js): no Windows 11, com ele ligado, a janela de apps Chromium/Electron às vezes
   // pisca (causa fora do app). Oferece uma vez, neste aparelho, o contorno: desligar a aceleração de hardware
   desktop?.onWallpaperEngine?.(wallpaperTip);
