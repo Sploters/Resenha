@@ -3,6 +3,7 @@
 // do serviço de atividade) e resolveLocalGame/saveGameIcon/localNames (ACTIVITY_LOCAL do gateway).
 import crypto from 'node:crypto';
 import { getAdapter, listAdapters } from '../integrations/index.js';
+import { joinUrl } from '../integrations/steam.js';
 import { knownGame } from '../../public/gamecatalog.js';
 
 export function mountActivity(app, d) {
@@ -113,5 +114,18 @@ export function mountActivity(app, d) {
   // jogo aberto no PC (app desktop): aparece sempre para amigos e quem divide servidor (a opção de escolher saiu em
   // 24/11/2026). notice_at: a pessoa tinha escolhido algo mais restrito e recebe uma mensagem uma vez (public/activity.js)
   app.get('/api/activity/pc', auth, wrap((req, res) => res.json({ visibility: 'servers', notice_at: getUser(req.uid).pc_notice_at || null })));
+  // "Entrar na partida" no app de PC: o app só abre links http(s) no navegador do sistema, então o botão abre esta página,
+  // que manda o navegador para o steam:// (o navegador pergunta se pode abrir a Steam). Sem login: só monta o endereço a
+  // partir dos números validados (joinUrl), nada de redirecionar para outro lugar.
+  app.get('/api/steam/entrar', (req, res) => {
+    const q = req.query, one = (v) => (typeof v === 'string' ? v : '');
+    const url = joinUrl({ app: one(q.app), lobby: one(q.lobby) || null, sid: one(q.sid), server: one(q.server) });
+    const nonce = crypto.randomBytes(12).toString('base64');
+    res.status(url ? 200 : 400).set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' })
+      .type('html').send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Entrar na partida · Resenha</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#3D5BFF;color:#111;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:26px 28px;margin:16px;background:#fff;border:3px solid #111;border-radius:16px;box-shadow:6px 6px 0 #111}h1{font-size:24px;font-weight:900;margin:0 0 10px;text-transform:uppercase;letter-spacing:.5px}p{margin:0 0 16px}a.b{display:block;text-align:center;padding:12px;border:3px solid #111;border-radius:10px;background:#FF2E88;color:#fff;font-weight:900;text-decoration:none;box-shadow:3px 3px 0 #111}a.b:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}small{display:block;margin-top:14px;color:#555}</style>
+<main>${url ? `<h1>Abrindo a Steam…</h1><p>Se o navegador perguntar, permita abrir a Steam. Ela abre o jogo e entra na partida do seu amigo.</p><a class="b" href="${url}">Abrir a Steam</a><small>Precisa ter o jogo na sua conta. Se a partida for só para amigos, vocês precisam ser amigos na Steam. Depois pode fechar esta aba.</small>`
+  : '<h1>Link inválido</h1><p>Volte ao Resenha e clique em "Entrar na partida" de novo.</p>'}</main>${url ? `<script nonce="${nonce}">location.href=${JSON.stringify(url)}</script>` : ''}</html>`);
+  });
   return { accountPub, accountOf, resolveLocalGame, saveGameIcon, localNames };
 }

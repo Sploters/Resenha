@@ -9,6 +9,32 @@ const ID_RE = /^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/;
 const STATES = ['offline', 'online', 'busy', 'away', 'away', 'online', 'online']; // personastate 0..6
 const key = () => process.env.STEAM_API_KEY || '';
 
+// "Entrar na partida": só quando a própria Steam diz que dá para entrar. Grupo de jogo (lobby, qualquer jogo que use os
+// grupos da Steam) ou servidor dedicado, este só nos jogos que aceitam o "conectar" da Steam (Source/GoldSrc e Rust).
+// Partida oficial de matchmaking (endereço de retransmissão da Steam ou rede interna) e atalho de jogo de fora (número
+// gigante) não viram botão. Nada aqui inventa endereço: tudo vem do perfil público da pessoa.
+const CONNECT_APPS = new Set(['10', '20', '30', '40', '50', '60', '70', '80', '240', '300', '320', '440', '500', '550', '730', '4000', '17500', '222880', '252490', '447820']);
+const LOBBY_RE = /^\d{17,20}$/, SID_RE = /^\d{17}$/, APP_RE = /^\d{1,9}$/, SRV_RE = /^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/;
+const publicIp = (ip) => {
+  const p = ip.split('.').map(Number); if (p.length !== 4 || p.some(n => !Number.isInteger(n) || n > 255)) return false;
+  const [a, b] = p;
+  return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b < 128) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168));
+};
+const server = (app, v) => { const m = SRV_RE.exec(String(v ?? '')); return m && CONNECT_APPS.has(app) && publicIp(m[1]) && +m[2] > 0 && +m[2] < 65536 ? m[1] + ':' + m[2] : null; };
+export function joinOf(s) {
+  const app = String(s?.gameid ?? ''); if (!APP_RE.test(app) || app === '0') return null;
+  const lobby = String(s.lobbysteamid ?? '');
+  if (LOBBY_RE.test(lobby) && !/^0+$/.test(lobby) && SID_RE.test(String(s.steamid ?? ''))) return { app, lobby, sid: String(s.steamid) };
+  const srv = server(app, s.gameserverip);
+  return srv ? { app, server: srv } : null;
+}
+// endereço steam:// a partir dos pedaços (validados de novo: chegam pela página pública /api/steam/entrar)
+export function joinUrl({ app, lobby, server: srv, sid } = {}) {
+  app = String(app ?? ''); if (!APP_RE.test(app) || app === '0') return null;
+  if (lobby != null && lobby !== '') return LOBBY_RE.test(String(lobby)) && SID_RE.test(String(sid ?? '')) ? `steam://joinlobby/${app}/${lobby}/${sid}` : null;
+  const s = server(app, srv); return s ? `steam://connect/${s}` : null;
+}
+
 async function fetchT(url, opts = {}, ms = 10000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try { return await fetch(url, { ...opts, signal: ac.signal }); }
@@ -102,7 +128,7 @@ export default {
         const pub = s.communityvisibilitystate === 3; // 3 = perfil público; senão a Steam omite o jogo
         out.set(String(s.steamid), { name: s.personaname || null, avatar: s.avatarfull || s.avatarmedium || null, profileUrl: s.profileurl || null,
           state: STATES[s.personastate] || 'unknown', visibility: pub ? 'public' : 'private',
-          game: pub && s.gameid ? { id: String(s.gameid), title: s.gameextrainfo || 'Jogo ' + s.gameid } : null });
+          game: pub && s.gameid ? { id: String(s.gameid), title: s.gameextrainfo || 'Jogo ' + s.gameid } : null, join: pub ? joinOf(s) : null });
       }
     }
     return out;

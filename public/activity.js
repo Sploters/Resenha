@@ -16,6 +16,7 @@ import { ensureLfgPosts } from './lfg.js';
 import { gameTitle, sameGame, openGame, gameIcon, titleEl, steamIdOf, steamArt, norm, gameBanner } from './activityjogo.js';
 import { AN_STAGE_ORDER, anStage, AN_HINT, anStageAuto, STAGES, STAGE_HINT, recentGames, sinceStrip, startSection, emptyNow, usageStats, lfgSection, recentRow, loadSince, clearAway } from './activitymemoria.js';
 import { boraSection, playCta } from './activitycontas.js';
+import { joinBtn } from './joingame.js';
 export { connectionsPage } from './activitycontas.js';
 export { anStage } from './activitymemoria.js';
 export { hideGameCard, guildGamesRow, coverSrcs, artSrcs, isIgdb, chainImg, popularGamesCard, guildGamesPanel, voiceGameIcon } from './activitysala.js';
@@ -164,7 +165,7 @@ function playCard(uid, a) {
     h('div.an-game.an-gamelink', { title: `Sobre ${a.game.title}`, onclick: openGame(a) }, gameIcon(a, 22), titleEl(a)),
     r && roomLine(r),
     lk && lk.profile_url && h('a.act-link', { href: lk.profile_url, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => e.stopPropagation() }, `Perfil ${platformName(a.platform)}${lk.name ? ' de ' + lk.name : ''}`),
-    h('div.act-btns', ...voiceActions(uid)));
+    h('div.act-btns', joinBtn(uid, '.sm'), ...voiceActions(uid)));
 }
 // em chamada (sem jogo): a sala, quem é, ao vivo
 function voiceCard(uid, r) {
@@ -183,7 +184,7 @@ export const gameKey = (a) => String(a.game?.title || a.game?.id || '').trim().t
 const nameList = (us) => us.length <= 2 ? us.map(u => u.display_name).join(' e ') : `${us[0].display_name}, ${us[1].display_name} e mais ${us.length - 2}`;
 function memberRow(u, sub) {
   return h('div.an-mem', { title: `Mensagem para ${u.display_name}`, onclick: (e) => { e.stopPropagation(); ctx.openDM(u.id); }, oncontextmenu: (e) => { e.stopPropagation(); ctx.userMenu(e, u.id); } },
-    profAv(u, 28), h('div.an-who', nameEl(u), sub && h('small', sub)),
+    profAv(u, 28), h('div.an-who', nameEl(u), sub && h('small', sub)), joinBtn(u.id, '.sm'),
     h('button.ibtn.an-dm', { title: 'Mensagem', onclick: (e) => { e.stopPropagation(); ctx.openDM(u.id); } }, icon('dm', 16)));
 }
 // as salas em que essas pessoas estão: uma linha por sala, com os rostos de quem está nela e Entrar/Assistir

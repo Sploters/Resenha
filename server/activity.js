@@ -70,7 +70,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
     if (platform === 'pc') return [...new Set([owner, ...friendsOf(owner), ...guildPeers(owner)])];
     return acct(owner, platform) ? [owner, ...friendsOf(owner)] : [owner];
   };
-  const pub = (e) => e && ({ user_id: e.uid, platform: e.platform, game: e.game, since: e.since, state: e.state });
+  const pub = (e) => e && ({ user_id: e.uid, platform: e.platform, game: e.game, since: e.since, state: e.state, ...(e.join ? { join: e.join } : {}) }); // join: dá para entrar na partida (Steam)
 
   const publish = (uid, platform, entry /* ou null */) => { // SEMPRE filtra os destinatários antes de enviar
     dispatch(audience(uid, platform), 'ACTIVITY_UPDATE', { user_id: uid, platform, activity: pub(entry) });
@@ -149,7 +149,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   const resegment = (uid, platform) => {
     const e = current.get(uid + ':' + platform); if (!e || !!e.priv === isPriv(uid, platform)) return e;
     clear(uid, platform, { notify: false });
-    const n = newEntry(uid, platform, e.game, e.state); n.since = e.since; return n;
+    const n = newEntry(uid, platform, e.game, e.state); n.since = e.since; n.join = e.join; return n;
   };
   // encerra o que está publicado (jogo parou, conta desvinculada, privacidade desligada…)
   const clear = (uid, platform, { notify = true, why = 'stop', audienceOverride = null } = {}) => {
@@ -172,9 +172,15 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
     if (a.sync_state !== newState || (snap.name && a.display_name !== snap.name) || (snap.avatar && a.avatar !== snap.avatar)) notifyAccount(a.user_id, a.platform); // a página Contas vinculadas atualiza sozinha
     const game = snap.game && !hiddenGame(a.user_id, a.platform, snap.game.id) ? snap.game : null;
     if (!game) return clear(a.user_id, a.platform);
-    if (prev && prev.game.id === game.id) { prev.at = now(); prev.state = snap.state; touchVoice(prev); const cur = resegment(a.user_id, a.platform); if (cur.game.title !== game.title) cur.game = game; return; }
+    const join = snap.join || null; // "Entrar na partida": entrou num grupo de jogo, saiu dele, trocou de servidor
+    if (prev && prev.game.id === game.id) {
+      prev.at = now(); prev.state = snap.state; touchVoice(prev); const cur = resegment(a.user_id, a.platform); if (cur.game.title !== game.title) cur.game = game;
+      if (JSON.stringify(cur.join || null) !== JSON.stringify(join)) { cur.join = join; publish(a.user_id, a.platform, cur); }
+      return;
+    }
     if (prev) clear(a.user_id, a.platform); // trocou de jogo: fecha o anterior
-    publish(a.user_id, a.platform, newEntry(a.user_id, a.platform, game, snap.state));
+    const e = newEntry(a.user_id, a.platform, game, snap.state); e.join = join;
+    publish(a.user_id, a.platform, e);
   }
 
   // vale consultar esta conta? (sem ninguém para ver, não gasta chamada)
