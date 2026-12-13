@@ -26,6 +26,15 @@ ok(!main.includes('`Resenha-Setup-${') && main.split('`Resenha-Next-Setup-${').l
 ok(/\/\^Resenha-Next-Setup-/.test(out['updready.js'] || ''), 'instalação na saída também exige o nome do Next');
 ok(main.includes("path.join(videos(), 'Resenha')"), 'clipes na MESMA pasta do atual (Vídeos\\Resenha)');
 ok((out['preload.js'] || '').includes("flavor: 'next',"), "preload expõe lcDesktop.flavor = 'next'");
+ok(!/['`]Resenha —/.test(main) && main.includes("'Resenha Next — mensagens não lidas'"), 'dica da bandeja diz "Resenha Next" também com menções e não lidas');
+ok((out['connect.html'] || '').includes('<title>Resenha Next</title>'), 'tela de conectar com o título "Resenha Next"');
+{ // o título da janela segue a página, mas sempre como "Resenha Next"
+  const line = main.split('\n').find(l => l.includes("win.on('page-title-updated'")) || '';
+  const handler = new Function('win', `return ${line.trim().replace(/^win\.on\('page-title-updated', /, '').replace(/\);$/, '')}`);
+  const seen = []; let stopped = 0; const fn = handler({ setTitle: (s) => seen.push(s) });
+  for (const t of ['Resenha', '(3) #geral · Resenha', 'Configurações', '']) fn({ preventDefault: () => stopped++ }, t);
+  ok(stopped === 4 && JSON.stringify(seen) === JSON.stringify(['Resenha Next', '(3) #geral · Resenha Next', 'Configurações — Resenha Next', 'Resenha Next']), `título da janela sempre com "Resenha Next" (${seen.join(' | ')})`);
+}
 
 // chave própria: a pública do Next, diferente da do atual, e o módulo continua carregando
 const require = createRequire(import.meta.url);

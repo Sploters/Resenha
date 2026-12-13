@@ -34,6 +34,12 @@ export const PATCHES = () => [
   ['main.js', "tray.setToolTip('Resenha');", `tray.setToolTip('${ID.name}');`, 1],
   ['main.js', "{ label: 'Resenha', enabled: false }", `{ label: '${ID.name}', enabled: false }`, 1],
   ['main.js', ": 'Resenha');", `: '${ID.name}');`, 1],
+  ['main.js', '`Resenha — ${badge}', '`' + ID.name + ' — ${badge}', 1],
+  ['main.js', "'Resenha — mensagens não lidas'", `'${ID.name} — mensagens não lidas'`, 1],
+  // a janela copia o título da página ("Resenha"): no Next, sempre "Resenha Next", para não confundir com o atual
+  ['main.js', "win.on('page-title-updated', (e, t) => { win.setTitle(t); });", `win.on('page-title-updated', (e, t) => { e.preventDefault(); t = String(t || ''); win.setTitle(/\\bResenha\\b(?! Next)/.test(t) ? t.replace(/\\bResenha\\b(?! Next)/, '${ID.name}') : t ? \`\${t} — ${ID.name}\` : '${ID.name}'); });`, 1],
+  ['connect.html', '<title>Resenha</title>', `<title>${ID.name}</title>`, 1],
+  ['connect.html', '<h1>Resenha</h1>', `<h1>${ID.name}</h1>`, 1],
   ['updready.js', '/^Resenha-Setup-\\d+\\.\\d+\\.\\d+\\.exe$/i', `/^${ID.setup}-\\d+\\.\\d+\\.\\d+\\.exe$/i`, 1],
   ['preload.js', "  isDesktop: true,\n", "  isDesktop: true,\n  flavor: 'next',\n", 1],
   ['updatekey.js', /-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/, PUB(), 1],
