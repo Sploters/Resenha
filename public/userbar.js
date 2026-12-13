@@ -213,6 +213,7 @@ export function rejoinPanel() {
     h('button.btn.green.rj-go', { onclick: rejoinNow }, icon('phone', 16), 'Reconectar'));
 }
 export function joinVoice(cid, { moved = false } = {}) {
+  if (S.demo) return void toast('No modo demonstração não dá para entrar em chamada. Crie uma conta para conversar de verdade.');
   // tela aberta com a cópia guardada (public/bootcache.js) e a conexão ainda abrindo: entra assim que ela responder
   if (!live) return void whenLive().then(() => joinVoice(cid, { moved }));
   if (voice.channelId === cid) return;
