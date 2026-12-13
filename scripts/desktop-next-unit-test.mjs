@@ -32,8 +32,8 @@ ok((out['connect.html'] || '').includes('<title>Resenha Next</title>'), 'tela de
   const line = main.split('\n').find(l => l.includes("win.on('page-title-updated'")) || '';
   const handler = new Function('win', `return ${line.trim().replace(/^win\.on\('page-title-updated', /, '').replace(/\);$/, '')}`);
   const seen = []; let stopped = 0; const fn = handler({ setTitle: (s) => seen.push(s) });
-  for (const t of ['Resenha', '(3) #geral · Resenha', 'Configurações', '']) fn({ preventDefault: () => stopped++ }, t);
-  ok(stopped === 4 && JSON.stringify(seen) === JSON.stringify(['Resenha Next', '(3) #geral · Resenha Next', 'Configurações — Resenha Next', 'Resenha Next']), `título da janela sempre com "Resenha Next" (${seen.join(' | ')})`);
+  for (const t of ['Resenha', '(3) #geral · Resenha', 'Configurações', '', 'Resenha Next']) fn({ preventDefault: () => stopped++ }, t);
+  ok(stopped === 5 && JSON.stringify(seen) === JSON.stringify(['Resenha Next', '(3) #geral · Resenha Next', 'Configurações — Resenha Next', 'Resenha Next', 'Resenha Next']), `título da janela sempre com "Resenha Next", sem repetir (${seen.join(' | ')})`);
 }
 
 // chave própria: a pública do Next, diferente da do atual, e o módulo continua carregando
