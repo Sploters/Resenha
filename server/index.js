@@ -297,6 +297,15 @@ function memberPerms(gid, uid) {
   return (p & P.ADMIN) ? 0xffffff : p;
 }
 const can = (gid, uid, bit) => (memberPerms(gid, uid) & bit) !== 0;
+// sinal de internet na chamada (VOICE_NET): conexão ruim a partir de NET_BAD_MS de atraso; quem é admin fica guardado 30 s
+// (o sinal chega de cada pessoa a cada 5 s: sem guardar, seriam 3 consultas ao banco por pessoa da sala a cada envio)
+const NET_BAD_MS = 250, netAdm = new Map();
+function netAdmin(gid, uid) {
+  const k = gid + ':' + uid, m = netAdm.get(k), now = Date.now();
+  if (m && now - m.at < 30e3) return m.v;
+  if (netAdm.size > 5000) netAdm.clear();
+  const v = can(gid, uid, P.ADMIN); netAdm.set(k, { v, at: now }); return v;
+}
 // hierarquia de cargos: cada um vale o cargo mais alto que tem (posições 1..n, a maior em cima); o dono fica acima de todos.
 // Expulsar, banir, castigar, mudar apelido e mexer em cargos só valem para baixo (como no Discord).
 const OWNER_RANK = 1e9;
@@ -1242,7 +1251,7 @@ function pushDevices(uid) {
 const WS_RATE = {
   VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
   TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_TEAM: [4, 12], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
-  REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], WATCH: [12, 40],
+  REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], VOICE_NET: [1, 3], WATCH: [12, 40],
   PERF_HOST_ASK: [1, 4], PERF_HOST: [4, 12],
 };
 const WS_ALL = [300, 600];
@@ -1574,6 +1583,16 @@ wss.on('connection', (ws) => {
           if (JSON.stringify(vsObj(c, uid, st)) === before) break; // nada mudou: não manda para o servidor inteiro
           const ch = get('SELECT * FROM channels WHERE id=?', c);
           dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(c, uid, st), guild_id: ch.guild_id });
+          break;
+        }
+        case 'VOICE_NET': { // sinal de internet de quem está na chamada (public/netsig.js), medido pelo próprio app a cada 5 s
+          // Regra do usuário: o admin do servidor vê o de todos o tempo todo; os outros só veem quem está com conexão ruim
+          // (e a volta ao normal, para apagar o aviso). Só vai para quem está na mesma chamada.
+          const c = currentVoice(uid), st = c && voice.get(c)?.get(uid); if (!st || st.ws !== ws) break;
+          const ms = Number.isFinite(d.ms) && d.ms >= 0 && d.ms < 60000 ? Math.round(d.ms) : null; if (ms == null) break;
+          const bad = ms >= NET_BAD_MS, was = !!st.netBad; st.netBad = bad;
+          const ch = get('SELECT guild_id FROM channels WHERE id=?', c), msg = { channel_id: c, user_id: uid, ms, bad };
+          for (const [id, o] of voice.get(c)) if (bad || was || (ch?.guild_id && netAdmin(ch.guild_id, id))) send(o.ws, 'VOICE_NET', msg);
           break;
         }
         case 'READY_CHECK': { // "Todo mundo pronto?" (server/readycheck.js): só quem está na chamada, por esta conexão

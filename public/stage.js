@@ -38,6 +38,8 @@ import { muteIco, userMenu } from './usermenu.js';
 import { sheet } from './sheet.js';
 import { saidaAudio, saidaBotao } from './saidaaudio.js';
 import { backCloses } from './backclose.js';
+import { netSig, netBad } from './netsig.js';
+import { callBubble } from './callbubble.js';
 import { anchorRight } from './inbox.js';
 import { noiseMenu, startShare, pipCtx, stopSharing, mediaDevs, camOptItems, screenOptItems, watchOnly, watchOptItems, ctxOpts, shareKeyHint, syncLive, hideGameOffer, healthPill, streamItems, streamControls, clipButton, liveShareModal } from './share.js';
 const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
@@ -395,9 +397,10 @@ export function renderVoiceUI(speakOnly) {
     if (cam && v.video) live.add(ckey);
     const mirrored = cam && v.video && (mine ? !!S.prefs.camMirror : !!v.mirror); // "Inverter a imagem" de quem liga a câmera vale para todos
     const camVid = cam && v.video ? videoFor(ckey, cam) : null;
-    const t = h('div.tile.utile' + (v.hold ? '.onhold' : '') + (inRoom && v.team ? '.t-' + v.team : '') + (rival ? '.rival' : '') + (cam && v.video ? '.hasvid' : '') + (camVid?.classList.contains('nofr') ? '.waitvid' : '') + (mirrored ? '.mirrored' : '') + (voice.speaking.has(uid) ? '.speaking' : '') + (voice.sbActive.has(uid) ? '.sbplay' : ''), { 'data-uid': uid, 'data-key': ckey, oncontextmenu: (e) => userMenu(e, uid, gid), onclick: () => { S.focus = S.focus === ckey ? null : ckey; renderVoiceUI(); } },
+    const t = h('div.tile.utile' + (v.hold ? '.onhold' : '') + (inRoom && v.team ? '.t-' + v.team : '') + (rival ? '.rival' : '') + (cam && v.video ? '.hasvid' : '') + (camVid?.classList.contains('nofr') ? '.waitvid' : '') + (mirrored ? '.mirrored' : '') + (voice.speaking.has(uid) ? '.speaking' : '') + (voice.sbActive.has(uid) ? '.sbplay' : '') + (netBad(uid) ? '.netbad' : ''), { 'data-uid': uid, 'data-key': ckey, oncontextmenu: (e) => userMenu(e, uid, gid), onclick: () => { S.focus = S.focus === ckey ? null : ckey; renderVoiceUI(); } },
       ...(cam && v.video ? [camVid, camVid.classList.contains('nofr') && waitAvatar(user(uid))] : [avatar(user(uid), 96, { status: false })]),
-      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), teamBadge(v), fxBadge(v.fx), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera')),
+      h('div.label', muteIco(v), v.deaf && icon('headoff', 14), styleName(h('span', nm(uid)), user(uid).name_style), teamBadge(v), fxBadge(v.fx), v.prio && h('span.vr-prio', { title: 'Falando com prioridade' }, icon('megaphone', 13)), appBadge(v), v.hold && h('span.vu-hold', 'Em espera'), netSig(uid)),
+      callBubble(uid),
       // opções do participante à vista (antes só no clique direito): volume, silenciar, desativar vídeo, parar de assistir
       inRoom && h('button.tmore', { title: 'Opções de ' + nm(uid), 'aria-label': 'Opções de ' + nm(uid), onclick: (e) => { e.stopPropagation(); userMenu(e, uid, gid); } }, icon('more', 16)));
     tiles.push(paintTile(t, user(uid)));

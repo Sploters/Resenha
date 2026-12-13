@@ -6,7 +6,7 @@ import { seg } from './ui.js';
 import { ws, voice, gwSend } from './gateway.js';
 // latência até o servidor (SFU) ou pior par (malha): Wi-Fi colorido; passar o mouse = ms; clicar = gráfico do último minuto
 const pingHist = []; // [{ t, ms }] dos últimos 60 s
-const lastPing = () => pingHist.at(-1)?.ms ?? null;
+export const lastPing = () => pingHist.at(-1)?.ms ?? null;
 const pingLevel = (p) => (p == null ? '' : p < 80 ? 'good' : p < 200 ? 'mid' : 'bad');
 export const pingEl = () => { const el = h('button#vp-ping.ping', { onclick: (e) => openPingChart(e.currentTarget) }, icon('wifi', 16)); paintPing(el); return el; };
 // só mexe no que mudou: trocar className/title à toa faz o navegador recalcular o estilo da página

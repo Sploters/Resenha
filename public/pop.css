@@ -139,3 +139,33 @@
 .trimmer .trst-w { grid-column: 1 / -1; width: 100%; height: 32px; border-radius: 6px; background: #1F1F1F; color: var(--st); }
 .trimmer .trst { padding: 4px 0 8px; }
 .trimmer .trst.off .trst-w { opacity: .35; }
+
+/* 20. balão de fala na chamada (callbubble.js): quem manda mensagem no chat da sala ganha um balão de HQ por 5 s em cima do
+   avatar. Branco, texto preto em negrito, contorno preto de 3 px, sombra dura de 3 px, levemente torto (--tilt, ±2°) e
+   rabinho para o avatar. Até 2 linhas, cortado com "…". Fica acima do avatar; em quadro baixo, encosta no topo */
+#stage .tile.utile > .cbubble { position: absolute; z-index: 4; left: 50%; top: max(6px, calc(50% - var(--av, 96px) / 2 - 14px - 2.5em - 18px)); width: max-content; max-width: min(80%, 260px); box-sizing: border-box; padding: 6px 12px; background: #fff; color: #000; font-weight: 800; font-size: 14px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; border: 3px solid #000; border-radius: 14px; box-shadow: 3px 3px 0 #000; transform: translateX(-50%) rotate(var(--tilt, 0deg)); transform-origin: 50% 100%; pointer-events: none; }
+#stage .tile.utile > .cbubble > span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#stage .tile.utile > .cbubble::before, #stage .tile.utile > .cbubble::after { content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border-style: solid; border-color: #000 transparent transparent; }
+#stage .tile.utile > .cbubble::before { border-width: 13px 10px 0; }
+#stage .tile.utile > .cbubble::after { border-width: 8px 6px 0; border-top-color: #fff; }
+#stage .tile.utile.hasvid > .cbubble { top: 10px; }
+#stage .strip .tile.utile > .cbubble { font-size: 12px; padding: 4px 9px; border-width: 2px; box-shadow: 2px 2px 0 #000; }
+#stage .strip .tile.utile > .cbubble > span { -webkit-line-clamp: 2; line-clamp: 2; }
+#stage .tile.utile > .cbubble.pop { animation: cbpop .18s ease-out; }
+@keyframes cbpop { from { opacity: 0; transform: translateX(-50%) rotate(var(--tilt, 0deg)) scale(.6); } }
+@media (prefers-reduced-motion: reduce) { #stage .tile.utile > .cbubble.pop { animation: none; } }
+
+/* 21. sinal de internet (netsig.js): 4 tracinhos ao lado do nome. Azul = conexão boa (só o admin do servidor vê);
+   rosa = conexão ruim (todos veem), com o avatar apagado e a etiqueta "travando · N ms" */
+.tile .label .netsig { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; vertical-align: middle; }
+.netsig .nbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.netsig .nbars i { width: 3px; border-radius: 1px; background: rgba(255, 255, 255, .28); }
+.netsig .nbars i:nth-child(1) { height: 4px; }
+.netsig .nbars i:nth-child(2) { height: 6px; }
+.netsig .nbars i:nth-child(3) { height: 9px; }
+.netsig .nbars i:nth-child(4) { height: 12px; }
+.netsig .nbars i.on { background: var(--pop-blue); }
+.netsig.bad .nbars i.on { background: var(--pop-pink); }
+.netsig .ntag { padding: 0 6px; border-radius: 4px; background: var(--pop-pink); color: var(--pop-ink); font-size: 11px; font-weight: 800; line-height: 16px; border: 1.5px solid var(--pop-ink); white-space: nowrap; }
+#stage .tile.utile.netbad { border-color: var(--pop-pink); }
+#stage .tile.utile.netbad > .avatar, #stage .tile.utile.netbad > video { opacity: .55; filter: saturate(.6); }
