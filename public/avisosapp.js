@@ -59,3 +59,18 @@ export async function refreshWebPush() {
   return true;
 }
 export const testWebPush = () => api('POST', '/push/app/test');
+
+// ao entrar no app Android (gateway.js, depois do login): até 12/12 o aparelho só se registrava se a pessoa achasse
+// "Ativar neste aparelho" em Configurações → Notificações, e nenhum aparelho tinha feito isso, então os avisos nunca
+// chegavam. Agora, uma vez por aparelho, o app já pede a permissão (Android 13+) e registra. Quem negar não é perguntado
+// de novo (dá para ativar em Configurações). Já registrado: só confirma o registro no servidor, como ao abrir as
+// Configurações (o registro pode ter mudado, ou outra conta entrou neste aparelho)
+const ASKED = 'lc_app_push_pedido';
+export async function autoAppPush() {
+  if (autoAppPush.done) return; autoAppPush.done = true;
+  if (saved()) return refreshWebPush().catch(() => { });
+  try { if (localStorage.getItem(ASKED)) return; } catch { return; }
+  if (!(await webPushOk())) return; // APK sem o Firebase ou servidor sem a credencial: não oferece nada
+  try { localStorage.setItem(ASKED, '1'); } catch { /* sem armazenamento */ }
+  await enableWebPush().catch(() => { });
+}

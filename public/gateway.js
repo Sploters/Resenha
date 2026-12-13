@@ -402,6 +402,7 @@ export function onEvent(t, d) {
         loadScheduled(); // mensagens agendadas (public/scheduled.js)
         loadDrafts(); // rascunhos escritos em outros aparelhos (public/composer.js)
         loadIntents(); // "A fim de jogar": minha intenção e os convites que chegaram enquanto estava fora (public/intents.js)
+        if (window.Capacitor?.isNativePlatform?.()) import('./avisosapp.js').then(m => m.autoAppPush()).catch(() => { }); // app Android: registra o aparelho nos avisos (uma vez)
       }
       // administrador da instalação? As configurações mostram a seção "Administração" na hora (antes ela entrava depois de abrir)
       if (S.uxAdmin === undefined) (window.requestIdleCallback || setTimeout)(() => { if (S.uxAdmin === undefined) api('GET', '/ux/access').then(r => { S.uxAdmin ??= !!r?.admin; if (S.uxAdmin) { renderSide(); if (voice?.active) renderVoiceUI(); scanOutdated(); } }, () => { }); }, { timeout: 3000 });
