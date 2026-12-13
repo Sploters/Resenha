@@ -19,8 +19,16 @@ function hold() {
 function release() {
   for (const a of document.getAnimations()) if (a.playState === 'paused' && endless(a)) a.play();
   for (const v of held) if (v.isConnected) v.play?.().catch(() => { });
-  held.clear();
+  held.clear(); wake();
 }
+// Relógios da tela ("há 5 min", "Começa em 10 min"): com a janela parada (fora de foco no app de PC ou escondida) não
+// redesenham nada; quem pulou uma volta se atualiza uma vez quando a janela volta (onWake). Sem isso o "Ativo agora" e os
+// cartões de evento se refaziam inteiros a cada 30 s mesmo com o app minimizado e nada mudando.
+const wakers = new Set();
+export const winIdle = () => idle || document.hidden;
+export const onWake = (fn) => { wakers.add(fn); return () => wakers.delete(fn); };
+function wake() { for (const fn of wakers) { try { fn(); } catch (e) { console.error(e); } } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !idle) wake(); }); // navegador: aba voltou
 function sync() {
   const now = document.hidden || !document.hasFocus();
   if (now === idle) { if (idle) hold(); return; }

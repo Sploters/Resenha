@@ -17,6 +17,7 @@ import { gameTitle, sameGame, openGame, gameIcon, titleEl, steamIdOf, steamArt, 
 import { AN_STAGE_ORDER, anStage, AN_HINT, anStageAuto, STAGES, STAGE_HINT, recentGames, sinceStrip, startSection, emptyNow, usageStats, lfgSection, recentRow, loadSince, clearAway } from './activitymemoria.js';
 import { boraSection, playCta } from './activitycontas.js';
 import { joinBtn } from './joingame.js';
+import { winIdle, onWake } from './idle.js';
 export { connectionsPage } from './activitycontas.js';
 export { anStage } from './activitymemoria.js';
 export { hideGameCard, guildGamesRow, coverSrcs, artSrcs, isIgdb, chainImg, popularGamesCard, guildGamesPanel, voiceGameIcon } from './activitysala.js';
@@ -54,6 +55,7 @@ export function onIntegrationUpdate(d) {
 }
 // a situação real mudou (alguém entrou/saiu de uma chamada, começou a transmitir…): redesenha os cartões para só mostrar ações possíveis
 export const refreshFeedView = () => { if (document.getElementById('actfeed')) S.redrawFeed?.(); };
+onWake(() => { if (S.feedMissed) { S.feedMissed = false; refreshFeedView(); } }); // feedWake: a janela voltou depois de pular o relógio
 export function clearActivities() { S.activities.clear(); S.integrations = null; feed = null; clearAway(); }
 
 const dur = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); if (m < 1) return 'menos de 1 min'; if (m < 60) return m + ' min'; const hh = Math.floor(m / 60), mm = m % 60; return hh + 'h' + (mm ? ' ' + mm + 'min' : ''); };
@@ -585,7 +587,8 @@ export function activityPanel(box) {
   stagger(body.querySelector('.an-now')); // cartões entram em cascata ao montar o painel (não nos redesenhos)
   // redesenha o painel que estiver na tela (pode ser outro, montado enquanto os pedidos estavam a caminho)
   Promise.all([loadFeed(), loadSince()]).then(() => { if (body.isConnected) draw(); else if (document.getElementById('actfeed')) S.redrawFeed?.(); });
-  clearInterval(S.feedClock); S.feedClock = setInterval(() => { if (!body.isConnected) return clearInterval(S.feedClock); draw(); }, 30000);
+  // "há X min": com a janela parada não redesenha (marca e redesenha uma vez quando ela volta: feedWake)
+  clearInterval(S.feedClock); S.feedClock = setInterval(() => { if (!body.isConnected) return clearInterval(S.feedClock); if (winIdle()) S.feedMissed = true; else draw(); }, 30000);
 }
 async function loadFeed() {
   try {
