@@ -5,7 +5,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', 'public/vendor/**', 'spikes/**', '.claude/**', '.test*/**', 'data/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/target/**', 'public/vendor/**', 'spikes/**', 'desktop-next/app/**', '.claude/**', '.test*/**', 'data/**'] },
   js.configs.recommended,
   {
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
@@ -20,7 +20,7 @@ export default [
       'no-useless-escape': 'off',
     },
   },
-  { files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', '*.js', '*.mjs', 'desktop/**/*.mjs', 'deploy/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', '*.js', '*.mjs', 'desktop/**/*.mjs', 'desktop-next/**/*.mjs', 'deploy/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // páginas do navegador: app, workers e worklets de áudio
   { files: ['public/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['public/*-worker.js', 'public/sw.js'], languageOptions: { globals: { ...globals.worker, ...globals.serviceworker } } },
