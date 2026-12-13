@@ -67,6 +67,18 @@ try {
   ok(await pb.evaluate(() => !!document.querySelector('#actfeed .an-play a.act-link')), 'cartão tem link para o perfil da Steam (vínculo visível aos amigos)');
   ok(!/Entrar|Assistir|Convidar/.test(c0), 'sem chamada: o cartão NÃO mostra Entrar/Assistir/Convidar', c0);
   ok(await pb.evaluate(() => !!document.querySelector('#actfeed .an-play .an-dm[title="Mensagem"]')), 'cartão tem botão de Mensagem (clicar no cartão abre a DM; na foto, o perfil)');
+  // ---- "Entrar na partida": só com o grupo de jogo aberto na Steam; some quando ela sai (regras: joingame-test) ----
+  const LOB = '109775243063459211', jsel = '#actfeed .an-play a.joingame';
+  players[id(1)].lobbysteamid = LOB;
+  ok(await waitFor(() => pb.evaluate((s) => !!document.querySelector(s), jsel)), 'grupo de jogo aberto: o cartão mostra "Entrar na partida"');
+  const jh = await pb.evaluate((s) => document.querySelector(s)?.getAttribute('href'), jsel);
+  ok(jh === `steam://joinlobby/730/${LOB}/${id(1)}`, 'no navegador o botão abre a Steam direto no grupo', jh);
+  await pb.evaluate(() => document.querySelector('#actfeed .an-play .an-av')?.click()); await sleep(600);
+  ok(await pb.evaluate(() => /Entrar na partida/.test(document.querySelector('.pcard a.joingame')?.textContent || '')), 'o cartão de perfil também mostra "Entrar na partida"');
+  if (process.env.SHOT) { await pb.screenshot({ path: process.env.SHOT }); } // conferência visual manual (SHOT=arquivo.png)
+  await pb.keyboard.press('Escape'); await sleep(300);
+  delete players[id(1)].lobbysteamid;
+  ok(await waitFor(() => pb.evaluate((s) => !document.querySelector(s), jsel)), 'saiu do grupo: o botão some (nada de botão quebrado)');
   // carol (não vê a aba cheia de coisa, mas vê a alice porque são amigas) — e uma terceira pessoa sem amizade não veria: checado no teste de API
   // painel lateral "Ativo agora" mostra o jogo
   await pb.evaluate(() => window.__lc.go('@me')); await goTab(pb, 'Todos'); await sleep(500);

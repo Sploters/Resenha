@@ -169,3 +169,12 @@
 .netsig .ntag { padding: 0 6px; border-radius: 4px; background: var(--pop-pink); color: var(--pop-ink); font-size: 11px; font-weight: 800; line-height: 16px; border: 1.5px solid var(--pop-ink); white-space: nowrap; }
 #stage .tile.utile.netbad { border-color: var(--pop-pink); }
 #stage .tile.utile.netbad > .avatar, #stage .tile.utile.netbad > video { opacity: .55; filter: saturate(.6); }
+
+/* 25. "Entrar na partida" (joingame.js): botão de HQ azul, contorno preto e sombra dura, igual ao .btn.hero; no cartão de
+   perfil ocupa a largura toda embaixo do "Jogando agora" */
+a.btn.joingame { background: var(--pop-blue); color: #fff; font-weight: 800; border: 2px solid var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+a.btn.joingame:hover { background: var(--pop-blue); color: #fff; text-decoration: none; transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--pop-ink); }
+a.btn.joingame:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--pop-ink); }
+a.btn.joingame .icon { fill: currentColor; }
+a.btn.joingame.pjoin { display: flex; justify-content: center; margin: 8px 0 4px; }
+.an-mem a.btn.joingame { flex: none; padding: 2px 8px; font-size: 12px; }
