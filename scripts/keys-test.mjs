@@ -63,7 +63,7 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('.modal .btn')].find(x => x.textContent.trim() === 'Restaurar').click()); await sleep(400);
   rows = await rowsOf();
   ok(rows.map(x => x.key).join('|') === 'Ctrl + Shift + M|Ctrl + Shift + D|F8|Ctrl + Shift + S|Ctrl + Shift + E|Ctrl + Shift + B|Nenhum atalho|V', 'Restaurar padrão: todos de volta', rows.map(x => x.key));
-  ok(JSON.stringify(await p.evaluate(() => window.__hk.at(-1))) === JSON.stringify({ hotkeyMute: 'CommandOrControl+Shift+M', hotkeyDeafen: 'CommandOrControl+Shift+D', hotkeyClip: 'F8', hotkeyShare: 'CommandOrControl+Shift+S' }), 'app desktop: atalhos globais padrão de volta', await p.evaluate(() => window.__hk.at(-1)));
+  ok(JSON.stringify(await p.evaluate(() => window.__hk.at(-1))) === JSON.stringify({ hotkeyMute: 'CommandOrControl+Shift+M', hotkeyDeafen: 'CommandOrControl+Shift+D', hotkeyClip: 'F8', hotkeyShare: 'CommandOrControl+Shift+S', hotkeyReplay: '' }), 'app desktop: atalhos globais padrão de volta', await p.evaluate(() => window.__hk.at(-1)));
   // persistência: recarrega e continua no padrão; remove um e recarrega
   await p.evaluate(() => document.querySelectorAll('#settings .keyctl')[2].querySelector('.key-rm').click()); await sleep(1500);
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('#rail', { timeout: 20000 }); await sleep(1200);

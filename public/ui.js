@@ -124,8 +124,10 @@ const ACCEL_KEYS = { Backslash: '\\', IntlBackslash: '\\', Slash: '/', IntlRo: '
 export const KEY_DEFAULTS = { keyMute: 'Ctrl+Shift+KeyM', keyDeafen: 'Ctrl+Shift+KeyD', keyClip: 'F8', keyFx: 'Ctrl+Shift+KeyE', keyShare: 'Ctrl+Shift+KeyS', pttKey: 'KeyV', keySb: 'Ctrl+Shift+KeyB', keyReplay: null }; // null: sem tecla até a pessoa escolher
 export const hotkey = (k) => { const v = S.prefs[k]; return v === '' ? null : v || KEY_DEFAULTS[k] || null; };
 // os atalhos que o app desktop registra no Windows (funcionam com o jogo em foco)
-export const DESKTOP_HOTKEYS = { keyMute: 'hotkeyMute', keyDeafen: 'hotkeyDeafen', keyClip: 'hotkeyClip', keyShare: 'hotkeyShare' };
-export const desktopHotkeys = () => Object.fromEntries(Object.entries(DESKTOP_HOTKEYS).map(([k, d]) => [d, comboToAccel(hotkey(k))]));
+export const DESKTOP_HOTKEYS = { keyMute: 'hotkeyMute', keyDeafen: 'hotkeyDeafen', keyClip: 'hotkeyClip', keyShare: 'hotkeyShare', keyReplay: 'hotkeyReplay' };
+// global, a tecla deixa de chegar aos outros programas: letra ou número sem Ctrl/Alt (ou com Shift só) fica só com o app em foco
+export const globalOk = (c) => /(^|\+)(Ctrl|Alt)\+/.test(c || '') || /(^|\+)(F\d+|Numpad\w+|Pause|ScrollLock|Insert|Home|End|PageUp|PageDown)$/.test(c || '');
+export const desktopHotkeys = () => Object.fromEntries(Object.entries(DESKTOP_HOTKEYS).map(([k, d]) => [d, k === 'keyReplay' && !globalOk(hotkey(k)) ? '' : comboToAccel(hotkey(k))]));
 export function comboToAccel(c) {
   if (!c) return '';
   return c.split('+').map(p => p === 'Ctrl' ? 'CommandOrControl' : ACCEL_KEYS[p] || p.replace(/^Numpad(\d)$/, 'num$1').replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '')).join('+');

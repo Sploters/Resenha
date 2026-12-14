@@ -41,7 +41,7 @@ app.setAppUserModelId('br.resenha.app');
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
-const defaults = { server: '', autoStart: false, startMinimized: false, closeToTray: true, globalHotkeys: true, hotkeyMute: 'CommandOrControl+Shift+M', hotkeyDeafen: 'CommandOrControl+Shift+D', hotkeyClip: 'F8', hotkeyShare: 'CommandOrControl+Shift+S', hardwareAcceleration: true, gpuCompat: 'auto', cacheLimitMB: 1024, bounds: { width: 1360, height: 860 } };
+const defaults = { server: '', autoStart: false, startMinimized: false, closeToTray: true, globalHotkeys: true, hotkeyMute: 'CommandOrControl+Shift+M', hotkeyDeafen: 'CommandOrControl+Shift+D', hotkeyClip: 'F8', hotkeyShare: 'CommandOrControl+Shift+S', hotkeyReplay: '', hardwareAcceleration: true, gpuCompat: 'auto', cacheLimitMB: 1024, bounds: { width: 1360, height: 860 } };
 let cfg = { ...defaults };
 try { cfg = { ...defaults, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; } catch { /* primeira execução */ }
 const saveCfg = () => { try { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(cfg, null, 2)); } catch (e) { console.error(e); } };
@@ -505,8 +505,8 @@ function registerHotkeys() {
   const KEYS = { Backslash: '\\', IntlBackslash: '\\', Slash: '/', IntlRo: '/', Period: '.', Comma: ',', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' };
   const fix = (acc) => String(acc || '').split('+').map(p => KEYS[p] || p).join('+');
   const reg = (acc, k) => { acc = fix(acc); try { if (acc && !globalShortcut.register(acc, () => send(k))) log('atalho em uso por outro app:', acc); } catch (e) { log('atalho inválido', acc, e.message); } };
-  reg(cfg.hotkeyMute, 'mute'); reg(cfg.hotkeyDeafen, 'deafen'); reg(cfg.hotkeyClip, 'clip'); reg(cfg.hotkeyShare, 'share');
-  const used = new Set([cfg.hotkeyMute, cfg.hotkeyDeafen, cfg.hotkeyClip, cfg.hotkeyShare].map(a => fix(a).toLowerCase()));
+  reg(cfg.hotkeyMute, 'mute'); reg(cfg.hotkeyDeafen, 'deafen'); reg(cfg.hotkeyClip, 'clip'); reg(cfg.hotkeyShare, 'share'); reg(cfg.hotkeyReplay, 'replay'); // replay: "Ouvir os últimos 15 segundos" (sem tecla por padrão)
+  const used = new Set([cfg.hotkeyMute, cfg.hotkeyDeafen, cfg.hotkeyClip, cfg.hotkeyShare, cfg.hotkeyReplay].map(a => fix(a).toLowerCase()));
   for (const { acc, id } of soundKeys) if (!used.has(acc.toLowerCase())) { used.add(acc.toLowerCase()); reg(acc, 'sb:' + id); }
 }
 // soundboard: a página manda os atalhos dos sons (só enquanto está numa chamada) com o nome da tecla do navegador
@@ -529,9 +529,9 @@ function setBadge(n) {
   if (process.platform !== 'win32') try { app.setBadgeCount(Math.max(0, badge)); } catch { /* sem suporte */ }
   if (process.platform === 'win32' && win) {
     if (!badge) return win.setOverlayIcon(null, '');
-    // ponto vermelho 16x16 desenhado em memória (BGRA)
+    // ponto rosa (#FF2E88) 16x16 desenhado em memória (BGRA)
     const s = 16, buf = Buffer.alloc(s * s * 4);
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const d = (x - 7.5) ** 2 + (y - 7.5) ** 2, i = (y * s + x) * 4; if (d <= 49) { buf[i] = 67; buf[i + 1] = 63; buf[i + 2] = 242; buf[i + 3] = 255; } }
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) { const d = (x - 7.5) ** 2 + (y - 7.5) ** 2, i = (y * s + x) * 4; if (d <= 49) { buf[i] = 136; buf[i + 1] = 46; buf[i + 2] = 255; buf[i + 3] = 255; } }
     win.setOverlayIcon(nativeImage.createFromBitmap(buf, { width: s, height: s }), badge > 0 ? `${badge} menção(ões)` : 'mensagens não lidas');
   }
 }
@@ -743,13 +743,13 @@ ipcMain.handle('get-settings', () => ({ ...cfg, version: appVersion(), gpuCompat
 ipcMain.handle('set-settings', (_e, patch) => {
   if (!patch || typeof patch !== 'object') patch = {};
   for (const k of ['autoStart', 'startMinimized', 'closeToTray', 'globalHotkeys']) if (k in patch) cfg[k] = !!patch[k];
-  for (const k of ['hotkeyMute', 'hotkeyDeafen', 'hotkeyClip', 'hotkeyShare']) if (typeof patch[k] === 'string') cfg[k] = patch[k];
+  for (const k of ['hotkeyMute', 'hotkeyDeafen', 'hotkeyClip', 'hotkeyShare', 'hotkeyReplay']) if (typeof patch[k] === 'string') cfg[k] = patch[k];
   if ('hardwareAcceleration' in patch) cfg.hardwareAcceleration = !!patch.hardwareAcceleration;
   if (['auto', 'on', 'off'].includes(patch.gpuCompat)) cfg.gpuCompat = patch.gpuCompat;
   // ajustes desta máquina (microfone, fone, câmera, modo leve…) guardados fora do navegador: voltam se o armazenamento da página for apagado
   if (patch.devicePrefs && typeof patch.devicePrefs === 'object' && JSON.stringify(patch.devicePrefs).length < 20000) cfg.devicePrefs = patch.devicePrefs;
   if ('cacheLimitMB' in patch) cfg.cacheLimitMB = Math.max(0, Math.min(65536, Math.round(+patch.cacheLimitMB || 0)));
-  if ('hotkeyMute' in patch || 'hotkeyDeafen' in patch || 'hotkeyClip' in patch || 'hotkeyShare' in patch) registerHotkeys();
+  if ('hotkeyMute' in patch || 'hotkeyDeafen' in patch || 'hotkeyClip' in patch || 'hotkeyShare' in patch || 'hotkeyReplay' in patch) registerHotkeys();
   if ('autoStart' in patch) setAutoStart(cfg.autoStart);
   if ('globalHotkeys' in patch) { registerHotkeys(); applyPtt(); }
   saveCfg(); return true;

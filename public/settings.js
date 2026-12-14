@@ -1166,7 +1166,7 @@ function keysPage() {
         row('Oferecer transmitir o jogo', 'Ao abrir um jogo durante a chamada, pergunta se você quer transmitir (app desktop).', toggle(S.prefs.gameShareOffer !== false, (v) => { S.prefs.gameShareOffer = v; save(); })),
         row('Ligar / desligar efeito de voz', 'Liga o último efeito usado (Robô na primeira vez) ou desliga. Com o app em foco.', ctl('keyFx')),
         row('Abrir / fechar soundboard', 'O mesmo que clicar no botão do soundboard no painel de voz. Com o app em foco. Também dá para trocar pelo clique direito no botão.', ctl('keySb')),
-        row('Ouvir os últimos 15 segundos', 'Na chamada, toca de novo o que os outros acabaram de dizer. Só você ouve. Com o app em foco.', ctl('keyReplay')),
+        row('Ouvir os últimos 15 segundos', 'Na chamada, toca de novo o que os outros acabaram de dizer. Só você ouve. ' + (desktop?.replayHotkey ? 'Funciona com o jogo em foco (com "Atalhos globais" ligado), se a tecla tiver Ctrl ou Alt ou for F1 a F12; letra sozinha, só com o app em foco.' : desktop ? 'Com o app em foco; atualize o app para usar com o jogo aberto.' : 'Com a aba em foco.'), ctl('keyReplay')),
         row('Push-to-talk', 'Segurar para falar (modo "Push-to-talk" em Voz e vídeo). Aceita tecla ou botão do meio/lateral do mouse. ' + pttHint(), ctl('pttKey', { combo: false, mouse: true }))),
       card(h('div.btns.keybtns',
         h('button.btn.grey', { disabled: !changed, onclick: async () => {
