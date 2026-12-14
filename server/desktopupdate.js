@@ -31,7 +31,7 @@ export const pickNext = (list) => (Array.isArray(list) ? list : []).find(r => r 
 
 export function mountDesktopUpdate(app, dataDir) {
   mountChannel(app, dataDir, { api: '/api/desktop/update', dl: '/desktop/download', folder: 'desktop', setup: SETUP, asar: true, find: (json, repo) => json(`https://api.github.com/repos/${repo}/releases/latest`) });
-  mountChannel(app, dataDir, { api: '/api/desktop-next/update', dl: '/desktop-next/download', folder: 'desktop-next', setup: NEXT_SETUP, asar: false, find: async (json, repo) => pickNext(await json(`https://api.github.com/repos/${repo}/releases?per_page=100`)) || {} });
+  mountChannel(app, dataDir, { api: '/api/desktop-next/update', dl: '/desktop-next/download', folder: 'desktop-next', setup: NEXT_SETUP, asar: false, find: (json, repo) => json(`https://api.github.com/repos/${repo}/releases?per_page=100`, (l) => pickNext(l) || {}) });
 }
 
 function mountChannel(app, dataDir, ch) {
@@ -44,39 +44,43 @@ function mountChannel(app, dataDir, ch) {
   };
   // pedido ao GitHub (segue redirecionamentos; a chave só vai para api.github.com)
   let warned = false;
-  const get = (url, accept, hops = 5, anon = false) => new Promise((resolve, reject) => {
+  const get = (url, accept, hops = 5, anon = false, etag = '') => new Promise((resolve, reject) => {
     const u = new URL(url), t = !anon && u.hostname === 'api.github.com' ? token() : '';
-    const req = https.get(u, { headers: { 'User-Agent': 'Resenha', Accept: accept, ...(t ? { Authorization: `Bearer ${t}` } : {}) }, timeout: 15000 }, (res) => {
+    const req = https.get(u, { headers: { 'User-Agent': 'Resenha', Accept: accept, ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(etag ? { 'If-None-Match': etag } : {}) }, timeout: 15000 }, (res) => {
       if (t && res.statusCode === 401) { // chave vencida ou revogada: repete sem chave (repositório público)
         res.resume(); if (!warned) { warned = true; L.warn('chave do GitHub recusada (vencida ou revogada): sigo sem chave'); }
-        resolve(get(url, accept, hops, true)); return;
+        resolve(get(url, accept, hops, true, etag)); return;
       }
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops > 0) { res.resume(); resolve(get(new URL(res.headers.location, u).href, accept, hops - 1, anon)); return; }
       resolve(res);
     });
     req.on('error', reject); req.on('timeout', () => req.destroy(new Error('tempo esgotado')));
   });
-  const json = async (url) => { const r = await get(url, 'application/vnd.github+json'); let b = ''; for await (const c of r) b += c; if (r.statusCode !== 200) throw new Error(`GitHub ${r.statusCode}`); return JSON.parse(b); };
+  // nada mudou desde a última consulta: o GitHub responde 304 (ETag), sem corpo, e vale o que já estava guardado
+  const seen = new Map(); // endereço -> { etag, val }: só a parte usada (pick), não a lista inteira de releases
+  const json = async (url, pick = (x) => x) => {
+    const old = seen.get(url), r = await get(url, 'application/vnd.github+json', 5, false, old?.etag);
+    if (r.statusCode === 304 && old) { r.resume(); return old.val; }
+    let b = ''; for await (const c of r) b += c; if (r.statusCode !== 200) throw new Error(`GitHub ${r.statusCode}`);
+    const val = pick(JSON.parse(b)); if (r.headers.etag) seen.set(url, { etag: r.headers.etag, val }); return val;
+  };
 
   const asarOn = () => ch.asar && process.env.DESKTOP_ASAR === '1' || ch.asar && (() => { try { return fs.readFileSync(path.join(dataDir, 'desktop-asar.txt'), 'utf8').trim() === '1'; } catch { return false; } })();
+  const sigs = new Map(); // id do arquivo .sig no GitHub -> assinatura (arquivo trocado ganha outro id: não envelhece)
   const sigOf = async (j, a) => { // .sig pequeno (~300-500 bytes): vai junto na resposta
     const sa = a && (j.assets || []).find(x => x.name === a.name + '.sig'); if (!sa) return null;
+    if (sigs.has(sa.id)) return sigs.get(sa.id);
     const r = await get(`https://api.github.com/repos/${REPO}/releases/assets/${sa.id}`, 'application/octet-stream');
     let b = ''; for await (const c of r) { b += c; if (b.length > 8192) break; }
-    if (r.statusCode !== 200) return null; try { return JSON.parse(b); } catch { return null; }
+    if (r.statusCode !== 200) return null; try { const s = JSON.parse(b); if (sigs.size > 8) sigs.clear(); sigs.set(sa.id, s); return s; } catch { return null; }
   };
-  let cache = { at: 0, rel: null, err: '' };
-  async function latest() {
-    if (Date.now() - cache.at < 2 * 60e3) return cache.rel; // 2 min: versão recém-publicada aparece logo
+  let cache = { at: 0, rel: null, err: '' }, running = null;
+  // 2 min: versão recém-publicada aparece logo. Vários pedidos juntos esperam a mesma consulta
+  const latest = async () => (Date.now() - cache.at < 2 * 60e3 ? cache.rel : (running ||= refresh().finally(() => { running = null; })));
+  async function refresh() {
     try {
       const j = await ch.find(json, REPO);
-      const a = (j.assets || []).find(x => SETUP.test(x.name)), sa = a && (j.assets || []).find(x => x.name === a.name + '.sig');
-      let signature = null;
-      if (sa) { // pequeno (~300 bytes): vai junto na resposta
-        const r = await get(`https://api.github.com/repos/${REPO}/releases/assets/${sa.id}`, 'application/octet-stream');
-        let b = ''; for await (const c of r) { b += c; if (b.length > 8192) break; }
-        if (r.statusCode === 200) try { signature = JSON.parse(b); } catch { }
-      }
+      const a = (j.assets || []).find(x => SETUP.test(x.name)), signature = await sigOf(j, a);
       if (a && !signature) L.warn(`a release ${j.tag_name} não tem assinatura (${a.name}.sig); os apps novos vão recusá-la`);
       if (a && !(a.size > 0 && a.size <= MAX_SIZE)) throw new Error(`tamanho do instalador inválido (${a.size})`);
       const version = String(j.tag_name || '').replace(/^(next-)?v/i, ''), aa = ch.asar && (j.assets || []).find(x => x.name === `Resenha-app-${version}.asar` && ASAR.test(x.name) && x.size > 0 && x.size <= 64 * 2 ** 20);
