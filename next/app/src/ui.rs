@@ -36,7 +36,7 @@ enum Upd {
     UpToDate,
     Downloading(String, u64, u64),
     Ready(String, PathBuf),
-    Failed(String),
+    Failed,
 }
 
 struct Shared {
@@ -211,7 +211,7 @@ fn updater(sh: Arc<Shared>, ctx: egui::Context) {
                 }
                 Err(e) => {
                     crate::log::line(&format!("atualização: {e}"));
-                    set(Upd::Failed(e));
+                    set(Upd::Failed);
                 }
             }
         }
@@ -259,7 +259,10 @@ impl App {
                 self.allow_close = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            Err(e) => *self.sh.upd.lock().unwrap() = Upd::Failed(e),
+            Err(e) => {
+                crate::log::line(&format!("atualização: {e}"));
+                *self.sh.upd.lock().unwrap() = Upd::Failed;
+            }
         }
     }
 }
@@ -481,9 +484,10 @@ impl App {
                         Upd::UpToDate => format!("Você está na versão mais nova ({}).", ident::VERSION),
                         Upd::Downloading(v, n, t) => format!("Baixando a versão {v}: {} de {} MB…", mb(*n), mb(*t)),
                         Upd::Ready(v, _) => format!("A versão {v} foi baixada e conferida. Reinicie para usar."),
-                        Upd::Failed(e) => format!("Não deu para atualizar agora: {e}."),
+                        // o detalhe técnico fica só no registro (app.log)
+                        Upd::Failed => "Não deu para atualizar agora. Tento de novo mais tarde.".into(),
                     };
-                    ui.label(RichText::new(status).color(if matches!(u, Upd::Failed(_)) { POP_PINK } else { TEXT }));
+                    ui.label(RichText::new(status).color(if matches!(u, Upd::Failed) { POP_PINK } else { TEXT }));
                     ui.add_space(6.0);
                     match u {
                         Upd::Ready(_, p) => {

@@ -562,7 +562,7 @@ mod tests {
         assert_eq!(eu, (usuario.to_lowercase(), 0));
         let g = api::pedir("POST", "/guilds", Some(&celular), None, Some(&json!({ "name": "Turma" }))).unwrap();
         ate(&c, "o servidor criado em outro aparelho", &|_| c.conexao().unwrap().ver(|d| d.servidores.iter().any(|x| x.nome == "Turma" && !x.canais.is_empty())));
-        assert_eq!(g["name"], "Turma");
+        assert!(g["id"].is_string(), "o servidor responde só o id do servidor criado");
         c.conexao().unwrap().derrubar();
         ate(&c, "a queda", &|_| ligacao(&c) == Some(Ligacao::Caida));
         ate(&c, "a volta sozinha", &|_| ligacao(&c) == Some(Ligacao::Ligada));
