@@ -30,14 +30,47 @@ try {
   await page.evaluate((g) => window.__lc.go(g.gid, g.cid), g); await sleep(1200);
   ok(await page.evaluate(() => /quem perder paga a pizza/.test(document.querySelector('#messages')?.textContent || document.body.innerText)), 'conversa do canal aparece');
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // entradas seguidas viram uma linha só (public/joins.js): os 6 amigos que entraram no canal geral
+  const jg = () => page.evaluate(() => [...document.querySelectorAll('#msgs .msg.system')].map(e => ({ alto: e.offsetHeight, resumo: e.querySelector('.jg-names')?.textContent.trim() || null, avs: e.querySelectorAll('.jg-avs .avatar').length, txt: e.textContent, ondas: [...e.querySelectorAll('.wave')].filter(b => b.offsetParent).length })));
+  let j = await jg();
+  ok(j.length === 6 && j.filter(x => x.alto > 0).length === 1 && /^\S.*, .* e mais 4 entraram$/.test(j[0].resumo || '') && j[0].avs === 3, 'entradas seguidas: uma linha com 3 avatares e "Fulano, Beltrano e mais 4 entraram"', j);
+  ok(j.reduce((n, x) => n + x.ondas, 0) === 1, 'e um "Dar boas-vindas" só', j);
+  await page.click('#msgs .jg-names'); await sleep(200); j = await jg();
+  ok(j.every(x => x.alto > 0) && j.reduce((n, x) => n + x.ondas, 0) === 1 && await page.$eval('#msgs .jg-names', b => b.getAttribute('aria-expanded') === 'true'), 'clicar nos nomes abre a lista de quem entrou', j);
+  await page.click('#msgs .jg-names'); await sleep(200); ok((await jg()).filter(x => x.alto > 0).length === 1, 'clicar de novo fecha');
+  // uma entrada sozinha fica como era; a segunda, seguida, junta na hora; "platinou…" não entra na conta
+  const entra = (content, i) => page.evaluate(async ({ cid, content, i }) => { const S = window.__lc.S, quem = [...S.rels.values()].filter(r => r.type === 1)[i].user.id, { appendMessage } = await window.__lc.import('chat.js');
+    const m = { id: String(BigInt(S.messages.get(cid).at(-1).id) + 1n), channel_id: cid, author_id: quem, content, created_at: Date.now(), type: 1, attachments: [], reactions: [] }; S.messages.get(cid).push(m); appendMessage(m); }, { cid: g.cid, content, i });
+  await entra('entrou no servidor.', 0); j = (await jg()).slice(6);
+  ok(j.length === 1 && j[0].alto > 0 && !j[0].resumo && /entrou no servidor\./.test(j[0].txt) && j[0].ondas === 1, 'uma entrada sozinha fica como era', j);
+  await entra('entrou no servidor.', 1); await entra('platinou Blocos.', 2); j = (await jg()).slice(6);
+  ok(j.length === 3 && / e .* entraram$/.test(j[0].resumo || '') && j[1].alto === 0 && j[2].alto > 0 && !j[2].resumo, 'a seguinte junta na hora; outro aviso do sistema fica de fora', j);
   // mandar mensagem: aparece só nesta tela
   await page.evaluate(() => { const t = document.querySelector('#composer textarea, #msg-input, .composer textarea, [contenteditable="true"]'); t.focus(); });
   await page.keyboard.type('mensagem da demonstração'); await page.keyboard.press('Enter'); await sleep(800);
   ok(await page.evaluate(() => (document.body.innerText.match(/mensagem da demonstração/g) || []).length === 1), 'mensagem mandada aparece uma vez');
+  // um azul só (pop.css): entrar na voz e os botões azuis do tema padrão; a cor que a pessoa escolheu manda
+  const cor = (sel) => page.evaluate((s) => { const b = [...document.querySelectorAll(s)].find(x => x.offsetParent); return b && getComputedStyle(b).backgroundColor; }, sel), POP = 'rgb(61, 91, 255)';
+  await page.evaluate(() => { location.hash = '#/@me'; }); await page.waitForSelector('#home .f-join', { timeout: 8000 }); await page.waitForSelector('#active-now .btn.join', { timeout: 8000 }); await sleep(500);
+  const azul = { amigos: await cor('#home .f-join'), ativo: await cor('#active-now .btn.join'), comum: await cor('#active-now .btn:not(.join, .joingame, .link, .green, .grey)') };
+  ok(Object.values(azul).every(c => c === POP), '"Entrar" na lista de amigos e no Ativo agora, "Assistir" e "Ver as salas" no azul da Pop', azul);
+  const tema = (p) => page.evaluate(async (p) => { const { S } = window.__lc, { applyTheme } = await window.__lc.import('state.js'); Object.assign(S.prefs, p); applyTheme(); await new Promise(r => setTimeout(r, 300)); }, p);
+  await tema({ accent: '#3ba55d' }); const c1 = await cor('#active-now .btn:not(.join, .joingame, .link, .green, .grey)');
+  await tema({ accent: '', theme: 'midnight' }); const c2 = await cor('#active-now .btn:not(.join, .joingame, .link, .green, .grey)'); await tema({ accent: '', theme: 'dark' });
+  ok(c1 === 'rgb(59, 165, 93)' && c2 === 'rgb(75, 139, 255)', 'cor de destaque escolhida e outros temas não mudam', [c1, c2]);
   // chamada de voz: avisa
   const vc = await page.evaluate(() => [...window.__lc.S.guilds.values()].find(x => x.name === 'Resenha da Firma').channels.find(c => c.type === 2).id);
+  await page.evaluate((g, c) => window.__lc.go(g.gid, c), g, vc); await page.waitForSelector('#stage .btn.hero.join', { timeout: 8000 });
+  const sala = await page.$eval('#stage .btn.hero.join', b => { const s = getComputedStyle(b); return [s.backgroundColor, s.color, s.borderTopWidth, s.boxShadow]; });
+  ok(sala[0] === POP && sala[1] === 'rgb(255, 255, 255)' && sala[2] === '2px' && /rgb\(0, 0, 0\) 4px 4px 0px/.test(sala[3]), '"Entrar na sala de voz" azul, com contorno preto e sombra dura', sala);
   await page.evaluate((c) => window.__lc.joinVoice(c), vc); await sleep(500);
   ok(await page.evaluate(() => /não dá para entrar em chamada/.test(document.body.innerText)), 'entrar em chamada avisa que não dá');
+  // Configurações → Aparência: Tema, Fonte e tamanho em cima; os temas prontos recolhidos, menos o grupo do tema em uso
+  const ap = async () => { await page.evaluate(() => window.__lc.openSettings('account')); await sleep(400); await page.evaluate(() => window.__lc.openSettings('appearance')); await page.waitForSelector('#settings .ap-det', { timeout: 8000 }); await sleep(300);
+    return page.evaluate(() => ({ ordem: [...document.querySelectorAll('#settings :is(.ncard.theme-dark, .ff-prev, .ap-det, .ncard.tnew)')].map(e => e.matches('.ap-det') ? e.dataset.grupo + (e.open ? '+' : '-') : e.matches('.ff-prev') ? 'fonte' : e.matches('.tnew') ? 'seus' : 'tema').filter((x, i, a) => x !== a[i - 1]).join(' '), temas: document.querySelectorAll('#settings .ncard.tgrad').length, fontes: document.querySelectorAll('#settings .ff-prev').length })); };
+  const a1 = await ap(); ok(a1.ordem === 'tema fonte geral- valorant- seus' && a1.temas >= 40 && a1.fontes === 6, 'Aparência: Tema, Fonte, e os grupos de temas recolhidos (nenhum tema sumiu)', a1);
+  await tema({ theme: 'g:aurora' }); const a2 = await ap(); await tema({ theme: 'g:v_jett' }); const a3 = await ap(); await tema({ theme: 'dark' });
+  ok(/geral\+ valorant-/.test(a2.ordem) && /geral- valorant\+/.test(a3.ordem), 'o grupo do tema em uso já vem aberto', [a2.ordem, a3.ordem]);
   // Configurações → Desempenho
   await page.evaluate(() => window.__lc.openSettings('perf')); await sleep(900);
   ok(await page.evaluate(() => [...document.querySelectorAll('h2')].some(x => x.textContent === 'Desempenho') && !!document.querySelector('.usage')), 'Configurações → Desempenho com o consumo ao vivo');

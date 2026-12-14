@@ -113,6 +113,15 @@ pub fn conferir(token: &str) -> Res<()> {
     pedir("GET", "/auth/check", Some(token), None, None).map(|_| ())
 }
 
+/// Bilhete de uso único da conexão viva (server/wsticket.js): vai no endereço do WebSocket no lugar da sessão.
+pub fn bilhete(token: &str) -> Res<String> {
+    let b = texto(&pedir("POST", "/ws-ticket", Some(token), None, Some(&json!({})))?, "ticket")?;
+    if !b.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
+        return Err(Erro::Rede("bilhete inválido".into()));
+    }
+    Ok(b)
+}
+
 pub fn sair(token: &str) -> Res<()> {
     pedir("POST", "/logout", Some(token), None, Some(&json!({}))).map(|_| ())
 }
@@ -138,6 +147,7 @@ fn ler_servidor(j: &Value) -> Servidor {
     Servidor { publico, provedores }
 }
 
+#[derive(Clone)]
 pub struct QrNovo {
     pub codigo: String,
     pub segredo: String,
@@ -169,6 +179,11 @@ pub fn qr_consultar(q: &QrNovo) -> Res<QrEstado> {
     }
 }
 
+/// Desistiu do QR Code: ele deixa de valer no celular (e a sessão que ele já tiver criado é encerrada).
+pub fn qr_largar(q: &QrNovo) -> Res<()> {
+    pedir("DELETE", &format!("/qr-login/{}", q.codigo), None, Some(("X-QR-Poll", &q.segredo)), None).map(|_| ())
+}
+
 fn ler_qr(j: &Value) -> QrEstado {
     match j["state"].as_str() {
         Some("approved") => j["token"].as_str().filter(|t| !t.is_empty()).map_or(QrEstado::Expirou, |t| QrEstado::Aprovado(t.into())),
@@ -179,6 +194,7 @@ fn ler_qr(j: &Value) -> QrEstado {
     }
 }
 
+#[derive(Clone)]
 pub struct Externo {
     pub id: String,
     pub segredo: String,
@@ -205,6 +221,11 @@ pub fn externo_novo(provedor: &str) -> Res<Externo> {
 
 pub fn externo_consultar(x: &Externo) -> Res<ExternoEstado> {
     Ok(ler_externo(&pedir("GET", &format!("/oauth/poll/{}", x.id), None, Some(("X-OAuth-Poll", &x.segredo)), None)?))
+}
+
+/// Desistiu do Discord ou do Google: terminar no navegador não cria mais sessão.
+pub fn externo_largar(x: &Externo) -> Res<()> {
+    pedir("DELETE", &format!("/oauth/poll/{}", x.id), None, Some(("X-OAuth-Poll", &x.segredo)), None).map(|_| ())
 }
 
 fn ler_externo(j: &Value) -> ExternoEstado {

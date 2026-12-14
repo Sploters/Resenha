@@ -10,7 +10,9 @@
 
 mod api;
 mod cofre;
+mod conexao;
 mod conta;
+mod dados;
 mod entrar;
 mod ident;
 mod install;

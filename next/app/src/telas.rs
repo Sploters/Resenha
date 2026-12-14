@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Vec2};
 
+use crate::conexao::Ligacao;
 use crate::conta::{Conta, Estado, Qr, Tela, pontos};
 use crate::{entrar, ui};
 
@@ -46,4 +47,8 @@ fn fotos() {
             egui::ScrollArea::vertical().show(u, |u| entrar::tela(u, &c, &e, &mut form));
         });
     }
+    foto("faixa-conexao", Vec2::new(960.0, 120.0), |u| {
+        ui::faixa(u, Ligacao::Caida);
+        ui::faixa(u, Ligacao::Reiniciando);
+    });
 }

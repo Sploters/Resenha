@@ -20,7 +20,7 @@ const read = (p) => p.evaluate(() => {
   return { h1: r('#auth h1'), txt: document.querySelector('#auth h1')?.textContent, card: r('#auth .pa-card, #auth .auth-card'), sub: r('#auth .pa-form > p, #auth p.sub') };
 });
 try {
-  const telas = [['/', 'Entrar no Resenha'], ['/invite/abcdef', 'Criar uma conta'], ['/convite/ABCD2345', 'Criar uma conta']];
+  const telas = [['/', 'Entrar'], ['/invite/abcdef', 'Criar uma conta'], ['/convite/ABCD2345', 'Criar uma conta']];
   for (const [w, hgt, mob, nome] of [[412, 823, true, 'celular'], [1350, 940, false, 'computador']]) {
     for (const [path, titulo] of telas) {
       // casca: sem JavaScript nem CSS de fora (só o que vem no index.html)
@@ -52,7 +52,7 @@ try {
   const d = await page(1350, 940, false); await d.p.goto(BASE); await d.p.waitForSelector('#auth .auth-newbtn');
   await d.p.click('#auth .auth-newbtn'); await d.p.waitForFunction(() => document.querySelector('#auth h1')?.textContent === 'Criar uma conta' && document.querySelectorAll('#auth input').length >= 3);
   await d.p.evaluate(() => [...document.querySelectorAll('#auth .auth-link')].find(a => a.textContent === 'Entrar').click());
-  ok(await d.p.waitForFunction(() => document.querySelector('#auth h1')?.textContent === 'Entrar no Resenha' && document.querySelectorAll('#auth h1').length === 1 && !!document.querySelector('#auth .auth-go')).then(() => true, () => false), '"Criar uma conta" e "Entrar" trocam a tela normalmente');
+  ok(await d.p.waitForFunction(() => document.querySelector('#auth h1')?.textContent === 'Entrar' && document.querySelectorAll('#auth h1').length === 1 && !!document.querySelector('#auth .auth-go')).then(() => true, () => false), '"Criar uma conta" e "Entrar" trocam a tela normalmente');
   await d.ctx.close();
 
   // 4G simulado (1,6 Mb/s, 150 ms) e processador 4x mais lento: o maior conteúdo é o título da casca, em menos de 2 s

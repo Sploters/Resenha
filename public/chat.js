@@ -9,6 +9,7 @@ import { h, icon, avatar, md, stamp, clock, dayLabel, sameDay, onlyEmoji, isImag
 import { S, isIgnored, toast, tryApi, user, guild, channelById, mentionText, nameOf, roleColor, can, PERM, dmPeer, emojiPicker, lightbox, emojiUrl, roleDot, chVisible, customEmojiCodes, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { pollCard } from './polls.js';
+import { isJoin, groupJoins } from './joins.js';
 // separador de dia: o de hoje vira a pílula amarela "HOJE" (pop.css, estilo Pop 15a)
 const daySep = (t) => { const today = sameDay(t, Date.now()); return h('div.daysep' + (today ? '.today' : ''), h('span', today ? 'Hoje' : dayLabel(t))); };
 import { track, stopTimer } from './ux.js';
@@ -244,6 +245,7 @@ export function renderMessages(keepPos) {
   }
   const stick = !(keepPos && !near);
   if (stick) heroImgs(frag);
+  groupJoins(frag); // entradas seguidas numa linha só (public/joins.js)
   box.replaceChildren(frag);
   if (S.pending.length) renderPending();
   box.stick = stick;
@@ -272,7 +274,7 @@ function prependMessages(cid, older) {
   const same = sameDay(prev.created_at, first.created_at);
   if (sep && same) sep.remove();
   firstEl.replaceWith(msgEl(first, same ? prev : null));
-  grow.after(frag);
+  grow.after(frag); groupJoins(box);
   return true;
 }
 export function appendMessage(m) {
@@ -284,7 +286,7 @@ export function appendMessage(m) {
   // animação de entrada só na própria mensagem: em cada quadro dela o Chrome recompõe as camadas do chat inteiro (receber
   // 30 mensagens dos outros: 4,8 s de trabalho da página com a animação, 1,0 s sem, CPU 4x)
   if (m.author_id === S.me.id) { mel.classList.add('fresh'); setTimeout(() => mel.classList.remove('fresh'), 700); }
-  box.append(mel);
+  box.append(mel); if (isJoin(m)) groupJoins(box);
   const wp = box.querySelector(':scope > .welcome p.wl-empty'); if (wp) { wp.classList.remove('wl-empty'); wp.textContent = chStart(channelById(m.channel_id)); }
   seenSent(m); paintSeen(); // quem mandou leu até a própria mensagem: o "visto" dele anda (public/seen.js)
   if (near) { box.stick = true; trimChat(m.channel_id); box.scrollTop = box.scrollHeight; }
@@ -317,6 +319,7 @@ function dropNewest(cid) {
   const cut = list.splice(HIST_KEEP);
   for (const m of cut) box.querySelector(`:scope > [data-mid="${m.id}"]`)?.remove();
   while (box.lastElementChild?.classList.contains('daysep')) box.lastElementChild.remove(); // separador de dia que ficou sem mensagem
+  groupJoins(box);
   box.stick = false; detached.add(cid); detachedBar(cid, 'Você está vendo mensagens antigas');
 }
 // redesenho que tira coisas de cima: a mensagem que estava no topo da tela continua no mesmo lugar
@@ -336,6 +339,7 @@ function trimChat(cid) {
   const grow = box.querySelector(':scope > .grow');
   while (grow && grow.nextSibling && grow.nextSibling !== firstEl) grow.nextSibling.remove(); // mensagens, separadores e o "começo do canal"
   grow.after(daySep(first.created_at)); firstEl.replaceWith(msgEl(first, null)); // a nova primeira não agrupa com quem saiu
+  groupJoins(box);
 }
 export function applyUser(d, quiet) { // quiet: muitos de uma vez (PRESENCE_SYNC), quem chamou redesenha
   const old = S.users.get(d.id), presence = !!old && presenceOnly(old, d);
@@ -391,9 +395,13 @@ export function msgEl(m, prev) {
   // importada do Discord com o nome original (ninguém daqui): nome e inicial dele, sem perfil (server/importer.js)
   const impName = m.imported?.n, a = impName ? { id: 'imp', display_name: impName, color: impColor(impName) } : user(m.author_id), col = impName ? null : roleColor(gid, m.author_id);
   const mentioned = m.mentions?.includes(S.me.id) || (m.content || '').includes(`<@${S.me.id}>`);
-  if (m.type === 1) return h('div.msg.system', { 'data-mid': m.id }, h('span.arrow', icon(/^importou /.test(m.content) ? 'inbox' : /^platinou /.test(m.content) ? 'trophy' : 'arrowr', 18)), h('span', h('b', { style: { color: col || 'var(--header)' } }, nameOf(m.author_id, gid)), ' ' + m.content), h('span.ts', stamp(m.created_at)),
+  if (m.type === 1) {
+    const el = h('div.msg.system', { 'data-mid': m.id }, h('span.arrow', icon(/^importou /.test(m.content) ? 'inbox' : /^platinou /.test(m.content) ? 'trophy' : 'arrowr', 18)), h('span', h('b', { style: { color: col || 'var(--header)' } }, nameOf(m.author_id, gid)), ' ' + m.content), h('span.ts', stamp(m.created_at)),
     /^importou /.test(m.content) ? h('button.btn.link.sm', { onclick: () => importerMod.call('undoImportModal', ch) }, 'Ver importações')
       : h('button.btn.grey.wave', { onclick: () => tryApi('POST', `/channels/${m.channel_id}/messages`, { content: `👋 Bem-vindo(a), <@${m.author_id}>!` }) }, icon('smile', 18), 'Dar boas-vindas'));
+    if (isJoin(m)) el._join = m; // entradas seguidas viram uma linha (public/joins.js)
+    return el;
+  }
   if (isIgnored(m.author_id) && !m._show && m.author_id !== S.me.id) return h('div.msg.flagged.ignored', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('eyeoff', 16),
     h('span', 'Mensagem ignorada'), h('button.btn.link.sm', { onclick: () => { m._show = true; refreshMsg(m); } }, 'Mostrar'));
   if (flaggedMap.has(m.id) && !m._show) return h('div.msg.flagged', { 'data-mid': m.id, oncontextmenu: (e) => msgMenu(e, m) }, icon('shield', 16),

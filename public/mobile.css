@@ -264,15 +264,13 @@ html, body { overscroll-behavior: none; }
   #msgs .msg.lp-hold { transition: none; }
 }/* ---- entrar, criar conta, convites e "Instale a Resenha" no celular ---- */
 @media (max-width: 560px) {
-  /* tela de entrar na tela toda: nada embaixo do entalhe nem da barra de gestos */
-  #auth .auth-card, #auth .auth-card.two { padding: calc(88px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
-  #auth .auth-brand { top: calc(24px + env(safe-area-inset-top)); }
 }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #auth { overscroll-behavior: contain; }
   #auth .auth-f input { height: 48px; }
   #auth .auth-go, #auth .auth-newbtn { min-height: 48px; }
-  #auth .auth-forgot-l { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0; }
+  #auth .auth-forgot-l { display: inline-flex; align-items: center; min-height: 44px; top: -13px; padding-left: 16px; }
+  #auth .oa-line .btn { min-height: 44px; }
   #auth .auth-switch .auth-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; margin: 0 -8px; }
   #auth .auth-back { min-height: 44px; }
   /* convidar: "Compartilhar convite" abre a folha do sistema; botões e linhas com 44 px */
@@ -411,9 +409,8 @@ html, body { overscroll-behavior: none; }
   /* busca da coluna: resultados e "Ver as N" com 44 px de toque; filtros com 32 px (a letra continua pequena) */
   .gs-row, .gs-more { min-height: 44px; } .gs-scope, .gs-chip { height: 32px; padding: 0 12px; }
   #totop-btn { width: 44px; height: 44px; }
-  .msg .btn.wave { min-height: 44px; }
+  .msg .btn.wave, .jg-names { min-height: 44px; }
   /* deitado (mais largo): entrar com QR, "jogos em comum" no topo da conversa e as abas de Jogos só com ícone */
-  #auth .auth-qrbtn { min-height: 44px; }
   #topbar .pt-btn { min-width: 44px; min-height: 44px; }
   .gtabs .dtab { min-width: 44px; }
 }

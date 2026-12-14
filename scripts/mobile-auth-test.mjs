@@ -44,7 +44,7 @@ try {
   ok(la[0]?.ek === 'next' && la[1]?.ek === 'go', '1) Enter: "Seguinte" no usuário e "Ir" na senha', la);
   const hs = await p.evaluate(() => ({ inp: [...document.querySelectorAll('#auth .auth-f input')].map(i => Math.round(i.getBoundingClientRect().height)), go: Math.round(document.querySelector('#auth .auth-go').getBoundingClientRect().height), nw: Math.round(document.querySelector('#auth .auth-newbtn').getBoundingClientRect().height), fg: Math.round(document.querySelector('#auth .auth-forgot-l').getBoundingClientRect().height), fs: getComputedStyle(document.querySelector('#auth .auth-f input')).fontSize }));
   ok(hs.inp.every(x => x >= 48) && hs.go >= 48 && hs.nw >= 48, '1) campos e botões com 48 px', hs);
-  ok(hs.fg >= 44, '1) "Esqueceu sua senha?" com 44 px de toque', hs);
+  ok(hs.fg >= 44, '1) "Esqueceu?" com 44 px de toque', hs);
   ok(hs.fs === '16px', '1) campos com 16 px (o iPhone não dá zoom)', hs);
   await p.screenshot({ path: `${SH}/mauth-1-entrar.png` });
   await p.tap('#auth form input[autocomplete=username]'); await p.keyboard.type('ana'); await p.keyboard.press('Enter'); await sleep(250);

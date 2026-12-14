@@ -118,7 +118,7 @@ function sgPaint(force) {
   const head = sg.kind === 'started' && ids.length === 1 ? `${u.display_name} começou a jogar ${title}` : `${nameList(us)} ${ids.length > 1 ? 'já estão' : 'já está'} jogando ${title}`;
   const where = room ? `${chName(room.ch)} · ${room.g.name}` : null;
   const go = (fn) => (e) => { e.stopPropagation(); sgClose(); fn(); };
-  const main = room ? h('button.btn.green', { onclick: go(() => { goRoom(room); ctx.joinVoice(room.ch.id); }) }, icon('voice', 14), 'Entrar na sala')
+  const main = room ? h('button.btn.green.join', { onclick: go(() => { goRoom(room); ctx.joinVoice(room.ch.id); }) }, icon('voice', 14), 'Entrar na sala')
     : inv.length ? h('button.btn.green', { onclick: go(() => inv.forEach(id => sendCallInvite(id))) }, icon('invite', 14), 'Chamar para a call')
     : h('button.btn', { onclick: go(() => ctx.openDM(ids[0])) }, icon('dm', 14), 'Mensagem');
   sg.el.replaceChildren(
@@ -135,7 +135,7 @@ function voiceActions(uid) {
   const v = S.voice.get(uid), ch = v && channelById(v.channel_id), voice = ctx.voice(), out = [];
   const g = ch && ch.type !== 1 ? guild(ch.guild_id) : null;
   const myCh = voice?.active ? voice.channelId : null;
-  if (ch && myCh !== ch.id) out.push(h('button.btn.green.sm', { title: g ? `Entrar em ${g.name}` : 'Entrar na chamada', onclick: (e) => { e.stopPropagation(); ctx.go(g ? g.id : '@me', ch.id); ctx.joinVoice(ch.id); } }, icon('voice', 14), 'Entrar'));
+  if (ch && myCh !== ch.id) out.push(h('button.btn.green.join.sm', { title: g ? `Entrar em ${g.name}` : 'Entrar na chamada', onclick: (e) => { e.stopPropagation(); ctx.go(g ? g.id : '@me', ch.id); ctx.joinVoice(ch.id); } }, icon('voice', 14), 'Entrar'));
   if (ch && v.screen && (myCh !== ch.id || voice.closedStreams.has(uid))) out.push(h('button.btn.sm', { title: 'Entrar e assistir à transmissão', onclick: (e) => { e.stopPropagation(); ctx.watchFriend(uid, ch); } }, icon('screen', 14), 'Assistir'));
   // convite: estou numa sala de servidor e a pessoa (amiga ou membro do servidor) está online e fora da sala.
   // Quem não é membro recebe o convite e, ao aceitar, entra no servidor e na chamada.
@@ -197,7 +197,7 @@ function roomBlocks(uids, { showGuild = true } = {}) {
   return [...rooms.values()].map(({ r, ids }) => {
     const live = ids.find(id => S.voice.get(id)?.screen);
     const btns = [
-      myCh !== r.ch.id && h('button.btn.green.sm', { title: r.g ? `Entrar em ${chName(r.ch)} (${r.g.name})` : 'Entrar na chamada', onclick: (e) => { e.stopPropagation(); goRoom(r); ctx.joinVoice(r.ch.id); } }, icon('voice', 14), 'Entrar'),
+      myCh !== r.ch.id && h('button.btn.green.join.sm', { title: r.g ? `Entrar em ${chName(r.ch)} (${r.g.name})` : 'Entrar na chamada', onclick: (e) => { e.stopPropagation(); goRoom(r); ctx.joinVoice(r.ch.id); } }, icon('voice', 14), 'Entrar'),
       live && (myCh !== r.ch.id || voice.closedStreams.has(live)) && h('button.btn.sm', { title: 'Entrar e assistir à transmissão', onclick: (e) => { e.stopPropagation(); ctx.watchFriend(live, r.ch); } }, icon('screen', 14), 'Assistir'),
     ].filter(Boolean);
     return h('div.an-rblock', { title: 'Ir para a sala', onclick: (e) => { e.stopPropagation(); goRoom(r); } },
@@ -365,7 +365,7 @@ function requestCards() {
     h('div.act-btns', ...btns));
   return [h('div.an-cap', `Para você — ${reqs.length + invs.length}`),
     ...invs.map(i => { const u = S.users.get(i.from.id) || i.from; return card(u, 'inv', `Chamou você para ${i.channel.name} · ${i.guild.name} · expira em ${mins(i.expires_at)}`, [
-      h('button.btn.green.sm', { onclick: (e) => { e.stopPropagation(); return acceptInvite(i.id); } }, icon('voice', 14), i.member ? 'Entrar' : 'Entrar no servidor'),
+      h('button.btn.green.join.sm', { onclick: (e) => { e.stopPropagation(); return acceptInvite(i.id); } }, icon('voice', 14), i.member ? 'Entrar' : 'Entrar no servidor'),
       h('button.btn.grey.sm', { onclick: (e) => { e.stopPropagation(); return declineInvite(i.id); } }, 'Recusar')]); }),
     ...reqs.map(u => card(u, 'req', 'Quer ser seu amigo', [
       h('button.btn.green.sm', { onclick: (e) => { e.stopPropagation(); return tryApi('PUT', `/relationships/${u.id}`, {}); } }, icon('check', 14), 'Aceitar'),

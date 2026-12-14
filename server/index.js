@@ -52,6 +52,7 @@ import { mountOpenCritic } from './opencritic.js';
 import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
 import { mountVoiceWatch } from './voicewatch.js';
+import { mountPeek } from './peek.js';
 import { mountReminders } from './reminders.js';
 import { mountScheduled } from './scheduled.js';
 import { mountDrafts } from './drafts.js';
@@ -691,11 +692,11 @@ const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); //
 const { ipLimited, waitRes, pickAvatar } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
 mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
-mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create, endSession: sessions.end }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
 mountAssetLinks(app, { dataDir: DATA_DIR }); // App Link verificado do app Android: /.well-known/assetlinks.json (server/assetlinks.js)
 mountRecovery(app, { ...core, banned, ipLimited, waitRes }); // códigos de recuperação da conta (server/recovery.js)
 // entrar com Discord e Google; vincular nas configurações (server/oauth.js)
-const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
+const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, endSession: sessions.end, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
 const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1', WS_TOKEN_UNTIL = legacyTokenUntil(DATA_DIR);
@@ -853,6 +854,10 @@ mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMembe
   voiceChannelOf: (uid) => currentVoice(uid), canConnect: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid); return !!ch && !timedOut(ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT); } });
 // sino na sala de voz: "me avise quando tiver gente" / "quando Fulano entrar numa call" (server/voicewatch.js)
 const voiceSee = (uid, ch) => !!ch?.guild_id && !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT);
+// espiar a transmissão antes de entrar (server/peek.js): as mesmas regras do VOICE_JOIN, conferidas a cada pedido
+mountPeek(app, { auth, wrap, bad, sendTo: (st, t, d) => send(st.ws, t, d),
+  canEnter: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid), room = voice.get(cid); return ch?.type === 2 && !room?.has(uid) && voiceSee(uid, ch) && !timedOut(ch.guild_id, uid) && !onbSvc?.mustAccept(ch.guild_id, uid) && !vrooms.checkJoin(ch, uid, room); },
+  streamer: (cid, uid) => { const st = voice.get(cid)?.get(uid); return st?.screen && !st.bot && st.ws ? st : null; } });
 const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, dispatch, userPub, push,
   canConnect: (uid, ch) => voiceSee(uid, ch) && !timedOut(ch.guild_id, uid), canSeeChannel: voiceSee,
   presenceVisible: (v, o) => privacy.presenceVisible(v, o), isInvisible: (u) => getUser(u)?.status === 'invisible',

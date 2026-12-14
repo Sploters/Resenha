@@ -1674,6 +1674,27 @@ html.anim #voice-panel.vp-in { animation: mv-rise .22s var(--ease-out) both; } /
 #stage .tile.screen.waitvid .sctl { opacity: 0; pointer-events: none; } /* controles da transmissão só quando a imagem chega */
 .tile .vwait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-muted, var(--c-interactive)); font-size: 14px; text-align: center; padding: 16px; }
 .tile .vwait svg { fill: currentColor; opacity: .8; }
+/* espiar a transmissão antes de entrar (peek.js): imagem pequena, selo, idade da imagem e "Assistir" */
+.tile.peek .pk-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; opacity: 0; transition: opacity .2s; }
+.tile.peek.has .pk-img { opacity: 1; }
+.tile.peek.has .vwait { display: none; }
+.tile.peek .pk-live { position: absolute; top: 12px; left: 12px; }
+.tile.peek .pk-age { position: absolute; top: 12px; right: 12px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.tile.peek .pk-age:empty { display: none; }
+.tile.peek .pk-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px 14px; text-align: left; }
+.tile.peek.has .pk-foot { padding-top: 36px; background: linear-gradient(transparent, rgba(0, 0, 0, .8)); color: #fff; }
+.tile.peek .pk-who { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 18px; }
+.tile.peek .pk-who b { font-size: 15px; line-height: 20px; }
+.tile.peek .pk-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.peek .pk-go { flex: none; }
+.tile.peek { container-type: inline-size; }
+@container (max-width: 250px) { /* celular e miniaturas: selo, nome e "Assistir" */
+  .tile.peek :is(.pk-age, .vwait, .pk-foot .avatar, .pk-who span) { display: none; }
+  .tile.peek .pk-live { top: 8px; left: 8px; }
+  .tile.peek .pk-foot, .tile.peek.has .pk-foot { gap: 6px; padding: 20px 8px 8px; }
+  .tile.peek .pk-who b { font-size: 13px; line-height: 18px; }
+  .tile.peek .pk-go { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+}
 .tile.screen .snote svg { fill: currentColor; opacity: .85; } .tile.screen .snote b { font-size: 15px; } .tile.screen .snote span { font-size: 13px; opacity: .85; }
 
 /* ---------- envio: progresso, compressão e espera de conexão (upload.js) ---------- */
@@ -3017,6 +3038,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .snd-det > summary > .icon:last-child { transition: transform .15s; }
 .snd-det[open] > summary > .icon:last-child { transform: rotate(180deg); }
 .snd-det > :not(summary) { margin: 0 14px 14px; }
+.ap-det > summary small { margin-left: 0; } .ap-det > summary > .icon:last-child { margin-left: auto; fill: currentColor; }
 
 /* ---------- Mesa de RPG (public/rpg.js): quadro no palco da chamada, tokens do Resenha 2.0 (v2.css) ----------
    Superfícies lisas e uma cor só de destaque (--brand); verde/vermelho só no que é vida, dano, crítico e falha. */

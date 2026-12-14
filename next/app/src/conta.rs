@@ -11,11 +11,40 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{self, Erro, ExternoEstado, QrEstado};
 use crate::cofre;
+use crate::conexao::Conexao;
 
 const SESSAO: &str = "sessao";
 const APARELHOS: &str = "aparelhos"; // { usuário: código }, no máximo MAX_APARELHOS
 const MAX_APARELHOS: usize = 10;
+const TERMINOU: &str = "Sua sessão terminou. Entre de novo.";
 const PASSO: Duration = Duration::from_millis(1500);
+/// quanto tempo insistir para cancelar um pedido sem internet (o servidor esquece os pedidos sozinho em 10 min)
+const LARGAR: Duration = Duration::from_secs(600);
+
+/// Pedido aberto no servidor, esperando o celular ou o navegador. Cancelar ou fechar o app encerra ele lá também: senão
+/// quem terminasse depois criaria uma sessão que ninguém recebe.
+#[derive(Clone)]
+enum Pedido {
+    Qr(api::QrNovo),
+    Externo(api::Externo),
+}
+
+impl Pedido {
+    fn largar(&self, prazo: Duration) {
+        let t = Instant::now();
+        loop {
+            let r = match self {
+                Pedido::Qr(q) => api::qr_largar(q),
+                Pedido::Externo(x) => api::externo_largar(x),
+            };
+            match r {
+                Err(Erro::Rede(_)) | Err(Erro::Servidor(429 | 500..=599, _)) if t.elapsed() + PASSO < prazo => thread::sleep(PASSO),
+                Err(Erro::Servidor(403 | 410, _)) | Ok(()) => return, // encerrado, ou o servidor já tinha esquecido
+                Err(e) => return crate::log::line(&format!("cancelando o pedido de entrada: {e:?}")),
+            }
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tela {
@@ -62,8 +91,11 @@ impl Estado {
 pub struct Conta {
     st: Mutex<Estado>,
     sessao: Mutex<Option<String>>,
+    pedido: Mutex<Option<Pedido>>,
+    /// ligada enquanto a pessoa está dentro da conta
+    conexao: Mutex<Option<Arc<Conexao>>>,
     tentar: AtomicBool,
-    avisar: Box<dyn Fn() + Send + Sync>,
+    avisar: Arc<dyn Fn() + Send + Sync>,
     abrir_url: Box<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -97,8 +129,10 @@ impl Conta {
         Arc::new(Conta {
             st: Mutex::new(Estado::novo(Tela::Abrindo)),
             sessao: Mutex::new(None),
+            pedido: Mutex::new(None),
+            conexao: Mutex::new(None),
             tentar: AtomicBool::new(false),
-            avisar: Box::new(avisar),
+            avisar: Arc::new(avisar),
             abrir_url: Box::new(abrir_url),
         })
     }
@@ -117,6 +151,43 @@ impl Conta {
         self.sessao.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    /// A conexão com o servidor e os dados da conta (só dentro da conta).
+    pub fn conexao(&self) -> Option<Arc<Conexao>> {
+        self.conexao.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn ligar(self: &Arc<Self>, token: &str) {
+        let (a, fraca, t) = (self.avisar.clone(), Arc::downgrade(self), token.to_string());
+        let encerrada = move || {
+            if let Some(s) = fraca.upgrade() {
+                s.sessao_encerrada(&t);
+            }
+        };
+        let c = Conexao::ligar(token.to_string(), move || a(), encerrada).map_err(|e| crate::log::line(&format!("conexão: {e}"))).ok();
+        self.trocar_conexao(c);
+    }
+
+    fn trocar_conexao(&self, nova: Option<Arc<Conexao>>) {
+        let velha = std::mem::replace(&mut *self.conexao.lock().unwrap_or_else(|e| e.into_inner()), nova);
+        if let Some(c) = velha {
+            c.desligar();
+        }
+    }
+
+    /// O servidor não aceita mais a sessão `token` (senha trocada ou encerrada em outro aparelho).
+    fn sessao_encerrada(self: &Arc<Self>, token: &str) {
+        {
+            let mut atual = self.sessao.lock().unwrap_or_else(|e| e.into_inner());
+            if atual.as_deref() != Some(token) {
+                return; // já saiu, ou entrou de novo com outra
+            }
+            *atual = None;
+        }
+        crate::log::line("a sessão terminou no servidor");
+        cofre::apagar(SESSAO);
+        self.mostrar_entrada(Some(TERMINOU.into()));
+    }
+
     /// Muda o estado se a tentativa `v` ainda vale. Devolve se valia.
     fn se_vale(&self, v: u64, f: impl FnOnce(&mut Estado)) -> bool {
         {
@@ -128,6 +199,43 @@ impl Conta {
         }
         (self.avisar)();
         true
+    }
+
+    /// Guarda o pedido aberto pela tentativa `v`. Se ela já foi cancelada, encerra o pedido e devolve false.
+    fn segurar(&self, v: u64, p: Pedido) -> bool {
+        let e = self.st(); // com o estado preso, nenhum cancelamento passa no meio
+        if e.vez == v {
+            *self.pedido.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+            return true;
+        }
+        drop(e);
+        p.largar(LARGAR);
+        false
+    }
+
+    fn soltar(&self) -> Option<Pedido> {
+        self.pedido.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// Encerra no servidor o pedido que estava aberto, sem segurar a tela.
+    fn largar(&self) {
+        if let Some(p) = self.soltar() {
+            thread::spawn(move || p.largar(LARGAR));
+        }
+    }
+
+    /// O app vai fechar: desliga a conexão e encerra o pedido aberto, esperando no máximo 3 s.
+    pub fn fechar(&self) {
+        self.st().vez += 1;
+        self.trocar_conexao(None);
+        if let Some(p) = self.soltar() {
+            let (fim, acabou) = std::sync::mpsc::channel();
+            thread::spawn(move || {
+                p.largar(Duration::ZERO);
+                let _ = fim.send(());
+            });
+            let _ = acabou.recv_timeout(Duration::from_secs(3));
+        }
     }
 
     /// Começa outra tentativa: a anterior deixa de valer.
@@ -142,6 +250,7 @@ impl Conta {
             f(&mut e);
             e.vez
         };
+        self.largar();
         (self.avisar)();
         v
     }
@@ -157,6 +266,8 @@ impl Conta {
             e.externo = None;
             e.provedores.is_empty()
         };
+        self.trocar_conexao(None);
+        self.largar();
         (self.avisar)();
         if falta {
             let s = self.clone();
@@ -187,7 +298,7 @@ impl Conta {
                             return; // saiu da conta enquanto conferia
                         }
                         cofre::apagar(SESSAO);
-                        return s.mostrar_entrada(Some("Sua sessão terminou. Entre de novo.".into()));
+                        return s.mostrar_entrada(Some(TERMINOU.into()));
                     }
                     Err(e) => {
                         crate::log::line(&format!("conferindo a sessão: {e:?}"));
@@ -213,7 +324,7 @@ impl Conta {
     }
 
     /// Guarda a sessão recebida e mostra o app; se a tentativa foi cancelada no meio, encerra a sessão no servidor.
-    fn concluir(&self, v: u64, token: String, nome: Option<String>, guardar: bool) -> bool {
+    fn concluir(self: &Arc<Self>, v: u64, token: String, nome: Option<String>, guardar: bool) -> bool {
         {
             let mut e = self.st();
             if e.vez != v {
@@ -229,7 +340,9 @@ impl Conta {
             e.qr = Qr::Fechado;
             e.externo = None;
             e.tela = Tela::Dentro(nome.clone());
+            self.soltar(); // a chave já foi entregue: o pedido acabou
             *self.sessao.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
+            self.ligar(&token); // com o estado preso: sair no meio não deixa uma conexão para trás
             if guardar && let Err(m) = cofre::guardar(SESSAO, nome.as_deref().unwrap_or("Resenha"), &json!({ "token": token, "nome": nome }).to_string()) {
                 crate::log::line(&format!("guardando a sessão: {m}"));
                 e.erro = Some("Você entrou, mas o Windows não deixou guardar a sessão. Da próxima vez será preciso entrar de novo.".into());
@@ -281,12 +394,17 @@ impl Conta {
         let s = self.clone();
         thread::spawn(move || {
             let parar = |m: &str| {
-                s.se_vale(v, |x| x.qr = Qr::Parou(m.into()));
+                if s.se_vale(v, |x| x.qr = Qr::Parou(m.into())) {
+                    s.largar();
+                }
             };
             let (publico, q) = match api::servidor().and_then(|p| Ok((p.publico, api::qr_novo()?))) {
                 Ok(x) => x,
                 Err(e) => return parar(&e.texto()),
             };
+            if !s.segurar(v, Pedido::Qr(q.clone())) {
+                return;
+            }
             let Some(p) = pontos(&format!("{publico}/qr/{}", q.codigo)) else { return parar("Não deu para desenhar o QR Code.") };
             if !s.se_vale(v, |x| x.qr = Qr::Aberto(p)) {
                 return;
@@ -320,16 +438,19 @@ impl Conta {
         let (s, id, nome) = (self.clone(), id.to_string(), nome.to_string());
         thread::spawn(move || {
             let parar = |m: String| {
-                s.se_vale(v, |x| {
+                let valia = s.se_vale(v, |x| {
                     x.externo = None;
                     x.erro = Some(m);
                 });
+                if valia {
+                    s.largar();
+                }
             };
             let x = match api::externo_novo(&id) {
                 Ok(x) => x,
                 Err(e) => return parar(e.texto()),
             };
-            if s.st().vez != v {
+            if !s.segurar(v, Pedido::Externo(x.clone())) {
                 return;
             }
             (s.abrir_url)(&x.url);
@@ -337,11 +458,7 @@ impl Conta {
             loop {
                 thread::sleep(PASSO);
                 if s.st().vez != v {
-                    // cancelou: se a pessoa terminou no navegador mesmo assim, a sessão criada é encerrada
-                    if let Ok(ExternoEstado::Entrou(token)) = api::externo_consultar(&x) {
-                        let _ = api::sair(&token);
-                    }
-                    return;
+                    return; // cancelou: quem cancelou já encerrou o pedido no servidor
                 }
                 match api::externo_consultar(&x) {
                     Ok(ExternoEstado::Entrou(token)) => {
@@ -377,9 +494,16 @@ impl Conta {
     }
 }
 
+impl Drop for Conta {
+    fn drop(&mut self) {
+        self.trocar_conexao(None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conexao::Ligacao;
 
     #[test]
     fn qr_tem_os_tres_cantos() {
@@ -413,6 +537,7 @@ mod tests {
             }
         };
         let dentro = |e: &Estado| matches!(e.tela, Tela::Dentro(_));
+        let ligacao = |c: &Arc<Conta>| c.conexao().map(|x| x.ligacao());
         esquecer();
 
         let c = nova();
@@ -431,7 +556,19 @@ mod tests {
         }
         assert!(aparelhos().contains_key(&chave_do_usuario(&usuario)), "o código do aparelho também");
 
-        let c = nova(); // abriu o app de novo
+        // a conexão viva: a conta chega sozinha, um evento muda os dados e, caindo, ela volta
+        ate(&c, "a conexão", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+        let eu = c.conexao().unwrap().ver(|d| (d.pessoas[&d.eu].usuario.clone(), d.servidores.len()));
+        assert_eq!(eu, (usuario.to_lowercase(), 0));
+        let g = api::pedir("POST", "/guilds", Some(&celular), None, Some(&json!({ "name": "Turma" }))).unwrap();
+        ate(&c, "o servidor criado em outro aparelho", &|_| c.conexao().unwrap().ver(|d| d.servidores.iter().any(|x| x.nome == "Turma" && !x.canais.is_empty())));
+        assert!(g["id"].is_string(), "o servidor responde só o id do servidor criado");
+        c.conexao().unwrap().derrubar();
+        ate(&c, "a queda", &|_| ligacao(&c) == Some(Ligacao::Caida));
+        ate(&c, "a volta sozinha", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+
+        c.fechar(); // o app fechou
+        let c = nova(); // abriu de novo
         c.abrir();
         ate(&c, "entrar sozinho com a sessão do cofre", &dentro);
         c.sair();
@@ -461,10 +598,31 @@ mod tests {
         api::pedir("POST", &format!("/qr-login/{}/approve", q.codigo), Some(&celular), None, Some(&json!({}))).unwrap();
         let QrEstado::Aprovado(t2) = api::qr_consultar(&q).unwrap() else { panic!("QR não aprovado") };
         api::conferir(&t2).unwrap();
-        c.abrir_qr();
-        ate(&c, "o QR Code na tela", &|e| matches!(e.qr, Qr::Aberto(_)));
-        c.cancelar();
-        assert_eq!(c.ver().qr, Qr::Fechado);
+        // "Voltar" e fechar o app encerram o pedido no servidor: aprovar depois, no celular, não cria sessão nenhuma
+        let sessoes = || api::pedir("GET", "/sessions", Some(&celular), None, None).unwrap().as_array().unwrap().len();
+        let antes = sessoes();
+        for fechar in [false, true] {
+            c.abrir_qr();
+            ate(&c, "o QR Code na tela", &|e| matches!(e.qr, Qr::Aberto(_)));
+            let Some(Pedido::Qr(q)) = c.pedido.lock().unwrap().clone() else { panic!("sem pedido aberto") };
+            api::pedir("POST", &format!("/qr-login/{}/scan", q.codigo), Some(&celular), None, Some(&json!({}))).unwrap();
+            if fechar {
+                c.fechar();
+            } else {
+                c.cancelar();
+                assert_eq!(c.ver().qr, Qr::Fechado);
+                let t = Instant::now();
+                while api::qr_consultar(&q).unwrap() != QrEstado::Expirou && t.elapsed() < Duration::from_secs(10) {
+                    thread::sleep(Duration::from_millis(50));
+                }
+            }
+            let aprovar = api::pedir("POST", &format!("/qr-login/{}/approve", q.codigo), Some(&celular), None, Some(&json!({})));
+            assert!(matches!(aprovar, Err(Erro::Servidor(410, _))), "aprovar depois de desistir: {aprovar:?}");
+            assert!(c.soltar().is_none() && sessoes() == antes, "nenhuma sessão a mais");
+        }
+        let c = nova();
+        c.abrir();
+        ate(&c, "a tela de entrar", &|e| e.tela == Tela::Entrar);
 
         // Discord: 1ª vez sem conta; depois de criada, entra
         c.abrir_externo("discord", "Discord");
@@ -479,8 +637,28 @@ mod tests {
         ate(&c, "o endereço para o navegador", &|_| !urls.lock().unwrap().is_empty());
         navegador(&urls.lock().unwrap().remove(0));
         ate(&c, "entrar com o Discord", &dentro);
-        api::conferir(&c.token().unwrap()).unwrap();
-        c.sair();
+        assert!(c.soltar().is_none());
+        // cancelou no app com a página do navegador aberta: ela já não leva a lugar nenhum
+        let c2 = nova();
+        c2.abrir_externo("discord", "Discord");
+        ate(&c2, "o endereço para o navegador", &|_| !urls.lock().unwrap().is_empty());
+        let (u, Some(Pedido::Externo(x))) = (urls.lock().unwrap().remove(0), c2.pedido.lock().unwrap().clone()) else { panic!("sem pedido aberto") };
+        c2.cancelar();
+        let t = Instant::now();
+        while api::externo_consultar(&x).is_ok() && t.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(50));
+        }
+        let st = ureq::Agent::new_with_config(ureq::config::Config::builder().http_status_as_error(false).build()).get(&u).call().unwrap().status();
+        assert_eq!(st, 410, "a página do navegador morreu junto");
+        // com o app aberto, a sessão é encerrada em outro aparelho: volta para a tela de entrar e limpa o cofre
+        let t3 = c.token().unwrap();
+        api::conferir(&t3).unwrap();
+        ate(&c, "a conexão de quem entrou pelo Discord", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+        assert_eq!(c.conexao().unwrap().ver(|d| d.pessoas[&d.eu].usuario.clone()), "do_discord");
+        api::sair(&t3).unwrap();
+        c.conexao().unwrap().derrubar();
+        ate(&c, "o aviso de sessão terminada com o app aberto", &|e| e.tela == Tela::Entrar && e.erro.as_deref() == Some(TERMINOU));
+        assert!(ler_sessao().is_none() && c.token().is_none() && c.conexao().is_none());
         esquecer();
     }
 

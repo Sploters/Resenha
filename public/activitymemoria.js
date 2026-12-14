@@ -52,7 +52,7 @@ const sinceRow = (kind, ic, main, sub, btn) => h('div.an-si.' + kind, { 'data-ki
 function sessionItem(it) {
   const games = (it.games || []).filter(g => g?.title).slice(0, 2).map(g => shortTitle(g.title)), mem = it.members || [];
   const ch = it.channel_exists ? channelById(it.channel_id) : null, g = ch && guild(ch.guild_id);
-  const join = ch && g && myRoomId() !== ch.id && h('button.btn.green.sm', { title: `Entrar em ${chName(ch)} (${g.name})`, onclick: (e) => { e.stopPropagation(); enterRoom({ ch, g }); } }, icon('voice', 14), 'Entrar na sala');
+  const join = ch && g && myRoomId() !== ch.id && h('button.btn.green.join.sm', { title: `Entrar em ${chName(ch)} (${g.name})`, onclick: (e) => { e.stopPropagation(); enterRoom({ ch, g }); } }, icon('voice', 14), 'Entrar na sala');
   return sinceRow('sess', icon('voice', 16),
     [h('b', whoLine(mem, it.hidden)), ` ficaram ${hm2(it.secs || 0)} na ${it.channel_name || 'sala'}`, games.length > 0 && [' jogando ', h('b', games.join(' e '))], it.clips > 0 && ` · ${it.clips} ${it.clips === 1 ? 'clipe' : 'clipes'}`],
     [mem.length > 0 && h('span.an-faces', ...mem.slice(0, 4).map(id => avatar(uOf(id), 16, { status: false }))), h('span', [`${dayWord(it.ended_at)} ${hourWord(it.ended_at)}`, it.guild_name].filter(Boolean).join(' · '))],
