@@ -51,7 +51,7 @@ body { background: var(--bg-tert); }
 .tile .tctl { position: absolute; right: 8px; top: 8px; display: none; gap: 8px; align-items: center; background: rgba(0,0,0,.6); border-radius: 6px; padding: 2px 6px; color: #fff; } .tile:hover .tctl { display: flex; } .tctl input { width: 90px; }
 .tile .sinfo { margin-left: 6px; opacity: .8; font-size: 12px; }
 .verr { position: absolute; left: 50%; transform: translateX(-50%); bottom: 90px; background: rgba(240,178,50,.95); color: #000; padding: 6px 14px; border-radius: 6px; font-size: 14px; max-width: 90%; }
-.roundbtn { position: relative; } .roundbtn.red:hover { background: #a12828; }
+.roundbtn { position: relative; } .roundbtn.red:hover { background: color-mix(in srgb, var(--red) 82%, #000); }
 #stage .bar { flex-wrap: wrap; }
 
 /* ---------- Configurações novas ---------- */
@@ -225,4 +225,4 @@ html.anim :is(.popout, .modal, .pcard, .upbody, .mebody, .nstyle) .ne-pulse { an
 /* servidor privado sem cargo (Deixar servidor privado): aviso no lugar dos canais (side.js) */
 .side-noview { display: flex; gap: 8px; align-items: flex-start; margin: 8px 10px; padding: 10px 12px; border-radius: 8px; background: var(--bg-2, rgba(127,127,127,.12)); color: var(--text-muted, inherit); font-size: 13px; line-height: 1.35; }
 .side-noview svg { flex: none; margin-top: 1px; }
-.priv-warn { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border-left: 3px solid var(--red, #e5484d); background: rgba(229,72,77,.1); font-size: 14px; line-height: 1.4; }
+.priv-warn { margin: 10px 0; padding: 10px 12px; border-radius: 8px; border-left: 3px solid var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); font-size: 14px; line-height: 1.4; }

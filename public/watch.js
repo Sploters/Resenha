@@ -473,7 +473,7 @@ export function watchVoiceChanged() {
 
 export function watchLauncherEntry() {
   const s = W.sess;
-  return { id: 'watch', icon: 'tv', title: 'Watch Together', badge: 'Novo', color: '#e5484d', on: !!s,
+  return { id: 'watch', icon: 'tv', title: 'Watch Together', badge: 'Novo', color: '#FF2E88', on: !!s,
     desc: s ? (W.joined ? 'Voltar para o Watch Together' : `Entrar: ${s.members.filter(m => m.online).length} assistindo`) : 'Vídeos do YouTube no mesmo ponto para todos, com fila compartilhada',
     fn: () => (s ? openWatch() : startWatch()) };
 }

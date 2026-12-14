@@ -5,8 +5,8 @@
    para destaque raro; vermelho só para erro e ação perigosa.
    Nos temas claros, linhas e anéis amarelos viram --pop-line (amarelo escuro legível no fundo claro). Carregado por último
    (index.html) para valer em todos os temas. Não mexe no cartão de perfil (12) nem na prévia de link (17). */
-:root { --pop-y: #FFE400; --pop-pink: #FF2E88; --pop-blue: #3D5BFF; --pop-red: #ED4245; --pop-line: #FFE400; --pop-ink: #000; }
-:root[data-theme="light"] { --pop-line: #8a7400; }
+:root { --pop-y: #FFE400; --pop-pink: #FF2E88; --pop-blue: #3D5BFF; --pop-line: #FFE400; --pop-ink: #000; }
+:root[data-theme="light"] { --pop-line: #8a7400; --red: #E6207A; --red-txt: #CC1766; } :root[data-theme="light"] .tile .label { --red-txt: #FF6AA8; } /* rosa no claro; a etiqueta do quadro é escura em todos os temas */
 
 /* 1. servidor ativo: ícone azul (letras brancas) + tracinho azul ao lado. O logo do Início segue amarelo (ux.css) */
 #rail .rail-wrap.active > .rail-item:not(.rail-tool, .rail-logo) { background: var(--pop-blue); color: #fff; }
@@ -68,10 +68,10 @@
 
 /* 13. aviso rápido: escuro com linha de cor na lateral (amarela; vermelha no erro) */
 #toast { background: #1F1F1F; color: #fff; border-left-color: var(--pop-y); }
-#toast.err { border-left-color: var(--pop-red); }
+#toast.err { border-left-color: var(--red); }
 
-/* 14. janela de confirmação: botão de ação com borda preta e sombra dura; vermelho #ED4245 quando é perigoso */
-.modal .mf .btn.red { background: var(--pop-red); color: #fff; border: 2px solid var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); font-weight: 700; }
+/* 14. janela de confirmação: botão de ação com borda preta e sombra dura; rosa quando é perigoso */
+.modal .mf .btn.red { background: var(--red); color: var(--pop-ink); border: 2px solid var(--pop-ink); box-shadow: 3px 3px 0 var(--pop-ink); font-weight: 700; }
 
 /* 15a. separador de data: datas antigas em pílula discreta; "HOJE" em pílula amarela com texto preto */
 #msgs .daysep span { background: var(--bg-mod-hover, rgba(78, 80, 88, .3)); color: var(--text-muted); border-radius: 999px; box-shadow: none; border: 2px solid transparent; }
@@ -130,10 +130,6 @@
 :root[data-theme="light"] #voice-panel .ibtn.vp-leave { color: #4a4d55; } :root[data-theme="light"] #voice-panel .ibtn.vp-leave:hover { color: #1e1f22; }
 :root:not([data-theme="light"]) #voice-panel .row button:not(.on) { background: #0f1013; color: #f4f5f8; }
 :root:not([data-theme="light"]) #voice-panel .row button:not(.on):hover { background: #24262c; color: #f4f5f8; }
-/* "Sair do servidor" (menu do servidor e a janela que confirma): rosa no lugar do vermelho; com o mouse ou o foco, fundo rosa e texto preto */
-.menu .it.pink { color: var(--pop-pink); } :root[data-theme="light"] .menu .it.pink:not(:hover, :focus-visible) { color: #E6207A; }
-.menu .it.pink:is(:hover, :focus-visible) { background: var(--pop-pink); color: var(--pop-ink); }
-.modal .mf .btn.red.pink { background: var(--pop-pink); color: var(--pop-ink); } .modal .mf .btn.red.pink:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
 :root #stage .bar .roundbtn.leave, #mcall .mc-leave, .pb-av .pb-off, .pb-av .pb-off .icon { background: var(--pop-pink); color: var(--pop-ink); }
 :root #stage .bar .roundbtn.leave:hover { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
 :root #stage .bar .roundbtn.off:is(.mic, .deaf) { color: var(--pop-pink); }

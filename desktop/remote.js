@@ -122,9 +122,9 @@ function showIndicator(text) {
   indicator.setVisibleOnAllWorkspaces(true);
   const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const html = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#1e1f22;color:#f2f3f5;font:13px "Segoe UI",sans-serif;user-select:none;-webkit-app-region:drag}
-    body{display:flex;align-items:center;gap:10px;padding:0 8px 0 12px;border:2px solid #f23f43;box-sizing:border-box;border-radius:8px}
-    i{width:10px;height:10px;border-radius:50%;background:#f23f43;flex:none}b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}small{color:#b5bac1;white-space:nowrap}span{flex:1}
-    a{-webkit-app-region:no-drag;background:#da373c;color:#fff;text-decoration:none;padding:6px 14px;border-radius:4px;font-weight:600}</style>
+    body{display:flex;align-items:center;gap:10px;padding:0 8px 0 12px;border:2px solid #FF2E88;box-sizing:border-box;border-radius:8px}
+    i{width:10px;height:10px;border-radius:50%;background:#FF2E88;flex:none}b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}small{color:#b5bac1;white-space:nowrap}span{flex:1}
+    a{-webkit-app-region:no-drag;background:#FF2E88;color:#000;text-decoration:none;padding:6px 14px;border-radius:4px;font-weight:600}</style>
     <i></i><b>${esc(text)}</b><span></span><small>Ctrl+Alt+Shift+Q</small><a href="lc-stop:">Parar</a>`;
   // a página não roda JS: o botão é um link que o processo principal intercepta
   indicator.webContents.on('will-navigate', (e, url) => { e.preventDefault(); if (url.startsWith('lc-stop:')) { stop(); onEvent('panic'); } });

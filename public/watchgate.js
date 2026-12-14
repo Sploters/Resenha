@@ -28,7 +28,7 @@ export function watchVoiceChanged() {
 }
 export function watchLauncherEntry() {
   if (loaded()) return loaded().watchLauncherEntry();
-  return { id: 'watch', icon: 'tv', title: 'Watch Together', badge: 'Novo', color: '#e5484d', on: false,
+  return { id: 'watch', icon: 'tv', title: 'Watch Together', badge: 'Novo', color: '#FF2E88', on: false,
     desc: 'Vídeos do YouTube no mesmo ponto para todos, com fila compartilhada', fn: () => W.call('startWatch') };
 }
 
