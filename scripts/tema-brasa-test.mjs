@@ -28,7 +28,7 @@ async function look(tok, name) {
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage(); await p.setViewport({ width: 1280, height: 800 });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, tok);
   await p.goto(BASE + '/#/' + g.id); await p.waitForSelector('#rail .rail-wrap'); await new Promise(r => setTimeout(r, 1500));
-  const r = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement), b = document.querySelector('.btn:not(.grey):not(.red):not(.green):not(.link)');
+  const r = await p.evaluate(() => { const cs = getComputedStyle(document.documentElement), b = document.body.appendChild(Object.assign(document.createElement('button'), { className: 'btn', textContent: 'Prova' })); // um botão comum: o primeiro da página podia ser o da tela de entrar, escondido, ou a pílula 'Retomar'
     return { theme: document.documentElement.dataset.theme, brand: cs.getPropertyValue('--brand').trim(), bgPri: cs.getPropertyValue('--bg-pri').trim(), cBlurple: cs.getPropertyValue('--c-blurple').trim(),
       mainBg: getComputedStyle(document.querySelector('#main, main') || document.body).backgroundColor, btn: b && getComputedStyle(b).color, btnInfo: b && (b.className + ' bg=' + getComputedStyle(b).backgroundColor + ' ' + b.textContent.slice(0, 30)), radius: b && getComputedStyle(b).borderRadius, chip: (() => { const c = document.querySelector('#side-head .live-chip'); return c && getComputedStyle(c).display !== 'none' ? c.textContent : null; })(), font: getComputedStyle(document.body).fontFamily }; });
   await p.screenshot({ path: `${SH}/tema-brasa-${name}.png` }); await ctx.close(); return r;
