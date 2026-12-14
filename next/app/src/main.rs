@@ -15,6 +15,7 @@ mod conexao;
 mod conta;
 mod dados;
 mod entrar;
+mod historico;
 mod ident;
 mod imagens;
 mod install;

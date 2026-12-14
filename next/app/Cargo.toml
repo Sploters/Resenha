@@ -29,6 +29,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 raw-window-handle = "0.6"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 polling = "3.12.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38", default-features = false, features = ["wgpu"] }

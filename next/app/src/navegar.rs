@@ -662,8 +662,8 @@ pub mod tests {
             m("102", "2", "bora! <@1> leva o café", 12),
             m("103", "2", "e alguém viu https://resenha.io/novidades ?", 13),
             resp, riso, foto,
-        ]));
-        x.chat.carregou("30", &json!([m("201", "3", "fechou então, até amanhã", 5), m("202", "1", "até!", 6)]));
+        ]), true, crate::chat::POR_VEZ);
+        x.chat.carregou("30", &json!([m("201", "3", "fechou então, até amanhã", 5), m("202", "1", "até!", 6)]), true, crate::chat::POR_VEZ);
         x.chat.digitou("20", "4");
         x
     }
