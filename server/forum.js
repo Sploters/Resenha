@@ -129,21 +129,23 @@ CREATE TABLE IF NOT EXISTS forum_votes(post_id TEXT NOT NULL REFERENCES forum_po
     res.json({ ...postObj(withStats(p.id), req.uid), forum: { id: f.id, name: f.name, ...cfgOf(f) } });
   }));
 
-  // editar: título, texto e tags (autor ou moderação); fixar e trancar (moderação)
+  // editar: título, texto, tags e anexos (autor ou moderação); fixar e trancar (moderação)
   app.patch('/api/posts/:pid', auth, wrap((req, res) => {
     const p = postFor(req, res); if (!p) return;
     const mod = isMod(p.guild_id, req.uid), mine = p.author_id === req.uid, b = req.body || {};
     const f = get('SELECT * FROM channels WHERE id=?', p.forum_id), cfg = cfgOf(f);
     if ((b.pinned !== undefined || b.locked !== undefined) && !mod) return bad(res, 'Sem permissão', 403);
-    if ((b.title !== undefined || b.content !== undefined || b.tags !== undefined) && !mine && !mod) return bad(res, 'Sem permissão', 403);
+    if ((b.title !== undefined || b.content !== undefined || b.tags !== undefined || b.attachments !== undefined) && !mine && !mod) return bad(res, 'Sem permissão', 403);
     const title = b.title !== undefined ? clean(b.title, TITLE_MAX).replace(/\s+/g, ' ').trim() : p.title;
     if (!title) return bad(res, 'Dê um título ao post');
     const content = b.content !== undefined ? String(b.content).slice(0, BODY_MAX).trim() : p.content;
     const tags = b.tags !== undefined ? JSON.stringify(cleanTags(b.tags, cfg, mod)) : p.tags;
     if (b.tags !== undefined && cfg.requireTag && cfg.tags.length && tags === '[]') return bad(res, 'Este fórum exige pelo menos uma tag em cada post');
-    const edited = b.title !== undefined || b.content !== undefined ? Date.now() : p.edited_at;
-    run('UPDATE forum_posts SET title=?,content=?,tags=?,edited_at=?,pinned=?,locked=? WHERE id=?', title, content, tags, edited,
+    const before = JSON.parse(p.attachments || '[]'), files = Array.isArray(b.attachments) ? atts(b.attachments) : before; // sem o campo (app antigo): os anexos ficam como estão
+    const edited = b.title !== undefined || b.content !== undefined || files !== before ? Date.now() : p.edited_at;
+    run('UPDATE forum_posts SET title=?,content=?,tags=?,attachments=?,edited_at=?,pinned=?,locked=? WHERE id=?', title, content, tags, JSON.stringify(files), edited,
       b.pinned !== undefined ? (b.pinned ? 1 : 0) : p.pinned, b.locked !== undefined ? (b.locked ? 1 : 0) : p.locked, p.id);
+    for (const a of before) if (!files.some(x => x.url === a.url)) d.unlinkIfUnused?.(a.url); // anexo retirado: apaga o arquivo se nada mais usa
     if (title !== p.title) run('UPDATE channels SET name=? WHERE id=?', title, p.id);
     if (b.pinned !== undefined && !!b.pinned !== !!p.pinned) audit(p.guild_id, req.uid, b.pinned ? 'post_pin' : 'post_unpin', p.id, title);
     if (b.locked !== undefined && !!b.locked !== !!p.locked) audit(p.guild_id, req.uid, b.locked ? 'post_lock' : 'post_unlock', p.id, title);
