@@ -265,7 +265,7 @@ export function mountStatic(app, dir) {
     const fresh = [];
     for (const [n, text] of Object.entries(b.files)) if (!bunFiles.has(n)) { const e = mk(Buffer.from(assetRefs(text)), '.js'); bunFiles.set(n, e); fresh.push(e); } // assetRefs: ícones, bibliotecas e worklets com versão
     if (!bunFiles.has(css)) { const e = mk(cssBody, '.css'); bunFiles.set(css, e); fresh.push(e); }
-    await Promise.all(fresh.map(brAsync)); // comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
+    await Promise.all(fresh.map(e => brAsync(e))); // (não map(brAsync): o índice viraria a qualidade) comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
     // guarda as 3 últimas versões; arquivo que só as mais antigas usavam sai da memória
     bunBuilds.push(names);
     while (bunBuilds.length > 3) { const gone = bunBuilds.shift(); for (const n of gone) if (!bunBuilds.some(s => s.has(n))) bunFiles.delete(n); }
