@@ -21,6 +21,9 @@ pub struct Anexo {
     pub nome: String,
     pub url: String,
     pub imagem: bool,
+    pub alt: String,             // descrição escrita por quem mandou
+    pub oculto: bool,            // marcado como spoiler no envio
+    pub tam: Option<(f32, f32)>, // largura e altura, para guardar o lugar antes de chegar
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -74,6 +77,7 @@ pub enum Acao {
     Enviar { canal: String, texto: String, resposta: Option<String> },
     Editar { canal: String, id: String, texto: String },
     Apagar { canal: String, id: String },
+    Canais(String), // servidor privado que voltou a deixar ver os canais
     Reagir { canal: String, id: String, emoji: String, por: bool }, // `por`: falso tira a própria reação
     AvisoVisto(String), // voltou a escrever depois de um envio que falhou
     Digitar(String),
@@ -108,7 +112,15 @@ pub fn mensagem(v: &Value) -> Option<Mensagem> {
         .filter_map(|a| {
             let url = a["url"].as_str().filter(|s| !s.is_empty())?.to_string();
             let nome = a["name"].as_str().filter(|s| !s.is_empty()).map_or_else(|| url.rsplit('/').next().unwrap_or("arquivo").to_string(), str::to_string);
-            Some(Anexo { imagem: a["type"].as_str().is_some_and(|t| t.starts_with("image/")), nome, url })
+            let lado = |k: &str| a[k].as_f64().filter(|n| *n >= 1.0).map(|n| n as f32);
+            Some(Anexo {
+                imagem: a["type"].as_str().is_some_and(|t| t.starts_with("image/")),
+                alt: txt(&a["alt"]),
+                oculto: a["spoiler"].as_bool().unwrap_or(false),
+                tam: lado("width").zip(lado("height")),
+                nome,
+                url,
+            })
         })
         .collect();
     let reacoes = v["reactions"].as_array().into_iter().flatten().filter_map(|r| Some((r["emoji"].as_str()?.to_string(), r["users"].as_array()?.iter().filter_map(|u| u.as_str().map(str::to_string)).collect()))).collect();
@@ -244,6 +256,7 @@ pub struct Pedaco {
     pub oculto: bool, // ||spoiler||
     pub mencao: bool,
     pub link: Option<String>,
+    pub emoji: Option<String>, // emoji do servidor: o número dele (o texto fica :nome:)
 }
 
 fn fechar(v: &mut Vec<Pedaco>, atual: &mut String, est: &Pedaco) {
@@ -290,7 +303,13 @@ pub fn previa(t: &str, nome: impl Fn(char, &str) -> Option<String>) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Reação do jeito que aparece: o emoji do servidor vem como <:nome:id> e, por enquanto, vira :nome:.
+/// O número do emoji do servidor numa reação (<:nome:id>).
+pub fn emoji_da_reacao(e: &str) -> Option<&str> {
+    let r = e.strip_prefix("<:").or_else(|| e.strip_prefix("<a:"))?.strip_suffix('>')?;
+    r.split_once(':').map(|(_, id)| id)
+}
+
+/// Reação em texto: o emoji do servidor vem como <:nome:id> e vira :nome:.
 pub fn rosto(e: &str) -> String {
     e.strip_prefix("<:").or_else(|| e.strip_prefix("<a:")).and_then(|r| r.split_once(':')).map_or_else(|| e.to_string(), |(n, _)| format!(":{n}:"))
 }
@@ -364,7 +383,8 @@ pub fn pedacos(t: &str, nome: impl Fn(char, &str) -> Option<String>) -> Vec<Peda
             && let Some(m) = marca(&resto[1..fim], &nome)
         {
             fechar(&mut v, &mut atual, &est);
-            v.push(Pedaco { mencao: !m.starts_with(':'), texto: m, ..est.clone() });
+            let emoji = if m.starts_with(':') { resto[1..fim].rsplit(':').next().map(str::to_string) } else { None };
+            v.push(Pedaco { mencao: emoji.is_none(), emoji, texto: m, ..est.clone() });
             i += fim + 1;
             continue;
         }
@@ -502,6 +522,7 @@ pub mod tests {
         let v = pedacos("oi **Beto**, *olha* `x*y` ~~isso~~ ||segredo|| <@2> <@9> <:gato:123> https://resenha.io/a. 2 * 3 * 4", nome);
         assert_eq!(so_texto(&v), ["oi ", "Beto", ", ", "olha", " ", "x*y", " ", "isso", " ", "segredo", " ", "@Beto", " ", "@alguém", " ", ":gato:", " ", "https://resenha.io/a", ". 2 * 3 * 4"]);
         assert!(v[1].negrito && v[3].italico && v[5].codigo && v[7].riscado && v[9].oculto && v[11].mencao && !v[15].mencao);
+        assert_eq!((v[15].emoji.as_deref(), v[11].emoji.as_deref()), (Some("123"), None));
         assert_eq!(v[17].link.as_deref(), Some("https://resenha.io/a"));
         assert!(!v[18].italico, "multiplicação não é itálico");
         let b = pedacos("```rust\nfn x() {}\n``` fim", |_, _| None);
@@ -515,6 +536,7 @@ pub mod tests {
     fn previa_sem_marcas() {
         let nome = |k: char, id: &str| (k == '@' && id == "2").then(|| "Beto".to_string());
         assert_eq!(previa("**negrito** e *itálico*\n<@2> ||um **segredo**|| `x`", nome), "negrito e itálico @Beto (spoiler) x");
+        assert_eq!((emoji_da_reacao("<:gato:123>"), emoji_da_reacao("<a:pulo:9>"), emoji_da_reacao("👍")), (Some("123"), Some("9"), None));
         assert_eq!((rosto("👍").as_str(), rosto("<:gato:123>").as_str(), rosto("<a:pulo:9>").as_str()), ("👍", ":gato:", ":pulo:"));
     }
 
