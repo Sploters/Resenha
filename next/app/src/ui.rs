@@ -300,6 +300,11 @@ pub fn cinza(ui: &mut egui::Ui, text: &str, largura: f32, enabled: bool) -> egui
 }
 
 /// Faixa no topo enquanto a conexão está caída (a mesma do site). Devolve se a pessoa pediu para tentar agora.
+/// Pedido do chat que pode sair agora: "lido" só com a janela à vista e em foco; os outros saem sempre.
+pub fn deixar_pedido(a: &crate::chat::Acao, em_foco: bool) -> bool {
+    em_foco || !matches!(a, crate::chat::Acao::Lido(_))
+}
+
 pub fn faixa(ui: &mut egui::Ui, l: Ligacao) -> bool {
     let t = match l {
         Ligacao::Caida => "Conexão perdida. Reconectando…",
@@ -456,7 +461,7 @@ impl App {
                 // pedidos do chat; "lido" só com a janela à vista e em foco
                 let em_foco = visivel && ctx.input(|i| i.viewport().focused.unwrap_or(true));
                 for a in self.nav.acoes.drain(..) {
-                    if em_foco || !matches!(a, crate::chat::Acao::Lido(_)) {
+                    if deixar_pedido(&a, em_foco) {
                         c.fazer(a);
                     }
                 }

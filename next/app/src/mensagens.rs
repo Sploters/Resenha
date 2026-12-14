@@ -468,3 +468,143 @@ fn compor(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes
         resp.request_focus();
     }
 }
+
+/// Mouse e teclado no chat, com o egui_kittest e sem janela (o que o QA não alcança numa área de trabalho oculta).
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat::tests::msg;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    struct T {
+        d: Dados,
+        cx: Caixa,
+        acoes: Vec<Acao>,
+    }
+
+    /// #geral (22) da conta de exemplo (eu sou a Ana, id 1): uma mensagem do Beto e uma minha; `nova`: mais uma do Beto, não lida.
+    fn tela(nova: bool) -> Harness<'static, T> {
+        let mut d = crate::navegar::tests::exemplo();
+        let mut v = vec![msg("100", "2", "oi do Beto", 1_700_000_000_000), msg("101", "1", "minha mensagem", 1_700_000_060_000)];
+        if nova {
+            v.push(msg("102", "2", "chegou agora", 1_700_000_120_000));
+        }
+        let h = d.chat.h("22");
+        h.msgs = v.iter().filter_map(chat::mensagem).collect();
+        h.carregado = true;
+        h.comeco = true;
+        h.lido = "101".into();
+        let mut h = Harness::builder().with_size(Vec2::new(900.0, 600.0)).build_ui_state(
+            |ui, t: &mut T| {
+                let g = t.d.servidores.iter().find(|g| g.id == "10");
+                chat(ui, &t.d, g, &mut t.cx, &mut t.acoes, "22", "#geral");
+            },
+            T { d, cx: Caixa::default(), acoes: Vec::new() },
+        );
+        h.run_steps(3);
+        h
+    }
+
+    fn editados(t: &T) -> Vec<(String, String, String)> {
+        t.acoes.iter().filter_map(|a| if let Acao::Editar { canal, id, texto } = a { Some((canal.clone(), id.clone(), texto.clone())) } else { None }).collect()
+    }
+
+    #[test]
+    fn botoes_so_com_o_mouse_em_cima() {
+        let mut h = tela(false);
+        assert!(h.query_by_label("Responder").is_none(), "sem o mouse em cima, nada de botões");
+        h.get_by_label("oi do Beto").hover();
+        h.run_steps(2);
+        assert!(h.query_by_label("Responder").is_some(), "mouse em cima: Responder");
+        assert!(h.query_by_label("Editar").is_none() && h.query_by_label("Apagar").is_none(), "mensagem dos outros: só Responder");
+        h.get_by_label("minha mensagem").hover();
+        h.run_steps(2);
+        assert!(h.query_by_label("Responder").is_some() && h.query_by_label("Editar").is_some() && h.query_by_label("Apagar").is_some(), "mensagem minha: os três");
+    }
+
+    #[test]
+    fn editar_salva_com_enter_e_esc_cancela() {
+        let mut h = tela(false);
+        // Esc: fecha a edição sem pedir nada
+        h.get_by_label("minha mensagem").hover();
+        h.run_steps(2);
+        h.get_by_label("Editar").click();
+        h.run_steps(3);
+        assert!(h.state().cx.editando.is_some(), "Editar abre a caixa de edição");
+        h.event(egui::Event::Text(" mudada".into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+        assert!(h.state().cx.editando.is_none() && editados(h.state()).is_empty(), "Esc não edita: {:?}", h.state().acoes);
+        // Enter: salva o texto novo
+        h.get_by_label("minha mensagem").hover();
+        h.run_steps(2);
+        h.get_by_label("Editar").click();
+        h.run_steps(3);
+        h.event(egui::Event::Text(" editada".into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        let ed = editados(h.state());
+        assert_eq!(ed.len(), 1, "um pedido de edição: {:?}", h.state().acoes);
+        assert_eq!((ed[0].0.as_str(), ed[0].1.as_str()), ("22", "101"));
+        assert!(ed[0].2.contains("minha mensagem") && ed[0].2.contains("editada") && !ed[0].2.contains("mudada"), "texto salvo: {}", ed[0].2);
+        assert!(h.state().cx.editando.is_none());
+    }
+
+    #[test]
+    fn apagar_so_depois_de_confirmar() {
+        let mut h = tela(false);
+        let apagados = |t: &T| t.acoes.iter().filter(|a| matches!(a, Acao::Apagar { .. })).count();
+        h.get_by_label("minha mensagem").hover();
+        h.run_steps(2);
+        h.get_by_label("Apagar").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Apagar esta mensagem? Não dá para desfazer.").is_some(), "pede confirmação");
+        assert_eq!(apagados(h.state()), 0, "nada apagado antes de confirmar");
+        h.get_by_label("Cancelar").click();
+        h.run_steps(3);
+        assert!(h.state().cx.apagar.is_none() && h.query_by_label("Cancelar").is_none() && apagados(h.state()) == 0, "Cancelar desiste");
+        // de novo, confirmando: o "Apagar" de baixo é o da confirmação (o de cima é o do mouse em cima)
+        h.get_by_label("minha mensagem").hover();
+        h.run_steps(2);
+        h.get_by_label("Apagar").click();
+        h.run_steps(3);
+        h.get_all_by_label("Apagar").max_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("botão de confirmar").click();
+        h.run_steps(3);
+        assert_eq!(h.state().acoes.iter().filter(|a| **a == Acao::Apagar { canal: "22".into(), id: "101".into() }).count(), 1, "{:?}", h.state().acoes);
+        assert!(h.state().cx.apagar.is_none());
+    }
+
+    #[test]
+    fn shift_enter_quebra_a_linha_e_enter_envia() {
+        let mut h = tela(false);
+        // abrir o chat já deixa a caixa de escrever em foco
+        h.event(egui::Event::Text("linha 1".into()));
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Enter);
+        h.run_steps(2);
+        h.event(egui::Event::Text("linha 2".into()));
+        h.run_steps(2);
+        let enviados = |t: &T| t.acoes.iter().filter_map(|a| if let Acao::Enviar { canal, texto, resposta } = a { Some((canal.clone(), texto.clone(), resposta.clone())) } else { None }).collect::<Vec<_>>();
+        assert!(enviados(h.state()).is_empty(), "Shift+Enter não envia: {:?}", h.state().acoes);
+        assert_eq!(h.state().cx.rascunho.get("22").map(String::as_str), Some("linha 1\nlinha 2"));
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        assert_eq!(enviados(h.state()), vec![("22".to_string(), "linha 1\nlinha 2".to_string(), None)]);
+        assert_eq!(h.state().cx.rascunho.get("22").map(String::as_str), Some(""), "a caixa esvazia depois de enviar");
+    }
+
+    #[test]
+    fn lido_so_com_a_janela_em_foco() {
+        let h = tela(true); // a última é do Beto e ainda não foi lida
+        let lido = Acao::Lido("22".into());
+        assert!(h.state().acoes.contains(&lido), "canal aberto com mensagem nova pede lido: {:?}", h.state().acoes);
+        assert!(crate::ui::deixar_pedido(&lido, true), "em foco: marca como lido");
+        assert!(!crate::ui::deixar_pedido(&lido, false), "fora de foco ou escondida: não marca");
+        let enviar = Acao::Enviar { canal: "22".into(), texto: "oi".into(), resposta: None };
+        assert!(crate::ui::deixar_pedido(&enviar, false), "os outros pedidos saem mesmo fora de foco");
+        assert!(!tela(false).state().acoes.contains(&lido), "sem mensagem nova dos outros, não pede lido");
+    }
+}
