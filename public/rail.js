@@ -277,7 +277,7 @@ export function guildMenu(e, g, opts = {}) {
     ...(admin.length ? ['-', ...admin] : []),
     '-',
     owner ? { icon: 'trash', label: 'Excluir servidor', danger: true, fn: async () => { if (await confirmBox(`Excluir ${g.name}`, 'Essa ação é permanente e apaga todas as mensagens.', 'Excluir servidor')) tryApi('DELETE', `/guilds/${g.id}`); } }
-      : { icon: 'logout', label: 'Sair do servidor', danger: true, fn: async () => { if (await confirmBox(`Sair de ${g.name}`, 'Você precisará de um novo convite para voltar.', 'Sair do servidor')) tryApi('DELETE', `/guilds/${g.id}/members/me`); } },
+      : { icon: 'serverleave', pink: true, label: 'Sair do servidor', danger: true, fn: async () => { if (await confirmBox(`Sair de ${g.name}`, 'Você precisará de um novo convite para voltar.', 'Sair do servidor')) tryApi('DELETE', `/guilds/${g.id}/members/me`); } },
     ...(S.prefs.devMode ? ['-', { icon: 'copy', label: 'Copiar ID do servidor', fn: () => navigator.clipboard?.writeText(g.id) }] : []),
   ], { cls: 'gmenu', width: opts.width && Math.max(220, opts.width) });
 }

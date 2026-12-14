@@ -569,14 +569,14 @@ export const menuHooks = []; // telemetria (public/ux.js): menu aberto / fechado
 export function menu(e, items, opts = {}) {
   e.preventDefault(); if (opts.keepFloat) layer().querySelectorAll('.menu:not(.leaving)').forEach(m => leave(m, 120)); else closeFloating();
   let picked = false;
-  // item: '-' (divisória), { head } (rótulo de grupo) ou { label, fn, danger, icon (nome do ícone, à esquerda), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
+  // item: '-' (divisória), { head } (rótulo de grupo) ou { label, fn, danger, icon (nome do ícone, à esquerda), pink (ícone rosa), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
   const build = (list, depth) => h('div.menu', { 'data-depth': depth }, list.filter(Boolean).map(i => {
     if (i === '-') return h('div.sp');
     if (i.head) return h('div.mhd', i.head); // rótulo de grupo (não clicável)
     // controle dentro do menu (ex.: volume): mexer nele conta como usar o menu, não como "fechou sem escolher"
     if (i.node) return h('div.mnode', { oninput: () => { picked = true; }, onchange: () => { picked = true; } }, i.node);
     const cbx = i.checked !== undefined ? h('span.cbx' + (i.checked ? '.on' : ''), i.checked && icon('check', 16)) : null;
-    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : ''), i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', i.label), h('small', i.hint)) : i.icon ? h('span.mlab', i.label) : i.label, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')), i.sub && h('span', { style: { marginLeft: 'auto', opacity: .7 } }, '›'));
+    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : ''), i.icon && h('span.mic' + (i.pink ? '.pink' : ''), icon(i.icon, 18)), i.hint ? h('div.itl', h('span', i.label), h('small', i.hint)) : i.icon ? h('span.mlab', i.label) : i.label, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')), i.sub && h('span', { style: { marginLeft: 'auto', opacity: .7 } }, '›'));
     const closeDeeper = () => layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); });
     if (i.sub) {
       const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); if (root.style.zIndex) sub.style.zIndex = root.style.zIndex; place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
