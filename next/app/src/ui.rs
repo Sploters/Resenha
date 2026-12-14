@@ -11,11 +11,14 @@ use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId,
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
+use crate::conexao::Ligacao;
 use crate::conta::{Conta, Estado, Tela};
+use crate::dados::{Dados, Status};
 use crate::{entrar, ident, update};
 
 const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
 pub const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
+const AVISO: Color32 = Color32::from_rgb(0xf0, 0xb2, 0x32); // a faixa de conexão do site
 pub const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
 pub const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
 pub const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
@@ -291,6 +294,42 @@ pub fn cinza(ui: &mut egui::Ui, text: &str, largura: f32, enabled: bool) -> egui
     .inner
 }
 
+/// Faixa no topo enquanto a conexão está caída (a mesma do site). Devolve se a pessoa pediu para tentar agora.
+pub fn faixa(ui: &mut egui::Ui, l: Ligacao) -> bool {
+    let t = match l {
+        Ligacao::Caida => "Conexão perdida. Reconectando…",
+        Ligacao::Reiniciando => "Servidor atualizando. Volta em alguns segundos…",
+        Ligacao::Conectando | Ligacao::Ligada => return false,
+    };
+    let preto = |t: &str| RichText::new(t).font(FontId::new(14.0, bold())).color(Color32::BLACK);
+    egui::Frame::new().fill(AVISO).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(preto(t));
+            l == Ligacao::Caida && ui.link(preto("Tentar agora").underline()).clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+fn quantos(n: usize, um: &str, varios: &str) -> String {
+    format!("{n} {}", if n == 1 { um } else { varios })
+}
+
+/// O que a conexão já trouxe da conta, numa linha.
+fn resumo(d: &Dados) -> String {
+    let online = d.amigos().filter(|p| p.status != Status::Offline).count();
+    let novas: usize = d.nao_lidas.values().map(|u| u.quantas as usize).sum();
+    [
+        quantos(d.servidores.len(), "servidor", "servidores"),
+        quantos(online, "amigo online", "amigos online"),
+        quantos(novas, "mensagem não lida", "mensagens não lidas"),
+        quantos(d.voz.len(), "pessoa em chamada", "pessoas em chamada"),
+    ]
+    .join(" · ")
+}
+
 fn mb(n: u64) -> String {
     format!("{:.1}", n as f64 / 1048576.0).replace('.', ",")
 }
@@ -381,6 +420,17 @@ impl App {
 
     fn inicio(&mut self, ui: &mut egui::Ui, e: &Estado, nome: Option<&str>) {
         let ctx = ui.ctx().clone();
+        let conexao = self.conta.conexao();
+        let ligacao = conexao.as_ref().map_or(Ligacao::Caida, |c| c.ligacao());
+        if matches!(ligacao, Ligacao::Caida | Ligacao::Reiniciando) {
+            let tentar = egui::Panel::top("conexao").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| faixa(ui, ligacao)).inner;
+            if let (true, Some(c)) = (tentar, &conexao) {
+                c.tentar_agora();
+            }
+        }
+        // o nome de verdade chega com a conexão (quem entrou pelo Discord ou Google não digitou nenhum)
+        let vivo = conexao.as_ref().and_then(|c| c.ver(|d| d.pessoas.get(&d.eu).map(|p| (p.nome.clone(), resumo(d)))));
+        let nome = vivo.as_ref().map(|v| v.0.as_str()).or(nome);
         egui::Panel::left("rail")
             .exact_size(72.0)
             .resizable(false)
@@ -411,6 +461,7 @@ impl App {
                 if let Some(m) = &e.erro {
                     ui.label(RichText::new(m).color(POP_PINK));
                 }
+                ui.label(RichText::new(vivo.as_ref().map_or("Conectando…", |v| v.1.as_str())).color(MUTED));
                 ui.label(
                     "Este é o app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Os servidores, o chat e a \
                      voz chegam nas próximas versões, pela atualização automática.",
@@ -467,5 +518,16 @@ impl App {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resumo_da_conta() {
+        assert_eq!(resumo(&Dados::default()), "0 servidores · 0 amigos online · 0 mensagens não lidas · 0 pessoas em chamada");
+        assert_eq!(quantos(1, "servidor", "servidores"), "1 servidor");
     }
 }
