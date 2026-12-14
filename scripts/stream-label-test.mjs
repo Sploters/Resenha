@@ -81,7 +81,7 @@ try {
     await B.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme); await A.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
     await hover(B); await hover(A);
     const cb = await contrast(B, '.tile.screen .sctl .sc-main'), ca = await contrast(A, '.tile.screen .sctl .sc-stop');
-    ok(cb && cb.bg === 'rgb(209, 52, 58)' && cb.ratio >= 4.5, `3) "Parar de assistir" vermelho com contraste AA (tema ${theme})`, cb);
+    ok(cb && cb.bg === (theme === 'light' ? 'rgb(230, 32, 122)' : 'rgb(255, 46, 136)') && cb.ratio >= 4.5, `3) "Parar de assistir" rosa com contraste AA (tema ${theme})`, cb);
     ok(ca && ca.bg === cb?.bg && ca.ratio >= 4.5, `3) "Parar transmissão" no mesmo vermelho (tema ${theme})`, ca);
     await B.screenshot({ path: `${OUT}/${TAG}-botao-${theme}.png` });
   }

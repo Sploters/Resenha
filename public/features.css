@@ -3760,7 +3760,7 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 /* "Ouvir os últimos 15 segundos" (public/ouvir15.js): botão na linha do nome da sala, linha dos 15 s e etiqueta no quadro */
 #voice-panel .vp-subrow { display: flex; align-items: center; gap: 6px; } #voice-panel .vp-subrow .sub { flex: 1; min-width: 0; }
 #voice-panel .rp-btn { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px; margin: -2px 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; font-size: 11px; cursor: pointer; }
-#voice-panel .rp-btn:hover { background: var(--bg-mod-hover); color: var(--header); } #voice-panel .rp-btn.on { background: var(--pop-blue, var(--brand)); color: #fff; }
+#voice-panel .rp-btn:hover { background: var(--bg-mod-hover); color: var(--header); } #voice-panel .rp-btn.on { background: var(--pop-blue, var(--brand)); color: #fff; } :is(.rp-btn, .rp-big)[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 .rp-btn b, .rp-big b { font-weight: 700; font-variant-numeric: tabular-nums; } .roundbtn.rp-big { gap: 1px; } .roundbtn.rp-big b { font-size: 12px; }
 .vp-replay { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
 .rp-line { position: relative; height: 18px; cursor: pointer; border-radius: 4px; touch-action: manipulation; }
