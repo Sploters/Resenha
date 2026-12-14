@@ -6,6 +6,7 @@ use eframe::egui::{self, Vec2};
 
 use crate::conexao::Ligacao;
 use crate::conta::{Conta, Estado, Qr, Tela, pontos};
+use crate::navegar::{self, Nav, Vista};
 use crate::{entrar, ui};
 
 fn foto(nome: &str, tam: Vec2, mut f: impl FnMut(&mut egui::Ui)) {
@@ -45,6 +46,21 @@ fn fotos() {
         let (c, mut form) = (Conta::nova(|| {}, |_| {}), entrar::Form::default());
         foto(nome, tam, move |u| {
             egui::ScrollArea::vertical().show(u, |u| entrar::tela(u, &c, &e, &mut form));
+        });
+    }
+    // N1c: servidores, canais, conversas e amigos, com a conta de exemplo dos testes de navegar.rs
+    let d = crate::navegar::tests::exemplo();
+    for (nome, tam, vista) in [
+        ("inicio-amigos", grande, Vista::Amigos),
+        ("inicio-conversa", grande, Vista::Conversa("30".into())),
+        ("servidor-canais", grande, Vista::Servidor("10".into())),
+        ("servidor-menor", Vec2::new(640.0, 440.0), Vista::Servidor("10".into())),
+        ("servidor-sem-canais", grande, Vista::Servidor("11".into())),
+    ] {
+        let (d, mut nav) = (d.clone(), Nav::default());
+        nav.vista = vista;
+        foto(nome, tam, move |u| {
+            navegar::tela(u, &d, &mut nav);
         });
     }
     foto("faixa-conexao", Vec2::new(960.0, 120.0), |u| {

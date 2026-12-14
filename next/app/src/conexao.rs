@@ -47,6 +47,7 @@ pub struct Conexao {
     dados: Mutex<Dados>,
     ligacao: Mutex<Ligacao>,
     saida: Mutex<VecDeque<String>>,
+    vendo: Mutex<Option<String>>, // servidor na tela (VIEW)
     acorda: Poller,
     parar: AtomicBool,
     ja: AtomicBool,
@@ -126,6 +127,7 @@ impl Conexao {
             dados: Mutex::new(Dados::default()),
             ligacao: Mutex::new(Ligacao::Conectando),
             saida: Mutex::new(VecDeque::new()),
+            vendo: Mutex::new(None),
             acorda: Poller::new().map_err(|e| e.to_string())?,
             parar: AtomicBool::new(false),
             ja: AtomicBool::new(false),
@@ -181,6 +183,20 @@ impl Conexao {
             preso(&self.saida).push_back(json!({ "t": t, "d": d }).to_string());
             let _ = self.acorda.notify();
         }
+    }
+
+    /// Servidor na tela (nenhum com a janela escondida): o servidor manda quem está online nele (PRESENCE_SYNC) e as
+    /// mudanças de presença de lá. Só avisa quando muda; depois de reconectar, o READY manda de novo.
+    pub fn olhar(&self, servidor: Option<&str>) {
+        {
+            let mut v = preso(&self.vendo);
+            if v.as_deref() == servidor {
+                return;
+            }
+            *v = servidor.map(str::to_string);
+        }
+        // nenhum canal na tela: ainda não há chat aqui, e o servidor acharia que a pessoa está lendo e não avisaria no celular
+        self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": null }));
     }
 
     fn mudar(&self, l: Ligacao) {
@@ -334,9 +350,10 @@ impl Conexao {
             *n = 0;
             self.mudar(Ligacao::Ligada);
             self.mandar("CLIENT_INFO", json!({ "desktop": null, "kind": "desktop" }));
-            // ainda não há chat nem avisos aqui: diz que nada está na tela, senão o servidor acharia que a pessoa está lendo
+            // o servidor aberto, sem canal: ainda não há chat nem avisos aqui, senão o servidor acharia que a pessoa está lendo
             // tudo neste PC e deixaria de avisar no celular
-            self.mandar("VIEW", json!({ "guild_id": null, "channel_id": null }));
+            let vendo = preso(&self.vendo).clone();
+            self.mandar("VIEW", json!({ "guild_id": vendo, "channel_id": null }));
             self.mandar("ACTIVE", json!({ "active": false, "kind": "desktop" }));
         }
         if mudou {
@@ -380,12 +397,13 @@ mod tests {
             (y.conversar(c, &mut n), n)
         });
         s.send(Message::text(r#"{"t":"READY","d":{"user":{"id":"1","username":"ana"},"users":[],"guilds":[],"dms":[],"relationships":[],"unread":{}}}"#)).unwrap();
-        let tipo = |s: &mut WebSocket<TcpStream>| {
-            let m = s.read().unwrap();
-            serde_json::from_str::<Value>(m.to_text().unwrap()).unwrap()["t"].as_str().unwrap().to_string()
-        };
+        let ler = |s: &mut WebSocket<TcpStream>| serde_json::from_str::<Value>(s.read().unwrap().to_text().unwrap()).unwrap();
+        let tipo = |s: &mut WebSocket<TcpStream>| ler(s)["t"].as_str().unwrap().to_string();
         assert_eq!([tipo(&mut s), tipo(&mut s), tipo(&mut s)], ["CLIENT_INFO", "VIEW", "ACTIVE"]);
         assert_eq!((x.ligacao(), x.ver(|d| d.eu.clone())), (Ligacao::Ligada, "1".to_string()));
+        x.olhar(Some("10"));
+        assert_eq!(ler(&mut s), json!({ "t": "VIEW", "d": { "guild_id": "10", "channel_id": null } }), "abriu um servidor");
+        x.olhar(Some("10"));
         let antes = Instant::now();
         x.mandar("TYPING", json!({ "channel_id": "5" }));
         assert_eq!(tipo(&mut s), "TYPING");

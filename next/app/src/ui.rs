@@ -14,15 +14,15 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use crate::conexao::Ligacao;
 use crate::conta::{Conta, Estado, Tela};
 use crate::dados::{Dados, Status};
-use crate::{entrar, ident, update};
+use crate::{entrar, ident, navegar, update};
 
-const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
+pub const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
 pub const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
 const AVISO: Color32 = Color32::from_rgb(0xf0, 0xb2, 0x32); // a faixa de conexão do site
 pub const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
 pub const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
 pub const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
-const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
+pub const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
 pub const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
 pub const TEXT: Color32 = Color32::from_rgb(0xf4, 0xf5, 0xf8);
 pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9e, 0xa8);
@@ -80,6 +80,8 @@ struct App {
     allow_close: bool,
     hidden_once: bool,
     notices: bool,
+    nav: navegar::Nav,
+    escondida: bool, // janela só na bandeja: o servidor não precisa mandar a presença de nenhum servidor
 }
 
 pub fn bold() -> FontFamily {
@@ -250,7 +252,7 @@ impl App {
             )
         };
         conta.abrir();
-        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false }
+        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false, nav: navegar::Nav::default(), escondida: false }
     }
 
     fn restart_to_update(&mut self, ctx: &egui::Context, setup: &PathBuf) {
@@ -344,6 +346,7 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.sh.show.swap(false, Ordering::SeqCst) {
+            self.escondida = false;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -356,6 +359,10 @@ impl eframe::App for App {
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            self.escondida = true;
+            if let Some(c) = self.conta.conexao() {
+                c.olhar(None);
+            }
             if !self.hidden_once {
                 self.hidden_once = true;
                 crate::log::line("janela fechada: o app continua na bandeja");
@@ -431,21 +438,26 @@ impl App {
                 c.tentar_agora();
             }
         }
+        if let Some(m) = &e.erro {
+            egui::Panel::top("erro").show_separator_line(false).frame(egui::Frame::new().fill(BG_SEC).inner_margin(egui::Margin::symmetric(12, 6))).show(ui, |ui| {
+                ui.label(RichText::new(m).color(POP_PINK));
+            });
+        }
+        // servidores, canais, conversas e amigos (navegar.rs); os dados ficam presos só enquanto desenha
+        let nav = &mut self.nav;
+        let sobre = match &conexao {
+            Some(c) => c.ver(|d| navegar::tela(ui, d, nav)),
+            None => navegar::tela(ui, &Dados::default(), nav),
+        };
+        if let Some(c) = &conexao {
+            c.olhar(if self.escondida { None } else { self.nav.servidor() });
+        }
+        if !sobre {
+            return;
+        }
         // o nome de verdade chega com a conexão (quem entrou pelo Discord ou Google não digitou nenhum)
         let vivo = conexao.as_ref().and_then(|c| c.ver(|d| d.pessoas.get(&d.eu).map(|p| (p.nome.clone(), resumo(d)))));
         let nome = vivo.as_ref().map(|v| v.0.as_str()).or(nome);
-        egui::Panel::left("rail")
-            .exact_size(72.0)
-            .resizable(false)
-            .frame(egui::Frame::new().fill(BG_TERT).inner_margin(12.0))
-            .show(ui, |ui| {
-                // logo do Início: amarelo com a assinatura Pop
-                let (r, _) = ui.allocate_exact_size(Vec2::splat(48.0), egui::Sense::hover());
-                let p = ui.painter();
-                p.rect_filled(r.translate(Vec2::splat(3.0)), 10.0, Color32::BLACK);
-                p.rect(r, 10.0, POP_Y, Stroke::new(2.0, Color32::BLACK), StrokeKind::Inside);
-                p.text(r.center(), egui::Align2::CENTER_CENTER, "R", FontId::new(24.0, bold()), Color32::BLACK);
-            });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(32.0)).show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.set_max_width(620.0);
@@ -461,13 +473,10 @@ impl App {
                     Some(n) => format!("Você entrou como {n}."),
                     None => "Você entrou na sua conta.".into(),
                 });
-                if let Some(m) = &e.erro {
-                    ui.label(RichText::new(m).color(POP_PINK));
-                }
                 ui.label(RichText::new(vivo.as_ref().map_or("Conectando…", |v| v.1.as_str())).color(MUTED));
                 ui.label(
-                    "Este é o app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Os servidores, o chat e a \
-                     voz chegam nas próximas versões, pela atualização automática.",
+                    "Este é o app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Os servidores, os canais, \
+                     as conversas e os amigos já aparecem; o chat e a voz chegam nas próximas versões, pela atualização automática.",
                 );
                 if cinza(ui, "Sair da conta", 160.0, true).clicked() {
                     self.conta.sair();
