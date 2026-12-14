@@ -8,6 +8,10 @@
 //   --selftest <arquivo>                grava um resumo em JSON e sai (testes do CI)
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod api;
+mod cofre;
+mod conta;
+mod entrar;
 mod ident;
 mod install;
 mod log;

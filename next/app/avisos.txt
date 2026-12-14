@@ -139,6 +139,7 @@ presser 0.3.1: MIT OR Apache-2.0
 proc-macro2 1.0.107: MIT OR Apache-2.0
 profiling 1.0.18: MIT OR Apache-2.0
 pxfm 0.2.1: BSD-3-Clause OR Apache-2.0
+qrcodegen 1.8.0: MIT
 quick-error 2.0.1: MIT/Apache-2.0
 quote 1.0.47: MIT OR Apache-2.0
 rand_core 0.6.4: MIT OR Apache-2.0

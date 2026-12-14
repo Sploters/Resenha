@@ -11,17 +11,18 @@ use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId,
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-use crate::{ident, update};
+use crate::conta::{Conta, Estado, Tela};
+use crate::{entrar, ident, update};
 
 const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
-const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
-const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
+pub const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
+pub const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
 const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
-const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
+pub const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
 const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
-const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
-const TEXT: Color32 = Color32::from_rgb(0xf4, 0xf5, 0xf8);
-const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9e, 0xa8);
+pub const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
+pub const TEXT: Color32 = Color32::from_rgb(0xf4, 0xf5, 0xf8);
+pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9e, 0xa8);
 const ICON_PNG: &[u8] = include_bytes!("../icone.png");
 const NOTICES: &str = include_str!("../avisos.txt");
 
@@ -70,13 +71,15 @@ pub fn run() -> Result<(), String> {
 
 struct App {
     sh: Arc<Shared>,
+    conta: Arc<Conta>,
+    form: entrar::Form,
     _tray: Option<TrayIcon>,
     allow_close: bool,
     hidden_once: bool,
     notices: bool,
 }
 
-fn bold() -> FontFamily {
+pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
@@ -233,7 +236,18 @@ impl App {
             );
         }
         updater(sh.clone(), cc.egui_ctx.clone());
-        App { sh, _tray: t, allow_close: false, hidden_once: false, notices: false }
+        let conta = {
+            let (a, b) = (cc.egui_ctx.clone(), cc.egui_ctx.clone());
+            Conta::nova(
+                move || a.request_repaint(),
+                move |u| {
+                    b.open_url(egui::OpenUrl::new_tab(u));
+                    b.request_repaint();
+                },
+            )
+        };
+        conta.abrir();
+        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false }
     }
 
     fn restart_to_update(&mut self, ctx: &egui::Context, setup: &PathBuf) {
@@ -248,10 +262,12 @@ impl App {
 }
 
 /// O botão de destaque do Pop: amarelo, texto preto, borda preta de 2 px e sombra dura de 4 px (no máximo 1 por tela).
-fn hero(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
+/// `largura`: a mínima (0 = só o texto).
+pub fn hero(ui: &mut egui::Ui, text: &str, enabled: bool, largura: f32) -> egui::Response {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), FontId::new(15.0, bold()), Color32::BLACK);
-    let size = galley.size() + Vec2::new(36.0, 20.0);
+    let size = (galley.size() + Vec2::new(36.0, 20.0)).max(Vec2::new(largura - 6.0, 0.0));
     let (rect, resp) = ui.allocate_exact_size(size + Vec2::splat(6.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
     let down = enabled && resp.is_pointer_button_down_on();
     let hover = enabled && resp.hovered();
     let (off, sh) = if down { (2.0, 2.0) } else if hover { (-1.0, 5.0) } else { (0.0, 4.0) };
@@ -260,10 +276,16 @@ fn hero(ui: &mut egui::Ui, text: &str, enabled: bool) -> egui::Response {
     p.rect_filled(r.translate(Vec2::splat(sh)), 0.0, Color32::BLACK);
     p.rect(r, 0.0, if enabled { POP_Y } else { Color32::from_rgb(0x8a, 0x86, 0x6a) }, Stroke::new(2.0, Color32::BLACK), StrokeKind::Inside);
     p.galley(r.center() - galley.size() / 2.0, galley, Color32::BLACK);
+    entrar::foco(ui, &resp, r);
     if hover {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp
+}
+
+/// O botão comum: cinza e plano.
+pub fn cinza(ui: &mut egui::Ui, text: &str, largura: f32, enabled: bool) -> egui::Response {
+    ui.add_enabled(enabled, egui::Button::new(RichText::new(text).color(TEXT)).fill(BG_INPUT).corner_radius(8.0).min_size(Vec2::new(largura, 40.0)))
 }
 
 fn mb(n: u64) -> String {
@@ -293,6 +315,64 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let e = self.conta.ver();
+        if let Tela::Dentro(nome) = &e.tela {
+            self.form.limpar(ui.ctx());
+            return self.inicio(ui, &e, nome.as_deref());
+        }
+        egui::Panel::bottom("rodape").exact_size(44.0).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(12.0)).show(ui, |ui| self.rodape(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_TERT).inner_margin(16.0)).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| match &e.tela {
+                Tela::Entrar => entrar::tela(ui, &self.conta, &e, &mut self.form),
+                Tela::SemConexao(m) => entrar::cartao(ui, |ui| {
+                    ui.label(RichText::new("Sem conexão").font(FontId::new(26.0, bold())));
+                    ui.label(RichText::new(m).color(MUTED));
+                    ui.label(RichText::new("Você continua na sua conta. O app tenta de novo sozinho.").color(MUTED));
+                    if hero(ui, "Tentar agora", true, 360.0).clicked() {
+                        self.conta.tentar_agora();
+                    }
+                    if cinza(ui, "Sair da conta", 360.0, true).clicked() {
+                        self.conta.sair();
+                    }
+                }),
+                _ => entrar::cartao(ui, |ui| {
+                    ui.label(RichText::new("Entrando…").color(MUTED));
+                }),
+            });
+        });
+    }
+}
+
+impl App {
+    /// Versão e atualização, embaixo da tela de entrar.
+    fn rodape(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let u = self.sh.upd.lock().unwrap().clone();
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{} · prévia {}", ident::NAME, ident::VERSION)).color(MUTED));
+            ui.label(RichText::new("·").color(MUTED));
+            match u {
+                Upd::Ready(v, p) => {
+                    if ui.link(format!("Reiniciar e atualizar para a {v}")).clicked() {
+                        self.restart_to_update(&ctx, &p);
+                    }
+                }
+                Upd::Checking => {
+                    ui.label(RichText::new("Procurando atualização…").color(MUTED));
+                }
+                Upd::Downloading(v, n, t) => {
+                    ui.label(RichText::new(format!("Baixando a {v}: {} de {} MB…", mb(n), mb(t))).color(MUTED));
+                }
+                _ => {
+                    if ui.link("Procurar atualização").clicked() {
+                        self.sh.check.store(true, Ordering::SeqCst);
+                    }
+                }
+            }
+        });
+    }
+
+    fn inicio(&mut self, ui: &mut egui::Ui, e: &Estado, nome: Option<&str>) {
         let ctx = ui.ctx().clone();
         egui::Panel::left("rail")
             .exact_size(72.0)
@@ -317,10 +397,20 @@ impl eframe::App for App {
                     ui.label(RichText::new(format!("versão {}", ident::VERSION)).color(MUTED));
                 });
                 ui.add_space(4.0);
+                ui.label(match nome {
+                    Some(n) => format!("Você entrou como {n}."),
+                    None => "Você entrou na sua conta.".into(),
+                });
+                if let Some(m) = &e.erro {
+                    ui.label(RichText::new(m).color(POP_PINK));
+                }
                 ui.label(
-                    "Esta é a base do app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Ainda não tem chat \
-                     nem voz: esta versão serve para testar a instalação, a bandeja e a atualização automática.",
+                    "Este é o app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Os servidores, o chat e a \
+                     voz chegam nas próximas versões, pela atualização automática.",
                 );
+                if cinza(ui, "Sair da conta", 160.0, true).clicked() {
+                    self.conta.sair();
+                }
                 ui.label(RichText::new("O app atual do Resenha continua instalado e funcionando ao lado, sem mudar nada.").color(MUTED));
                 ui.add_space(12.0);
                 egui::Frame::new().fill(BG_SEC).corner_radius(10.0).inner_margin(20.0).show(ui, |ui| {
@@ -339,15 +429,15 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                     match u {
                         Upd::Ready(_, p) => {
-                            if hero(ui, "Reiniciar e atualizar", true).clicked() {
+                            if hero(ui, "Reiniciar e atualizar", true, 0.0).clicked() {
                                 self.restart_to_update(&ctx, &p);
                             }
                         }
                         Upd::Checking | Upd::Downloading(..) => {
-                            hero(ui, "Procurar atualização", false);
+                            hero(ui, "Procurar atualização", false, 0.0);
                         }
                         _ => {
-                            if hero(ui, "Procurar atualização", true).clicked() {
+                            if hero(ui, "Procurar atualização", true, 0.0).clicked() {
                                 self.sh.check.store(true, Ordering::SeqCst);
                             }
                         }
