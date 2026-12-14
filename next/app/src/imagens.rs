@@ -68,7 +68,7 @@ fn abrir(b: &[u8]) -> Result<ColorImage, String> {
 impl Dentro {
     /// Passou do teto: solta as que não aparecem há mais tempo (nunca as que estão na tela).
     fn aparar(&mut self, teto: usize, agora: Instant) -> Vec<Item> {
-        let peso = |i: &Item| if let Vista::Pronta(t) = &i.vista { t.size()[0] * t.size()[1] * 4 } else { 0 };
+        let peso = |i: &Item| if let Vista::Pronta(t) = &i.vista { t.resolution().iter().product::<usize>() * 4 } else { 0 };
         let mut soma: usize = self.itens.values().map(peso).sum();
         let fora_da_tela = |i: &Item| peso(i) > 0 && agora.saturating_duration_since(i.uso) > Duration::from_secs(2);
         let mut velhas: Vec<(Instant, String)> = self.itens.iter().filter(|(_, i)| fora_da_tela(i)).map(|(c, i)| (i.uso, c.clone())).collect();
@@ -183,7 +183,7 @@ mod tests {
             let img = if f == Gif { image::DynamicImage::from(img.to_rgba8()) } else { img };
             img.write_to(&mut b, f).unwrap();
             let i = abrir(b.get_ref()).unwrap_or_else(|e| panic!("{f:?}: {e}"));
-            assert_eq!(i.size, if w > LADO { [1600, 50] } else { [40, 20] }, "{f:?}");
+            assert_eq!(i.resolution(), if w > LADO { [1600, 50] } else { [40, 20] }, "{f:?}");
         }
         assert!(abrir(b"<html>nada</html>").is_err() && abrir(&[]).is_err());
     }

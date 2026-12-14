@@ -376,7 +376,7 @@ fn figura(ui: &mut egui::Ui, cx: &mut Caixa, m: &Mensagem, i: usize, a: &Anexo, 
     let Some(caminho) = miniatura(&a.url, lado(ui, caixa.x)) else { return };
     let vista = cx.imagens.ver(ui.ctx(), &caminho);
     let medida = match (&vista, a.tam) {
-        (Vista::Pronta(t), _) => t.size_vec2(),
+        (Vista::Pronta(t), _) => t.resolution_vec2(),
         (_, Some((x, y))) => Vec2::new(x, y),
         _ => Vec2::new(240.0, 160.0),
     };
@@ -462,7 +462,7 @@ fn pedaco(ui: &mut egui::Ui, d: &Dados, imagens: &Imagens, p: &Pedaco) {
     if let (Some(id), false) = (&p.emoji, p.oculto) {
         match emoji_do_servidor(ui, d, imagens, id) {
             Some(Vista::Pronta(t)) => {
-                let s = t.size_vec2();
+                let s = t.resolution_vec2();
                 let largura = (s.x * EMOJI / s.y.max(1.0)).min(EMOJI * 3.0);
                 ui.add(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::new(largura, EMOJI)).alt_text(p.texto.as_str())).on_hover_text(p.texto.as_str());
                 return;
