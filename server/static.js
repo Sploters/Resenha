@@ -252,7 +252,10 @@ export function mountStatic(app, dir) {
   const brAsync = (e, q = 9) => new Promise((res) => zlib.brotliCompress(e.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: e.body.length } }, (err, out) => { if (!err) e.br = out; res(); }));
   // já no ar com a compressão rápida: refaz no máximo, um arquivo por vez e fora da linha principal (uns 3 s de processador por
   // atualização do site). Quem abre depois disso baixa ~8% menos; o conteúdo e o ETag são os mesmos
-  const squeeze = async (list) => { for (const e of list) await brAsync(e, 11); };
+  // começa 60 s depois de montar (fora da hora em que todo mundo reconecta depois de uma atualização) e com o processo em pé;
+  // STATIC_SQUEEZE=0 desliga (os testes em geral, para não disputar o processador com eles), STATIC_SQUEEZE_DELAY_MS muda a espera
+  const squeezeOn = process.env.STATIC_SQUEEZE !== '0', squeezeDelay = Math.max(0, +(process.env.STATIC_SQUEEZE_DELAY_MS ?? 60000) || 0);
+  const squeeze = (list) => { if (squeezeOn) setTimeout(async () => { for (const e of list) await brAsync(e, 11); }, squeezeDelay).unref(); };
   async function useBundle(b) {
     // CSS: os da página, na mesma ordem, num arquivo só (já minificados pela entrega de cada um)
     const cssList = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="\/([\w.-]+\.css)">/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(root, f)));
