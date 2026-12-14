@@ -345,7 +345,7 @@ html, body { overscroll-behavior: none; }
   #mcall .mc-t span { font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcall .mc-btn { flex: none; min-width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); color: inherit; font: inherit; }
   #mcall .mc-btn.off { background: rgba(0,0,0,.45); }
-  #mcall .mc-leave { background: var(--red, var(--c-red)); color: #fff; }
+  #mcall .mc-leave { background: var(--red); color: var(--pop-ink); }
   #mcall .mc-rj { padding: 0 16px; background: var(--green, var(--c-green)); color: #fff; font-weight: 600; }
   #mcall.rejoin .mc-ic { background: var(--bg-mod-strong, rgba(128,128,128,.22)); }
   #mcall .icon, #mcall svg { fill: currentColor; }
@@ -502,7 +502,7 @@ html, body { overscroll-behavior: none; }
   .menu.as-sheet { padding: 0 8px; }
   .menu.as-sheet .it { min-height: 52px; padding: 6px 14px; border-radius: 14px; font-size: 16px; color: var(--text); }
   .menu.as-sheet .it:hover { background: none; color: var(--text); }
-  .menu.as-sheet .it.danger, .menu.as-sheet .it.danger:hover { color: var(--red); background: none; }
+  .menu.as-sheet .it.danger, .menu.as-sheet .it.danger:hover { color: var(--red-txt); background: none; }
   .menu.as-sheet .it:active { background: var(--m-s2); }
   .menu.as-sheet .it small, .menu.as-sheet .it .sub { font-size: 13px; color: var(--text-muted); }
   .menu.as-sheet .it .mic { width: 22px; height: 22px; }

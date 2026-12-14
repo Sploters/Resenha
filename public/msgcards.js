@@ -29,7 +29,7 @@ const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado 
 const myClipsMod = lazy('myclips', () => import('./myclips.js')); // carregado só quando usado (lazy.js)
 const themeEdMod = lazy('themeeditor', () => import('./themeeditor.js')); // carregado só quando usado (lazy.js)
 // cor fixa por nome para quem veio na importação (a mesma pessoa sempre com a mesma cor)
-const IMP_COLORS = ['#5865f2', '#3ba55d', '#faa61a', '#ed4245', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22'];
+const IMP_COLORS = ['#5865f2', '#3ba55d', '#faa61a', '#ff2e88', '#eb459e', '#9b59b6', '#1abc9c', '#e67e22'];
 export const impColor = (n) => { let x = 0; for (const c of String(n)) x = (x * 31 + c.codePointAt(0)) | 0; return IMP_COLORS[Math.abs(x) % IMP_COLORS.length]; };
 // importação terminou ou foi desfeita: recarrega o canal (as mensagens antigas entraram no meio da conversa)
 export function onImported(d) {

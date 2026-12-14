@@ -18,8 +18,8 @@ function setFavicon(n, dot) {
   img.onload = () => {
     if (favKey !== key) return;
     const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 64, 64);
-    x.fillStyle = '#f23f43'; x.beginPath(); x.arc(46, 18, n ? 18 : 12, 0, Math.PI * 2); x.fill();
-    if (n) { x.fillStyle = '#fff'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n > 9 ? '9+' : String(n), 46, 20); }
+    x.fillStyle = '#FF2E88'; x.beginPath(); x.arc(46, 18, n ? 18 : 12, 0, Math.PI * 2); x.fill();
+    if (n) { x.fillStyle = '#000'; x.font = 'bold 26px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n > 9 ? '9+' : String(n), 46, 20); }
     const u = c.toDataURL('image/png'); favLinks.forEach(l => l.setAttribute('href', u));
   };
   img.src = favBase;

@@ -676,7 +676,7 @@ function extrasPage(ctx) {
 
 function accessibilityPage() {
   const set = (k) => (v) => { S.prefs[k] = v; save(); applyTheme(); };
-  const sat = h('div.ac-sat', ['#5865f2', '#23a559', '#f0b232', '#f23f43', '#eb459e'].map(c => h('i', { style: { background: c } })));
+  const sat = h('div.ac-sat', ['#5865f2', '#23a559', '#f0b232', '#FF2E88', '#eb459e'].map(c => h('i', { style: { background: c } })));
   const paintSat = () => { sat.style.filter = `saturate(${(S.prefs.saturation ?? 100) / 100}) contrast(${(S.prefs.contrast ?? 100) / 100})`; };
   paintSat();
   const sysNote = (on, what) => h('small.ac-sys', on ? `O seu sistema está com ${what} ligado agora.` : `O seu sistema está com ${what} desligado agora.`);

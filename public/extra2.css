@@ -114,7 +114,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 #active-now .an-who small { color: var(--text-muted); font-size: 13px; }
 #active-now .an-room { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 8px; background: var(--bg-tert); border-radius: 6px; color: var(--green); font-size: 14px; font-weight: 600; min-width: 0; }
 #active-now .an-room span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#active-now .an-live { margin-left: auto; background: var(--red); color: #fff; font-size: 10px; padding: 2px 5px; border-radius: 4px; }
+#active-now .an-live { margin-left: auto; background: var(--red); color: var(--pop-ink); font-size: 10px; padding: 2px 5px; border-radius: 4px; }
 #active-now .an-empty { text-align: center; color: var(--text-muted); padding: 24px 8px; } #active-now .an-empty b { color: var(--header); }
 @media (max-width: 1100px) { #active-now { display: none; } }
 @media (max-width: 900px) { #side { width: 200px; } }
@@ -139,7 +139,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 .popout.mefly { width: 230px; padding: 6px; border-radius: 8px; }
 .mefly .mflyhead { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--bg-mod-hover); }
 .mefly .mflyhead b { color: var(--header); font-size: 14px; } .mefly .mflyhead small { color: var(--text-muted); font-size: 12px; line-height: 1.3; }
-.mefly .stat > svg { flex: none; opacity: .8; } .mefly .stat.off { color: var(--red, var(--c-red)); }
+.mefly .stat > svg { flex: none; opacity: .8; } .mefly .stat.off { color: var(--red-txt); }
 
 .mepop .meav { cursor: pointer; } .mepop .meav:hover .avatar { filter: brightness(.85); }
 .menu.sbvolmenu { z-index: 97; width: 240px; padding: 8px; }
@@ -148,7 +148,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 .sbvolmenu .sbvolrow { margin-top: 0; }
 .sbvolmenu .btn.link { padding: 0; min-height: 0; height: auto; }
 
-.qinfo.warn { color: #faa61a; } .qinfo.err { color: var(--red, var(--c-red)); }
+.qinfo.warn { color: #faa61a; } .qinfo.err { color: var(--red-txt); }
 .blackwarn { position: absolute; left: 8px; right: 8px; bottom: 44px; z-index: 6; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 0; border-radius: 8px; background: rgba(250, 166, 26, .95); color: var(--c-bg-tert); font: 600 13px/1.3 inherit; text-align: left; cursor: pointer; }
 .blackwarn svg { flex: none; }
 
@@ -229,7 +229,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
   padding: 7px 14px 7px 8px; border-radius: 999px; background: rgba(17,18,20,.86); color: var(--c-text-strong); font-size: 13px; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 .clipflash .cf-ic { width: 26px; height: 26px; border-radius: 50%; background: #23a55a; display: grid; place-items: center; flex: none; color: #fff; }
 .clipflash .cf-ic .icon { fill: currentColor; }
-.clipflash.bad .cf-ic { background: var(--c-red); }
+.clipflash.bad .cf-ic { background: var(--red); color: var(--pop-ink); }
 .clipflash b { font-weight: 600; white-space: nowrap; } .clipflash small { color: var(--c-interactive); font-size: 12px; white-space: nowrap; }
 html.anim .clipflash { animation: cfIn .22s ease-out both, cfOut .25s ease-in 1.75s forwards; }
 html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
@@ -390,7 +390,7 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 
 /* pedidos de amizade e convites para a chamada: contador no "Adicionar amigo", selo na lista e cartões no "Ativo agora" */
 #home .tab.green { position: relative; }
-#home .tab .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: var(--red, var(--c-red)); color: #fff; font-size: 11.5px; font-weight: 700;
+#home .tab .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 9px; background: var(--red); color: var(--pop-ink); font-size: 11.5px; font-weight: 700;
   display: inline-flex; align-items: center; justify-content: center; line-height: 1; box-shadow: 0 0 0 2px var(--bg-pri); }
 html.anim #home .tab .tab-badge { animation: lc-pop .25s cubic-bezier(.2, .9, .3, 1.3); }
 #home .tab.green.active .tab-badge { box-shadow: none; }
@@ -411,7 +411,7 @@ html.anim #home .tab .tab-badge { animation: lc-pop .25s cubic-bezier(.2, .9, .3
 #active-now .an-req.inv .an-reqic { color: var(--green, #23a55a); }
 #active-now .an-reqic .icon { fill: currentColor; }
 #active-now .an-req .an-who small { white-space: normal; }
-.mepop .meitem.danger { color: var(--red, var(--c-red)); } .mepop .meitem.danger:hover { background: var(--red, var(--c-red)); color: #fff; }
+.mepop .meitem.danger { color: var(--red-txt); } .mepop .meitem.danger:hover { background: var(--red); color: var(--pop-ink); }
 
 /* ---- tela de entrar ---- */
 /* o fundo azul com pontos de HQ, o painel da apresentação e a moldura do cartão ficam no public/index.html (valem também
@@ -421,13 +421,13 @@ html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1
 @keyframes authIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 #auth .auth-form { flex: 1; min-width: 0; }
 #auth .auth-f { margin-bottom: 20px; }
-#auth .auth-f { position: relative; font-size: 14px; line-height: 18px; letter-spacing: 0; text-transform: none; color: var(--header); } #auth .auth-l { display: block; } #auth .auth-req { color: var(--red, var(--c-red)); }
+#auth .auth-f { position: relative; font-size: 14px; line-height: 18px; letter-spacing: 0; text-transform: none; color: var(--header); } #auth .auth-l { display: block; } #auth .auth-req { color: var(--red-txt); }
 #auth .auth-f input { height: 40px; font-size: 16px; border: 2px solid var(--divider); border-radius: 8px; transition: border-color .12s; } #auth .auth-f input:focus { outline: none; border-color: var(--brand); }
 #auth .auth-hint { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
 /* código de convite (cadastro só com convite, server/signup.js) */
 #auth .auth-code { text-transform: uppercase; letter-spacing: .12em; font-family: var(--font-code, ui-monospace, monospace); }
 #auth .auth-code::placeholder { text-transform: none; letter-spacing: 0; }
-#auth .auth-hint.ok { color: var(--green, #23a55a); } #auth .auth-hint.bad { color: var(--red, var(--c-red)); }
+#auth .auth-hint.ok { color: var(--green, #23a55a); } #auth .auth-hint.bad { color: var(--red-txt); }
 #auth .auth-link { color: var(--header); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; } #auth .auth-link:hover { color: var(--interactive-hover); }
 /* "Esqueceu?" na linha do rótulo Senha, à direita; no HTML vem depois do campo, para o Tab ir do usuário direto à senha */
 #auth .auth-forgot-l { position: absolute; top: 0; right: 0; font-size: 14px; text-decoration: none; color: #93A2FF; } #auth .auth-forgot-l:hover { color: #B3BEFF; text-decoration: underline; }
@@ -545,13 +545,13 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .muacts { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity .1s; }
 .muitem:hover .muacts, .muitem:focus-within .muacts, .muacts.show { opacity: 1; }
 .muacts .muib { width: 28px; height: 28px; color: var(--text-muted); } .muacts .muib:hover { color: var(--header, #fff); }
-.muacts .muib.del:hover { background: #da373c; color: #fff; }
+.muacts .muib.del:hover { background: var(--red); color: var(--pop-ink); }
 .mutxt { height: 26px; padding: 0 9px; border: 1px solid var(--divider, rgba(127,127,127,.3)); border-radius: 4px; background: none; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .mutxt:hover { border-color: var(--mu); background: color-mix(in srgb, var(--mu) 18%, transparent); }
 .muart.pl { color: var(--mu); }
 .muempty { color: var(--text-muted); font-size: 13px; padding: 14px 6px; text-align: center; }
 .mulink { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--text-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
-.mulink:hover { color: var(--header, #fff); background: rgba(127,127,127,.12); } .mulink.red:hover { color: #fff; background: #da373c; }
+.mulink:hover { color: var(--header, #fff); background: rgba(127,127,127,.12); } .mulink.red:hover { color: var(--pop-ink); background: var(--red); }
 .mulink.add { align-self: flex-start; color: var(--text); margin-bottom: 4px; } .mulink svg { fill: currentColor; }
 /* rodapé */
 .mufoot { display: flex; align-items: center; gap: 4px; padding-top: 8px; border-top: 1px solid var(--divider, rgba(127,127,127,.22)); }
@@ -693,7 +693,7 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
   #home #topbar .tabs::-webkit-scrollbar { display: none; }
   #home #topbar .tab { white-space: nowrap; flex: none; }
 }
-#home .an-toggle.an-new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--red, var(--c-red)); box-shadow: 0 0 0 2px var(--bg-pri); }
+#home .an-toggle.an-new::after { content: ''; position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 2px var(--bg-pri); }
 #active-now .an-card .an-top[title] { cursor: pointer; }
 
 /* tela cheia exclusiva (Ajustes da transmissão) e diagnóstico da captura */
@@ -736,7 +736,7 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .ss .ss-aud .qinfo { margin: 6px 0 0; font-size: 12.5px; }
 .ss-clip { display: flex; align-items: center; gap: 12px; } .ss-clipt { flex: 1; display: flex; flex-direction: column; gap: 3px; } .ss-clipt b { font-size: 15px; } .ss-clipt small { color: var(--text-muted); font-size: 12.5px; } .ss-clipt b { display: flex; align-items: center; gap: 10px; }
 .vuser .vu-watch { display: inline-flex; color: var(--text-muted); }
-.vuser .vu-wt { display: inline-flex; color: #e5484d; } /* assistindo no Watch Together (mesma cor do card da atividade) */
+.vuser .vu-wt { display: inline-flex; color: var(--red-txt); } /* assistindo no Watch Together (mesma cor do card da atividade) */
 .ss-clipt .ss-key { font: 700 13px/1 var(--font-code, ui-monospace, monospace); padding: 5px 9px; border-radius: 6px; color: #fff; background: var(--brand, var(--c-blurple)); box-shadow: 0 2px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.2); letter-spacing: .03em; }
 .ss-pick .seg { margin: 4px 0 12px; } .ss-pick .sources { max-height: 380px; }
 .ss-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; margin: 18px -24px 0; padding: 14px 24px; background: var(--bg-sec); }
@@ -913,7 +913,7 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .vnote .vn-t b { color: var(--header); font-size: 14px; } .vnote .vn-t small { color: var(--text-muted); font-size: 12.5px; }
 .vnote .vn-b { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; } .vnote .vn-b .btn { padding: 5px 12px; min-height: 0; font-size: 13px; }
 .vnote .vn-x { background: none; border: 0; color: var(--text-muted); cursor: pointer; padding: 2px; display: flex; flex: none; } .vnote .vn-x:hover { color: var(--header); }
-.vnote.mutedtalk { border-left-color: var(--red); } .vnote.mutedtalk .vn-ic { color: var(--red); animation: vnote-pulse 1s ease-in-out 2; }
+.vnote.mutedtalk { border-left-color: var(--red); } .vnote.mutedtalk .vn-ic { color: var(--red-txt); animation: vnote-pulse 1s ease-in-out 2; }
 .vnote.micfix { border-left-color: var(--yellow); } .vnote.micdead { border-left-color: var(--red); } .vnote.micdead .vn-ic { color: var(--yellow); }
 .vnote.micok { border-left-color: var(--green); } .vnote.micok .vn-ic { color: var(--green); }
 .vnote .vn-spin { width: 16px; height: 16px; margin: 2px; border-radius: 50%; border: 2px solid var(--yellow); border-right-color: transparent; animation: vp-spin .8s linear infinite; flex: none; }
