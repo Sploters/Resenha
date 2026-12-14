@@ -63,6 +63,11 @@ try {
   await page.evaluate((g, c) => window.__lc.go(g.gid, c), g, vc); await page.waitForSelector('#stage .btn.hero.join', { timeout: 8000 });
   const sala = await page.$eval('#stage .btn.hero.join', b => { const s = getComputedStyle(b); return [s.backgroundColor, s.color, s.borderTopWidth, s.boxShadow]; });
   ok(sala[0] === POP && sala[1] === 'rgb(255, 255, 255)' && sala[2] === '2px' && /rgb\(0, 0, 0\) 4px 4px 0px/.test(sala[3]), '"Entrar na sala de voz" azul, com contorno preto e sombra dura', sala);
+  // mouse em cima da sala e clique: a demonstração não abre o áudio do computador (abrir segurava a página até ~1 s)
+  await page.evaluate(() => { const A = window.AudioContext; window.__ac = 0; window.AudioContext = class extends A { constructor(...x) { super(...x); window.__ac++; } }; });
+  const linhas = await page.evaluate(() => [...document.querySelectorAll('#side .ch')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 3, r.y + r.height / 2]; }));
+  for (const [x, y] of linhas) { await page.mouse.move(x, y); await sleep(60); }
+  ok(linhas.length >= 4 && await page.evaluate(() => window.__ac) === 0, 'passar o mouse nas salas não abre o áudio', linhas.length);
   await page.evaluate((c) => window.__lc.joinVoice(c), vc); await sleep(500);
   ok(await page.evaluate(() => /não dá para entrar em chamada/.test(document.body.innerText)), 'entrar em chamada avisa que não dá');
   // a faixa tem o lugar dela (o app começa embaixo) e o aviso aparece nela, sem tampar a sala
@@ -74,8 +79,9 @@ try {
   const l2 = await cel.evaluate(() => { const r = (q) => document.querySelector(q)?.getBoundingClientRect(), f = r('#demo-badge'), a = r('#app'), t = r('#toast'); return { faixa: f.bottom, app: [a.top, a.bottom], aviso: t?.bottom, tela: innerHeight, sobra: document.documentElement.scrollWidth - innerWidth }; });
   ok(l2.app[0] === l2.faixa && l2.app[1] <= l2.tela && l2.aviso <= l2.app[0] && l2.sobra <= 0, 'no celular também', l2); await cel.close();
   // foto de perfil que não chega: a inicial no lugar do círculo vazio, e a foto volta sozinha
-  await page.setRequestInterception(true); let corta = true; const corte = (r) => (corta && /\/avatars\/s256\/7\.webp/.test(r.url()) ? r.abort('connectionfailed') : r.continue()); page.on('request', corte);
-  await page.evaluate(async () => { const { avatar } = await window.__lc.import('util.js'), el = avatar({ display_name: 'Zeca', avatar: '/avatars/7.png', color: '#123456' }, 200, { status: false }); el.id = 'av-t'; document.body.append(el); }); await sleep(500);
+  await page.setRequestInterception(true); let corta = true; const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const corte = (r) => (!/\/thumbs\/a{24}/.test(r.url()) ? r.continue() : corta ? r.abort('connectionfailed') : r.respond({ status: 200, contentType: 'image/png', body: PNG })); page.on('request', corte);
+  await page.evaluate(async () => { const { avatar } = await window.__lc.import('util.js'), el = avatar({ display_name: 'Zeca', avatar: '/files/' + 'a'.repeat(24) + '.png/x.png', color: '#123456' }, 200, { status: false }); el.id = 'av-t'; document.body.append(el); }); await page.waitForFunction(() => document.querySelector('#av-t').textContent === 'Z', { timeout: 5000 }).catch(() => { });
   const a0 = await page.$eval('#av-t', e => [e.textContent, getComputedStyle(e).backgroundColor, !!e.querySelector('img')]); corta = false; await sleep(1800);
   const aOk = await page.$eval('#av-t', e => { const i = e.querySelector('img'); return !!i && i.complete && i.naturalWidth > 0 && e.textContent === ''; });
   ok(a0[0] === 'Z' && a0[1] === 'rgb(18, 52, 86)' && !a0[2] && aOk, 'foto que falhou: inicial no lugar e a foto volta sozinha', [a0, aOk]); page.off('request', corte); await page.setRequestInterception(false);
