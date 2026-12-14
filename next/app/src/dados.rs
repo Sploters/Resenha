@@ -25,7 +25,17 @@ pub struct Pessoa {
     pub recado: String,
 }
 
-/// Canal de um servidor. `tipo`: 0 texto, 2 voz, 4 categoria, 5 avisos, 15 fórum, 16 documento (server/index.js).
+/// O que a pessoa pode fazer num canal (os mesmos números de server/chperms.js).
+pub const ENVIAR: u32 = 1;
+pub const ANEXAR: u32 = 2;
+pub const REAGIR: u32 = 4;
+const CANAL_TUDO: u32 = 63;
+/// E no servidor inteiro, pelos cargos (PERM em public/state.js).
+const ADMIN: u32 = 1;
+const GERIR_CANAIS: u32 = 4;
+const GERIR_MENSAGENS: u32 = 8;
+
+/// Canal de um servidor. `tipo`: 0 texto, 2 voz, 4 categoria, 5 avisos, 15 fórum, 16 galeria, 17 documento (public/state.js).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Canal {
     pub id: String,
@@ -33,6 +43,23 @@ pub struct Canal {
     pub tipo: u8,
     pub posicao: i64,
     pub pai: Option<String>,
+    pub sincronizado: bool, // dentro de uma categoria: segue as permissões dela
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cargo {
+    pub id: String,
+    pub nome: String,
+    pub perms: u32,  // no servidor
+    pub canais: u32, // o que devolve nos canais de um servidor privado (ch_allow)
+}
+
+/// Ajuste de permissão de um canal ou categoria para um cargo (ou para todos: "everyone").
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ajuste {
+    pub alvo: String,
+    pub permite: u32,
+    pub nega: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -49,6 +76,9 @@ pub struct Grupo {
     pub dono: String,
     pub canais: Vec<Canal>,
     pub membros: HashMap<String, Membro>,
+    pub cargos: Vec<Cargo>,
+    pub todos: u32, // o que o @everyone pode nos canais (63 = tudo)
+    pub ajustes: HashMap<String, Vec<Ajuste>>, // por canal ou categoria
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -146,7 +176,25 @@ fn canal(v: &Value) -> Option<Canal> {
         tipo: v["type"].as_u64()? as u8,
         posicao: v["position"].as_i64().unwrap_or(0),
         pai: opc(&v["parent_id"]),
+        sincronizado: v["perm_sync"].as_i64() != Some(0),
     })
+}
+
+fn bits(v: &Value) -> u32 {
+    v.as_i64().unwrap_or(0) as u32
+}
+
+fn cargo(v: &Value) -> Option<Cargo> {
+    Some(Cargo { id: opc(&v["id"])?, nome: txt(&v["name"]), perms: bits(&v["perms"]), canais: bits(&v["ch_allow"]) })
+}
+
+fn ajustes(v: &Value) -> Vec<Ajuste> {
+    lista(v).filter_map(|o| Some(Ajuste { alvo: opc(&o["target"])?, permite: bits(&o["allow"]), nega: bits(&o["deny"]) })).collect()
+}
+
+/// Servidor sem o ajuste: todo mundo pode tudo.
+fn de_todos(v: &Value) -> u32 {
+    v.as_i64().map_or(CANAL_TUDO, |n| n as u32 & CANAL_TUDO)
 }
 
 fn membro(v: &Value) -> Membro {
@@ -166,6 +214,40 @@ impl Dados {
     fn grupo_mut(&mut self, v: &Value) -> Option<&mut Grupo> {
         let id = v.as_str()?;
         self.servidores.iter_mut().find(|g| g.id == id)
+    }
+
+    /// A pessoa pode fazer isto (ENVIAR, REAGIR…) neste canal? Espelho de chPerms do site (public/state.js): serve para a tela
+    /// não oferecer o que o servidor vai recusar; quem decide é ele.
+    pub fn pode(&self, g: &Grupo, canal: &str, bit: u32) -> bool {
+        let Some(c) = g.canais.iter().find(|c| c.id == canal) else { return true };
+        if g.dono == self.eu {
+            return true;
+        }
+        let meus: &[String] = g.membros.get(&self.eu).map(|m| m.cargos.as_slice()).unwrap_or_default();
+        let (mut geral, mut base) = (0, g.todos);
+        for r in g.cargos.iter().filter(|r| meus.contains(&r.id)) {
+            geral |= r.perms;
+            base |= r.canais & CANAL_TUDO;
+        }
+        if geral & (ADMIN | GERIR_CANAIS) != 0 {
+            return true;
+        }
+        // avisos e documento: por padrão só escreve quem gerencia mensagens
+        if matches!(c.tipo, 5 | 17) && geral & GERIR_MENSAGENS == 0 {
+            base &= !(ENVIAR | ANEXAR);
+        }
+        let fonte = c.pai.as_ref().filter(|p| c.sincronizado && g.canais.iter().any(|x| x.id == **p && x.tipo == 4)).unwrap_or(&c.id);
+        let v = g.ajustes.get(fonte).map(Vec::as_slice).unwrap_or_default();
+        if let Some(a) = v.iter().find(|a| a.alvo == "everyone") {
+            base = (base & !a.nega) | a.permite;
+        }
+        // entre os cargos da pessoa, permitir vence negar
+        let (mut permite, mut nega) = (0, 0);
+        for a in v.iter().filter(|a| meus.contains(&a.alvo)) {
+            permite |= a.permite;
+            nega |= a.nega;
+        }
+        ((base & !nega) | permite) & bit != 0
     }
 
     pub fn amigos(&self) -> impl Iterator<Item = &Pessoa> {
@@ -200,6 +282,9 @@ impl Dados {
             dono: txt(&v["owner_id"]),
             canais,
             membros: lista(&v["members"]).filter_map(|m| Some((opc(&m["user_id"])?, membro(m)))).collect(),
+            cargos: lista(&v["roles"]).filter_map(cargo).collect(),
+            todos: de_todos(&v["everyone_perms"]),
+            ajustes: v["channel_perms"].as_object().into_iter().flatten().map(|(c, l)| (c.clone(), ajustes(l))).collect(),
             id,
         };
         match self.servidores.iter_mut().find(|x| x.id == g.id) {
@@ -308,6 +393,42 @@ impl Dados {
                 if let Some(o) = opc(&d["owner_id"]) {
                     g.dono = o;
                 }
+                if d.get("everyone_perms").is_some() {
+                    g.todos = de_todos(&d["everyone_perms"]);
+                }
+            }
+            "ROLE_UPDATE" => {
+                let (Some(g), Some(c)) = (self.grupo_mut(&d["guild_id"]), cargo(&d["role"])) else { return false };
+                match g.cargos.iter_mut().find(|x| x.id == c.id) {
+                    Some(x) => *x = c,
+                    None => g.cargos.push(c),
+                }
+            }
+            "ROLE_DELETE" => {
+                let (Some(g), Some(id)) = (self.grupo_mut(&d["guild_id"]), opc(&d["id"])) else { return false };
+                g.cargos.retain(|c| c.id != id);
+                for m in g.membros.values_mut() {
+                    m.cargos.retain(|c| *c != id);
+                }
+                for v in g.ajustes.values_mut() {
+                    v.retain(|a| a.alvo != id);
+                }
+            }
+            // servidor que virou privado: o cargo Membro para todos de uma vez
+            "ROLE_MEMBERS_ADD" => {
+                let (Some(g), Some(id)) = (self.grupo_mut(&d["guild_id"]), opc(&d["role_id"])) else { return false };
+                for u in lista(&d["user_ids"]).filter_map(Value::as_str) {
+                    if let Some(m) = g.membros.get_mut(u).filter(|m| !m.cargos.contains(&id)) {
+                        m.cargos.push(id.clone());
+                    }
+                }
+            }
+            "CHANNEL_PERMS" => {
+                let (Some(g), Some(id)) = (self.grupo_mut(&d["guild_id"]), opc(&d["channel_id"])) else { return false };
+                if let Some(c) = g.canais.iter_mut().find(|c| c.id == id) {
+                    c.sincronizado = d["perm_sync"].as_i64() != Some(0);
+                }
+                g.ajustes.insert(id, ajustes(&d["overwrites"]));
             }
             "GUILD_DELETE" => {
                 let Some(i) = self.servidores.iter().position(|g| Some(g.id.as_str()) == d["id"].as_str()) else { return false };
@@ -468,6 +589,33 @@ mod tests {
         assert!(x.aplicar("GUILD_UPDATE", &json!({ "id": "10", "name": "Turma nova" })) && x.grupo("10").unwrap().nome == "Turma nova");
         assert!(x.aplicar("GUILD_DELETE", &json!({ "id": "10" })) && x.servidores.is_empty());
         assert!(!x.aplicar("EVENTO_QUE_NAO_EXISTE", &json!({})) && !x.aplicar("CHANNEL_CREATE", &Value::Null));
+    }
+
+    #[test]
+    fn permissoes_do_canal() {
+        let mut x = Dados::default();
+        let d = json!({ "user": { "id": "1", "username": "ana" }, "guilds": [{ "id": "10", "name": "Turma", "owner_id": "2",
+            "roles": [{ "id": "7", "name": "Moderador", "perms": 8 }, { "id": "8", "name": "Membro", "perms": 0, "ch_allow": 63 }],
+            "channels": [
+                { "id": "40", "type": 4, "name": "Cat", "position": 0 }, { "id": "20", "type": 0, "name": "geral", "position": 1, "parent_id": "40", "perm_sync": 1 },
+                { "id": "21", "type": 0, "name": "regras", "position": 2, "parent_id": "40", "perm_sync": 0 }, { "id": "22", "type": 5, "name": "avisos", "position": 3 }],
+            "channel_perms": { "40": [{ "target": "everyone", "allow": 0, "deny": 4 }], "21": [{ "target": "everyone", "allow": 0, "deny": 1 }, { "target": "7", "allow": 1, "deny": 0 }] },
+            "members": [{ "user_id": "1", "roles": [] }, { "user_id": "2", "roles": [] }] }] });
+        assert!(x.aplicar("READY", &d));
+        let p = |x: &Dados, c: &str, b: u32| x.pode(x.grupo("10").unwrap(), c, b);
+        assert!(p(&x, "20", ENVIAR) && !p(&x, "20", REAGIR), "sincronizado: segue a categoria");
+        assert!(!p(&x, "21", ENVIAR) && p(&x, "21", REAGIR), "não sincronizado: o ajuste do próprio canal");
+        assert!(!p(&x, "22", ENVIAR) && p(&x, "22", REAGIR), "avisos: só quem gerencia mensagens escreve");
+        // ganhou o cargo Moderador: escreve nos avisos e, pelo ajuste, nas regras
+        assert!(x.aplicar("MEMBER_UPDATE", &json!({ "guild_id": "10", "user_id": "1", "roles": ["7"] })));
+        assert!(p(&x, "22", ENVIAR) && p(&x, "21", ENVIAR) && !p(&x, "20", REAGIR));
+        assert!(x.aplicar("CHANNEL_PERMS", &json!({ "guild_id": "10", "channel_id": "40", "perm_sync": 1, "overwrites": [] })) && p(&x, "20", REAGIR));
+        assert!(x.aplicar("ROLE_UPDATE", &json!({ "guild_id": "10", "role": { "id": "7", "name": "Moderador", "perms": 4 } })) && p(&x, "21", ENVIAR), "quem gerencia canais nunca é barrado");
+        assert!(x.aplicar("ROLE_DELETE", &json!({ "guild_id": "10", "id": "7" })) && !p(&x, "21", ENVIAR) && !p(&x, "22", ENVIAR));
+        // servidor privado: só com o cargo que devolve
+        assert!(x.aplicar("GUILD_UPDATE", &json!({ "id": "10", "everyone_perms": 0 })) && !p(&x, "20", ENVIAR));
+        assert!(x.aplicar("ROLE_MEMBERS_ADD", &json!({ "guild_id": "10", "role_id": "8", "user_ids": ["1", "2"] })) && p(&x, "20", ENVIAR));
+        assert!(x.aplicar("GUILD_UPDATE", &json!({ "id": "10", "owner_id": "1" })) && p(&x, "21", ENVIAR), "o dono pode tudo");
     }
 
     #[test]

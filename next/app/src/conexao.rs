@@ -253,6 +253,17 @@ impl Conexao {
                     }
                 });
             }
+            // a contagem muda quando o servidor confirma (MESSAGE_UPDATE, também para quem reagiu)
+            Acao::Reagir { canal, id, emoji, por } => {
+                let caminho = format!("/channels/{canal}/messages/{id}/reactions/{}", api::escapar(&emoji));
+                let (metodo, corpo) = if por { ("PUT", Some(json!({}))) } else { ("DELETE", None) };
+                self.pedir(metodo, caminho, corpo, move |x, r| {
+                    if let Err(e) = r {
+                        preso(&x.dados).chat.h(&canal).aviso = Some(format!("Não deu para reagir: {}", e.texto()));
+                    }
+                });
+            }
+            Acao::AvisoVisto(canal) => preso(&self.dados).chat.h(&canal).aviso = None,
             // "digitando…": no máximo um aviso a cada 4 s por canal (o servidor limita)
             Acao::Digitar(canal) => {
                 {

@@ -80,6 +80,11 @@ pub fn pedir(metodo: &str, caminho: &str, token: Option<&str>, extra: Option<(&s
     interpretar(st, &txt)
 }
 
+/// Texto dentro do endereço (o emoji de uma reação).
+pub fn escapar(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 fn interpretar(st: u16, txt: &str) -> Res<Value> {
     let j: Option<Value> = serde_json::from_str(txt).ok();
     match st {
@@ -242,6 +247,11 @@ fn ler_externo(j: &Value) -> ExternoEstado {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emoji_no_endereco() {
+        assert_eq!((escapar("👍").as_str(), escapar("<:a_b:1>").as_str()), ("%F0%9F%91%8D", "%3C%3Aa_b%3A1%3E"));
+    }
 
     #[test]
     fn so_https_ou_este_pc() {
