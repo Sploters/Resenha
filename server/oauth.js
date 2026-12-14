@@ -77,7 +77,7 @@ export function suggestUsername(raw, taken) {
 }
 
 export function mountOAuth(app, d) {
-  const { auth, wrap, wrapA, bad, get, all, run, newId, clean, site, signup, ipLimited, waitRes, createSession, banned, joinGuild, COLORS, pickAvatar, dataDir, uploadDir, env = process.env } = d;
+  const { auth, wrap, wrapA, bad, get, all, run, newId, clean, site, signup, ipLimited, waitRes, createSession, endSession, banned, joinGuild, COLORS, pickAvatar, dataDir, uploadDir, env = process.env } = d;
   run(`CREATE TABLE IF NOT EXISTS user_identities(provider TEXT NOT NULL, subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at INTEGER, PRIMARY KEY(provider, subject))`);
   run('CREATE INDEX IF NOT EXISTS idx_identities_user ON user_identities(user_id)');
@@ -217,7 +217,11 @@ export function mountOAuth(app, d) {
     res.append('Set-Cookie', 'lc_oauth=; Path=/api/oauth; Max-Age=0; HttpOnly; SameSite=Lax');
     if (req.query.error || !req.query.code) f.result = { kind: 'error', error: req.query.error === 'access_denied' ? `Você cancelou no ${PROVIDERS[f.p].name}.` : `O ${PROVIDERS[f.p].name} não confirmou a entrada.` };
     else {
-      try { f.result = resolve(f, await profileOf(f, String(req.query.code))); }
+      try {
+        const prof = await profileOf(f, String(req.query.code));
+        if (!flows.has(f.id)) return fail('O pedido foi cancelado no app.', 410); // desistiu enquanto o provedor respondia: nenhuma sessão
+        f.result = resolve(f, prof);
+      }
       catch (e) { console.error('[oauth]', f.p, e.message); f.result = { kind: 'error', error: `Não deu para falar com o ${PROVIDERS[f.p].name} agora. Tente de novo.` }; }
     }
     f.expires = Math.max(f.expires, Date.now() + TTL); // tempo para o cadastro
@@ -234,6 +238,16 @@ export function mountOAuth(app, d) {
     if (!f.result) return res.json({ state: 'pending' });
     if (f.result.kind !== 'signup') flows.delete(f.id); // a chave da sessão sai uma vez só
     res.json({ state: 'done', ...f.result });
+  }));
+
+  // quem pediu desistiu (cancelou ou fechou o app): o pedido morre, terminar no navegador não cria sessão e a que já tinha
+  // sido criada sem ninguém buscar é encerrada
+  app.delete('/api/oauth/poll/:id', wrap((req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const f = pollFlow(req); if (!f) return bad(res, 'Pedido expirado. Tente de novo.', 410);
+    flows.delete(f.id);
+    if (f.result?.kind === 'login') endSession(f.result.token);
+    res.json({});
   }));
 
   // foto do provedor vira um arquivo nosso (só dos endereços de foto do Discord e do Google; sem seguir redirecionamento)

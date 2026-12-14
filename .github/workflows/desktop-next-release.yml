@@ -8,9 +8,9 @@ name: Resenha Next — instalador (pré-release)
 on:
   push:
     branches: [main]
-    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml']
+    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml', 'server/qrlogin.js', 'server/oauth.js', 'server/routes/auth.js']
   pull_request:
-    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml']
+    paths: ['next/**', '!next/spikes/**', '.github/workflows/desktop-next-release.yml', 'server/qrlogin.js', 'server/oauth.js', 'server/routes/auth.js']
   workflow_dispatch:
     inputs:
       publicar:
@@ -77,6 +77,23 @@ jobs:
 
       - name: Atualização de ponta a ponta (chave de teste, servidor local)
         run: node next/teste-atualizacao.mjs
+
+      - name: Entrar na conta (servidor local de verdade, cofre do Windows)
+        run: |
+          npm ci --no-audit --no-fund
+          node next/teste-entrar.mjs
+
+      - name: Fotos das telas (sem janela)
+        working-directory: next
+        env:
+          RESENHA_NEXT_FOTOS: ${{ github.workspace }}/fotos
+        run: cargo test --release -- --ignored fotos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: telas
+          path: fotos
+          retention-days: 7
 
       - name: Compilar
         working-directory: next

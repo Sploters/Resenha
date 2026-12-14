@@ -211,6 +211,21 @@ ok(done.status === 200 && /volte para o app/.test(await done.text()), 'volta: "F
 r = await poll(st.j);
 ok(r.j.kind === 'login' && meOf(r.j.token).username === 'ana' && MOCK.auths.length === n0 + 1, 'o app pega a sessão pelo poll', r.j);
 
+// ---- o app desiste no meio (Resenha Next: Cancelar ou fechar) ----
+const desiste = (f, secret = f.poll) => call('DELETE', `/oauth/poll/${f.id}`, null, null, { 'x-oauth-poll': secret });
+const sessoes = () => { const db = new DatabaseSync(`${DIR}/resenha.db`, { readOnly: true }); try { return db.prepare('SELECT COUNT(*) n FROM sessions').get().n; } finally { db.close(); } };
+const ida = async () => { // o app pede e a pessoa confirma no navegador, até a volta do provedor
+  const f = (await call('POST', '/oauth/google/start', { client: 'app' }, null, {})).j, g = await fetch(f.url), gc = (g.headers.getSetCookie?.() || []).find(c => c.startsWith('lc_oago='));
+  const c = await fetch(f.url, { method: 'POST', redirect: 'manual', headers: { cookie: gc.split(';')[0] } }); MOCK.next = GOO_ANA;
+  const volta = (await fetch(c.headers.get('location'), { redirect: 'manual' })).headers.get('location'), ck = (c.headers.getSetCookie?.() || []).find(x => x.startsWith('lc_oauth=')).split(';')[0];
+  return { f, termina: () => fetch(volta, { redirect: 'manual', headers: { cookie: ck } }) };
+};
+const nSes = sessoes();
+let d = await ida(); ok((await desiste(d.f, 'x')).s === 410 && (await desiste(d.f)).s === 200, 'app: só quem tem o segredo cancela');
+ok((await d.termina()).status === 410 && sessoes() === nSes, 'app: terminar no navegador depois de cancelar não cria sessão');
+d = await ida(); ok((await d.termina()).status === 200 && sessoes() === nSes + 1, 'app: terminou antes do cancelamento (sessão criada)');
+ok((await desiste(d.f)).s === 200 && sessoes() === nSes && (await poll(d.f)).s === 410, 'e cancelar sem ter buscado encerra essa sessão');
+
 // ---- volta do navegador na mesma aba ----
 w = await web('discord', NOVO, { tab: true });
 ok(w.cb.status === 303 && w.cb.headers.get('location') === `/?oauth=${w.f.id}`, 'login na mesma aba: volta para /?oauth=<id>', w.cb.headers.get('location'));

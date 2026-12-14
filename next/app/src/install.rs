@@ -124,6 +124,10 @@ pub fn uninstall(quiet: bool) {
     let _ = std::fs::remove_file(start_menu_lnk());
     let _ = std::fs::remove_file(desktop_lnk());
     let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(uninstall_key());
+    // a conta sai do cofre do Windows (numa pasta de teste, a do app de verdade neste PC fica como está)
+    if std::env::var_os("RESENHA_NEXT_INSTALL").is_none() {
+        crate::conta::esquecer();
+    }
     let wipe = !quiet && crate::win::confirm("Apagar também os dados do Resenha Next neste PC (registro e ajustes)?");
     if wipe {
         let _ = std::fs::remove_dir_all(ident::data_dir());
@@ -132,7 +136,7 @@ pub fn uninstall(quiet: bool) {
     let dir = ident::install_dir();
     let _ = std::process::Command::new("cmd")
         .raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"{}\"", dir.display()))
-        .creation_flags(NO_WINDOW | DETACHED)
+        .creation_flags(NO_WINDOW) // só este: junto com DETACHED ele é ignorado, e o ping abria uma janela preta
         .spawn();
     if !quiet {
         crate::win::message("O Resenha Next foi desinstalado.", crate::win::Kind::Info);

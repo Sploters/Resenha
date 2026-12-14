@@ -692,11 +692,11 @@ const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); //
 const { ipLimited, waitRes, pickAvatar } = mountAuth(app, { ...core, signup, COLORS, DEFAULT_AVATARS, banned }); // registro, login e logout (server/routes/auth.js)
 mountSignup(app, { ...core, signup, site, ipLimited, waitRes, isAdmin: (uid) => reportAdmin()?.id === uid });
 mountSiteUrl(app, { ...core, site, isAdmin: (uid) => reportAdmin()?.id === uid });
-mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
+mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession: sessions.create, endSession: sessions.end }); // entrar lendo um QR Code com o celular já logado (server/qrlogin.js)
 mountAssetLinks(app, { dataDir: DATA_DIR }); // App Link verificado do app Android: /.well-known/assetlinks.json (server/assetlinks.js)
 mountRecovery(app, { ...core, banned, ipLimited, waitRes }); // códigos de recuperação da conta (server/recovery.js)
 // entrar com Discord e Google; vincular nas configurações (server/oauth.js)
-const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
+const oauth = mountOAuth(app, { ...core, site, signup, ipLimited, waitRes, createSession: sessions.create, endSession: sessions.end, banned, joinGuild, COLORS, pickAvatar, dataDir: DATA_DIR, uploadDir: UPLOAD_DIR });
 mountHandoff(app, { auth, wrap, bad, ipLimited, clean, createSession: sessions.create, whoIs: (uid) => { const u = getUser(uid); return u ? { username: u.username, display_name: u.display_name } : null; } }); // continuar logado ao ir de um endereço antigo para o oficial (server/handoff.js)
 // bilhete para abrir o WebSocket sem a chave da sessão na URL (server/wsticket.js)
 const wsTickets = createWsTickets(), WS_URL_TOKEN = process.env.WS_URL_TOKEN === '1', WS_TOKEN_UNTIL = legacyTokenUntil(DATA_DIR);

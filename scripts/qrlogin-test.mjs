@@ -43,6 +43,18 @@ g = await call('GET', `/qr-login/${code}`, { poll });
 ok(g.s === 200 && g.j.state === 'expired' && !g.j.token, 'depois da 1ª entrega: o código morre (sem chave de novo)', g.j);
 ok((await call('POST', `/qr-login/${code}/scan`, { tok: A })).s === 410, 'e não pode ser lido de novo');
 
+console.log('quem pediu desiste (Resenha Next: Voltar ou fechar o app)');
+const sess = async () => (await call('GET', '/sessions', { tok: A })).j.length, antes = await sess();
+const q1 = (await call('POST', '/qr-login')).j;
+ok((await call('DELETE', `/qr-login/${q1.code}`)).s === 403 && (await call('DELETE', `/qr-login/${q1.code}`, { poll: 'errado' })).s === 403, 'só quem tem o segredo cancela');
+await call('POST', `/qr-login/${q1.code}/scan`, { tok: A });
+ok((await call('DELETE', `/qr-login/${q1.code}`, { poll: q1.poll })).s === 200, 'cancelou com o celular já lendo');
+ok((await call('POST', `/qr-login/${q1.code}/approve`, { tok: A })).s === 410 && await sess() === antes, 'aprovar depois: recusado, nenhuma sessão criada');
+const q2 = (await call('POST', '/qr-login')).j;
+await call('POST', `/qr-login/${q2.code}/scan`, { tok: A }); await call('POST', `/qr-login/${q2.code}/approve`, { tok: A });
+const meio = await sess(); await call('DELETE', `/qr-login/${q2.code}`, { poll: q2.poll });
+ok(meio === antes + 1 && await sess() === antes, 'cancelou logo depois da aprovação, sem buscar a chave: a sessão é encerrada', [antes, meio]);
+
 console.log('tela de login de verdade (navegador)');
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox'] });
 try {
