@@ -176,7 +176,7 @@ try {
   await d.evaluate(() => { window.__lc.voiceToggle('mute'); window.__lc.voiceToggle('deaf'); }); await sleep(600); await d.mouse.move(700, 300); await sleep(300);
   const c7 = await d.evaluate(() => { const c = (s) => { const e = document.querySelector(s), x = e && getComputedStyle(e); return x && [x.backgroundColor, x.color]; }; return { stage: c('#stage .bar .roundbtn.leave'), panel: c('#voice-panel .vp-leave'), mic: c('.pb-mic.on'), deaf: c('.pb-deaf.on'), badge: c('.pb-off'), badgeIc: c('.pb-off svg') }; });
   await d.screenshot({ path: `${SH}/mcall-7-rosa.png` });
-  ok(c7.stage?.[0] === PINK && c7.stage[1] === INK && c7.panel?.[1] === PINK && c7.mic?.[1] === PINK && c7.deaf?.[1] === PINK && c7.badge?.[0] === PINK && c7.badgeIc[1] === INK, '7) sair, microfone e som desligados em rosa', c7);
+  ok(c7.stage?.[0] === PINK && c7.stage[1] === INK && c7.panel?.[1] === 'rgb(199, 200, 206)' && c7.mic?.[1] === PINK && c7.deaf?.[1] === PINK && c7.badge?.[0] === PINK && c7.badgeIc[1] === INK, '7) sair (cinza no painel de voz, rosa na barra), microfone e som desligados em rosa', c7);
   await d.evaluate(() => { window.__lc.voiceToggle('deaf'); if (window.__lc.voice.muted) window.__lc.voiceToggle('mute'); }); await sleep(300);
   const s7 = await d.evaluate(() => ({ share: [...document.querySelectorAll('#stage > .bar > button')].some(b => /^Transmitir tela/.test(b.title)), wl: window.__wl.req, meta: navigator.mediaSession?.metadata ?? null }));
   await d.evaluate(([gid, c]) => window.__lc.go(gid, c), [g.id, ch.t]); await sleep(600);

@@ -1839,7 +1839,12 @@ export class Voice {
     const master = this.testMute ? 0 : (this.prefs.volume ?? 100) / 100;
     this.setLevel(p, 'audioEl', this.prefs.mutedUsers?.[uid] ? 0 : this.volOf(uid) / 100 * master * this.duckOf(uid)); // "Mute" do menu do usuário
     this.setLevel(p, 'screenAudioEl', (this.streamVolumes[uid] ?? 100) / 100 * master);
+    this.onVolume?.(uid);
   }
+  // "Ouvir os últimos 15 segundos" (public/ouvir15.js): enquanto toca, a call ao vivo fica a 20%. Só no volume do elemento
+  // de áudio: o ganho do WebAudio (que também vai para os clipes) fica como está. Desligar volta tudo ao que era
+  setReplay(on) { const f = on ? .2 : 1; if (f === (this.replayDuck ?? 1)) return; this.replayDuck = f; for (const uid of this.peers.keys()) this.applyVolume(uid); }
+  replayGain(uid) { return this.prefs.mutedUsers?.[uid] ? 0 : this.volOf(uid) / 100 * (this.prefs.volume ?? 100) / 100; } // o volume em que eu ouço a pessoa
   // orador prioritário: enquanto alguém com "Falar com prioridade" ligado fala, as outras vozes ficam a 25%
   // (prioLookup vem do estado de voz da sala, mantido pelo app; o servidor só deixa ligar quem tem a permissão)
   duckOf(uid) {
@@ -1857,8 +1862,8 @@ export class Voice {
     // ensurdecer silencia as vozes, mas não as transmissões (só ficam mudas se a transmissão foi fechada)
     a.muted = key === 'screenAudioEl' ? this.closedStreams.has(p.uid) : (this.deafened || this.modDeaf);
     const fx = key === 'audioEl' ? this.fxFor(p.uid) : null;
-    let b = p[key + 'Boost'];
-    if (f <= 1 && !b && !fx) { a.volume = f; return; }
+    let b = p[key + 'Boost']; const duck = this.replayDuck ?? 1;
+    if (f <= 1 && !b && !fx) { a.volume = f * duck; return; }
     if (!b) {
       // até 100% sem efeito usa o volume do elemento; acima disso, ou com efeito de voz, o áudio passa pelo WebAudio (limitador no fim: nunca estoura)
       try {
@@ -1869,10 +1874,10 @@ export class Voice {
         const hold = document.createElement('audio'); hold.muted = true; hold.srcObject = a.raw; hold.play?.().catch(() => { });
         b = p[key + 'Boost'] = { src, gain, hold, fx: null, fxNode: null };
         a.srcObject = dest.stream; a.play?.().catch(() => { });
-      } catch { a.volume = Math.min(1, f); return; }
+      } catch { a.volume = Math.min(1, f) * duck; return; }
     }
     if (b.fx !== fx) this.rewireFx(p, b, fx);
-    a.volume = 1; b.gain.gain.value = f;
+    a.volume = duck; b.gain.gain.value = f;
   }
   // efeito que ESTE app deve aplicar na voz de uid: o que a pessoa escolheu, a menos que eu tenha desligado
   fxFor(uid) {

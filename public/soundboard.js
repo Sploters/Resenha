@@ -103,7 +103,7 @@ export function setSoundKey(id, combo) {
   savePrefs(); document.dispatchEvent(new Event('sb-changed'));
 }
 // quem já usa a combinação (outro som, uma posição do teclado numérico ou um atalho do app)
-const APP_KEYS = { keyMute: 'Silenciar microfone', keyDeafen: 'Ensurdecer', keyClip: 'Salvar clipe', keyShare: 'Transmitir', keyFx: 'Efeito de voz', pttKey: 'Push-to-talk', keySb: 'Abrir soundboard' };
+const APP_KEYS = { keyMute: 'Silenciar microfone', keyDeafen: 'Ensurdecer', keyClip: 'Salvar clipe', keyShare: 'Transmitir', keyFx: 'Efeito de voz', pttKey: 'Push-to-talk', keySb: 'Abrir soundboard', keyReplay: 'Ouvir os últimos 15 segundos' };
 // atalho que abre/fecha o soundboard (o botão do painel de voz). Clique direito no botão ou Configurações → Atalhos
 export function toggleSoundboardKey() {
   if (document.querySelector('.popout.sb-pop')) { closeFloating(); return; }

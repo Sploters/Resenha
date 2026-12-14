@@ -1116,7 +1116,7 @@ function clipsPage(reg) {
           seg({ off: 'Desligado', others: 'Transmissões dos outros', all: 'Todas, inclusive a minha' }, mode, (v) => { S.prefs.clipsOn = v === 'all' ? true : v === 'off' ? false : undefined; if (v === 'others') delete S.prefs.clipsOn; save(); restart(); draw(); })),
         row('Clipes automáticos', 'Transmitindo o seu jogo na call, quando a call explode (risada, grito, todo mundo junto) o lance é salvo sozinho, como se você tivesse apertado o atalho. No máximo 3 por transmissão, sempre neste aparelho (nunca posta sozinho). A análise das vozes é só do volume, feita aqui; nada vai para o servidor. Para funcionar, a sua transmissão também passa a ser gravada em segundo plano.',
           toggle(S.prefs.autoClips === true && S.prefs.clipsOn !== false, (v) => { S.prefs.autoClips = v; if (v && S.prefs.clipsOn === false) delete S.prefs.clipsOn; save(); restart(); draw(); })),
-        row('Permitir que minha voz entre em clipes', 'Desligado, a sua voz fica fora dos clipes de todo mundo na call (inclusive os seus e os automáticos) e não conta para disparar um clipe automático. Quem está gravando clipes aparece com o ícone de clipe ao lado do nome na sala de voz.',
+        row('Permitir que minha voz entre em clipes', 'Desligado, a sua voz fica fora dos clipes de todo mundo na call (inclusive os seus e os automáticos) e não conta para disparar um clipe automático. Também fica fora do "Ouvir os últimos 15 segundos" dos outros. Quem está gravando clipes aparece com o ícone de clipe ao lado do nome na sala de voz.',
           toggle(!S.prefs.clipVoiceOff, (v) => { S.prefs.clipVoiceOff = !v; save(); window.__lc?.voice?.sendState?.(); restart(); })),
         row('Atalho do clipe', desktop ? 'Funciona com o jogo em foco (com "Atalhos globais" ligado no app desktop). Mostra um aviso no canto da tela, fora da transmissão, e toca um som.' : 'Com a aba em foco. No app desktop funciona também com o jogo em foco.', keyBtn()),
         row('Duração do clipe', 'Quanto do que acabou de acontecer entra no clipe. Com 2 min, cada transmissão ocupa de ~90 MB (30 FPS) a ~165 MB (120 FPS) de memória enquanto grava.',
@@ -1142,7 +1142,7 @@ function clipsPage(reg) {
 
 // ============================ Atalhos ============================
 // cada atalho: trocar (clicar e apertar as teclas), remover (×: fica sem tecla) e, no fim, voltar todos ao padrão ou remover todos
-const KEY_ROWS = ['keyMute', 'keyDeafen', 'keyClip', 'keyShare', 'keyFx', 'keySb', 'pttKey'];
+const KEY_ROWS = ['keyMute', 'keyDeafen', 'keyClip', 'keyShare', 'keyFx', 'keySb', 'keyReplay', 'pttKey'];
 function applyKeys() { if (desktop) desktop.setSettings(desktopHotkeys()); syncGlobalPtt(); }
 function keysPage() {
   const root = h('div');
@@ -1166,15 +1166,16 @@ function keysPage() {
         row('Oferecer transmitir o jogo', 'Ao abrir um jogo durante a chamada, pergunta se você quer transmitir (app desktop).', toggle(S.prefs.gameShareOffer !== false, (v) => { S.prefs.gameShareOffer = v; save(); })),
         row('Ligar / desligar efeito de voz', 'Liga o último efeito usado (Robô na primeira vez) ou desliga. Com o app em foco.', ctl('keyFx')),
         row('Abrir / fechar soundboard', 'O mesmo que clicar no botão do soundboard no painel de voz. Com o app em foco. Também dá para trocar pelo clique direito no botão.', ctl('keySb')),
+        row('Ouvir os últimos 15 segundos', 'Na chamada, toca de novo o que os outros acabaram de dizer. Só você ouve. Com o app em foco.', ctl('keyReplay')),
         row('Push-to-talk', 'Segurar para falar (modo "Push-to-talk" em Voz e vídeo). Aceita tecla ou botão do meio/lateral do mouse. ' + pttHint(), ctl('pttKey', { combo: false, mouse: true }))),
       card(h('div.btns.keybtns',
         h('button.btn.grey', { disabled: !changed, onclick: async () => {
-          if (!await confirmBox('Restaurar atalhos padrão', 'Os atalhos voltam ao padrão: ' + KEY_ROWS.map(k => comboLabel(KEY_DEFAULTS[k])).join(', ') + '. Os atalhos do soundboard ficam como estão.', 'Restaurar')) return;
+          if (!await confirmBox('Restaurar atalhos padrão', 'Os atalhos voltam ao padrão: ' + KEY_ROWS.map(k => KEY_DEFAULTS[k]).filter(Boolean).map(comboLabel).join(', ') + '. Os atalhos do soundboard ficam como estão.', 'Restaurar')) return;
           for (const k of KEY_ROWS) S.prefs[k] = KEY_DEFAULTS[k];
           save(); applyKeys(); draw(); toast('Atalhos restaurados ao padrão');
         } }, icon('refresh', 16), 'Restaurar padrão'),
         h('button.btn.red', { disabled: !any, onclick: async () => {
-          if (!await confirmBox('Remover todos os atalhos', 'Nenhuma tecla vai silenciar, ensurdecer, clipar, transmitir, ligar efeito, abrir o soundboard ou falar no push-to-talk até você definir de novo (ou restaurar o padrão).', 'Remover todos')) return;
+          if (!await confirmBox('Remover todos os atalhos', 'Nenhuma tecla vai silenciar, ensurdecer, clipar, transmitir, ligar efeito, abrir o soundboard, ouvir os últimos 15 segundos ou falar no push-to-talk até você definir de novo (ou restaurar o padrão).', 'Remover todos')) return;
           for (const k of KEY_ROWS) S.prefs[k] = '';
           save(); applyKeys(); draw(); toast('Atalhos removidos');
         } }, 'Remover todos'),
