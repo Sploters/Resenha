@@ -31,6 +31,13 @@
 .btn.hero:hover:not(:disabled) { background: var(--pop-y); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--pop-ink); }
 .btn.hero:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--pop-ink); }
 .btn.hero .icon { fill: currentColor; }
+/* um azul só: no tema padrão, sem cor de destaque escolhida (state.js applyTheme), os botões azuis usam o azul da Pop. Outros
+   temas e a cor que a pessoa escolheu ficam como estão */
+.pop-btn :is(.btn:not(.link, .grey, .green, .red), .sc-btn.primary, .wt-unmute, .snd-play) { --brand: var(--pop-blue); --brand-hover: color-mix(in srgb, var(--pop-blue) 82%, #000); }
+/* entrar na voz, sempre da mesma cor: "Entrar" na lista de amigos, no Ativo agora e no alto da sala; "Entrar na sala de voz"
+   (com .hero) mantém o contorno preto e a sombra dura */
+.btn.join, .btn.hero.join, .btn.hero.join:hover:not(:disabled) { background: var(--pop-blue); color: #fff; }
+.btn.join:not(.hero):hover:not(:disabled) { background: color-mix(in srgb, var(--pop-blue) 82%, #000); }
 
 /* 6. "Novas mensagens": linha e selo rosa choque, texto preto no selo */
 .newsep { color: var(--pop-pink); }

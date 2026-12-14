@@ -1615,18 +1615,9 @@ html.rtips .st-btn::after { display: none; }
 #auth .auth-eye:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 #auth .auth-eye .icon { fill: currentColor; }
 
-/* Entrar com Discord / Google (public/oauth.js) */
-#auth .oa-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-#auth .oa-or { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 12px; text-transform: uppercase; }
-#auth .oa-or::before, #auth .oa-or::after { content: ''; flex: 1; border-top: 1px solid var(--divider); }
-.oa-btn { min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 500; }
-.oa-btn.oa-discord { background: var(--c-blurple); color: #fff; } .oa-btn.oa-discord:hover { background: var(--c-blurple-hover); }
-/* Google: tema claro das regras da marca (developers.google.com/identity/branding-guidelines): fundo #FFFFFF, borda
-   #747775 de 1px por dentro, texto #1F1F1F 14/20 médio e o "G" oficial de 20px sobre o branco, sem mudar cor nem
-   proporção. Discord: o símbolo oficial branco sobre o Blurple (discord.com/branding). Arquivos em public/icons/. */
-.oa-btn.oa-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; font: 500 14px/20px 'Google Sans', Roboto, system-ui, sans-serif; } .oa-btn.oa-google:hover { background: #f2f2f2; }
+/* Entrar com Discord / Google (public/oauth.js). Na tela de entrar os botões são só o nome, discretos (extra2.css); os
+   logos oficiais, sem mudar cor nem proporção, ficam em Minha conta. Arquivos em public/icons/. */
 .oa-logo { flex: none; display: block; }
-.oa-btn.oa-google .oa-logo { width: 20px; height: 20px; } .oa-btn.oa-discord .oa-logo { width: 22px; height: auto; }
 .oa-row .oa-logo { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
 .oa-row .oa-logo.oa-discord { background: var(--c-blurple); } .oa-row .oa-logo.oa-google { background: #fff; }
 .oa-row .oa-logo.oa-discord img { width: 20px; height: auto; } .oa-row .oa-logo.oa-google img { width: 20px; height: 20px; }

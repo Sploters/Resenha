@@ -50,43 +50,60 @@ html.boot #boot { display: flex; } #boot, #boot * { box-sizing: border-box; } /*
 @media (max-width: 1100px) { #boot .bt-mem { display: none; } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { #boot :is(.bt-side, .bt-rail, .bt-tab, .bt-user) { display: none; } #boot .bt-main { margin-top: 0; } }
 /* tela de entrar já no HTML, para quem não está logado (quem chega por um convite): título e cartão à vista antes de o
-   JavaScript e os estilos chegarem (no 4G, antes ~4-5 s de tela lisa). Classes próprias (pa-*): os estilos de verdade só
-   valem quando o auth.js aproveita o cartão, o formulário e o título no lugar (o título continua o mesmo elemento: é o
-   "maior conteúdo" da página). Medidas da tela real (extra2.css, mobile.css); fonte do sistema até a Geist chegar */
+   JavaScript e os estilos chegarem (no 4G, antes ~4-5 s de tela lisa). Classes próprias (pa-*) no cartão da casca; o
+   auth.js aproveita o cartão, o formulário e o título no lugar (o título continua o mesmo elemento: é o "maior conteúdo"
+   da página). A moldura (fundo azul com pontos de HQ, painel da apresentação, cartão, título) é esta, uma vez só, para a
+   casca e para a tela de verdade; o resto (campos, botões) fica no extra2.css. Fonte do sistema até a Geist chegar */
 #auth.hidden { display: none; }
-html.preauth #auth { display: flex; position: fixed; inset: 0; z-index: 98; box-sizing: border-box; padding: 24px 16px; align-items: center; justify-content: center; overflow: auto; background: #0f1013; color: #e3e5ea; font: 16px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+html.preauth #auth { display: flex; position: fixed; inset: 0; z-index: 98; overflow: auto; font: 16px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 html.preauth #auth * { box-sizing: border-box; }
-#auth .pa-brand { position: fixed; top: 28px; left: 32px; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 22px; font-weight: 800; }
-#auth .pa-brand img { width: 38px; height: 38px; border-radius: 8px; }
-#auth .pa-card { width: 480px; max-width: 100%; padding: 32px; border-radius: 8px; background: #1b1c21; box-shadow: 0 2px 10px rgba(0, 0, 0, .2); }
-html.preauth #auth h1 { margin: 0 0 8px; font-size: 24px; font-weight: 700; line-height: normal; color: #f4f5f8; text-align: center; }
-#auth .pa-form > p { margin: 0 0 20px; color: #9a9ea8; text-align: center; }
-#auth .pa-form > :is(i, u, b) { display: block; border-radius: 6px; }
-#auth .pa-form > i { width: 34%; height: 16px; background: rgba(219, 222, 225, .1); }
-#auth .pa-form > u { height: 40px; margin: 8px 0 28px; background: #0f1013; }
-#auth .pa-form > b { height: 44px; margin-top: 24px; background: #4b8bff; opacity: .55; }
-/* computador: o cartão de verdade fica centralizado, então o daqui tem a mesma altura (medida a 1350×940) e o título não
-   pula quando ele monta. scripts/abertura-auth-test.mjs confere; ao mudar os campos da tela de entrar, atualize aqui */
-@media (min-width: 561px) { html.preauth #auth .pa-card { min-height: 547px; } html.preauth-inv #auth .pa-card { min-height: 627px; } html.preauth-conv #auth .pa-card { min-height: 692px; } }
-@media (max-width: 560px) {
-  html.preauth #auth { padding: 0; align-items: stretch; background: #0b0d11; }
-  #auth .pa-brand { position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
-  #auth .pa-card { width: 100%; min-height: 100%; border-radius: 0; padding: calc(88px + env(safe-area-inset-top)) 20px 32px; background: #0e1015; box-shadow: none; }
+#auth { --brand: #3D5BFF; --brand-hover: #304BE0; box-sizing: border-box; padding: clamp(88px, 12vh, 140px) 16px 32px; align-items: flex-start; justify-content: center; color: var(--text, #e3e5ea); background: #3D5BFF radial-gradient(circle, rgba(12, 22, 110, .45) 1.9px, transparent 2.4px) 0 0 / 17px 17px; }
+#auth :is(.pa-brand, .auth-brand) { position: absolute; top: 26px; left: 32px; z-index: 2; display: flex; align-items: center; gap: 12px; color: #fff; font-size: 22px; font-weight: 800; line-height: 40px; letter-spacing: -.01em; }
+#auth :is(.pa-brand, .auth-brand) img { box-sizing: border-box; width: 40px; height: 40px; border: 2px solid #000; border-radius: 10px; box-shadow: 2px 2px 0 #000; }
+#auth :is(.pa-card, .auth-card) { box-sizing: border-box; width: 460px; max-width: 100%; padding: 30px; border: 3px solid #000; border-radius: 14px; background: var(--bg-pri, #313338); box-shadow: 6px 6px 0 #000; }
+#auth h1 { margin: 0 0 4px; color: var(--header, #f2f3f5); font-size: 28px; font-weight: 800; line-height: 34px; letter-spacing: -.01em; }
+#auth :is(.pa-form > p, p.sub) { margin: 0 0 24px; color: var(--text-muted, #949ba4); font-size: 15px; line-height: 20px; }
+#auth .pa-form > :is(i, u, b) { display: block; border-radius: 8px; }
+#auth .pa-form > i { width: 34%; height: 14px; margin: 2px 0 10px; background: rgba(219, 222, 225, .1); }
+#auth .pa-form > u { height: 40px; margin-bottom: 20px; background: var(--bg-tert, #1e1f22); }
+#auth .pa-form > b { height: 44px; margin-top: 28px; background: #3D5BFF; opacity: .55; }
+/* apresentação (quem chega sem conta e sem convite; a mesma do auth.js landingPanel): metade azul da tela no computador,
+   faixa no alto no celular e na janela estreita */
+html.preauth #auth:not(.has-landing) .landing { display: none; }
+#auth .landing { box-sizing: border-box; color: #fff; }
+#auth .landing h2 { margin: 0; color: #fff; font-weight: 800; line-height: 1.08; letter-spacing: -.02em; text-shadow: 2px 2px 0 #000; }
+#auth .ld-bora { margin: 0; border: 3px solid #000; border-radius: 14px; background: #fff; color: #000; font-weight: 800; box-shadow: 4px 4px 0 #000; }
+#auth .ld-gente { display: flex; } #auth .ld-gente img { box-sizing: border-box; display: block; border: 3px solid #000; border-radius: 50%; background: #1b1c21; box-shadow: 3px 3px 0 #000; }
+/* com a apresentação, o formulário fica no meio da altura: a casca tem a altura do de verdade e o título não pula quando ele
+   monta (sem ela, o cartão parte sempre do mesmo ponto, no alto). scripts/abertura-auth-test.mjs confere; ao mudar os
+   campos da tela de entrar, atualize aqui */
+@media (min-width: 561px) { html.preauth #auth .pa-form { min-height: 470px; } html.preauth-reg #auth .pa-form { min-height: 588px; } }
+@media (min-width: 900px) {
+  #auth.has-landing { padding: 0; align-items: stretch; }
+  #auth.has-landing .landing { order: -1; flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; padding: 100px 32px 36px; }
+  #auth .landing h2 { margin-top: auto; font-size: clamp(38px, 4.6vw, 68px); text-shadow: 4px 4px 0 #000; }
+  #auth .ld-bora { align-self: flex-start; margin: 26px 0 auto; padding: 9px 16px; font-size: 18px; line-height: 24px; }
+  #auth .ld-gente { margin-top: 24px; } #auth .ld-gente img { width: clamp(72px, 7.4vw, 104px); height: auto; aspect-ratio: 1; margin-right: -10px; }
+  #auth.has-landing :is(.pa-card, .auth-card) { flex: 1 1 50%; min-width: 0; width: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; padding: 32px; border: 0; border-left: 4px solid #000; border-radius: 0; box-shadow: none; }
+  #auth.has-landing :is(.pa-form, .auth-form, .auth-qrview) { flex: none; width: 100%; max-width: 400px; }
+}
+@media (max-width: 899px) {
+  #auth.has-landing { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; }
+  #auth.has-landing .landing { order: -1; flex: none; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 12px; padding: calc(76px + env(safe-area-inset-top)) 20px 18px; }
+  #auth .landing h2 { grid-column: 1 / -1; font-size: clamp(21px, 7vw, 30px); } #auth .landing h2 .ld-br { display: none; }
+  #auth .ld-bora { padding: 6px 12px; font-size: 14px; line-height: 20px; box-shadow: 3px 3px 0 #000; }
+  #auth .ld-gente { justify-self: end; padding-right: 6px; } #auth .ld-gente img { width: 42px; height: 42px; margin-right: -6px; border-width: 2px; box-shadow: 2px 2px 0 #000; }
+  #auth.has-landing :is(.pa-form, .auth-form, .auth-qrview) { width: 100%; max-width: 440px; margin: 0 auto; }
+  #auth.has-landing :is(.pa-brand, .auth-brand) { top: calc(18px + env(safe-area-inset-top)); left: 20px; }
+  #auth.has-landing :is(.pa-card, .auth-card) { flex: 1 0 auto; width: 100%; padding: 24px calc(20px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); border: 0; border-top: 3px solid #000; border-radius: 0; box-shadow: none; }
+}
+@media (max-width: 899px) and (max-height: 620px) { #auth :is(.ld-bora, .ld-gente) { display: none; } } /* tela baixa (celular deitado): o formulário logo à vista */
+@media (max-width: 560px) { /* sem a apresentação (convite, QR): a mesma faixa azul no alto e o cartão até embaixo */
+  #auth:not(.has-landing) { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: calc(76px + env(safe-area-inset-top)) 0 0; }
+  #auth:not(.has-landing) :is(.pa-brand, .auth-brand) { top: calc(18px + env(safe-area-inset-top)); left: 20px; }
+  #auth:not(.has-landing) :is(.pa-card, .auth-card) { flex: 1 0 auto; width: 100%; padding: 24px calc(20px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); border: 0; border-top: 3px solid #000; border-radius: 0; box-shadow: none; }
   #auth .pa-form > u, #auth .pa-form > b { height: 48px; }
 }
-/* apresentação (quem chega sem conta e sem convite; a mesma do auth.js landingPanel, medidas do extra2.css) */
-html.preauth #auth .landing { display: none; }
-html.preauth-ld #auth .landing { display: block; color: #e3e5ea; }
-html.preauth-ld #auth .landing h2 { margin: 0 0 10px; font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: #f4f5f8; }
-html.preauth-ld #auth .ld-sub { margin: 0 0 22px; font-size: 16px; line-height: 1.45; color: #9a9ea8; }
-html.preauth-ld #auth .ld-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 14px; }
-html.preauth-ld #auth .ld-list li { display: flex; gap: 12px; align-items: flex-start; }
-html.preauth-ld #auth .ld-list b { display: block; color: #f4f5f8; font-size: 15px; }
-html.preauth-ld #auth .ld-list span:not(.ld-ic) { font-size: 14px; color: #9a9ea8; line-height: 1.4; }
-html.preauth-ld #auth .ld-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; background: rgba(75, 139, 255, .18); }
-html.preauth-ld #auth .ld-cta { min-height: 44px; padding: 0 22px; border: 0; border-radius: 3px; background: #4b8bff; color: #fff; font: 600 14px system-ui, sans-serif; }
-@media (min-width: 1100px) { html.preauth-ld #auth { gap: 64px; } html.preauth-ld #auth .landing { order: -1; width: 440px; flex: none; } }
-@media (max-width: 1099px) { html.preauth-ld #auth { flex-direction: column; justify-content: safe center; } html.preauth-ld #auth .landing { width: 480px; max-width: 100%; margin-top: 28px; padding: 0 20px 24px; } html.preauth-ld #auth .landing h2 { font-size: 26px; } }
 </style>
 </head>
 <body>
@@ -112,8 +129,8 @@ html.preauth-ld #auth .ld-cta { min-height: 44px; padding: 0 22px; border: 0; bo
   </div><i class="bt-comp"></i></div>
   <div class="bt-mem"><b></b><u></u><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><p><i></i><em></em></p><u></u><p><i></i><em></em></p></div>
 </div>
-<div id="auth" class="hidden"><div class="pa-brand"><img src="/icons/icon-192.png" alt="" width="38" height="38"><span>Resenha</span></div><div class="pa-card"><form class="pa-form"><h1>Entrar no Resenha</h1><p>Sua turma está te esperando.</p><i></i><u></u><i></i><u></u><b></b></form></div><section class="landing" aria-label="Sobre o Resenha"><h2>A resenha da sua turma, num lugar só</h2><p class="ld-sub">Chat, voz, vídeo e transmissão de tela com os seus amigos, no seu servidor.</p><ul class="ld-list"><li><span class="ld-ic" data-ic="headset"></span><div><b>Salas de voz sempre abertas</b><span>Entra e sai quando quiser, sem ligar para ninguém.</span></div></li><li><span class="ld-ic" data-ic="screen"></span><div><b>Transmissão de tela em até 60 fps</b><span>Mostre o jogo com o som dele, em até 1080p ou mais.</span></div></li><li><span class="ld-ic" data-ic="play"></span><div><b>Assistir junto</b><span>Vídeos sincronizados para todo mundo, com a voz rolando.</span></div></li><li><span class="ld-ic" data-ic="gamepad"></span><div><b>Bora jogar?</b><span>Chame a turma e veja na hora quem topa.</span></div></li></ul><button class="btn ld-cta" type="button">Criar uma conta</button></section></div>
-<script>try { var d = document.documentElement, a = document.getElementById('auth'); if (d.classList.contains('preauth')) { a.classList.remove('hidden'); a.setAttribute('data-pre', '1'); if (d.classList.contains('preauth-reg')) { a.querySelector('h1').textContent = 'Criar uma conta'; a.querySelector('.pa-form > p').textContent = 'Junte-se ao servidor dos seus amigos.'; } } } catch (e) { }</script>
+<div id="auth" class="hidden"><div class="pa-brand"><img src="/icons/icon-192.png" alt="" width="38" height="38"><span>Resenha</span></div><div class="pa-card"><form class="pa-form"><h1>Entrar</h1><p>Sua turma está te esperando.</p><i></i><u></u><i></i><u></u><b></b></form></div><section class="landing" aria-label="Sobre o Resenha"><h2>A resenha <br class="ld-br">da sua turma, <br>num lugar só</h2><p class="ld-bora">Bora? Só falta você!</p><div class="ld-gente" aria-hidden="true"><img src="/avatars/s128/1.webp" alt="" width="96" height="96" loading="lazy"><img src="/avatars/s128/5.webp" alt="" width="96" height="96" loading="lazy"><img src="/avatars/s128/12.webp" alt="" width="96" height="96" loading="lazy"><img src="/avatars/s128/4.webp" alt="" width="96" height="96" loading="lazy"></div></section></div>
+<script>try { var d = document.documentElement, a = document.getElementById('auth'); if (d.classList.contains('preauth')) { a.classList.remove('hidden'); a.setAttribute('data-pre', '1'); if (d.classList.contains('preauth-ld')) a.classList.add('has-landing'); if (d.classList.contains('preauth-reg')) { a.querySelector('h1').textContent = 'Criar uma conta'; a.querySelector('.pa-form > p').textContent = 'Junte-se ao servidor dos seus amigos.'; } } } catch (e) { }</script>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/extra.css">
 <link rel="stylesheet" href="/extra2.css">

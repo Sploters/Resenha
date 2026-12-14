@@ -93,7 +93,7 @@ function paint(el, ev0, compact) {
         h('button.ev-btn' + (mine === 'yes' || mine === 'wait' ? '.on.yes' : ''), { type: 'button', 'aria-pressed': String(mine === 'yes' || mine === 'wait'), title: full && mine !== 'yes' ? 'Vagas esgotadas: entra na lista de espera' : null, onclick: rsvp('yes') }, icon(mine === 'wait' ? 'clock' : 'check', 16), mine === 'wait' ? 'Na espera' : full && mine !== 'yes' ? 'Entrar na espera' : 'Vou'),
         h('button.ev-btn' + (mine === 'maybe' ? '.on.maybe' : ''), { type: 'button', 'aria-pressed': String(mine === 'maybe'), onclick: rsvp('maybe') }, 'Talvez'),
         h('button.ev-btn' + (mine === 'no' ? '.on.no' : ''), { type: 'button', 'aria-pressed': String(mine === 'no'), onclick: rsvp('no') }, 'Não vou')),
-      ev.status === 'live' && room && h('button.btn.green.ev-join', { type: 'button', onclick: (e) => { e.stopPropagation(); ctx.joinVoice?.(room.id); } }, icon('voice', 16), 'Entrar na sala'),
+      ev.status === 'live' && room && h('button.btn.green.join.ev-join', { type: 'button', onclick: (e) => { e.stopPropagation(); ctx.joinVoice?.(room.id); } }, icon('voice', 16), 'Entrar na sala'),
       // chamar quem falta (server/events.js call-missing): quem organiza, de 15 min antes até o fim, avisa quem disse Vou e não está na sala
       (() => {
         if (!manage || !room || !(ev.status === 'live' || (ev.status === 'scheduled' && ev.starts_at - Date.now() <= 15 * 60e3))) return null;

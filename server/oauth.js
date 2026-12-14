@@ -142,7 +142,7 @@ export function mountOAuth(app, d) {
     const nonce = rand(12);
     res.status(status).set({ 'Cache-Control': 'no-store', 'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'`, 'Referrer-Policy': 'no-referrer' })
       .type('html').send(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} · Resenha</title>
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e1f22;color:#dbdee1;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:28px;margin:16px;background:#2b2d31;border-radius:12px}h1{font-size:20px;color:#fff;margin:0 0 12px}p{margin:0 0 16px}button{width:100%;padding:12px;border:0;border-radius:6px;background:#5865f2;color:#fff;font:600 16px system-ui;cursor:pointer}small{color:#949ba4}</style>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1e1f22;color:#dbdee1;font:16px/1.5 system-ui,sans-serif}main{max-width:420px;padding:28px;margin:16px;background:#2b2d31;border-radius:12px}h1{font-size:20px;color:#fff;margin:0 0 12px}p{margin:0 0 16px}button{width:100%;padding:12px;border:0;border-radius:6px;background:#3D5BFF;color:#fff;font:600 16px system-ui;cursor:pointer}small{color:#949ba4}</style>
 <main><h1>${esc(title)}</h1>${body}</main>${script ? `<script nonce="${nonce}">${script}</script>` : ''}</html>`);
   };
 

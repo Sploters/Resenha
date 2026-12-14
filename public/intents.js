@@ -121,7 +121,7 @@ function myCard(it) {
       h('button.btn.link.sm.in-toggle', { onclick: (e) => { list.classList.toggle('hidden'); e.currentTarget.textContent = list.classList.contains('hidden') ? 'Quem foi chamado' : 'Esconder'; } }, 'Quem foi chamado')),
     list,
     h('div.in-btns',
-      formed && it.channel && h('button.btn.green.sm', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala'),
+      formed && it.channel && h('button.btn.green.join.sm', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala'),
       live && it.status === 'open' && h('button.btn.grey.sm', { onclick: (e) => more(it, e.currentTarget) }, icon('plus', 14), 'Chamar mais'),
       live && h('button.btn.link.sm', { onclick: () => cancel(it) }, 'Cancelar'),
       it.status === 'expired' && [h('button.btn.sm', { onclick: () => openIntentModal({ game: it.game, min: it.min_size, max: it.max_size, note: it.note }) }, icon('refresh', 14), 'Chamar de novo'),
@@ -139,7 +139,7 @@ function inviteCard(it) {
       ? [h('button.btn.green.sm', { onclick: (e) => respond(it, 'join', e.currentTarget) }, icon('check', 14), 'Topo!'),
         h('button.btn.grey.sm', { onclick: (e) => respond(it, 'decline', e.currentTarget) }, 'Agora não'),
         h('button.ibtn.in-dots', { title: 'Mais opções', onclick: (e) => declineMenu(it, e.currentTarget) }, icon('more', 16))]
-      : st === 'joined' ? [formed && it.channel ? h('button.btn.green.sm', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala') : h('small.in-wait', icon('check', 12), it.missing ? `Você topou · falta${it.missing > 1 ? 'm' : ''} ${it.missing}` : 'Você topou'),
+      : st === 'joined' ? [formed && it.channel ? h('button.btn.green.join.sm', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala') : h('small.in-wait', icon('check', 12), it.missing ? `Você topou · falta${it.missing > 1 ? 'm' : ''} ${it.missing}` : 'Você topou'),
         h('button.btn.link.sm', { onclick: (e) => respond(it, 'leave', e.currentTarget) }, 'Sair')] : h('small.in-wait', 'Grupo completo')));
 }
 
@@ -158,7 +158,7 @@ function formedBanner(it) {
   if (!it.channel) return;
   const el = h('div#intent-banner.callinv.inbanner.formed', { 'data-id': it.id }, h('span.in-bigic', icon('users', 26)),
     h('div', { style: { flex: 1, minWidth: 0 } }, h('b', `Grupo de ${it.game.name} formado!`), h('div.cbsub', `${it.group.map(u => u.display_name).join(', ')}`), h('div.cbsub.cbwhere', `Sala ${it.channel.name}${it.guild ? ' · ' + it.guild.name : ''}`)),
-    h('div.ib-btns', h('button.btn.grey', { onclick: () => el.remove() }, 'Depois'), h('button.btn.green', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala')));
+    h('div.ib-btns', h('button.btn.grey', { onclick: () => el.remove() }, 'Depois'), h('button.btn.green.join', { onclick: (e) => enter(it, e.currentTarget) }, icon('voice', 14), 'Entrar na sala')));
   document.body.append(el); playSound('event');
   notify(`Grupo de ${it.game.name} formado!`, `Sala ${it.channel.name} · entre quando quiser`, () => enter(it));
   setTimeout(() => { if (document.getElementById('intent-banner') === el) el.remove(); }, 60000);

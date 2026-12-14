@@ -54,7 +54,7 @@ const popup = () => (isApp() ? null : window.open('about:blank', 'lc-oauth', 'po
 export async function oauthButtons(o, code = () => '') {
   const list = await providers();
   if (!list.length) return null;
-  return h('div.oa-btns', h('div.oa-or', h('span', 'ou')), ...list.map(({ id, name }) => h(`button.btn.block.oa-btn.oa-${id}`, { type: 'button', onclick: () => login(id, { ...o, signupCode: code() || o.signupCode }) }, logoImg(id, '.oa-logo'), `Entrar com ${name}`)));
+  return list.map(({ id, name }) => h(`button.btn.oa-btn.oa-${id}`, { type: 'button', 'aria-label': `Entrar com ${name}`, onclick: () => login(id, { ...o, signupCode: code() || o.signupCode }) }, name));
 }
 async function login(p, o) {
   const r = await run(p, 'login');
