@@ -17,7 +17,7 @@ use crate::{entrar, ident, update};
 const POP_Y: Color32 = Color32::from_rgb(0xFF, 0xE4, 0x00);
 pub const POP_PINK: Color32 = Color32::from_rgb(0xFF, 0x2E, 0x88);
 pub const POP_BLUE: Color32 = Color32::from_rgb(0x3D, 0x5B, 0xFF);
-const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
+pub const BG_TERT: Color32 = Color32::from_rgb(0x0f, 0x10, 0x13);
 pub const BG_SEC: Color32 = Color32::from_rgb(0x15, 0x16, 0x1a);
 const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
 pub const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
@@ -83,7 +83,7 @@ pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
-fn fonts(ctx: &egui::Context) {
+pub fn fonts(ctx: &egui::Context) {
     let mut f = FontDefinitions::default();
     let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("Fonts");
     let mut bold_list = Vec::new();
@@ -105,7 +105,7 @@ fn fonts(ctx: &egui::Context) {
     ctx.set_fonts(f);
 }
 
-fn theme(ctx: &egui::Context) {
+pub fn theme(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = BG_PRI;
     v.window_fill = BG_SEC;

@@ -15,6 +15,8 @@ mod entrar;
 mod ident;
 mod install;
 mod log;
+#[cfg(test)]
+mod telas;
 mod ui;
 mod update;
 mod win;

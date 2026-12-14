@@ -50,7 +50,13 @@ pub struct Estado {
     /// esperando o Discord ou o Google no navegador (nome do provedor)
     pub externo: Option<String>,
     pub provedores: Vec<(String, String)>,
-    vez: u64,
+    pub(crate) vez: u64,
+}
+
+impl Estado {
+    pub fn novo(tela: Tela) -> Self {
+        Estado { tela, ocupado: false, erro: None, qr: Qr::Fechado, externo: None, provedores: vec![], vez: 0 }
+    }
 }
 
 pub struct Conta {
@@ -61,7 +67,7 @@ pub struct Conta {
     abrir_url: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-fn pontos(texto: &str) -> Option<Arc<Pontos>> {
+pub fn pontos(texto: &str) -> Option<Arc<Pontos>> {
     let q = qrcodegen::QrCode::encode_text(texto, qrcodegen::QrCodeEcc::Medium).ok()?;
     let n = q.size();
     Some(Arc::new(Pontos { lado: n as usize, preto: (0..n).flat_map(|y| (0..n).map(move |x| (x, y))).map(|(x, y)| q.get_module(x, y)).collect() }))
@@ -89,7 +95,7 @@ pub fn esquecer() {
 impl Conta {
     pub fn nova(avisar: impl Fn() + Send + Sync + 'static, abrir_url: impl Fn(&str) + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Conta {
-            st: Mutex::new(Estado { tela: Tela::Abrindo, ocupado: false, erro: None, qr: Qr::Fechado, externo: None, provedores: vec![], vez: 0 }),
+            st: Mutex::new(Estado::novo(Tela::Abrindo)),
             sessao: Mutex::new(None),
             tentar: AtomicBool::new(false),
             avisar: Box::new(avisar),

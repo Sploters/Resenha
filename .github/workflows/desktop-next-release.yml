@@ -83,6 +83,18 @@ jobs:
           npm ci --no-audit --no-fund
           node next/teste-entrar.mjs
 
+      - name: Fotos das telas (sem janela)
+        working-directory: next
+        env:
+          RESENHA_NEXT_FOTOS: ${{ github.workspace }}/fotos
+        run: cargo test --release -- --ignored fotos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: telas
+          path: fotos
+          retention-days: 7
+
       - name: Compilar
         working-directory: next
         run: cargo build --release
