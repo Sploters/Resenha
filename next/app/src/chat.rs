@@ -1,11 +1,12 @@
-// N1d: o chat dos canais de texto e das conversas diretas. As mensagens ficam só na memória (o histórico no PC é a N1e):
-// vêm da API ao abrir o canal (/api/channels/:id/messages, a mesma do site) e depois pelos eventos MESSAGE_CREATE,
-// MESSAGE_UPDATE, MESSAGE_DELETE e TYPING (public/gateway.js).
-use std::collections::HashMap;
+// N1d: o chat dos canais de texto e das conversas diretas. As mensagens vêm da API ao abrir o canal
+// (/api/channels/:id/messages, a mesma do site) e depois pelos eventos MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE e
+// TYPING (public/gateway.js). N1e: as últimas de cada canal também ficam no PC (historico.rs) e aparecem na hora ao abrir,
+// até as do servidor chegarem e tomarem o lugar delas.
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Mensagens por pedido (o servidor dá no máximo 100).
 pub const POR_VEZ: usize = 50;
@@ -67,6 +68,7 @@ pub struct Historico {
     pub enviando: Vec<Enviando>,
     pub devolver: Option<String>, // texto que não foi enviado: volta para a caixa
     pub lido: String,             // última que este app marcou como lida
+    pub disco: HashSet<String>,   // mostradas do PC: valem até o servidor responder
 }
 
 /// Pedidos da tela do chat, feitos pela conexão depois de desenhar (os dados não ficam presos esperando a rede).
@@ -89,6 +91,10 @@ pub enum Acao {
 pub struct Chat {
     pub canais: HashMap<String, Historico>,
     pub digitando: HashMap<String, HashMap<String, Instant>>, // canal -> pessoa -> quando avisou
+    // o que ainda falta guardar no PC (historico.rs)
+    sujos: HashSet<String>,
+    tirar: Vec<(String, String)>,
+    esquecidos: Vec<String>,
 }
 
 fn txt(v: &Value) -> String {
@@ -139,6 +145,24 @@ pub fn mensagem(v: &Value) -> Option<Mensagem> {
     })
 }
 
+/// A mensagem de novo no formato do servidor (só o que `mensagem` lê), para guardar no PC.
+pub fn json(m: &Mensagem) -> Value {
+    let anexos: Vec<Value> = m
+        .anexos
+        .iter()
+        .map(|a| {
+            let (w, h) = a.tam.map_or((Value::Null, Value::Null), |(w, h)| (json!(w), json!(h)));
+            json!({ "url": a.url, "name": a.nome, "type": if a.imagem { "image/" } else { "" }, "alt": a.alt, "spoiler": a.oculto, "width": w, "height": h })
+        })
+        .collect();
+    let reacoes: Vec<Value> = m.reacoes.iter().map(|(e, quem)| json!({ "emoji": e, "users": quem })).collect();
+    let resposta = m.resposta.as_ref().map_or(Value::Null, |r| json!({ "id": r.id, "author": { "id": r.autor }, "content": r.trecho, "deleted": r.apagada }));
+    json!({
+        "id": m.id, "content": m.texto, "author": { "id": m.autor }, "created_at": m.quando, "edited_at": if m.editada { json!(1) } else { Value::Null },
+        "type": u8::from(m.sistema), "reply": resposta, "attachments": anexos, "reactions": reacoes, "spoiler": m.oculta,
+    })
+}
+
 impl Historico {
     /// Junta mensagens sem repetir, na ordem do servidor. `aparar`: com muitas, solta as mais velhas.
     fn juntar(&mut self, novas: Vec<Mensagem>, aparar: bool) -> bool {
@@ -180,16 +204,26 @@ impl Chat {
         let Some(m) = mensagem(d) else { return false };
         let canal = txt(&d["channel_id"]);
         let parou = self.digitando.get_mut(&canal).is_some_and(|p| p.remove(&m.autor).is_some());
-        let Some(h) = self.canais.get_mut(&canal).filter(|h| h.carregado || h.pedindo) else { return parou };
-        h.juntar(vec![m], true) || parou
+        let Some(h) = self.canais.get_mut(&canal).filter(|h| h.carregado || h.pedindo) else {
+            return parou;
+        };
+        let juntou = h.juntar(vec![m], true);
+        if juntou {
+            self.sujos.insert(canal);
+        }
+        juntou || parou
     }
 
     pub fn mudou(&mut self, d: &Value) -> bool {
         let Some(m) = mensagem(d) else { return false };
-        let Some(h) = self.canais.get_mut(d["channel_id"].as_str().unwrap_or("")) else { return false };
+        let canal = d["channel_id"].as_str().unwrap_or("");
+        let Some(h) = self.canais.get_mut(canal) else {
+            return false;
+        };
         match h.msgs.iter_mut().find(|x| x.id == m.id) {
             Some(x) if *x != m => {
                 *x = m;
+                self.sujos.insert(canal.to_string());
                 true
             }
             _ => false,
@@ -197,8 +231,13 @@ impl Chat {
     }
 
     pub fn apagou(&mut self, d: &Value) -> bool {
-        let (Some(canal), Some(id)) = (d["channel_id"].as_str(), d["id"].as_str()) else { return false };
-        let Some(h) = self.canais.get_mut(canal) else { return false };
+        let (Some(canal), Some(id)) = (d["channel_id"].as_str(), d["id"].as_str()) else {
+            return false;
+        };
+        self.tirar.push((canal.to_string(), id.to_string())); // também do PC, mesmo com o canal fechado
+        let Some(h) = self.canais.get_mut(canal) else {
+            return false;
+        };
         let antes = h.msgs.len();
         h.msgs.retain(|m| m.id != id);
         // quem respondeu a ela passa a mostrar que a original foi apagada
@@ -209,20 +248,63 @@ impl Chat {
                 r.apagada = true;
             }
         }
+        self.sujos.insert(canal.to_string());
         antes != h.msgs.len()
     }
 
-    /// Resposta do pedido de mensagens (as últimas ou as de antes da mais velha).
-    pub fn carregou(&mut self, canal: &str, lista: &Value) {
+    /// Resposta do pedido de mensagens: `ultimas` (ao abrir o canal) ou as de antes da mais velha. `pedidas`: o limite do
+    /// pedido (veio menos: é o começo do canal).
+    pub fn carregou(&mut self, canal: &str, lista: &Value, ultimas: bool, pedidas: usize) {
         let novas: Vec<Mensagem> = lista.as_array().into_iter().flatten().filter_map(mensagem).collect();
+        self.sujos.insert(canal.to_string());
         let h = self.h(canal);
-        if novas.len() < POR_VEZ {
+        if novas.len() < pedidas {
             h.comeco = true;
         }
-        h.juntar(novas, false);
+        if ultimas {
+            // as do servidor tomam o lugar das do PC; das outras, só ficam as que chegaram depois do pedido
+            let nova = novas.iter().map(|m| ordem(&m.id)).max().map(|(n, s)| (n, s.to_string()));
+            let disco = std::mem::take(&mut h.disco);
+            let depois: Vec<Mensagem> = std::mem::take(&mut h.msgs).into_iter().filter(|m| !disco.contains(&m.id) && nova.as_ref().is_none_or(|(n, s)| ordem(&m.id) > (*n, s.as_str()))).collect();
+            h.juntar(novas, false);
+            h.juntar(depois, false);
+        } else {
+            h.juntar(novas, false);
+        }
         h.carregado = true;
         h.pedindo = false;
         h.erro = None;
+    }
+
+    /// As guardadas no PC, enquanto o servidor não responde. Só num canal que ainda não carregou.
+    pub fn do_pc(&mut self, canal: &str, lista: Vec<Value>) -> bool {
+        let h = self.h(canal);
+        if h.carregado || lista.is_empty() {
+            return false;
+        }
+        let novas: Vec<Mensagem> = lista.iter().filter_map(mensagem).filter(|m| !h.msgs.iter().any(|x| x.id == m.id)).collect();
+        h.disco.extend(novas.iter().map(|m| m.id.clone()));
+        h.juntar(novas, false)
+    }
+
+    /// O canal some (apagado, ou a pessoa deixou de ver): da memória e do PC.
+    pub fn esquecer(&mut self, canal: &str) {
+        self.canais.remove(canal);
+        self.sujos.remove(canal);
+        self.esquecidos.push(canal.to_string());
+    }
+
+    /// O que guardar no PC desde a última vez. Canal ainda mostrando as do PC fica para quando o servidor responder.
+    pub fn lote(&mut self) -> crate::historico::Lote {
+        let canais = std::mem::take(&mut self.sujos)
+            .into_iter()
+            .filter_map(|c| {
+                let h = self.canais.get(&c).filter(|h| h.carregado)?;
+                let inicio = h.msgs.len().saturating_sub(crate::historico::CANAL);
+                Some((c, h.msgs[inicio..].iter().map(json).collect()))
+            })
+            .collect();
+        crate::historico::Lote { canais, tirar: std::mem::take(&mut self.tirar), esquecer: std::mem::take(&mut self.esquecidos), manter: None }
     }
 
     pub fn digitou(&mut self, canal: &str, pessoa: &str) {
@@ -554,7 +636,7 @@ pub mod tests {
     fn mensagens_em_ordem() {
         let mut c = Chat::default();
         assert!(!c.chegou(&msg("5", "2", "antes de abrir", 0)), "canal fechado: não guarda");
-        c.carregou("20", &json!([msg("998", "2", "a", 0), msg("999", "3", "b", 0)]));
+        c.carregou("20", &json!([msg("998", "2", "a", 0), msg("999", "3", "b", 0)]), true, POR_VEZ);
         let h = &c.canais["20"];
         assert!(h.carregado && h.comeco, "menos que um pedido: é o começo do canal");
         c.digitou("20", "2");
@@ -573,6 +655,48 @@ pub mod tests {
         assert!(!c.canais["20"].protegida());
         assert!(c.chegou(&msg("1002", "3", "e2ee:1:abc", 0)) && c.canais["20"].protegida() && c.canais["20"].msgs.last().unwrap().cifrada);
         assert_eq!(digitando(&["Ana".into(), "Beto".into()]).unwrap(), "Ana e Beto estão digitando…");
+    }
+
+    #[test]
+    fn volta_igual_do_pc() {
+        let mut v = msg("700", "2", "oi ||segredo||", 1_700_000_000_000);
+        v["edited_at"] = json!(9);
+        v["type"] = json!(0);
+        v["spoiler"] = json!(true);
+        v["reply"] = json!({ "id": "699", "content": "antes", "author": { "id": "3" }, "deleted": true });
+        v["reactions"] = json!([{ "emoji": "👍", "users": ["1", "3"] }]);
+        v["attachments"] = json!([{ "url": "/files/a.png/a.png", "name": "a.png", "type": "image/png", "width": 640, "height": 480, "spoiler": true, "alt": "praia" }, { "url": "/files/b.zip/b.zip", "name": "b.zip", "type": "application/zip" }]);
+        let m = mensagem(&v).unwrap();
+        assert_eq!(mensagem(&json(&m)).as_ref(), Some(&m));
+        let s = mensagem(&json!({ "id": "1", "content": "entrou no servidor.", "type": 7, "author": { "id": "2" } })).unwrap();
+        assert_eq!(mensagem(&json(&s)).as_ref(), Some(&s));
+    }
+
+    #[test]
+    fn do_pc_ate_o_servidor_responder() {
+        let mut c = Chat::default();
+        c.h("20").pedindo = true;
+        // do PC: 10 (apagada com o app fechado), 11 (editada com o app fechado) e 12
+        assert!(c.do_pc("20", vec![msg("10", "2", "apagada", 0), msg("11", "2", "velha", 0), msg("12", "3", "igual", 0)]));
+        assert!(!c.canais["20"].carregado && c.canais["20"].msgs.len() == 3, "aparecem enquanto o servidor não responde");
+        assert!(c.lote().canais.is_empty(), "as do PC não voltam para o PC antes de conferidas");
+        // chegou uma nova pelo evento antes da resposta
+        assert!(c.chegou(&msg("14", "2", "nova", 0)));
+        c.carregou("20", &json!([msg("11", "2", "editada", 0), msg("12", "3", "igual", 0), msg("13", "4", "perdida", 0)]), true, 50);
+        let h = &c.canais["20"];
+        let v: Vec<(&str, &str)> = h.msgs.iter().map(|m| (m.id.as_str(), m.texto.as_str())).collect();
+        assert_eq!(v, [("11", "editada"), ("12", "igual"), ("13", "perdida"), ("14", "nova")]);
+        assert!(h.carregado && h.comeco && h.disco.is_empty());
+        assert!(!c.do_pc("20", vec![msg("10", "2", "apagada", 0)]), "depois do servidor, o PC não entra mais");
+        let l = c.lote();
+        assert_eq!(l.canais.len(), 1);
+        assert_eq!(l.canais[0].1.iter().filter_map(|m| m["id"].as_str()).collect::<Vec<_>>(), ["11", "12", "13", "14"]);
+        // apagada num canal fechado: sai do PC também; canal esquecido: sai de tudo
+        c.apagou(&json!({ "id": "77", "channel_id": "30" }));
+        c.esquecer("20");
+        let l = c.lote();
+        assert_eq!((l.tirar, l.esquecer), (vec![("30".to_string(), "77".to_string())], vec!["20".to_string()]));
+        assert!(!c.canais.contains_key("20") && c.lote().vazio());
     }
 
     #[test]

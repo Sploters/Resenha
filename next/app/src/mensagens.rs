@@ -39,6 +39,9 @@ pub struct Caixa {
     reveladas: HashSet<(String, usize)>, // imagens com spoiler que a pessoa já abriu (mensagem e posição)
     alturas: HashMap<String, f32>,
     largura: f32,
+    // "Carregar mensagens anteriores": a mensagem que estava no topo (canal, id e altura na vista) fica no mesmo lugar
+    ancora: Option<(String, String, f32)>,
+    rolar: Option<f32>,
 }
 
 /// Nome das marcas do texto: pessoa (@), cargo (&) e canal (#).
@@ -84,7 +87,7 @@ pub fn chat(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, aco
 
 #[allow(clippy::too_many_arguments)]
 fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes: &mut Vec<Acao>, canal: &str, titulo: &str, h: &Historico) {
-    if let Some(e) = &h.erro {
+    if let Some(e) = h.erro.as_ref().filter(|_| h.msgs.is_empty()) {
         ui.add_space(32.0);
         ui.vertical_centered(|ui| {
             ui.label(RichText::new(format!("Não deu para carregar as mensagens. {e}")).color(POP_PINK));
@@ -94,7 +97,8 @@ fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
         });
         return;
     }
-    if !h.carregado {
+    // sem nada guardado no PC: espera o servidor
+    if !h.carregado && h.msgs.is_empty() {
         ui.add_space(32.0);
         ui.vertical_centered(|ui| {
             ui.spinner();
@@ -103,7 +107,14 @@ fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
         return;
     }
     let agora = chat::agora_ms();
-    egui::ScrollArea::vertical().id_salt(("chat", canal)).stick_to_bottom(true).auto_shrink([false, false]).show_viewport(ui, |ui, vista| {
+    if cx.ancora.as_ref().is_some_and(|(c, id, _)| c != canal || (h.msgs.first().is_some_and(|m| m.id == *id) && (h.comeco || h.erro.is_some()))) {
+        cx.ancora = None; // outro canal, ou não veio nada mais antigo
+    }
+    let mut area = egui::ScrollArea::vertical().id_salt(("chat", canal)).stick_to_bottom(true).auto_shrink([false, false]);
+    if let Some(y) = cx.rolar.take() {
+        area = area.vertical_scroll_offset(y);
+    }
+    area.show_viewport(ui, |ui, vista| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.visuals_mut().hyperlink_color = LINK; // o sublinhado com o mouse em cima
         let origem = ui.max_rect().top();
@@ -112,9 +123,19 @@ fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
             cx.alturas.clear();
             cx.largura = largura;
         }
-        comeco(ui, h, canal, titulo, acoes);
+        if comeco(ui, h, canal, titulo, acoes)
+            && let Some(m) = h.msgs.first()
+        {
+            cx.ancora = Some((canal.to_string(), m.id.clone(), ui.cursor().top() - origem - vista.top()));
+        }
         for (i, m) in h.msgs.iter().enumerate() {
             let y = ui.cursor().top() - origem;
+            if i > 0 && cx.ancora.as_ref().is_some_and(|(_, id, _)| *id == m.id) {
+                // chegaram as anteriores: no próximo quadro, a vista desce o tanto que elas ocupam
+                let (_, _, na_vista) = cx.ancora.take().unwrap_or_default();
+                cx.rolar = Some(y - na_vista);
+                ui.ctx().request_repaint();
+            }
             let medida = cx.alturas.get(&m.id).copied();
             match medida {
                 // fora da vista: só a altura
@@ -135,11 +156,23 @@ fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
     });
 }
 
-/// Topo da lista: o começo do canal ou o botão das mensagens anteriores.
-fn comeco(ui: &mut egui::Ui, h: &Historico, canal: &str, titulo: &str, acoes: &mut Vec<Acao>) {
+/// Topo da lista: o começo do canal ou o botão das mensagens anteriores. Devolve se a pessoa pediu as anteriores.
+fn comeco(ui: &mut egui::Ui, h: &Historico, canal: &str, titulo: &str, acoes: &mut Vec<Acao>) -> bool {
+    let mut pediu = false;
     egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 16)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        if h.comeco {
+        if let Some(e) = &h.erro {
+            ui.label(RichText::new(format!("Não deu para carregar as mensagens. {e}")).color(POP_PINK));
+            if ui.button("Tentar de novo").clicked() {
+                acoes.push(if h.carregado { Acao::Antigas(canal.to_string()) } else { Acao::Abrir(canal.to_string()) });
+            }
+        } else if !h.carregado {
+            // as do PC na tela, conferindo com o servidor
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Atualizando as mensagens…").color(MUTED));
+            });
+        } else if h.comeco {
             ui.label(RichText::new(format!("Este é o começo de {titulo}")).font(FontId::new(22.0, bold())).color(TEXT));
             ui.label(RichText::new("Daqui para baixo, todas as mensagens.").color(MUTED));
         } else if h.pedindo {
@@ -149,8 +182,10 @@ fn comeco(ui: &mut egui::Ui, h: &Historico, canal: &str, titulo: &str, acoes: &m
             });
         } else if ui.button("Carregar mensagens anteriores").clicked() {
             acoes.push(Acao::Antigas(canal.to_string()));
+            pediu = true;
         }
     });
+    pediu
 }
 
 /// Uma mensagem. Devolve a altura que ocupou.
@@ -873,6 +908,69 @@ mod tests {
         h.run_steps(30);
         let depois = y(&h, "linha 55").expect("ainda desenhada, um pouco mais para baixo");
         assert!(depois > antes + 50.0, "a roda sobe a conversa: {antes} -> {depois}");
+    }
+
+    fn linhas(de: i64, n: i64, t: &str) -> Vec<chat::Mensagem> {
+        (0..n).filter_map(|i| chat::mensagem(&msg(&format!("{}", de + i), "2", &format!("{t} {i}"), 1_700_000_000_000 + (de + i) * 600_000))).collect()
+    }
+
+    #[test]
+    fn anteriores_deixam_a_mensagem_que_a_pessoa_lia_no_lugar() {
+        let mut h = tela(false);
+        {
+            let c = h.state_mut().d.chat.h("22");
+            c.msgs = linhas(500, 60, "linha");
+            c.comeco = false;
+        }
+        h.run_steps(5);
+        h.hover_at(pos2(450.0, 250.0));
+        h.run_steps(2);
+        for _ in 0..4 {
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, 20_000.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Wheel,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(30);
+        }
+        h.get_by_label("Carregar mensagens anteriores").click();
+        h.run_steps(3);
+        assert!(h.state().acoes.contains(&Acao::Antigas("22".into())));
+        let antes = h.get_by_label("linha 0").rect().top();
+        h.state_mut().d.chat.h("22").pedindo = true;
+        h.run_steps(3);
+        {
+            let c = h.state_mut().d.chat.h("22");
+            let mut v = linhas(400, 50, "antiga");
+            v.append(&mut c.msgs);
+            (c.msgs, c.pedindo) = (v, false);
+        }
+        h.run_steps(5);
+        let depois = h.get_by_label("linha 0").rect().top();
+        assert!((depois - antes).abs() < 2.0, "a que estava no topo fica no lugar: {antes} -> {depois}");
+        assert!(h.query_by_label("antiga 49").is_some_and(|n| n.rect().bottom() <= antes + 1.0), "as anteriores entram acima");
+    }
+
+    #[test]
+    fn do_pc_aparece_enquanto_atualiza() {
+        let mut h = tela(false);
+        {
+            let c = h.state_mut().d.chat.h("22");
+            (c.carregado, c.pedindo) = (false, true);
+        }
+        h.run_steps(3);
+        assert!(h.query_by_label("oi do Beto").is_some() && h.query_by_label("Atualizando as mensagens…").is_some(), "as do PC na tela");
+        assert!(!h.state().acoes.iter().any(|a| matches!(a, Acao::Lido(_))), "não marca lida antes de conferir com o servidor");
+        // sem servidor: as do PC continuam, com o aviso e o botão
+        h.state_mut().d.chat.h("22").erro = Some("sem internet".into());
+        h.state_mut().d.chat.h("22").pedindo = false;
+        h.run_steps(3);
+        assert!(h.query_by_label("oi do Beto").is_some() && h.query_by_label("Não deu para carregar as mensagens. sem internet").is_some());
+        h.get_by_label("Tentar de novo").click();
+        h.run_steps(3);
+        assert!(h.state().acoes.contains(&Acao::Abrir("22".into())));
     }
 
     #[test]

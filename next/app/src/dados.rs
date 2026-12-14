@@ -1,7 +1,8 @@
 // O que o app sabe da conta: pessoas, servidores, conversas, amigos, não lidas e quem está nas salas. Montado com o READY e
-// mantido pelos eventos do servidor (os mesmos do site, public/gateway.js). Fica só na memória.
+// mantido pelos eventos do servidor (os mesmos do site, public/gateway.js). Fica na memória; só as últimas mensagens de cada
+// canal também vão para o PC (historico.rs).
 #![allow(dead_code)] // parte destes dados só aparece na tela com os canais e o chat
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -128,6 +129,8 @@ pub struct Dados {
     pub chat: crate::chat::Chat,
     /// canal com o chat na tela (a janela à vista): mensagem nova nele não conta como não lida
     pub aberto: Option<String>,
+    /// chegou o READY: o histórico do PC fica só com os canais que a pessoa ainda vê
+    podar: bool,
 }
 
 fn txt(v: &Value) -> String {
@@ -259,7 +262,7 @@ impl Dados {
         g.escondido = true;
         g.ajustes.clear();
         for c in std::mem::take(&mut g.canais) {
-            self.chat.canais.remove(&c.id);
+            self.chat.esquecer(&c.id);
             self.nao_lidas.remove(&c.id);
             self.voz.retain(|_, s| s.canal != c.id);
         }
@@ -385,7 +388,7 @@ impl Dados {
     fn pronto(&mut self, d: &Value) {
         // depois de reconectar, o chat vem de novo do servidor (pode ter perdido mensagens no meio)
         let aberto = self.aberto.take();
-        *self = Dados { eu: txt(&d["user"]["id"]), aberto, ..Dados::default() };
+        *self = Dados { eu: txt(&d["user"]["id"]), aberto, podar: true, ..Dados::default() };
         self.juntar_pessoa(&d["user"]);
         for u in lista(&d["users"]) {
             self.juntar_pessoa(u);
@@ -419,6 +422,17 @@ impl Dados {
         u.mencoes += u32::from(me_chama);
         u.ultima = id;
         true
+    }
+
+    /// O que guardar no PC (historico.rs) desde a última vez.
+    pub fn lote(&mut self) -> crate::historico::Lote {
+        let mut l = self.chat.lote();
+        if std::mem::take(&mut self.podar) {
+            let mut ver: HashSet<String> = self.conversas.keys().cloned().collect();
+            ver.extend(self.servidores.iter().filter(|g| self.ve(g)).flat_map(|g| g.canais.iter().map(|c| c.id.clone())));
+            l.manter = Some(ver);
+        }
+        l
     }
 
     /// Aplica um evento do servidor. Devolve se ele mudou algo que a tela mostra.
@@ -513,6 +527,9 @@ impl Dados {
             "GUILD_DELETE" => {
                 let Some(i) = self.servidores.iter().position(|g| Some(g.id.as_str()) == d["id"].as_str()) else { return false };
                 let g = self.servidores.remove(i);
+                for c in &g.canais {
+                    self.chat.esquecer(&c.id);
+                }
                 self.voz.retain(|_, s| !g.canais.iter().any(|c| c.id == s.canal));
                 self.nao_lidas.retain(|c, _| !g.canais.iter().any(|x| x.id == *c));
             }
@@ -527,7 +544,7 @@ impl Dados {
                 let Some(g) = self.grupo_mut(&d["guild_id"]) else { return false };
                 g.canais.retain(|c| c.id != id);
                 self.nao_lidas.remove(&id);
-                self.chat.canais.remove(&id);
+                self.chat.esquecer(&id);
                 self.voz.retain(|_, s| s.canal != id);
             }
             "CHANNELS_ORDER" => {
@@ -706,7 +723,7 @@ mod tests {
         assert!(x.aplicar("READY", &json!({ "user": { "id": "1", "username": "ana" }, "guilds": [{ "id": "10", "name": "Turma", "owner_id": "2", "everyone_perms": 0, "everyone_view": 0,
             "roles": [{ "id": "8", "name": "Membro", "perms": 0, "ch_allow": 127 }], "channels": canal.clone(), "channel_perms": { "20": [{ "target": "8", "allow": 0, "deny": 1 }] },
             "emojis": [{ "id": "5", "name": "gato", "url": "/files/a.png/gato.png" }], "members": [{ "user_id": "1", "roles": ["8"] }] }] })));
-        x.chat.carregou("20", &json!([]));
+        x.chat.carregou("20", &json!([]), true, crate::chat::POR_VEZ);
         let cargos = |x: &mut Dados, c: Value| x.aplicar("MEMBER_UPDATE", &json!({ "guild_id": "10", "user_id": "1", "roles": c }));
         assert!(!x.pode(x.grupo("10").unwrap(), "20", ENVIAR) && x.ve(x.grupo("10").unwrap()));
         assert!(cargos(&mut x, json!([])));

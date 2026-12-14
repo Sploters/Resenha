@@ -479,10 +479,11 @@ impl Conta {
         self.nova_vez(|_| {});
     }
 
-    /// Sai da conta: apaga do cofre na hora e encerra a sessão no servidor.
+    /// Sai da conta: apaga do cofre e o histórico do PC na hora e encerra a sessão no servidor.
     pub fn sair(self: &Arc<Self>) {
         let token = self.sessao.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(|| ler_sessao().map(|x| x.0));
         cofre::apagar(SESSAO);
+        crate::historico::apagar_tudo();
         self.mostrar_entrada(None);
         if let Some(t) = token {
             thread::spawn(move || {

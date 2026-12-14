@@ -20,7 +20,7 @@ use tungstenite::{Error as Ws, Message, WebSocket};
 use crate::api::{self, Erro};
 use crate::chat::{Acao, Enviando, POR_VEZ};
 use crate::dados::Dados;
-use crate::ident;
+use crate::{historico, ident};
 
 const ABRIR: Duration = Duration::from_secs(8); // por endereço: a rede que some sem avisar não segura a próxima tentativa
 const BATIDA: Duration = Duration::from_secs(25); // tanto tempo calado: pergunta se o servidor ainda está aí
@@ -58,6 +58,7 @@ pub struct Conexao {
     #[cfg(test)]
     cair: AtomicBool,
     avisar: Box<dyn Fn() + Send + Sync>,
+    ger: u64, // do histórico no PC: depois de "Sair", esta conexão não grava mais
 }
 
 fn preso<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -141,6 +142,7 @@ impl Conexao {
             #[cfg(test)]
             cair: AtomicBool::new(false),
             avisar,
+            ger: historico::geracao(),
         }))
     }
 
@@ -308,35 +310,58 @@ impl Conexao {
         }
     }
 
-    /// As últimas mensagens do canal, ou as de antes da mais velha que já está aqui.
+    /// As últimas mensagens do canal (antes, as guardadas no PC, que aparecem enquanto o servidor responde), ou as de antes
+    /// da mais velha que já está aqui.
     fn carregar(self: &Arc<Self>, canal: String, antigas: bool) {
-        let caminho = {
+        let velha = {
             let mut d = preso(&self.dados);
             let h = d.chat.h(&canal);
             let velha = h.msgs.first().map(|m| m.id.clone());
-            let caminho = match (antigas, velha) {
-                (false, _) if !h.carregado => format!("/channels/{canal}/messages?limit={POR_VEZ}"),
-                (true, Some(id)) if !h.comeco => format!("/channels/{canal}/messages?limit={POR_VEZ}&before={id}"),
-                _ => return,
-            };
-            if h.pedindo {
+            let pode = if antigas { h.carregado && !h.comeco && velha.is_some() } else { !h.carregado };
+            if h.pedindo || !pode {
                 return;
             }
             h.pedindo = true;
             h.erro = None;
-            caminho
+            velha
         };
         (self.avisar)();
-        self.pedir("GET", caminho, None, move |x, r| {
-            let mut d = preso(&x.dados);
-            match r {
-                Ok(v) => d.chat.carregou(&canal, &v),
-                Err(e) => {
-                    let h = d.chat.h(&canal);
-                    h.pedindo = false;
-                    h.erro = Some(e.texto());
-                }
+        if let (true, Some(id)) = (antigas, velha) {
+            return self.pedir("GET", format!("/channels/{canal}/messages?limit={POR_VEZ}&before={id}"), None, move |x, r| x.carregou(&canal, r, false, POR_VEZ));
+        }
+        let x = self.clone();
+        let tarefa = move || {
+            let eu = preso(&x.dados).eu.clone();
+            let guardadas = historico::ler(x.ger, &eu, &canal);
+            // pede tantas quantas o PC mostrou: todas são conferidas (apagadas e editadas com o app fechado)
+            let pedidas = guardadas.len().clamp(POR_VEZ, historico::CANAL);
+            if preso(&x.dados).chat.do_pc(&canal, guardadas) {
+                (x.avisar)();
             }
+            x.pedir("GET", format!("/channels/{canal}/messages?limit={pedidas}"), None, move |x, r| x.carregou(&canal, r, true, pedidas));
+        };
+        if let Err(e) = thread::Builder::new().name("chat".into()).spawn(tarefa) {
+            crate::log::line(&format!("chat: {e}"));
+        }
+    }
+
+    fn carregou(&self, canal: &str, r: api::Res<Value>, ultimas: bool, pedidas: usize) {
+        let mut d = preso(&self.dados);
+        match r {
+            Ok(v) => d.chat.carregou(canal, &v, ultimas, pedidas),
+            Err(e) => {
+                let h = d.chat.h(canal);
+                h.pedindo = false;
+                h.erro = Some(e.texto());
+            }
+        }
+    }
+
+    /// Guarda no PC o que mudou no chat (historico.rs). Fora da tela: na linha da conexão ou na de um pedido.
+    fn guardar(&self) {
+        historico::guardar(self.ger, || {
+            let mut d = preso(&self.dados);
+            (d.eu.clone(), d.lote())
         });
     }
 
@@ -349,6 +374,7 @@ impl Conexao {
             }
             fim(&*x, r);
             (x.avisar)();
+            x.guardar();
         };
         if let Err(e) = thread::Builder::new().name("chat".into()).spawn(tarefa) {
             crate::log::line(&format!("chat: {e}"));
@@ -500,6 +526,7 @@ impl Conexao {
             return self.mudar(Ligacao::Reiniciando);
         }
         let mudou = preso(&self.dados).aplicar(t, &d);
+        self.guardar();
         if t == "READY" {
             *n = 0;
             self.mudar(Ligacao::Ligada);
