@@ -188,12 +188,14 @@ fn botoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, canal
     if meu {
         opcoes.push("Apagar");
     }
+    // num Ui à parte: posto direto na lista, o botão puxaria a mensagem de baixo para cima desta
+    let mut por_cima = ui.new_child(egui::UiBuilder::new().max_rect(r));
     let mut x = r.right() - 12.0;
     for rot in opcoes.into_iter().rev() {
         let w = ui.painter().layout_no_wrap(rot.to_string(), FontId::proportional(12.0), TEXT).size().x + 16.0;
         let caixa = egui::Rect::from_min_size(pos2(x - w, r.top() + 2.0), Vec2::new(w, 22.0));
         x -= w + 4.0;
-        let b = ui.put(caixa, egui::Button::new(RichText::new(rot).size(12.0).color(TEXT)).fill(BG_SEC).corner_radius(6.0));
+        let b = por_cima.put(caixa, egui::Button::new(RichText::new(rot).size(12.0).color(TEXT)).fill(BG_SEC).corner_radius(6.0));
         if !b.clicked() {
             continue;
         }
@@ -521,8 +523,10 @@ mod tests {
     fn botoes_so_com_o_mouse_em_cima() {
         let mut h = tela(false);
         assert!(h.query_by_label("Responder").is_none(), "sem o mouse em cima, nada de botões");
+        let antes = h.get_by_label("minha mensagem").rect().top();
         h.get_by_label("oi do Beto").hover();
         h.run_steps(2);
+        assert_eq!(h.get_by_label("minha mensagem").rect().top(), antes, "os botões não mexem na mensagem de baixo");
         assert!(h.query_by_label("Responder").is_some(), "mouse em cima: Responder");
         assert!(h.query_by_label("Editar").is_none() && h.query_by_label("Apagar").is_none(), "mensagem dos outros: só Responder");
         h.get_by_label("minha mensagem").hover();
