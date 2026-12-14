@@ -263,6 +263,17 @@ impl Conexao {
                     }
                 });
             }
+            Acao::Canais(id) => {
+                match preso(&self.dados).servidores.iter_mut().find(|g| g.id == id && !g.buscando) {
+                    Some(g) => g.buscando = true, // se falhar, o próximo aviso de cargo ou a reconexão pede de novo
+                    None => return,
+                }
+                self.pedir("GET", format!("/guilds/{id}/channels"), None, move |x, r| {
+                    if let Ok(v) = r {
+                        preso(&x.dados).canais_chegaram(&id, &v);
+                    }
+                });
+            }
             Acao::AvisoVisto(canal) => preso(&self.dados).chat.h(&canal).aviso = None,
             // "digitando…": no máximo um aviso a cada 4 s por canal (o servidor limita)
             Acao::Digitar(canal) => {

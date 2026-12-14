@@ -31,6 +31,7 @@ pub const ANEXAR: u32 = 2;
 pub const REAGIR: u32 = 4;
 const CANAL_TUDO: u32 = 63;
 /// E no servidor inteiro, pelos cargos (PERM em public/state.js).
+const VER: u32 = 64; // num cargo: vê os canais de um servidor privado
 const ADMIN: u32 = 1;
 const GERIR_CANAIS: u32 = 4;
 const GERIR_MENSAGENS: u32 = 8;
@@ -79,6 +80,10 @@ pub struct Grupo {
     pub cargos: Vec<Cargo>,
     pub todos: u32, // o que o @everyone pode nos canais (63 = tudo)
     pub ajustes: HashMap<String, Vec<Ajuste>>, // por canal ou categoria
+    pub todos_veem: bool, // falso: servidor privado, só vê os canais quem tem um cargo com acesso
+    pub escondido: bool,  // não vejo os canais: o servidor não manda a lista nem as mudanças deles
+    pub buscando: bool,   // a lista de canais já foi pedida de novo
+    pub emojis: HashMap<String, String>, // número -> arquivo
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -192,6 +197,20 @@ fn ajustes(v: &Value) -> Vec<Ajuste> {
     lista(v).filter_map(|o| Some(Ajuste { alvo: opc(&o["target"])?, permite: bits(&o["allow"]), nega: bits(&o["deny"]) })).collect()
 }
 
+fn canais(v: &Value) -> Vec<Canal> {
+    let mut c: Vec<Canal> = lista(v).filter_map(canal).collect();
+    c.sort_by_key(|c| c.posicao);
+    c
+}
+
+fn ajustes_dos_canais(v: &Value) -> HashMap<String, Vec<Ajuste>> {
+    v.as_object().into_iter().flatten().map(|(c, l)| (c.clone(), ajustes(l))).collect()
+}
+
+fn emojis(v: &Value) -> HashMap<String, String> {
+    lista(v).filter_map(|e| Some((opc(&e["id"])?, opc(&e["url"])?))).collect()
+}
+
 /// Servidor sem o ajuste: todo mundo pode tudo.
 fn de_todos(v: &Value) -> u32 {
     v.as_i64().map_or(CANAL_TUDO, |n| n as u32 & CANAL_TUDO)
@@ -214,6 +233,49 @@ impl Dados {
     fn grupo_mut(&mut self, v: &Value) -> Option<&mut Grupo> {
         let id = v.as_str()?;
         self.servidores.iter_mut().find(|g| g.id == id)
+    }
+
+    /// Arquivo de um emoji de qualquer servidor da pessoa.
+    pub fn emoji(&self, id: &str) -> Option<&str> {
+        self.servidores.iter().find_map(|g| g.emojis.get(id)).map(String::as_str)
+    }
+
+    /// A pessoa vê os canais deste servidor? (canViewGuild do site)
+    pub fn ve(&self, g: &Grupo) -> bool {
+        let meus = g.membros.get(&self.eu).map(|m| m.cargos.as_slice()).unwrap_or_default();
+        g.todos_veem || g.dono == self.eu || g.cargos.iter().any(|r| meus.contains(&r.id) && (r.canais & VER != 0 || r.perms & (ADMIN | GERIR_CANAIS) != 0))
+    }
+
+    /// Mudou cargo ou acesso (syncPrivChannels do site): quem deixou de ver perde os canais e as mensagens na hora, porque dali
+    /// em diante o servidor não avisa mais o que muda neles. Quem volta a ver pede a lista de novo (chat::Acao::Canais).
+    fn conferir_acesso(&mut self, id: &str) {
+        let Some(i) = self.servidores.iter().position(|g| g.id == id) else { return };
+        let ve = self.ve(&self.servidores[i]);
+        let g = &mut self.servidores[i];
+        g.buscando = false;
+        if ve || g.escondido {
+            return;
+        }
+        g.escondido = true;
+        g.ajustes.clear();
+        for c in std::mem::take(&mut g.canais) {
+            self.chat.canais.remove(&c.id);
+            self.nao_lidas.remove(&c.id);
+            self.voz.retain(|_, s| s.canal != c.id);
+        }
+    }
+
+    /// Canais de um servidor privado, pedidos de novo (GET /guilds/:id/channels).
+    pub fn canais_chegaram(&mut self, id: &str, v: &Value) {
+        let Some(i) = self.servidores.iter().position(|g| g.id == id) else { return };
+        if !self.ve(&self.servidores[i]) {
+            return; // perdeu o cargo de novo enquanto a lista vinha
+        }
+        let g = &mut self.servidores[i];
+        g.canais = canais(&v["channels"]);
+        g.ajustes = ajustes_dos_canais(&v["channel_perms"]);
+        (g.escondido, g.buscando) = (false, false);
+        self.voz.extend(lista(&v["voice_states"]).filter_map(voz));
     }
 
     /// A pessoa pode fazer isto (ENVIAR, REAGIR…) neste canal? Espelho de chPerms do site (public/state.js): serve para a tela
@@ -269,8 +331,6 @@ impl Dados {
         for u in lista(&v["users"]) {
             self.juntar_pessoa(u);
         }
-        let mut canais: Vec<Canal> = lista(&v["channels"]).filter_map(canal).collect();
-        canais.sort_by_key(|c| c.posicao);
         if let Some(velho) = self.grupo(&id) {
             let dele: Vec<String> = velho.canais.iter().map(|c| c.id.clone()).collect();
             self.voz.retain(|_, s| !dele.contains(&s.canal));
@@ -280,11 +340,15 @@ impl Dados {
             nome: txt(&v["name"]),
             icone: opc(&v["icon"]),
             dono: txt(&v["owner_id"]),
-            canais,
+            canais: canais(&v["channels"]),
             membros: lista(&v["members"]).filter_map(|m| Some((opc(&m["user_id"])?, membro(m)))).collect(),
             cargos: lista(&v["roles"]).filter_map(cargo).collect(),
             todos: de_todos(&v["everyone_perms"]),
-            ajustes: v["channel_perms"].as_object().into_iter().flatten().map(|(c, l)| (c.clone(), ajustes(l))).collect(),
+            ajustes: ajustes_dos_canais(&v["channel_perms"]),
+            todos_veem: v["everyone_view"].as_i64() != Some(0),
+            escondido: sim(&v["channels_hidden"]),
+            buscando: false,
+            emojis: emojis(&v["emojis"]),
             id,
         };
         match self.servidores.iter_mut().find(|x| x.id == g.id) {
@@ -359,6 +423,15 @@ impl Dados {
 
     /// Aplica um evento do servidor. Devolve se ele mudou algo que a tela mostra.
     pub fn aplicar(&mut self, t: &str, d: &Value) -> bool {
+        let mudou = self.evento(t, d);
+        if matches!(t, "GUILD_UPDATE" | "ROLE_UPDATE" | "ROLE_DELETE" | "ROLE_MEMBERS_ADD" | "MEMBER_UPDATE") {
+            let id = if t == "GUILD_UPDATE" { &d["id"] } else { &d["guild_id"] };
+            self.conferir_acesso(id.as_str().unwrap_or(""));
+        }
+        mudou
+    }
+
+    fn evento(&mut self, t: &str, d: &Value) -> bool {
         match t {
             "READY" => self.pronto(d),
             "USER_UPDATE" => self.juntar_pessoa(d),
@@ -396,6 +469,13 @@ impl Dados {
                 if d.get("everyone_perms").is_some() {
                     g.todos = de_todos(&d["everyone_perms"]);
                 }
+                if d.get("everyone_view").is_some() {
+                    g.todos_veem = d["everyone_view"].as_i64() != Some(0);
+                }
+            }
+            "EMOJIS_UPDATE" => {
+                let Some(g) = self.grupo_mut(&d["guild_id"]) else { return false };
+                g.emojis = emojis(&d["emojis"]);
             }
             "ROLE_UPDATE" => {
                 let (Some(g), Some(c)) = (self.grupo_mut(&d["guild_id"]), cargo(&d["role"])) else { return false };
@@ -616,6 +696,31 @@ mod tests {
         assert!(x.aplicar("GUILD_UPDATE", &json!({ "id": "10", "everyone_perms": 0 })) && !p(&x, "20", ENVIAR));
         assert!(x.aplicar("ROLE_MEMBERS_ADD", &json!({ "guild_id": "10", "role_id": "8", "user_ids": ["1", "2"] })) && p(&x, "20", ENVIAR));
         assert!(x.aplicar("GUILD_UPDATE", &json!({ "id": "10", "owner_id": "1" })) && p(&x, "21", ENVIAR), "o dono pode tudo");
+    }
+
+    /// Servidor privado: perder o cargo, o canal mudar de permissão e ganhar o cargo de volta (achado do QA no #290).
+    #[test]
+    fn cargo_perdido_e_recuperado() {
+        let mut x = Dados::default();
+        let canal = json!([{ "id": "20", "type": 0, "name": "geral", "position": 0 }]);
+        assert!(x.aplicar("READY", &json!({ "user": { "id": "1", "username": "ana" }, "guilds": [{ "id": "10", "name": "Turma", "owner_id": "2", "everyone_perms": 0, "everyone_view": 0,
+            "roles": [{ "id": "8", "name": "Membro", "perms": 0, "ch_allow": 127 }], "channels": canal.clone(), "channel_perms": { "20": [{ "target": "8", "allow": 0, "deny": 1 }] },
+            "emojis": [{ "id": "5", "name": "gato", "url": "/files/a.png/gato.png" }], "members": [{ "user_id": "1", "roles": ["8"] }] }] })));
+        x.chat.carregou("20", &json!([]));
+        let cargos = |x: &mut Dados, c: Value| x.aplicar("MEMBER_UPDATE", &json!({ "guild_id": "10", "user_id": "1", "roles": c }));
+        assert!(!x.pode(x.grupo("10").unwrap(), "20", ENVIAR) && x.ve(x.grupo("10").unwrap()));
+        assert!(cargos(&mut x, json!([])));
+        let g = x.grupo("10").unwrap();
+        assert!(g.escondido && g.canais.is_empty() && !x.ve(g) && !x.chat.canais.contains_key("20"), "sem o cargo: some tudo o que era dos canais");
+        // a permissão muda no servidor e ninguém avisa; com o cargo de volta, vale a lista nova
+        x.canais_chegaram("10", &json!({ "channels": canal.clone() }));
+        assert!(x.grupo("10").unwrap().escondido, "sem acesso, uma lista atrasada não entra");
+        assert!(cargos(&mut x, json!(["8"])) && x.ve(x.grupo("10").unwrap()) && x.grupo("10").unwrap().escondido);
+        x.canais_chegaram("10", &json!({ "channels": canal, "channel_perms": {}, "voice_states": [] }));
+        let g = x.grupo("10").unwrap();
+        assert!(!g.escondido && g.canais.len() == 1 && x.pode(g, "20", ENVIAR), "a caixa abre de novo");
+        assert_eq!((x.emoji("5"), x.emoji("6")), (Some("/files/a.png/gato.png"), None));
+        assert!(x.aplicar("EMOJIS_UPDATE", &json!({ "guild_id": "10", "emojis": [] })) && x.emoji("5").is_none());
     }
 
     #[test]

@@ -16,6 +16,7 @@ mod conta;
 mod dados;
 mod entrar;
 mod ident;
+mod imagens;
 mod install;
 mod log;
 mod mensagens;

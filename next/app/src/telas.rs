@@ -59,7 +59,11 @@ fn fotos() {
     ] {
         let (d, mut nav) = (d.clone(), Nav::default());
         nav.vista = vista;
+        let mut pronta = false;
         foto(nome, tam, move |u| {
+            if !std::mem::replace(&mut pronta, true) {
+                nav.chat.imagens.por(u.ctx(), "/thumbs/0123456789abcdef01234567.png?s=400", [480, 270], egui::Color32::from_rgb(0x3d, 0x5b, 0xff));
+            }
             navegar::tela(u, &d, &mut nav);
         });
     }

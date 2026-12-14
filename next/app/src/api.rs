@@ -80,6 +80,19 @@ pub fn pedir(metodo: &str, caminho: &str, token: Option<&str>, extra: Option<(&s
     interpretar(st, &txt)
 }
 
+/// Miniatura de uma imagem enviada: pública como no site, então vai sem a sessão. Só do servidor do Resenha.
+pub fn baixar(caminho: &str) -> Result<Vec<u8>, String> {
+    let base = ident::server();
+    if !seguro(&base) || !caminho.starts_with("/thumbs/") {
+        return Err("endereço recusado".into());
+    }
+    let mut r = agente().get(format!("{base}{caminho}")).call().map_err(|e| e.to_string())?;
+    match r.status().as_u16() {
+        200 => r.body_mut().with_config().limit(30 << 20).read_to_vec().map_err(|e| e.to_string()),
+        st => Err(format!("resposta {st}")),
+    }
+}
+
 /// Texto dentro do endereço (o emoji de uma reação).
 pub fn escapar(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()

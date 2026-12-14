@@ -1,18 +1,24 @@
 // N1d: a tela do chat (lista de mensagens e caixa de escrever), desenhada com o que a conexão guarda (chat.rs).
 // A lista só desenha as mensagens à vista; as outras ocupam a altura medida da última vez que apareceram.
 // O que precisa da rede vira um pedido (chat::Acao), feito pela conexão depois de desenhar.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Vec2, pos2};
 
-use crate::chat::{self, Acao, Enviando, Historico, Mensagem, Pedaco, Resposta};
+use crate::chat::{self, Acao, Anexo, Enviando, Historico, Mensagem, Pedaco, Resposta};
 use crate::dados::{self, Dados, Grupo};
+use crate::imagens::{Imagens, Vista, miniatura};
 use crate::navegar::{avatar, nome_de, texto_cortado};
 use crate::ui::{BG_INPUT, BG_PRI, BG_SEC, MUTED, POP_BLUE, POP_PINK, TEXT, bold};
 
 const FUNDO_HOVER: Color32 = Color32::from_rgb(0x22, 0x24, 0x2a);
 const LINK: Color32 = Color32::from_rgb(0x00, 0xa8, 0xfc); // a cor de link do site
+
+/// Imagem sozinha e várias na mesma mensagem, no máximo; altura do emoji do servidor no texto.
+const SOZINHA: Vec2 = Vec2::new(400.0, 300.0);
+const VARIAS: Vec2 = Vec2::new(200.0, 200.0);
+const EMOJI: f32 = 22.0;
 
 /// Emojis à mão, para reagir e para escrever (os outros: tecla do Windows + ponto).
 const EMOJIS: [&str; 20] = ["👍", "😂", "🔥", "👎", "🤣", "😍", "😭", "😎", "🤔", "😱", "😡", "😴", "🙏", "👏", "💪", "🎉", "💯", "👀", "💀", "🍻"];
@@ -28,7 +34,9 @@ pub struct Caixa {
     marcados_edicao: Vec<(String, String)>,
     apagar: Option<String>,   // mensagem esperando a confirmação
     reagindo: Option<String>, // mensagem com a escolha de emoji aberta
-    emojis: bool,             // emojis da caixa de escrever abertos
+    emojis: Option<String>,   // canal com os emojis da caixa de escrever abertos
+    pub imagens: Imagens,
+    reveladas: HashSet<(String, usize)>, // imagens com spoiler que a pessoa já abriu (mensagem e posição)
     alturas: HashMap<String, f32>,
     largura: f32,
 }
@@ -175,9 +183,9 @@ fn linha(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
                     if editando {
                         edicao(ui, cx, acoes, canal, m);
                     } else {
-                        corpo(ui, d, g, m);
+                        corpo(ui, d, g, cx, m);
                     }
-                    reacoes(ui, d, g, acoes, canal, m);
+                    reacoes(ui, d, g, &cx.imagens, acoes, canal, m);
                     if cx.reagindo.as_deref() == Some(m.id.as_str()) {
                         escolher_reacao(ui, d, cx, acoes, canal, m);
                     }
@@ -295,7 +303,7 @@ fn resposta(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, r: &Resposta) {
     });
 }
 
-fn corpo(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, m: &Mensagem) {
+fn corpo(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, m: &Mensagem) {
     if m.cifrada {
         ui.label(RichText::new("🔒 Mensagem protegida com criptografia de ponta a ponta. Por enquanto, leia no app atual ou no resenha.io.").italics().color(MUTED));
         return;
@@ -309,28 +317,97 @@ fn corpo(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, m: &Mensagem) {
             ui.spacing_mut().item_spacing.x = 0.0;
             for mut p in chat::pedacos(&m.texto, marcas(d, g)) {
                 p.oculto |= m.oculta;
-                pedaco(ui, &p);
+                pedaco(ui, d, &cx.imagens, &p);
             }
             if m.editada {
                 ui.label(RichText::new(" (editada)").size(11.0).color(MUTED));
             }
         });
     }
-    // anexos: por enquanto, um link (as imagens na tela chegam na próxima parte)
-    for a in &m.anexos {
-        let url = if a.url.starts_with("https://") || a.url.starts_with("http://") {
-            a.url.clone()
-        } else if a.url.starts_with('/') {
-            format!("{}{}", crate::ident::server(), a.url)
-        } else {
-            continue;
-        };
-        ui.hyperlink_to(RichText::new(format!("📎 {}", a.nome)).size(14.0).color(LINK), url);
+    // anexos: imagem do Resenha aparece na tela; o resto é um link
+    let (figuras, outros): (Vec<_>, Vec<_>) = m.anexos.iter().enumerate().partition(|(_, a)| a.imagem && miniatura(&a.url, 1.0).is_some());
+    if !figuras.is_empty() {
+        let caixa = if figuras.len() > 1 { VARIAS } else { SOZINHA };
+        ui.horizontal_wrapped(|ui| {
+            for (i, a) in figuras {
+                figura(ui, cx, m, i, a, caixa);
+            }
+        });
+    }
+    for (_, a) in outros {
+        link_do_anexo(ui, a);
     }
 }
 
+fn endereco(a: &Anexo) -> Option<String> {
+    if a.url.starts_with("https://") || a.url.starts_with("http://") {
+        Some(a.url.clone())
+    } else {
+        a.url.starts_with('/').then(|| format!("{}{}", crate::ident::server(), a.url))
+    }
+}
+
+fn link_do_anexo(ui: &mut egui::Ui, a: &Anexo) {
+    if let Some(u) = endereco(a) {
+        ui.hyperlink_to(RichText::new(format!("📎 {}", a.nome)).size(14.0).color(LINK), u);
+    }
+}
+
+/// Lado da miniatura a pedir, em pontos da tela de verdade (tela com escala de 150% pede uma maior).
+fn lado(ui: &egui::Ui, pontos: f32) -> f32 {
+    pontos * ui.ctx().pixels_per_point().clamp(1.0, 2.0)
+}
+
+/// Maior tamanho que cabe na caixa sem esticar nem deformar.
+fn caber(m: Vec2, caixa: Vec2) -> Vec2 {
+    let m = m.max(Vec2::splat(1.0));
+    m * (caixa.x / m.x).min(caixa.y / m.y).min(1.0)
+}
+
+/// Uma imagem da mensagem. Um clique abre a original no navegador; com spoiler, só aparece depois de um clique.
+fn figura(ui: &mut egui::Ui, cx: &mut Caixa, m: &Mensagem, i: usize, a: &Anexo, caixa: Vec2) {
+    let chave = (m.id.clone(), i);
+    if (a.oculto || m.oculta) && !cx.reveladas.contains(&chave) {
+        if ui.add(egui::Button::new(RichText::new("Imagem com spoiler. Clique para ver.").color(MUTED)).fill(BG_SEC).corner_radius(8.0)).clicked() {
+            cx.reveladas.insert(chave);
+        }
+        return;
+    }
+    let Some(caminho) = miniatura(&a.url, lado(ui, caixa.x)) else { return };
+    let vista = cx.imagens.ver(ui.ctx(), &caminho);
+    let medida = match (&vista, a.tam) {
+        (Vista::Pronta(t), _) => t.resolution_vec2(),
+        (_, Some((x, y))) => Vec2::new(x, y),
+        _ => Vec2::new(240.0, 160.0),
+    };
+    // janela estreita: cabe na largura que há
+    let tam = caber(medida, Vec2::new(caixa.x.min(ui.max_rect().width()).max(40.0), caixa.y));
+    match vista {
+        Vista::Pronta(t) => {
+            let nome = if a.alt.is_empty() { a.nome.as_str() } else { a.alt.as_str() };
+            let r = ui.add(egui::Image::from_texture(&t).fit_to_exact_size(tam).corner_radius(8.0).sense(Sense::click()).alt_text(nome));
+            if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(nome).clicked()
+                && let Some(u) = endereco(a)
+            {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(u));
+            }
+        }
+        Vista::Buscando => {
+            let (r, _) = ui.allocate_exact_size(tam, Sense::hover());
+            ui.painter().rect_filled(r, 8.0, BG_SEC);
+        }
+        Vista::Falhou => link_do_anexo(ui, a),
+    }
+}
+
+/// Figura de um emoji do servidor, se a pessoa está nele. Vazio: emoji desconhecido.
+fn emoji_do_servidor(ui: &egui::Ui, d: &Dados, imagens: &Imagens, id: &str) -> Option<Vista> {
+    let c = miniatura(d.emoji(id)?, lado(ui, EMOJI * 2.0))?;
+    Some(imagens.ver(ui.ctx(), &c))
+}
+
 /// Reações da mensagem: um clique soma ou tira a minha. Com o mouse em cima, quem reagiu.
-fn reacoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, acoes: &mut Vec<Acao>, canal: &str, m: &Mensagem) {
+fn reacoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, imagens: &Imagens, acoes: &mut Vec<Acao>, canal: &str, m: &Mensagem) {
     if m.reacoes.is_empty() {
         return;
     }
@@ -338,7 +415,12 @@ fn reacoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, acoes: &mut Vec<Acao
         for (e, quem) in &m.reacoes {
             let minha = quem.contains(&d.eu);
             let (fundo, borda) = if minha { (POP_BLUE.gamma_multiply(0.35), POP_BLUE) } else { (BG_SEC, BG_SEC) };
-            let b = egui::Button::new(RichText::new(format!("{} {}", chat::rosto(e), quem.len())).size(13.0).color(TEXT)).fill(fundo).stroke(egui::Stroke::new(1.0, borda)).corner_radius(8.0);
+            let texto = |t: String| RichText::new(t).size(13.0).color(TEXT);
+            let b = match chat::emoji_da_reacao(e).and_then(|id| emoji_do_servidor(ui, d, imagens, id)) {
+                Some(Vista::Pronta(t)) => egui::Button::image_and_text(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(16.0)).alt_text(chat::rosto(e)), texto(quem.len().to_string())),
+                _ => egui::Button::new(texto(format!("{} {}", chat::rosto(e), quem.len()))),
+            };
+            let b = b.fill(fundo).stroke(egui::Stroke::new(1.0, borda)).corner_radius(8.0);
             let mut nomes = quem.iter().take(10).map(|id| nome_de(d, g, id)).collect::<Vec<_>>().join(", ");
             if quem.len() > 10 {
                 nomes.push_str(&format!(" e mais {}", quem.len() - 10));
@@ -376,7 +458,22 @@ fn escolher_reacao(ui: &mut egui::Ui, d: &Dados, cx: &mut Caixa, acoes: &mut Vec
     });
 }
 
-fn pedaco(ui: &mut egui::Ui, p: &Pedaco) {
+fn pedaco(ui: &mut egui::Ui, d: &Dados, imagens: &Imagens, p: &Pedaco) {
+    if let (Some(id), false) = (&p.emoji, p.oculto) {
+        match emoji_do_servidor(ui, d, imagens, id) {
+            Some(Vista::Pronta(t)) => {
+                let s = t.resolution_vec2();
+                let largura = (s.x * EMOJI / s.y.max(1.0)).min(EMOJI * 3.0);
+                ui.add(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::new(largura, EMOJI)).alt_text(p.texto.as_str())).on_hover_text(p.texto.as_str());
+                return;
+            }
+            Some(Vista::Buscando) => {
+                ui.allocate_exact_size(Vec2::splat(EMOJI), Sense::hover());
+                return;
+            }
+            _ => {} // desconhecido ou falhou: fica :nome:
+        }
+    }
     let mut t = RichText::new(&p.texto).size(15.0).color(if p.link.is_some() { LINK } else { TEXT });
     if p.negrito {
         t = t.family(bold());
@@ -454,11 +551,13 @@ fn compor(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes
     let id = egui::Id::new(("compor", canal));
     // no canto da linha do "digitando…", num Ui à parte para não mexer na altura dela
     let botao = egui::Rect::from_min_max(pos2(r.right() - 64.0, r.top()), r.max);
-    let b = egui::Button::new(RichText::new("Emojis").size(12.0).color(if cx.emojis { TEXT } else { MUTED })).fill(if cx.emojis { BG_INPUT } else { BG_PRI }).corner_radius(6.0);
+    let mut abertos = cx.emojis.as_deref() == Some(canal);
+    let b = egui::Button::new(RichText::new("Emojis").size(12.0).color(if abertos { TEXT } else { MUTED })).fill(if abertos { BG_INPUT } else { BG_PRI }).corner_radius(6.0);
     if ui.new_child(egui::UiBuilder::new().max_rect(botao)).put(botao, b).clicked() {
-        cx.emojis = !cx.emojis;
+        abertos = !abertos;
     }
-    if cx.emojis
+    cx.emojis = abertos.then(|| canal.to_string()); // trocou de canal: fecha
+    if abertos
         && let Some(e) = ui.horizontal_wrapped(emojis).inner
     {
         let t = cx.rascunho.entry(canal.to_string()).or_default();
@@ -696,6 +795,69 @@ mod tests {
         h.get_by_label("oi do Beto").hover();
         h.run_steps(2);
         assert!(h.query_by_label("Responder").is_none() && h.query_by_label("Reagir").is_none(), "não oferece o que o servidor recusa");
+    }
+
+    const FOTO: &str = "/files/0123456789abcdef01234567.png/praia.png";
+
+    fn com_foto(spoiler: bool) -> Harness<'static, T> {
+        let mut h = tela(false);
+        let a = Anexo { nome: "praia.png".into(), url: FOTO.into(), imagem: true, oculto: spoiler, tam: Some((1280.0, 720.0)), ..Anexo::default() };
+        h.state_mut().d.chat.h("22").msgs[0].anexos = vec![a];
+        h.run_steps(3);
+        h
+    }
+
+    fn chegou(h: &Harness<'static, T>, url: &str, pontos: f32, tam: [usize; 2]) {
+        let c = miniatura(url, pontos * h.ctx.pixels_per_point().clamp(1.0, 2.0)).unwrap();
+        h.state().cx.imagens.por(&h.ctx, &c, tam, POP_BLUE);
+    }
+
+    #[test]
+    fn imagem_guarda_o_lugar_e_aparece() {
+        let mut h = com_foto(false);
+        assert!(h.query_by_label("praia.png").is_none() && h.query_by_label("📎 praia.png").is_none(), "ainda vindo: só o lugar");
+        let antes = h.get_by_label("minha mensagem").rect().top();
+        chegou(&h, FOTO, SOZINHA.x, [480, 270]);
+        h.run_steps(3);
+        let r = h.get_by_label("praia.png").rect();
+        assert!((r.width() - 400.0).abs() < 1.0 && (r.height() - 225.0).abs() < 1.0, "{r:?}");
+        assert!((h.get_by_label("minha mensagem").rect().top() - antes).abs() < 1.0, "a conversa não pula quando a imagem chega");
+    }
+
+    #[test]
+    fn imagem_com_spoiler_so_depois_do_clique() {
+        let mut h = com_foto(true);
+        chegou(&h, FOTO, SOZINHA.x, [480, 270]);
+        h.run_steps(3);
+        assert!(h.query_by_label("praia.png").is_none(), "escondida");
+        h.get_by_label("Imagem com spoiler. Clique para ver.").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("praia.png").is_some() && h.query_by_label("Imagem com spoiler. Clique para ver.").is_none());
+    }
+
+    #[test]
+    fn emoji_do_servidor_vira_figura() {
+        const GATO: &str = "/files/76543210fedcba9876543210.png/gato.png";
+        let mut h = tela(false);
+        h.state_mut().d.chat.h("22").msgs[0].texto = "oi <:gato:123> e <:outro:9>".into();
+        h.state_mut().d.servidores.iter_mut().find(|g| g.id == "10").unwrap().emojis.insert("123".into(), GATO.into());
+        h.run_steps(3);
+        chegou(&h, GATO, EMOJI * 2.0, [64, 64]);
+        h.run_steps(3);
+        let r = h.get_by_label(":gato:").rect();
+        assert!((r.height() - EMOJI).abs() < 1.0 && (r.width() - EMOJI).abs() < 1.0, "{r:?}");
+        assert!(h.query_by_label(":outro:").is_some(), "de um servidor em que não estou: só o nome");
+    }
+
+    #[test]
+    fn emojis_fecham_ao_trocar_de_canal() {
+        let mut h = tela(false);
+        h.get_by_label("Emojis").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("🔥").is_some());
+        h.state_mut().cx.emojis = Some("23".into()); // ficou aberto em outro canal
+        h.run_steps(2);
+        assert!(h.query_by_label("🔥").is_none() && h.state().cx.emojis.is_none());
     }
 
     #[test]

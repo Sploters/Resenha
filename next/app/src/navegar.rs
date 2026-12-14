@@ -271,6 +271,9 @@ fn icone(ui: &mut egui::Ui, nome: &str, letras: &str, inicio: bool, sel: bool, n
 /// A tela de dentro da conta. Devolve verdadeiro quando o meio é "Sobre esta prévia", que quem chama desenha.
 pub fn tela(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) -> bool {
     nav.conferir(d);
+    for g in d.servidores.iter().filter(|g| g.escondido && !g.buscando && d.ve(g)) {
+        nav.acoes.push(crate::chat::Acao::Canais(g.id.clone()));
+    }
     barra(ui, d, nav);
     coluna(ui, d, nav);
     match nav.vista.clone() {
@@ -458,7 +461,14 @@ fn em_breve(ui: &mut egui::Ui, titulo: &str, texto: &str) {
 
 fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>, nav: &mut Nav) {
     let Some(c) = c else {
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI)).show(ui, |ui| em_breve(ui, &g.nome, "Este servidor ainda não tem canais."));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI)).show(ui, |ui| {
+            let t = match (g.escondido, d.ve(g)) {
+                (false, _) => "Este servidor ainda não tem canais.",
+                (true, true) => "Carregando os canais…",
+                (true, false) => "Este servidor é privado. Quando você receber um cargo com acesso, os canais aparecem aqui.",
+            };
+            em_breve(ui, &g.nome, t)
+        });
         return;
     };
     topo(ui, "topo-canal", |ui| {
@@ -646,7 +656,7 @@ pub mod tests {
         let mut riso = m("106", "4", "Sem ||spoiler|| do episódio de ontem, por favor", 41);
         riso["reactions"] = json!([{ "emoji": "😂", "users": ["2", "5"] }]);
         let mut foto = m("107", "5", "olha o print", 50);
-        foto["attachments"] = json!([{ "url": "/attachments/1/print.png", "name": "print.png", "type": "image/png" }]);
+        foto["attachments"] = json!([{ "url": "/files/0123456789abcdef01234567.png/print.png", "name": "print.png", "type": "image/png", "width": 1280, "height": 720 }]);
         x.chat.carregou("20", &json!([
             m("101", "1", "Bom dia, **turma**! Amanhã tem `ranked` às 20h.", 0),
             m("102", "2", "bora! <@1> leva o café", 12),
