@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pickNext, NEXT_SETUP } from '../server/desktopupdate.js';
 import { sign, verify, PUB, readPrivateKey } from '../next/assinar.mjs';
+import { deviceName } from '../server/qrlogin.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails++; };
@@ -57,6 +58,13 @@ ok(val('SETUP_PREFIX') === 'Resenha-Next-Setup-' && val('UPDATE_API') === '/api/
 ok(ident.includes('join("Videos").join("Resenha")'), 'clipes na mesma pasta do app atual (Vídeos\\Resenha)');
 const ver = (/^version = "([^"]+)"/m.exec(fs.readFileSync(new URL('../next/app/Cargo.toml', import.meta.url), 'utf8')) || [])[1];
 ok(/^\d+\.\d+\.\d+$/.test(ver || ''), `versão do app no Cargo.toml (${ver})`);
+
+// quem aprova o QR Code no celular vê qual aparelho pediu (o nome que o app manda: next/app/src/api.rs)
+ok(deviceName('ResenhaNext/0.1.1 (Windows NT 10.0; Win64; x64)') === 'Resenha Next no Windows', 'aparelho: Resenha Next no Windows');
+ok(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Electron/38.0') === 'App desktop no Windows', 'o app atual segue como App desktop no Windows');
+ok(fs.readFileSync(new URL('../next/app/src/api.rs', import.meta.url), 'utf8').includes('"ResenhaNext/{} (Windows NT 10.0; Win64; x64)"'), 'o app manda esse nome');
+// a sessão fica só no cofre do Windows: nenhum módulo da conta escreve arquivo
+for (const f of ['conta', 'cofre', 'api', 'entrar']) ok(!/std::fs|File::create|OpenOptions/.test(fs.readFileSync(new URL(`../next/app/src/${f}.rs`, import.meta.url), 'utf8')), `${f}.rs não grava arquivo`);
 
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);

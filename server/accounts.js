@@ -147,6 +147,8 @@ export function initSessions({ db, all, get, run, onRevoke }) {
     onRevoke?.(uid, (h) => h !== keepHash);
     return n;
   };
+  // encerra uma sessão que ninguém chegou a receber (login por QR ou Discord/Google cancelado em quem pediu)
+  const end = (token) => run('DELETE FROM sessions WHERE token=?', hashToken(token)).changes;
   const sweep = () => {
     const now = Date.now(), gone = all('SELECT token, user_id FROM sessions WHERE COALESCE(last_seen, created_at, 0) < ? OR COALESCE(created_at, 0) < ?', now - IDLE_MS, now - MAX_MS);
     for (const s of gone) { run('DELETE FROM sessions WHERE token=?', s.token); seen.delete(s.token); onRevoke?.(s.user_id, (h) => h === s.token); }
@@ -154,5 +156,5 @@ export function initSessions({ db, all, get, run, onRevoke }) {
     if (seen.size > 50000) seen.clear();
   };
   sweep(); setInterval(sweep, 3600e3).unref();
-  return { create, lookup, revoke, sweep, expired };
+  return { create, end, lookup, revoke, sweep, expired };
 }

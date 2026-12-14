@@ -31,7 +31,7 @@ export const pickNext = (list) => (Array.isArray(list) ? list : []).find(r => r 
 
 export function mountDesktopUpdate(app, dataDir) {
   mountChannel(app, dataDir, { api: '/api/desktop/update', dl: '/desktop/download', folder: 'desktop', setup: SETUP, asar: true, find: (json, repo) => json(`https://api.github.com/repos/${repo}/releases/latest`) });
-  mountChannel(app, dataDir, { api: '/api/desktop-next/update', dl: '/desktop-next/download', folder: 'desktop-next', setup: NEXT_SETUP, asar: false, find: async (json, repo) => pickNext(await json(`https://api.github.com/repos/${repo}/releases?per_page=30`)) || {} });
+  mountChannel(app, dataDir, { api: '/api/desktop-next/update', dl: '/desktop-next/download', folder: 'desktop-next', setup: NEXT_SETUP, asar: false, find: async (json, repo) => pickNext(await json(`https://api.github.com/repos/${repo}/releases?per_page=100`)) || {} });
 }
 
 function mountChannel(app, dataDir, ch) {

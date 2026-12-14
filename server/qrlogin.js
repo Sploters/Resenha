@@ -2,6 +2,7 @@
 // com a câmera, abre o endereço e confirma "Entrar no outro aparelho". Aí o computador recebe uma sessão nova.
 //   POST /api/qr-login                 -> { code, poll, expires_at }  (tela de login; sem conta)
 //   GET  /api/qr-login/:code           -> { state, user?, token? }    (a tela de login consulta a cada ~1,5 s, com X-QR-Poll)
+//   DELETE /api/qr-login/:code         -> {}                          (a tela de login desistiu, com X-QR-Poll: o código morre)
 //   POST /api/qr-login/:code/scan      -> { agent, created_at }       (celular logado abriu o link: mostra o pedido)
 //   POST /api/qr-login/:code/approve   -> {}                          (celular confirmou: cria a sessão)
 //   POST /api/qr-login/:code/cancel    -> {}                          (celular recusou)
@@ -19,12 +20,12 @@ const sameSecret = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffe
 // "Chrome no Windows", "App desktop no Windows"…: o aparelho que pediu, pelo user agent (também no server/oauth.js)
 export const deviceName = (ua) => {
   ua = String(ua || '');
-  const app = /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const app = /ResenhaNext\//.test(ua) ? 'Resenha Next' : /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
   const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
   return os ? `${app} no ${os}` : app;
 };
 
-export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession }) {
+export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, clean, createSession, endSession }) {
   const codes = new Map(); // code -> { created, expires, agent, state: pending|scanned|approved|canceled|done, uid, token }
   const sweep = () => { const t = Date.now(); for (const [k, c] of codes) if (t > c.expires + 60e3) codes.delete(k); };
   const live = (c) => c && Date.now() <= c.expires && c.state !== 'done';
@@ -51,6 +52,16 @@ export function mountQrLogin(app, { auth, wrap, bad, run, userPub, ipLimited, cl
     if (c.state === 'approved') { const token = c.token; c.state = 'done'; c.token = null; return res.json({ state: 'approved', token }); }
     if (c.state === 'done') return res.json({ state: 'expired' });
     res.json({ state: c.state, ...(c.state === 'scanned' ? { user: userPub(c.uid) } : {}) });
+  }));
+
+  // quem criou o código desistiu (voltou ou fechou o app): ele deixa de valer para o celular e, se já tinha sido aprovado
+  // sem ninguém buscar a chave, a sessão criada é encerrada
+  app.delete('/api/qr-login/:code', wrap((req, res) => {
+    const c = codes.get(req.params.code);
+    if (!c || !sameSecret(req.get('x-qr-poll'), c.poll)) return bad(res, 'Consulta não autorizada.', 403);
+    codes.delete(req.params.code);
+    if (c.state === 'approved' && c.token) endSession(c.token);
+    res.json({});
   }));
 
   app.post('/api/qr-login/:code/scan', auth, wrap((req, res) => {
