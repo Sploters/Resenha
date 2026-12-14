@@ -50,6 +50,7 @@ import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite, joinPublicLink } from './rail.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
 import { streamEnded } from './livepip.js';
+import { onPeek, peekDrop } from './peek.js';
 import { newsActions, setCallDropped, checkRejoinOnLoad, joinVoice } from './userbar.js';
 import { renderCallBar, renderMain, vcChatHidden } from './mainview.js';
 import { catchUp, renderMessages, appendMessage, applyUser, refreshAuthors, msgEl, showUnreadOnReturn } from './chat.js';
@@ -522,6 +523,7 @@ export function onEvent(t, d) {
     case 'VOICE_STATE': {
       const prevVs = S.voice.get(d.user_id), before = prevVs?.channel_id, mineCh = voice.channelId;
       if (d.channel_id) S.voice.set(d.user_id, d); else S.voice.delete(d.user_id);
+      if (prevVs?.screen && (!d.screen || d.channel_id !== before)) peekDrop(d.user_id);
       if (prevVs?.screen && !d.screen) streamEnded(d.user_id); // parou de transmitir (ou saiu): o cartão e o quadro dela somem
       if (d.channel_id && d.channel_id === voice.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
       if (d.user_id !== S.me.id && (prevVs?.fx || null) !== (d.fx || null)) voice?.setPeerFx(d.user_id);
@@ -563,6 +565,7 @@ export function onEvent(t, d) {
     case 'SOUNDBOARD_LIMIT': sbLimited(d); break;
     case 'CALL_INVITE': onCallInvite(d); break;
     case 'BORA_NEW': case 'BORA_UPDATE': case 'BORA_FORMED': case 'BORA_START': case 'BORA_ANSWER': onBoraEvent(t, d); break;
+    case 'PEEK': onPeek(d, voice); break; // alguém fora da sala quer espiar a sua transmissão
     case 'VOICE_WATCHES': case 'VOICE_WATCH_FIRE': onVoiceWatchEvent(t, d); break;
     case 'REMINDERS': case 'REMINDER_FIRE': onReminderEvent(t, d); break;
     case 'SCHEDULED': case 'SCHEDULED_FAILED': onScheduledEvent(t, d); break;
