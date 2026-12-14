@@ -481,6 +481,7 @@ mod tests {
         d: Dados,
         cx: Caixa,
         acoes: Vec<Acao>,
+        fontes: bool,
     }
 
     /// #geral (22) da conta de exemplo (eu sou a Ana, id 1): uma mensagem do Beto e uma minha; `nova`: mais uma do Beto, não lida.
@@ -497,10 +498,16 @@ mod tests {
         h.lido = "101".into();
         let mut h = Harness::builder().with_size(Vec2::new(900.0, 600.0)).build_ui_state(
             |ui, t: &mut T| {
+                // as fontes do app (com a família "bold") só valem a partir do quadro seguinte: o primeiro só as instala
+                if !t.fontes {
+                    crate::ui::fonts(ui.ctx());
+                    t.fontes = true;
+                    return;
+                }
                 let g = t.d.servidores.iter().find(|g| g.id == "10");
                 chat(ui, &t.d, g, &mut t.cx, &mut t.acoes, "22", "#geral");
             },
-            T { d, cx: Caixa::default(), acoes: Vec::new() },
+            T { d, cx: Caixa::default(), acoes: Vec::new(), fontes: false },
         );
         h.run_steps(3);
         h
