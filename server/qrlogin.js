@@ -19,7 +19,7 @@ const sameSecret = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffe
 // "Chrome no Windows", "App desktop no Windows"…: o aparelho que pediu, pelo user agent (também no server/oauth.js)
 export const deviceName = (ua) => {
   ua = String(ua || '');
-  const app = /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const app = /ResenhaNext\//.test(ua) ? 'Resenha Next' : /Electron\//.test(ua) ? 'App desktop' : /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
   const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
   return os ? `${app} no ${os}` : app;
 };
