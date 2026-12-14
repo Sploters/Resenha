@@ -45,15 +45,13 @@ export function voicePanel() {
   const ch = channelById(voice.channelId), g = guild(ch?.guild_id);
   const fresh = panelFor !== voice.joinedAt; panelFor = voice.joinedAt; // acabou de entrar: o painel sobe (.vp-in), nas outras vezes já está lá
   return h('div#voice-panel' + (fresh ? '.vp-in' : ''),
-    h('div.t' + (voice.recovering ? '.recovering' : voice.hold ? '.onhold' : ''), h('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, voice.recovering ? [pingEl(), h('span.vp-spin', { 'aria-hidden': 'true' }), 'Reconectando a voz…'] : voice.hold ? [icon('pause', 14), 'Em espera'] : [pingEl(), 'Voz conectada']),
-      h('span.vp-btns', voiceBtn(),
-        h('button.ibtn.vp-hold' + (voice.hold ? '.on' : ''), { title: voice.hold ? 'Voltar da espera (microfone e áudio voltam como estavam)' : 'Ficar em espera: desliga microfone e áudio sem sair da sala; os outros veem "Em espera"', 'aria-pressed': String(!!voice.hold), onclick: () => voice.setHold(!voice.hold) }, icon(voice.hold ? 'play' : 'pause', 20)),
+    h('div.t' + (voice.recovering ? '.recovering' : ''), h('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, voice.recovering ? [pingEl(), h('span.vp-spin', { 'aria-hidden': 'true' }), 'Reconectando a voz…'] : [pingEl(), 'Voz conectada']),
+      h('span.vp-btns', voiceBtn(), replayButton(voice, hotkey('keyReplay') && comboLabel(hotkey('keyReplay'))),
         h('button.ibtn.vp-leave', { title: 'Sair da chamada', onclick: () => voice.leave() }, icon('callleave', 20)))),
     voice.screen && liveStrip(),
-    h('div.vp-subrow', h('div.sub', { title: 'Ir para a sala', onclick: () => ch && (ch.type === 1 ? go('@me', ch.id) : go(ch.guild_id, ch.id)) }, `${ch?.type === 1 ? 'Chamada com ' + user(dmPeer(ch).id).display_name : (ch?.name || '')}${g ? ' / ' + g.name : ''}`,
+    h('div.sub', { title: 'Ir para a sala', onclick: () => ch && (ch.type === 1 ? go('@me', ch.id) : go(ch.guild_id, ch.id)) }, `${ch?.type === 1 ? 'Chamada com ' + user(dmPeer(ch).id).display_name : (ch?.name || '')}${g ? ' / ' + g.name : ''}`,
       fxInfo(voice.fx) && h('span.vp-fx', { title: 'Efeito de voz ligado' }, '·', fxIcon(voice.fx, 12), fxInfo(voice.fx).label),
       autoClipActive() && h('span.vp-fx.vp-auto', { title: `Clipes automáticos: quando a call explodir (risada, grito, todo mundo junto) o lance é salvo neste aparelho. ${autoClipCount()}/${AUTO_MAX} nesta transmissão. Desligar: Configurações → Clipes.` }, '·', icon('clipsparkle', 12), 'Clipes auto')),
-      replayButton(voice, hotkey('keyReplay') && comboLabel(hotkey('keyReplay')))),
     (!phoneCall() || S.view.cid !== voice.channelId) && replayStrip(), // no celular, com a sala aberta, a linha fica em cima da barra (stage.js)
     h('div.row',
       h('button' + (voice.cam ? '.on' : ''), { title: 'Câmera (clique direito: escolher a câmera)', onclick: () => voiceAct(() => voice.toggleCam()), oncontextmenu: async (e) => { e.preventDefault(); const t = e.currentTarget; menuAbove(t, camOptItems(await mediaDevs())); } }, icon('video', 20)),
@@ -255,8 +253,8 @@ export function userbar() {
   const body = h('div#userbar.pb-body',
     h('div.me', { onclick: status, oncontextmenu: (e) => statusMenu(e), title: 'Status e perfil' },
       h('div.names', styleName(h('div.dn', me.display_name), me.name_style), h('div.un', focusOn() ? h('span.pb-focus', icon('dm', 12), 'Modo foco') : me.custom_status || STATUS_TXT[me.status]))),
-    swapIcon(h('button.ibtn.pb-mic' + (voice?.muted ? '.on' : ''), { title: (voice?.muted ? 'Ativar microfone' : 'Silenciar') + ' (clique direito: microfone, ruído e eco)', onclick: () => voiceToggle('mute'), oncontextmenu: (e) => { e.preventDefault(); openAudioPanel(e.currentTarget, voice, 'in', { openSettings: (k) => openSettings(k, ctx()) }); } }, icon(voice?.muted ? 'micoff' : 'mic')), 'ua-mic', !!voice?.muted),
-    swapIcon(h('button.ibtn.pb-deaf' + (voice?.deafened ? '.on' : ''), { title: (voice?.deafened ? 'Ativar áudio' : 'Ensurdecer') + ' (clique direito: saída e volumes)', onclick: () => voiceToggle('deaf'), oncontextmenu: (e) => { e.preventDefault(); openAudioPanel(e.currentTarget, voice, 'out', { openSettings: (k) => openSettings(k, ctx()) }); } }, icon(voice?.deafened ? 'headoff' : 'headset')), 'ua-deaf', !!voice?.deafened),
+    swapIcon(h('button.ibtn.pb-mic' + (voice?.muted ? '.on' : ''), { title: (voice?.muted ? 'Ativar microfone' : 'Silenciar') + ' (clique direito: microfone, ruído e eco)', onclick: () => voiceToggle('mute'), oncontextmenu: (e) => { e.preventDefault(); openAudioPanel(e.currentTarget, voice, 'in', { openSettings: (k) => openSettings(k, ctx()) }); } }, icon(voice?.muted ? 'micofffill' : 'micfill')), 'ua-mic', !!voice?.muted),
+    swapIcon(h('button.ibtn.pb-deaf' + (voice?.deafened ? '.on' : ''), { title: (voice?.deafened ? 'Ativar áudio' : 'Ensurdecer') + ' (clique direito: saída e volumes)', onclick: () => voiceToggle('deaf'), oncontextmenu: (e) => { e.preventDefault(); openAudioPanel(e.currentTarget, voice, 'out', { openSettings: (k) => openSettings(k, ctx()) }); } }, icon(voice?.deafened ? 'headofffill' : 'headfill')), 'ua-deaf', !!voice?.deafened),
     h('button.ibtn.pb-gear', { title: 'Configurações do usuário', onclick: () => openSettings('account', ctx()) }, icon('gear')));
   const bar = h('div.pbar.pinned' + (Date.now() < pbHoldUntil ? '.hov' : ''), av, body);
   // a barra solta continua aberta 0,5 s depois que o mouse sai (dá para voltar sem ela sumir); sobrevive a redesenhos

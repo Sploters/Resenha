@@ -78,7 +78,7 @@ function openPost(mid) {
   const paint = () => {
     const cur = gal.msgs.find(x => x.id === mid) || m;
     reacts.replaceChildren(...(cur.reactions || []).map(r => h('div.react' + (r.users.includes(S.me.id) ? '.me' : ''), { onclick: () => ctx.react(cur, r.emoji, !r.users.includes(S.me.id)) }, ctx.reactionFace(r.emoji), h('span', r.users.length))),
-      h('button.ibtn.gal-addreact', { type: 'button', title: 'Reagir', onclick: (e) => emojiPicker(e.currentTarget, (em) => ctx.react(cur, em, true)) }, icon('smile', 18)));
+      h('button.ibtn.gal-addreact', { type: 'button', title: 'Reagir', onclick: (e) => emojiPicker(e.currentTarget, (em) => ctx.react(cur, em, true)) }, icon('react', 18)));
     const cs = commentsOf(mid);
     list.replaceChildren(...(cs.length ? cs.map(c => { const b = h('span.gal-ctext'); b.innerHTML = md(c.content || '', ctx.mdCtx(gid)); return h('div.gal-comment', avatar(user(c.author_id), 24, { status: false }), h('div', h('b', nameOf(c.author_id, gid)), h('small.mut', ' ' + stamp(c.created_at)), b)); }) : [h('small.mut', 'Nenhum comentário ainda.')]));
   };

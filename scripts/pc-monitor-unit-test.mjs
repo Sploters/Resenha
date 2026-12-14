@@ -46,6 +46,7 @@ try {
   pids.push(mon.pid);
 
   ok(await ate(s => s.alvos.a.estado === 'no ar' && s.alvos.b.estado === 'no ar'), 'os dois endereços no ar', st());
+  await ate(s => s.backup); // o monitor lê o backup logo depois da 1ª checagem dos endereços
   let s = st();
   ok(s.backup?.ultimoOk === bk && s.backup.ok === true && !JSON.stringify(s).includes('contas'), 'status mostra a última cópia do backup, sem o conteúdo dela', s.backup);
   ok(!JSON.stringify(s).includes('s3cr3t'), 'o segredo do webhook não vai para o status');
