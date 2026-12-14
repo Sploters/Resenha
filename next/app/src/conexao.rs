@@ -18,6 +18,7 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Error as Ws, Message, WebSocket};
 
 use crate::api::{self, Erro};
+use crate::chat::{Acao, Enviando, POR_VEZ};
 use crate::dados::Dados;
 use crate::ident;
 
@@ -47,7 +48,10 @@ pub struct Conexao {
     dados: Mutex<Dados>,
     ligacao: Mutex<Ligacao>,
     saida: Mutex<VecDeque<String>>,
-    vendo: Mutex<Option<String>>, // servidor na tela (VIEW)
+    vendo: Mutex<(Option<String>, Option<String>)>, // servidor e canal na tela (VIEW)
+    digitou: Mutex<Option<(String, Instant)>>,      // último "digitando…" mandado
+    token: String,
+    aba: String, // identifica esta janela para o servidor (o mesmo papel do id da aba no site)
     acorda: Poller,
     parar: AtomicBool,
     ja: AtomicBool,
@@ -122,12 +126,15 @@ fn abrir(bilhete: &str, aba: &str) -> Result<Linha, String> {
 }
 
 impl Conexao {
-    fn nova(avisar: Box<dyn Fn() + Send + Sync>) -> Result<Arc<Self>, String> {
+    fn nova(token: String, avisar: Box<dyn Fn() + Send + Sync>) -> Result<Arc<Self>, String> {
         Ok(Arc::new(Conexao {
             dados: Mutex::new(Dados::default()),
             ligacao: Mutex::new(Ligacao::Conectando),
             saida: Mutex::new(VecDeque::new()),
-            vendo: Mutex::new(None),
+            vendo: Mutex::new((None, None)),
+            digitou: Mutex::new(None),
+            token,
+            aba: format!("next{:08x}", (sorte() * u32::MAX as f64) as u32),
             acorda: Poller::new().map_err(|e| e.to_string())?,
             parar: AtomicBool::new(false),
             ja: AtomicBool::new(false),
@@ -140,10 +147,10 @@ impl Conexao {
     /// Liga e mantém ligada até `desligar`. `encerrada`: o servidor não aceita mais a sessão (senha trocada, saiu em outro
     /// aparelho).
     pub fn ligar(token: String, avisar: impl Fn() + Send + Sync + 'static, encerrada: impl FnOnce() + Send + 'static) -> Result<Arc<Self>, String> {
-        let c = Self::nova(Box::new(avisar))?;
+        let c = Self::nova(token, Box::new(avisar))?;
         let x = c.clone();
         let corpo = move || {
-            if x.manter(&token) {
+            if x.manter(&x.token) {
                 encerrada();
             }
         };
@@ -185,18 +192,145 @@ impl Conexao {
         }
     }
 
-    /// Servidor na tela (nenhum com a janela escondida): o servidor manda quem está online nele (PRESENCE_SYNC) e as
-    /// mudanças de presença de lá. Só avisa quando muda; depois de reconectar, o READY manda de novo.
-    pub fn olhar(&self, servidor: Option<&str>) {
+    /// Servidor e canal na tela (nenhum com a janela escondida): o servidor manda quem está online nele (PRESENCE_SYNC), as
+    /// mudanças de presença e o "digitando…" de lá, e não avisa no celular o que chega no canal aberto. Só avisa quando
+    /// muda; depois de reconectar, o READY manda de novo.
+    pub fn olhar(&self, servidor: Option<&str>, canal: Option<&str>) {
         {
             let mut v = preso(&self.vendo);
-            if v.as_deref() == servidor {
+            if v.0.as_deref() == servidor && v.1.as_deref() == canal {
                 return;
             }
-            *v = servidor.map(str::to_string);
+            *v = (servidor.map(str::to_string), canal.map(str::to_string));
         }
-        // nenhum canal na tela: ainda não há chat aqui, e o servidor acharia que a pessoa está lendo e não avisaria no celular
-        self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": null }));
+        preso(&self.dados).aberto = canal.map(str::to_string);
+        self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": canal }));
+    }
+
+    /// Pedidos do chat (navegar.rs), cada um numa linha de execução curta, com a sessão desta conexão.
+    pub fn fazer(self: &Arc<Self>, a: Acao) {
+        match a {
+            Acao::Abrir(canal) => self.carregar(canal, false),
+            Acao::Antigas(canal) => self.carregar(canal, true),
+            Acao::Enviar { canal, texto, resposta } => {
+                let nonce = format!("next{:014x}", (sorte() * (1u64 << 53) as f64) as u64);
+                {
+                    let mut d = preso(&self.dados);
+                    let h = d.chat.h(&canal);
+                    h.aviso = None;
+                    h.enviando.push(Enviando { nonce: nonce.clone(), texto: texto.clone() });
+                }
+                (self.avisar)();
+                let corpo = json!({ "content": texto, "reply_to": resposta, "nonce": nonce });
+                self.pedir("POST", format!("/channels/{canal}/messages"), Some(corpo), move |x, r| {
+                    let mut d = preso(&x.dados);
+                    if let Ok(v) = &r {
+                        d.chat.chegou(v);
+                    }
+                    let h = d.chat.h(&canal);
+                    h.enviando.retain(|e| e.nonce != nonce);
+                    if let Err(e) = r {
+                        h.aviso = Some(format!("Não foi enviada: {}", e.texto()));
+                        h.devolver = Some(texto);
+                    }
+                });
+            }
+            Acao::Editar { canal, id, texto } => {
+                self.pedir("PATCH", format!("/channels/{canal}/messages/{id}"), Some(json!({ "content": texto })), move |x, r| {
+                    if let Err(e) = r {
+                        preso(&x.dados).chat.h(&canal).aviso = Some(format!("Não deu para editar: {}", e.texto()));
+                    }
+                });
+            }
+            Acao::Apagar { canal, id } => {
+                self.pedir("DELETE", format!("/channels/{canal}/messages/{id}"), None, move |x, r| {
+                    let mut d = preso(&x.dados);
+                    match r {
+                        Ok(_) => {
+                            d.chat.apagou(&json!({ "id": id, "channel_id": canal }));
+                        }
+                        Err(e) => d.chat.h(&canal).aviso = Some(format!("Não deu para apagar: {}", e.texto())),
+                    }
+                });
+            }
+            // "digitando…": no máximo um aviso a cada 4 s por canal (o servidor limita)
+            Acao::Digitar(canal) => {
+                {
+                    let mut u = preso(&self.digitou);
+                    if u.as_ref().is_some_and(|(c, t)| *c == canal && t.elapsed() < Duration::from_secs(4)) {
+                        return;
+                    }
+                    *u = Some((canal.clone(), Instant::now()));
+                }
+                self.mandar("TYPING", json!({ "channel_id": canal }));
+            }
+            Acao::Lido(canal) => {
+                let (tirou, id) = {
+                    let mut d = preso(&self.dados);
+                    let tirou = d.nao_lidas.remove(&canal).is_some();
+                    let h = d.chat.h(&canal);
+                    let id = h.msgs.last().map(|m| m.id.clone()).filter(|u| *u != h.lido);
+                    if let Some(u) = &id {
+                        h.lido = u.clone();
+                    }
+                    (tirou, id)
+                };
+                if tirou {
+                    (self.avisar)();
+                }
+                if let Some(id) = id {
+                    self.pedir("POST", format!("/channels/{canal}/ack"), Some(json!({ "message_id": id })), |_, _| {});
+                }
+            }
+            Acao::Devolvido(canal) => preso(&self.dados).chat.h(&canal).devolver = None,
+        }
+    }
+
+    /// As últimas mensagens do canal, ou as de antes da mais velha que já está aqui.
+    fn carregar(self: &Arc<Self>, canal: String, antigas: bool) {
+        let caminho = {
+            let mut d = preso(&self.dados);
+            let h = d.chat.h(&canal);
+            let velha = h.msgs.first().map(|m| m.id.clone());
+            let caminho = match (antigas, velha) {
+                (false, _) if !h.carregado => format!("/channels/{canal}/messages?limit={POR_VEZ}"),
+                (true, Some(id)) if !h.comeco => format!("/channels/{canal}/messages?limit={POR_VEZ}&before={id}"),
+                _ => return,
+            };
+            if h.pedindo {
+                return;
+            }
+            h.pedindo = true;
+            h.erro = None;
+            caminho
+        };
+        (self.avisar)();
+        self.pedir("GET", caminho, None, move |x, r| {
+            let mut d = preso(&x.dados);
+            match r {
+                Ok(v) => d.chat.carregou(&canal, &v),
+                Err(e) => {
+                    let h = d.chat.h(&canal);
+                    h.pedindo = false;
+                    h.erro = Some(e.texto());
+                }
+            }
+        });
+    }
+
+    fn pedir(self: &Arc<Self>, metodo: &'static str, caminho: String, corpo: Option<Value>, fim: impl FnOnce(&Conexao, api::Res<Value>) + Send + 'static) {
+        let x = self.clone();
+        let tarefa = move || {
+            let r = api::pedir(metodo, &caminho, Some(x.token.as_str()), Some(("X-LC-Tab", x.aba.as_str())), corpo.as_ref());
+            if let Err(e) = &r {
+                crate::log::line(&format!("chat: {metodo} {}: {e:?}", caminho.split('?').next().unwrap_or("")));
+            }
+            fim(&*x, r);
+            (x.avisar)();
+        };
+        if let Err(e) = thread::Builder::new().name("chat".into()).spawn(tarefa) {
+            crate::log::line(&format!("chat: {e}"));
+        }
     }
 
     fn mudar(&self, l: Ligacao) {
@@ -212,12 +346,10 @@ impl Conexao {
 
     /// Devolve se parou porque a sessão foi encerrada.
     fn manter(&self, token: &str) -> bool {
-        // identifica esta janela para o servidor (o mesmo papel do id da aba no site)
-        let aba = format!("next{:08x}", (sorte() * u32::MAX as f64) as u32);
         let mut n = 0;
         while !self.parou() {
             let fim = match api::bilhete(token) {
-                Ok(b) => match abrir(&b, &aba) {
+                Ok(b) => match abrir(&b, &self.aba) {
                     Ok(c) => self.conversar(c, &mut n),
                     Err(e) => Fim::Caiu(e),
                 },
@@ -350,10 +482,8 @@ impl Conexao {
             *n = 0;
             self.mudar(Ligacao::Ligada);
             self.mandar("CLIENT_INFO", json!({ "desktop": null, "kind": "desktop" }));
-            // o servidor aberto, sem canal: ainda não há chat nem avisos aqui, senão o servidor acharia que a pessoa está lendo
-            // tudo neste PC e deixaria de avisar no celular
-            let vendo = preso(&self.vendo).clone();
-            self.mandar("VIEW", json!({ "guild_id": vendo, "channel_id": null }));
+            let (servidor, canal) = preso(&self.vendo).clone();
+            self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": canal }));
             self.mandar("ACTIVE", json!({ "active": false, "kind": "desktop" }));
         }
         if mudou {
@@ -390,7 +520,7 @@ mod tests {
     #[test]
     fn conversa_e_queda() {
         let (c, mut s) = par();
-        let x = Conexao::nova(Box::new(|| {})).unwrap();
+        let x = Conexao::nova(String::new(), Box::new(|| {})).unwrap();
         let y = x.clone();
         let t = thread::spawn(move || {
             let mut n = 7;
@@ -401,9 +531,9 @@ mod tests {
         let tipo = |s: &mut WebSocket<TcpStream>| ler(s)["t"].as_str().unwrap().to_string();
         assert_eq!([tipo(&mut s), tipo(&mut s), tipo(&mut s)], ["CLIENT_INFO", "VIEW", "ACTIVE"]);
         assert_eq!((x.ligacao(), x.ver(|d| d.eu.clone())), (Ligacao::Ligada, "1".to_string()));
-        x.olhar(Some("10"));
+        x.olhar(Some("10"), None);
         assert_eq!(ler(&mut s), json!({ "t": "VIEW", "d": { "guild_id": "10", "channel_id": null } }), "abriu um servidor");
-        x.olhar(Some("10"));
+        x.olhar(Some("10"), None);
         let antes = Instant::now();
         x.mandar("TYPING", json!({ "channel_id": "5" }));
         assert_eq!(tipo(&mut s), "TYPING");
@@ -423,7 +553,7 @@ mod tests {
     #[test]
     fn desligar_fecha_na_hora() {
         let (c, mut s) = par();
-        let x = Conexao::nova(Box::new(|| {})).unwrap();
+        let x = Conexao::nova(String::new(), Box::new(|| {})).unwrap();
         let y = x.clone();
         let t = thread::spawn(move || y.conversar(c, &mut 0));
         thread::sleep(Duration::from_millis(100));

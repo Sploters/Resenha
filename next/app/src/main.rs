@@ -9,6 +9,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod api;
+mod chat;
 mod cofre;
 mod conexao;
 mod conta;
@@ -17,6 +18,7 @@ mod entrar;
 mod ident;
 mod install;
 mod log;
+mod mensagens;
 mod navegar;
 #[cfg(test)]
 mod telas;
