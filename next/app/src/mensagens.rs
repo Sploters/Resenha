@@ -7,11 +7,15 @@ use std::time::Duration;
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Vec2, pos2};
 
 use crate::chat::{self, Acao, Enviando, Historico, Mensagem, Pedaco, Resposta};
-use crate::dados::{Dados, Grupo};
+use crate::dados::{self, Dados, Grupo};
 use crate::navegar::{avatar, nome_de, texto_cortado};
 use crate::ui::{BG_INPUT, BG_PRI, BG_SEC, MUTED, POP_BLUE, POP_PINK, TEXT, bold};
 
 const FUNDO_HOVER: Color32 = Color32::from_rgb(0x22, 0x24, 0x2a);
+const LINK: Color32 = Color32::from_rgb(0x00, 0xa8, 0xfc); // a cor de link do site
+
+/// Emojis à mão, para reagir e para escrever (os outros: tecla do Windows + ponto).
+const EMOJIS: [&str; 20] = ["👍", "😂", "🔥", "👎", "🤣", "😍", "😭", "😎", "🤔", "😱", "😡", "😴", "🙏", "👏", "💪", "🎉", "💯", "👀", "💀", "🍻"];
 
 /// O que a tela do chat lembra entre um quadro e outro.
 #[derive(Default)]
@@ -22,9 +26,26 @@ pub struct Caixa {
     editando: Option<(String, String)>,               // canal e mensagem
     texto_edicao: String,
     marcados_edicao: Vec<(String, String)>,
-    apagar: Option<String>, // mensagem esperando a confirmação
+    apagar: Option<String>,   // mensagem esperando a confirmação
+    reagindo: Option<String>, // mensagem com a escolha de emoji aberta
+    emojis: bool,             // emojis da caixa de escrever abertos
     alturas: HashMap<String, f32>,
     largura: f32,
+}
+
+/// Nome das marcas do texto: pessoa (@), cargo (&) e canal (#).
+fn marcas<'a>(d: &'a Dados, g: Option<&'a Grupo>) -> impl Fn(char, &str) -> Option<String> + 'a {
+    move |k, id| match k {
+        '@' => d.pessoas.contains_key(id).then(|| nome_de(d, g, id)),
+        '&' => g?.cargos.iter().find(|c| c.id == id).map(|c| c.nome.clone()),
+        '#' => g?.canais.iter().find(|c| c.id == id).map(|c| c.nome.clone()),
+        _ => None,
+    }
+}
+
+/// Numa conversa direta pode sempre; no servidor, conforme os cargos.
+fn pode(d: &Dados, g: Option<&Grupo>, canal: &str, bit: u32) -> bool {
+    g.is_none_or(|g| d.pode(g, canal, bit))
 }
 
 /// Chat de um canal de texto ou de uma conversa direta. `titulo`: "#geral" ou "@Caio".
@@ -76,6 +97,7 @@ fn lista(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
     let agora = chat::agora_ms();
     egui::ScrollArea::vertical().id_salt(("chat", canal)).stick_to_bottom(true).auto_shrink([false, false]).show_viewport(ui, |ui, vista| {
         ui.spacing_mut().item_spacing.y = 0.0;
+        ui.visuals_mut().hyperlink_color = LINK; // o sublinhado com o mouse em cima
         let origem = ui.max_rect().top();
         let largura = ui.available_width();
         if (largura - cx.largura).abs() > 0.5 {
@@ -155,6 +177,10 @@ fn linha(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
                     } else {
                         corpo(ui, d, g, m);
                     }
+                    reacoes(ui, d, g, acoes, canal, m);
+                    if cx.reagindo.as_deref() == Some(m.id.as_str()) {
+                        escolher_reacao(ui, d, cx, acoes, canal, m);
+                    }
                     if apagando {
                         confirmar(ui, cx, acoes, canal, m);
                     }
@@ -179,7 +205,10 @@ fn linha(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes:
 fn botoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, canal: &str, m: &Mensagem, r: egui::Rect) {
     let meu = m.autor == d.eu;
     let mut opcoes = Vec::new();
-    if !m.cifrada {
+    if pode(d, g, canal, dados::REAGIR) {
+        opcoes.push("Reagir");
+    }
+    if !m.cifrada && pode(d, g, canal, dados::ENVIAR) {
         opcoes.push("Responder");
     }
     if meu && !m.cifrada {
@@ -200,6 +229,7 @@ fn botoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, canal
             continue;
         }
         match rot {
+            "Reagir" => cx.reagindo = Some(m.id.clone()),
             "Responder" => {
                 cx.respondendo = Some((canal.to_string(), m.id.clone()));
                 ui.memory_mut(|mm| mm.request_focus(egui::Id::new(("compor", canal))));
@@ -256,7 +286,7 @@ fn resposta(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, r: &Resposta) {
     } else if r.trecho.starts_with(chat::CIFRADA) {
         format!("@{}: mensagem protegida", nome_de(d, g, &r.autor))
     } else {
-        format!("@{}: {}", nome_de(d, g, &r.autor), r.trecho.replace('\n', " "))
+        format!("@{}: {}", nome_de(d, g, &r.autor), chat::previa(&r.trecho, marcas(d, g)))
     };
     ui.horizontal(|ui| {
         ui.add_space(48.0);
@@ -275,14 +305,10 @@ fn corpo(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, m: &Mensagem) {
         return;
     }
     if !m.texto.is_empty() {
-        let nome = |k: char, id: &str| match k {
-            '@' => d.pessoas.contains_key(id).then(|| nome_de(d, g, id)),
-            '#' => g.and_then(|g| g.canais.iter().find(|c| c.id == id)).map(|c| c.nome.clone()),
-            _ => None,
-        };
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            for p in chat::pedacos(&m.texto, nome) {
+            for mut p in chat::pedacos(&m.texto, marcas(d, g)) {
+                p.oculto |= m.oculta;
                 pedaco(ui, &p);
             }
             if m.editada {
@@ -299,24 +325,59 @@ fn corpo(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, m: &Mensagem) {
         } else {
             continue;
         };
-        ui.hyperlink_to(RichText::new(format!("📎 {}", a.nome)).size(14.0), url);
-    }
-    if !m.reacoes.is_empty() {
-        ui.horizontal_wrapped(|ui| {
-            for (e, n) in &m.reacoes {
-                egui::Frame::new().fill(BG_SEC).corner_radius(8.0).inner_margin(egui::Margin::symmetric(6, 2)).show(ui, |ui| {
-                    ui.label(RichText::new(format!("{e} {n}")).size(13.0).color(TEXT));
-                });
-            }
-        });
+        ui.hyperlink_to(RichText::new(format!("📎 {}", a.nome)).size(14.0).color(LINK), url);
     }
 }
 
-fn pedaco(ui: &mut egui::Ui, p: &Pedaco) {
-    let mut t = RichText::new(&p.texto).size(15.0);
-    if p.link.is_none() {
-        t = t.color(TEXT);
+/// Reações da mensagem: um clique soma ou tira a minha. Com o mouse em cima, quem reagiu.
+fn reacoes(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, acoes: &mut Vec<Acao>, canal: &str, m: &Mensagem) {
+    if m.reacoes.is_empty() {
+        return;
     }
+    ui.horizontal_wrapped(|ui| {
+        for (e, quem) in &m.reacoes {
+            let minha = quem.contains(&d.eu);
+            let (fundo, borda) = if minha { (POP_BLUE.gamma_multiply(0.35), POP_BLUE) } else { (BG_SEC, BG_SEC) };
+            let b = egui::Button::new(RichText::new(format!("{} {}", chat::rosto(e), quem.len())).size(13.0).color(TEXT)).fill(fundo).stroke(egui::Stroke::new(1.0, borda)).corner_radius(8.0);
+            let mut nomes = quem.iter().take(10).map(|id| nome_de(d, g, id)).collect::<Vec<_>>().join(", ");
+            if quem.len() > 10 {
+                nomes.push_str(&format!(" e mais {}", quem.len() - 10));
+            }
+            if ui.add(b).on_hover_text(nomes).clicked() {
+                acoes.push(Acao::Reagir { canal: canal.to_string(), id: m.id.clone(), emoji: e.clone(), por: !minha });
+            }
+        }
+    });
+}
+
+/// Fileira de emojis. Devolve o escolhido.
+fn emojis(ui: &mut egui::Ui) -> Option<&'static str> {
+    let mut escolhido = None;
+    for e in EMOJIS {
+        if ui.add(egui::Button::new(RichText::new(e).size(18.0)).fill(BG_SEC).corner_radius(6.0)).clicked() {
+            escolhido = Some(e);
+        }
+    }
+    escolhido
+}
+
+fn escolher_reacao(ui: &mut egui::Ui, d: &Dados, cx: &mut Caixa, acoes: &mut Vec<Acao>, canal: &str, m: &Mensagem) {
+    ui.horizontal_wrapped(|ui| {
+        if let Some(e) = emojis(ui) {
+            // já reagi com ele: escolher de novo não tira
+            if !m.reacoes.iter().any(|(x, quem)| x == e && quem.contains(&d.eu)) {
+                acoes.push(Acao::Reagir { canal: canal.to_string(), id: m.id.clone(), emoji: e.to_string(), por: true });
+            }
+            cx.reagindo = None;
+        }
+        if ui.button("Fechar").clicked() {
+            cx.reagindo = None;
+        }
+    });
+}
+
+fn pedaco(ui: &mut egui::Ui, p: &Pedaco) {
+    let mut t = RichText::new(&p.texto).size(15.0).color(if p.link.is_some() { LINK } else { TEXT });
     if p.negrito {
         t = t.family(bold());
     }
@@ -383,7 +444,28 @@ fn compor(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes
         });
         return;
     }
+    if !pode(d, g, canal, dados::ENVIAR) {
+        egui::Frame::new().fill(BG_INPUT).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("🔒 Você não tem permissão para enviar mensagens neste canal.").color(MUTED));
+        });
+        return;
+    }
     let id = egui::Id::new(("compor", canal));
+    // no canto da linha do "digitando…", num Ui à parte para não mexer na altura dela
+    let botao = egui::Rect::from_min_max(pos2(r.right() - 64.0, r.top()), r.max);
+    let b = egui::Button::new(RichText::new("Emojis").size(12.0).color(if cx.emojis { TEXT } else { MUTED })).fill(if cx.emojis { BG_INPUT } else { BG_PRI }).corner_radius(6.0);
+    if ui.new_child(egui::UiBuilder::new().max_rect(botao)).put(botao, b).clicked() {
+        cx.emojis = !cx.emojis;
+    }
+    if cx.emojis
+        && let Some(e) = ui.horizontal_wrapped(emojis).inner
+    {
+        let t = cx.rascunho.entry(canal.to_string()).or_default();
+        t.push_str(e);
+        cursor_no_fim(ui.ctx(), id, t.chars().count());
+        ui.memory_mut(|m| m.request_focus(id));
+    }
     if let Some((c, mid)) = cx.respondendo.clone()
         && c == canal
     {
@@ -448,6 +530,9 @@ fn compor(ui: &mut egui::Ui, d: &Dados, g: Option<&Grupo>, cx: &mut Caixa, acoes
             ui.add(egui::TextEdit::multiline(texto).id(id).desired_rows(1).desired_width(f32::INFINITY).hint_text(format!("Conversar em {titulo}")).margin(egui::Margin::symmetric(12, 10)).background_color(BG_INPUT))
         })
         .inner;
+    if resp.changed() && h.aviso.is_some() {
+        acoes.push(Acao::AvisoVisto(canal.to_string()));
+    }
     if resp.changed() && !texto.trim().is_empty() {
         acoes.push(Acao::Digitar(canal.to_string()));
     }
@@ -532,6 +617,100 @@ mod tests {
         h.get_by_label("minha mensagem").hover();
         h.run_steps(2);
         assert!(h.query_by_label("Responder").is_some() && h.query_by_label("Editar").is_some() && h.query_by_label("Apagar").is_some(), "mensagem minha: os três");
+    }
+
+    fn reagidos(t: &T) -> Vec<(String, String, bool)> {
+        t.acoes.iter().filter_map(|a| if let Acao::Reagir { id, emoji, por, .. } = a { Some((id.clone(), emoji.clone(), *por)) } else { None }).collect()
+    }
+
+    #[test]
+    fn responder_leva_a_mensagem() {
+        let mut h = tela(false);
+        h.get_by_label("oi do Beto").hover();
+        h.run_steps(2);
+        h.get_by_label("Responder").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Respondendo a Betinho").is_some(), "mostra a quem responde");
+        h.event(egui::Event::Text("oi!".into()));
+        h.run_steps(2);
+        h.key_press(egui::Key::Enter);
+        h.run_steps(3);
+        let enviar = Acao::Enviar { canal: "22".into(), texto: "oi!".into(), resposta: Some("100".into()) };
+        assert_eq!(h.state().acoes.iter().filter(|a| **a == enviar).count(), 1, "{:?}", h.state().acoes);
+        assert!(h.state().cx.respondendo.is_none() && h.query_by_label("Respondendo a Betinho").is_none());
+    }
+
+    #[test]
+    fn reagir_soma_e_tira_a_minha() {
+        let mut h = tela(false);
+        h.get_by_label("oi do Beto").hover();
+        h.run_steps(2);
+        h.get_by_label("Reagir").click();
+        h.run_steps(3);
+        h.get_by_label("🎉").click();
+        h.run_steps(3);
+        assert_eq!(reagidos(h.state()), vec![("100".to_string(), "🎉".to_string(), true)]);
+        assert!(h.query_by_label("Fechar").is_none(), "escolheu: a fileira fecha");
+        // a reação de outra pessoa: um clique soma a minha, outro tira
+        h.state_mut().acoes.clear();
+        h.state_mut().d.chat.h("22").msgs[0].reacoes = vec![("👍".into(), vec!["2".into()])];
+        h.run_steps(2);
+        h.get_by_label("👍 1").click();
+        h.run_steps(3);
+        h.state_mut().d.chat.h("22").msgs[0].reacoes[0].1.push("1".into());
+        h.run_steps(2);
+        h.get_by_label("👍 2").click();
+        h.run_steps(3);
+        assert_eq!(reagidos(h.state()), vec![("100".to_string(), "👍".to_string(), true), ("100".to_string(), "👍".to_string(), false)]);
+    }
+
+    #[test]
+    fn emoji_na_caixa_e_aviso_que_some() {
+        let mut h = tela(false);
+        h.get_by_label("Emojis").click();
+        h.run_steps(3);
+        h.get_by_label("😂").click();
+        h.run_steps(3);
+        assert_eq!(h.state().cx.rascunho.get("22").map(String::as_str), Some("😂"));
+        // o aviso do envio que falhou some quando a pessoa volta a escrever
+        let visto = Acao::AvisoVisto("22".into());
+        h.state_mut().d.chat.h("22").aviso = Some("Não foi enviada: teste".into());
+        h.run_steps(2);
+        assert!(h.query_by_label("Não foi enviada: teste").is_some() && !h.state().acoes.contains(&visto), "fica até a pessoa escrever");
+        h.event(egui::Event::Text(" de novo".into()));
+        h.run_steps(2);
+        assert!(h.state().acoes.contains(&visto), "{:?}", h.state().acoes);
+        assert_eq!(h.state().cx.rascunho.get("22").map(String::as_str), Some("😂 de novo"), "o cursor fica depois do emoji");
+    }
+
+    #[test]
+    fn sem_permissao_a_caixa_fica_fechada() {
+        let mut h = tela(false);
+        let fechada = "🔒 Você não tem permissão para enviar mensagens neste canal.";
+        assert!(h.query_by_label(fechada).is_none());
+        let g = h.state_mut().d.servidores.iter_mut().find(|g| g.id == "10").unwrap();
+        g.dono = "3".into();
+        g.ajustes.insert("40".into(), vec![dados::Ajuste { alvo: "everyone".into(), nega: dados::ENVIAR | dados::REAGIR, permite: 0 }]);
+        h.run_steps(3);
+        assert!(h.query_by_label(fechada).is_some() && h.query_by_label("Emojis").is_none());
+        h.get_by_label("oi do Beto").hover();
+        h.run_steps(2);
+        assert!(h.query_by_label("Responder").is_none() && h.query_by_label("Reagir").is_none(), "não oferece o que o servidor recusa");
+    }
+
+    #[test]
+    fn roda_do_mouse_rola_as_mensagens() {
+        let mut h = tela(false);
+        h.state_mut().d.chat.h("22").msgs = (0..60).filter_map(|i| chat::mensagem(&msg(&format!("{}", 200 + i), "2", &format!("linha {i}"), 1_700_000_000_000 + i * 1000))).collect();
+        h.run_steps(5);
+        let y = |h: &Harness<'static, T>, t: &str| h.query_by_label(t).map(|n| n.rect().top());
+        let antes = y(&h, "linha 55").expect("abre no fim da conversa");
+        h.hover_at(pos2(450.0, 250.0));
+        h.run_steps(2);
+        h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: Vec2::new(0.0, 120.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: egui::Modifiers::NONE });
+        h.run_steps(30);
+        let depois = y(&h, "linha 55").expect("ainda desenhada, um pouco mais para baixo");
+        assert!(depois > antes + 50.0, "a roda sobe a conversa: {antes} -> {depois}");
     }
 
     #[test]

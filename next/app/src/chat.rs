@@ -42,7 +42,8 @@ pub struct Mensagem {
     pub cifrada: bool,
     pub resposta: Option<Resposta>,
     pub anexos: Vec<Anexo>,
-    pub reacoes: Vec<(String, usize)>,
+    pub reacoes: Vec<(String, Vec<String>)>, // emoji e quem reagiu
+    pub oculta: bool,                         // a moderação marcou a mensagem inteira como spoiler
 }
 
 /// Mensagem que saiu deste app e o servidor ainda não confirmou (aparece apagadinha no fim da lista).
@@ -73,6 +74,8 @@ pub enum Acao {
     Enviar { canal: String, texto: String, resposta: Option<String> },
     Editar { canal: String, id: String, texto: String },
     Apagar { canal: String, id: String },
+    Reagir { canal: String, id: String, emoji: String, por: bool }, // `por`: falso tira a própria reação
+    AvisoVisto(String), // voltou a escrever depois de um envio que falhou
     Digitar(String),
     Lido(String),
     Devolvido(String),
@@ -108,7 +111,7 @@ pub fn mensagem(v: &Value) -> Option<Mensagem> {
             Some(Anexo { imagem: a["type"].as_str().is_some_and(|t| t.starts_with("image/")), nome, url })
         })
         .collect();
-    let reacoes = v["reactions"].as_array().into_iter().flatten().filter_map(|r| Some((r["emoji"].as_str()?.to_string(), r["users"].as_array().map_or(0, Vec::len)))).collect();
+    let reacoes = v["reactions"].as_array().into_iter().flatten().filter_map(|r| Some((r["emoji"].as_str()?.to_string(), r["users"].as_array()?.iter().filter_map(|u| u.as_str().map(str::to_string)).collect()))).collect();
     Some(Mensagem {
         cifrada: texto.starts_with(CIFRADA),
         autor: v["author"]["id"].as_str().or(v["author_id"].as_str()).unwrap_or("").to_string(),
@@ -120,6 +123,7 @@ pub fn mensagem(v: &Value) -> Option<Mensagem> {
         resposta,
         anexos,
         reacoes,
+        oculta: v["spoiler"].as_bool().unwrap_or(false),
     })
 }
 
@@ -269,6 +273,26 @@ fn marca(dentro: &str, nome: &impl Fn(char, &str) -> Option<String>) -> Option<S
     let r = dentro.strip_prefix("a:").or_else(|| dentro.strip_prefix(':'))?;
     let (n, id) = r.split_once(':')?;
     (num(id) && !n.is_empty()).then(|| format!(":{n}:"))
+}
+
+/// O texto numa linha só e sem as marcas, para a prévia da resposta. O spoiler continua escondido.
+pub fn previa(t: &str, nome: impl Fn(char, &str) -> Option<String>) -> String {
+    let mut s = String::new();
+    let mut escondido = false;
+    for p in pedacos(t, nome) {
+        if !p.oculto {
+            s.push_str(&p.texto);
+        } else if !escondido {
+            s.push_str("(spoiler)");
+        }
+        escondido = p.oculto;
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Reação do jeito que aparece: o emoji do servidor vem como <:nome:id> e, por enquanto, vira :nome:.
+pub fn rosto(e: &str) -> String {
+    e.strip_prefix("<:").or_else(|| e.strip_prefix("<a:")).and_then(|r| r.split_once(':')).map_or_else(|| e.to_string(), |(n, _)| format!(":{n}:"))
 }
 
 /// Markdown básico (o mesmo subconjunto do site): **negrito**, *itálico*, ~~riscado~~, `código`, ```bloco```, ||spoiler||,
@@ -485,6 +509,13 @@ pub mod tests {
         assert_eq!(so_texto(&pedacos("**sem fim e \\*escapado\\* @everyone", |_, _| None)), ["**sem fim e *escapado* ", "@everyone"]);
         assert!(pedacos("", |_, _| None).is_empty());
         assert_eq!(so_texto(&pedacos("é <b>ç</b> ``", |_, _| None)), ["é <b>ç</b> ``"], "texto com acento e sinais sem marca fica igual");
+    }
+
+    #[test]
+    fn previa_sem_marcas() {
+        let nome = |k: char, id: &str| (k == '@' && id == "2").then(|| "Beto".to_string());
+        assert_eq!(previa("**negrito** e *itálico*\n<@2> ||um **segredo**|| `x`", nome), "negrito e itálico @Beto (spoiler) x");
+        assert_eq!((rosto("👍").as_str(), rosto("<:gato:123>").as_str(), rosto("<a:pulo:9>").as_str()), ("👍", ":gato:", ":pulo:"));
     }
 
     #[test]
