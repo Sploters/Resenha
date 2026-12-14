@@ -69,12 +69,20 @@ fn titulo(ui: &mut egui::Ui, t: &str, sub: &str) {
 
 /// O cartão do meio da janela.
 pub fn cartao(ui: &mut egui::Ui, dentro: impl FnOnce(&mut egui::Ui)) {
+    // no meio da altura: usa a altura que o cartão teve no quadro anterior
+    let id = egui::Id::new("cartao-altura");
+    let antes = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(500.0);
     ui.vertical_centered(|ui| {
-        ui.add_space(((ui.available_height() - 480.0) / 2.0).max(8.0));
-        egui::Frame::new().fill(BG_SEC).stroke(Stroke::new(1.0, BG_INPUT)).corner_radius(12.0).inner_margin(28.0).show(ui, |ui| {
+        ui.add_space(((ui.available_height() - antes) / 2.0).max(0.0));
+        let r = egui::Frame::new().fill(BG_SEC).stroke(Stroke::new(1.0, BG_INPUT)).corner_radius(12.0).inner_margin(egui::Margin::symmetric(28, 22)).show(ui, |ui| {
             ui.set_width(LARGURA);
             ui.with_layout(Layout::top_down(Align::Min), dentro);
         });
+        let agora = r.response.rect.height();
+        if (agora - antes).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(id, agora));
+            ui.ctx().request_repaint();
+        }
     });
 }
 
@@ -114,11 +122,15 @@ fn senha(ui: &mut egui::Ui, c: &Arc<Conta>, e: &Estado, f: &mut Form) {
     if cinza(ui, "Entrar com o celular (QR Code)", LARGURA, ligado).clicked() {
         c.abrir_qr();
     }
-    for (id, nome) in &e.provedores {
-        if cinza(ui, &format!("Entrar com {nome}"), LARGURA, ligado).clicked() {
-            c.abrir_externo(id, nome);
+    ui.horizontal(|ui| {
+        let n = e.provedores.len().max(1) as f32;
+        let larg = (LARGURA - ui.spacing().item_spacing.x * (n - 1.0)) / n;
+        for (id, nome) in &e.provedores {
+            if cinza(ui, &format!("Entrar com {nome}"), larg, ligado).clicked() {
+                c.abrir_externo(id, nome);
+            }
         }
-    }
+    });
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.hyperlink_to("Criar uma conta", crate::ident::server());

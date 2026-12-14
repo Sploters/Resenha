@@ -285,7 +285,10 @@ pub fn hero(ui: &mut egui::Ui, text: &str, enabled: bool, largura: f32) -> egui:
 
 /// O botão comum: cinza e plano.
 pub fn cinza(ui: &mut egui::Ui, text: &str, largura: f32, enabled: bool) -> egui::Response {
-    ui.add_enabled(enabled, egui::Button::new(RichText::new(text).color(TEXT)).fill(BG_INPUT).corner_radius(8.0).min_size(Vec2::new(largura, 40.0)))
+    ui.allocate_ui_with_layout(Vec2::new(largura, 40.0), egui::Layout::centered_and_justified(egui::Direction::TopDown), |ui| {
+        ui.add_enabled(enabled, egui::Button::new(RichText::new(text).color(TEXT)).fill(BG_INPUT).corner_radius(8.0))
+    })
+    .inner
 }
 
 fn mb(n: u64) -> String {
