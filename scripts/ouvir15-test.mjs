@@ -44,6 +44,8 @@ try {
   let st = await M(A, 'm => m.replayStats()'); ok(st.every(x => [edu.id, bia.id].includes(x.uid)) && st.length === 2, 'guarda só Edu e Bia (Caio não quer, Duda silenciada)', st.map(x => [x.secs, x.bytes]));
   ok(st.every(x => x.secs < 2.8), 'silêncio não é guardado');
   // clique no botão: abre a linha e não troca de tela
+  const bts = await A.evaluate(() => [...document.querySelectorAll('#voice-panel .vp-btns button')].map(b => b.getAttribute('aria-label') || b.dataset.tn || b.title));
+  ok(bts.length === 3 && /^Sua voz/.test(bts[0]) && /últimos 15/.test(bts[1]) && /^Sair da chamada/.test(bts[2]) && !/espera/i.test(await A.$eval('#voice-panel', e => e.outerHTML)), 'painel de voz: Sua voz, ↺15 e Sair da chamada, nesta ordem', bts);
   await A.click('#voice-panel .rp-btn'); await sleep(700);
   let q = await painel(A), s = await M(A, 'm => m.replayState()');
   ok(q.strip && q.row === 4, 'linha aberta; continuam 4 quadradinhos', q.row); ok(q.view === txt, 'o clique não foi para a sala');

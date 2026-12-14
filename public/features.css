@@ -2295,9 +2295,7 @@ body:has(#call-banner) #intent-banner { top: 112px; }
 #intent-banner > div:not(.ib-btns) b { display: block; line-height: 1.3; color: var(--header); }
 #intent-banner .ib-btns { width: 100%; display: flex; justify-content: flex-end; gap: 8px; }
 #intent-banner .ib-btns .btn { display: inline-flex; align-items: center; gap: 6px; }
-/* sala de voz: "Em espera" e "Separar por times" (public/voicerooms.js) */
-.vuser.hold { opacity: .6; }
-.vu-hold { flex: none; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; text-transform: uppercase; background: var(--bg-mod-strong, rgba(128,128,128,.3)); color: var(--text-normal); }
+/* sala de voz: "Separar por times" (public/voicerooms.js) */
 .vusers.byteam { margin-left: 20px; }
 .vgroup { display: flex; align-items: center; gap: 6px; padding: 4px 8px 2px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--text-muted); }
 .vgroup .vg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2324,10 +2322,6 @@ body:has(#call-banner) #intent-banner { top: 112px; }
 .vr-tbtn:hover { color: var(--text); background: var(--bg-mod-hover, rgba(128,128,128,.15)); }
 .vr-tbtn.on.t-blue { background: var(--team-blue); color: #fff; } .vr-tbtn.on.t-red { background: var(--team-red); color: #fff; }
 .vr-tbtn.on.t-none { background: var(--bg-mod-strong, rgba(128,128,128,.3)); color: var(--text); }
-.tile.utile.onhold > .avatar, .tile.utile.onhold > video { opacity: .45; }
-.tile .label .vu-hold { margin-left: 4px; }
-#voice-panel .t.onhold { color: var(--yellow, var(--c-yellow)); }
-#voice-panel .vp-hold.on { color: var(--yellow, var(--c-yellow)); }
 /* jogos que a galera do servidor mais joga (cabeçalho do servidor e cartão de convite) */
 .gg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .gg-game { position: relative; display: inline-flex; padding: 2px; border: 0; border-radius: 6px; background: none; cursor: pointer; color: var(--text-muted); }
@@ -3757,9 +3751,8 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 #game-panel .gp-keys { display: inline-flex; gap: 2px; flex: none; } #game-panel kbd { padding: 0 4px; border: 0; border-radius: 4px; background: var(--bg-mod-sel); color: var(--text); font-size: 10px; font-weight: 700; line-height: 16px; text-transform: uppercase; }
 #game-panel .ibtn + .ibtn { margin-left: -8px; } #game-panel .ibtn .icon { fill: currentColor; } #game-panel .ibtn.off { opacity: .6; }
 
-/* "Ouvir os últimos 15 segundos" (public/ouvir15.js): botão na linha do nome da sala, linha dos 15 s e etiqueta no quadro */
-#voice-panel .vp-subrow { display: flex; align-items: center; gap: 6px; } #voice-panel .vp-subrow .sub { flex: 1; min-width: 0; }
-#voice-panel .rp-btn { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px; margin: -2px 0; border-radius: 6px; background: none; color: var(--text-muted); font: inherit; font-size: 11px; cursor: pointer; }
+/* "Ouvir os últimos 15 segundos" (public/ouvir15.js): botão ao lado de "Sua voz", linha dos 15 s e etiqueta no quadro */
+#voice-panel .rp-btn { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 5px; border-radius: 4px; background: none; color: var(--interactive); font: inherit; font-size: 12px; cursor: pointer; }
 #voice-panel .rp-btn:hover { background: var(--bg-mod-hover); color: var(--header); } #voice-panel .rp-btn.on { background: var(--pop-blue, var(--brand)); color: #fff; } :is(.rp-btn, .rp-big)[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 .rp-btn b, .rp-big b { font-weight: 700; font-variant-numeric: tabular-nums; } .roundbtn.rp-big { gap: 1px; } .roundbtn.rp-big b { font-size: 12px; }
 .vp-replay { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }

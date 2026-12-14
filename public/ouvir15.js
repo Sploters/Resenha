@@ -132,5 +132,5 @@ export const replayStrip = () => run?.strip || null;
 const TITLE = 'Ouvir os últimos 15 segundos';
 export function replayButton(v, keyTxt, big) {
   if (!replaySupported()) return null; const no = replayBlocked(v);
-  return h(big ? 'button.roundbtn.solo-narrow.rp-big' + (run ? '.active' : '') : 'button.rp-btn' + (run ? '.on' : ''), { type: 'button', 'aria-disabled': no ? 'true' : null, title: no ? BLOCKED : run ? 'Voltar ao vivo' : TITLE + (keyTxt ? ` (${keyTxt})` : '') + ': só você ouve', 'aria-label': run ? 'Voltar ao vivo' : TITLE, 'aria-pressed': String(!!run), onclick: (e) => { e.stopPropagation(); toggleReplay(v); } }, icon('back15', big ? 20 : 14), h('b', '15'));
+  return h(big ? 'button.roundbtn.solo-narrow.rp-big' + (run ? '.active' : '') : 'button.rp-btn' + (run ? '.on' : ''), { type: 'button', 'aria-disabled': no ? 'true' : null, title: no ? BLOCKED : run ? 'Voltar ao vivo' : TITLE + (keyTxt ? ` (${keyTxt})` : '') + ': só você ouve', 'aria-label': run ? 'Voltar ao vivo' : TITLE, 'aria-pressed': String(!!run), onclick: (e) => { e.stopPropagation(); toggleReplay(v); } }, icon('back15', big ? 20 : 18), h('b', '15'));
 }

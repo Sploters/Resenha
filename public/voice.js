@@ -446,9 +446,9 @@ export class Voice {
     const t = g.rawTrack, ctx = this.ctx, ended = t?.readyState === 'ended';
     if (w.g !== g.id) { w.g = g.id; w.pk = null; w.n = 0; }
     try { const v = g.rawPeak?.(); if (v != null) w.pk = Math.max(w.pk ?? 0, v); } catch { }
-    // falando com o mudo ligado (só o mudo escolhido pela pessoa: ensurdecido, em espera, moderação, apertar-para-falar e
+    // falando com o mudo ligado (só o mudo escolhido pela pessoa: ensurdecido, moderação, apertar-para-falar e
     // teste de microfone não avisam): "Você está mutado" com o botão de desmutar (public/voicenote.js)
-    const tmOn = this.muted && !this.deafened && !this.hold && !this.modMute && !this.modDeaf && !this.testMute && !this.micHold && this.prefs.mutedTalkWarn !== false;
+    const tmOn = this.muted && !this.deafened && !this.modMute && !this.modDeaf && !this.testMute && !this.micHold && this.prefs.mutedTalkWarn !== false;
     if (talkMutedStep(this._tm ||= newTalkMuted(), { muted: tmOn, rms: ctx?.state === 'running' && !ended ? g.rawRms ?? null : null })) { track('muted_talk'); this.note('mutedtalk'); }
     if (++w.n < 4 && !ended) return;
     const peak = w.pk; w.pk = null; w.n = 0;
@@ -535,8 +535,8 @@ export class Voice {
   // depois de a conexão com o servidor cair: volta para a mesma sala, em silêncio e mantendo mudo/ensurdecido
   rejoin() {
     const cid = this.channelId; if (!cid) return;
-    const { muted, deafened, hold, _preHold } = this;
-    this.leave({ silent: true }); this.muted = muted; this.deafened = deafened; this.hold = hold; this._preHold = _preHold;
+    const { muted, deafened } = this;
+    this.leave({ silent: true }); this.muted = muted; this.deafened = deafened;
     return this.join(cid, { silent: true });
   }
   // Cliques seguidos em salas diferentes (ou sair enquanto entra): só a ÚLTIMA entrada vale. Antes as entradas corriam
@@ -580,7 +580,7 @@ export class Voice {
     clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 100);
     this._mw = newMicWatch(); this._tm = newTalkMuted(); this._mfix = null; clearInterval(this._mwT); this._mwT = setInterval(() => this.micWatch(), 250); // vigia da captura do microfone
     this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS); // qualidade técnica (public/callqual.js)
-    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && !this.hold && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
+    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
     this.sendState(); this.onUpdate(); if (!silent) playSound('selfJoin');
     await micP;
     if (stale() || this.channelId !== channelId) return; // saiu (ou o servidor recusou) enquanto o microfone ficava pronto
@@ -610,7 +610,6 @@ export class Voice {
     // (ver ownLeaveEcho e public/gateway.js). Só anota se o servidor ainda a tem na sala: senão não vem aviso nenhum.
     if (this.serverRoom() === this.channelId) (this._ownLeaves ||= []).push({ cid: this.channelId, until: Date.now() + 5000 });
     this.send('VOICE_LEAVE', {});
-    if (this.hold) { const p = this._preHold || {}; this.hold = false; this._preHold = null; this.muted = !!p.muted; this.deafened = !!p.deafened; } // a espera é só desta chamada
     this.stopRecovery();
     this.tunnelClose();
     this._sfuTok = null; this.sfuClose(); this._entryN = (this._entryN || 0) + 1; // entrada nova a partir daqui (onSignal)
@@ -2037,17 +2036,8 @@ export class Voice {
   setPtt(down) { if (this.ptt === down) return; this.ptt = down; this.applyMute(); this.onUpdate(true); }
   // mutado/ensurdecido pela moderação (estado de voz mod_mute/mod_deaf): o servidor já não repassa; aqui o microfone também fecha
   setModeration(mute, deaf) { if (!!this.modMute === !!mute && !!this.modDeaf === !!deaf) return; this.modMute = !!mute; this.modDeaf = !!deaf; this.afterAudioChange(); }
-  // "Em espera": saiu um pouco sem sair da sala (atender a porta, pausa no jogo). Microfone e áudio desligam e os outros veem
-  // "Em espera" ao lado do nome; voltar devolve o mutar/ensurdecer de antes. Mexer no microfone ou no áudio também tira da espera.
-  setHold(on) {
-    on = !!on; if (on === !!this.hold || !this.channelId) return;
-    if (on) { this._preHold = { muted: this.muted, deafened: this.deafened }; this.hold = true; this.muted = this.deafened = true; playSound('deafen'); }
-    else { const p = this._preHold || {}; this.hold = false; this._preHold = null; this.muted = !!p.muted; this.deafened = !!p.deafened; playSound('undeafen'); }
-    this.afterAudioChange();
-  }
-  leaveHold() { if (this.hold) { this.hold = false; this._preHold = null; } }
-  toggleMute() { this.leaveHold(); const wasDeaf = this.deafened; this.muted = !this.muted; if (!this.muted && this.deafened) this.deafened = false; playSound(wasDeaf && !this.deafened ? 'undeafen' : this.muted ? 'mute' : 'unmute'); this.afterAudioChange(); }
-  toggleDeaf() { this.leaveHold(); this.deafened = !this.deafened; this.muted = this.deafened; playSound(this.deafened ? 'deafen' : 'undeafen'); this.afterAudioChange(); }
+  toggleMute() { const wasDeaf = this.deafened; this.muted = !this.muted; if (!this.muted && this.deafened) this.deafened = false; playSound(wasDeaf && !this.deafened ? 'undeafen' : this.muted ? 'mute' : 'unmute'); this.afterAudioChange(); }
+  toggleDeaf() { this.deafened = !this.deafened; this.muted = this.deafened; playSound(this.deafened ? 'deafen' : 'undeafen'); this.afterAudioChange(); }
   afterAudioChange() { this.applyMute(); for (const uid of this.peers.keys()) this.applyVolume(uid); this.sendState(); this.onUpdate(); }
   // várias mudanças na mesma rodada (mutar + câmera, atalho repetido) viram UMA mensagem ao servidor, com o estado final
   sendState() { if (!this.channelId || this._stQ) return; this._stQ = true; queueMicrotask(() => { this._stQ = false; this.sendStateNow(); }); }
@@ -2077,7 +2067,7 @@ export class Voice {
     const si = this.screenOpts?.srcInfo; if (!si || si.type !== 'window' || !(si.game || si.fullscreen)) return null;
     const t = String(si.name || '').replace(/[™®]/g, '').replace(/\s+/g, ' ').trim(); return t ? t.slice(0, 80) : null;
   }
-  sendStateNow() { if (!this.channelId) return; this.syncVoiceFlow(); this.send('VOICE_STATE', { mute: this.muted || this.deafened || !!this.testMute, deaf: this.deafened || !!this.testMute, video: !!this.cam, screen: !!this.screen, screenNote: (this.screen && this.screenNote) || null, screenTitle: (this.screen && this.streamTitle()) || null, fx: this.fx || null, hold: !!this.hold, mirror: !!this.prefs?.camMirror, clips: !!this.clipRec, noclip: !!this.prefs?.clipVoiceOff, prio: !!this.prio }); }
+  sendStateNow() { if (!this.channelId) return; this.syncVoiceFlow(); this.send('VOICE_STATE', { mute: this.muted || this.deafened || !!this.testMute, deaf: this.deafened || !!this.testMute, video: !!this.cam, screen: !!this.screen, screenNote: (this.screen && this.screenNote) || null, screenTitle: (this.screen && this.streamTitle()) || null, fx: this.fx || null, mirror: !!this.prefs?.camMirror, clips: !!this.clipRec, noclip: !!this.prefs?.clipVoiceOff, prio: !!this.prio }); }
 
   // um pedido de cada vez: clicar de novo enquanto a câmera/tela abre não abre outra (antes cada clique abria uma câmera,
   // só a última ficava no app e as outras continuavam ligadas, com a luz da câmera acesa, até fechar o app)

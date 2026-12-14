@@ -190,7 +190,6 @@ function callUserMenu(e, uid, gid) {
       '-',
       { label: 'Mute', checked: voice.muted, fn: () => voiceToggle('mute') },
       { label: 'Deafen', checked: voice.deafened, fn: () => voiceToggle('deaf') },
-      { label: 'Em espera', checked: !!voice.hold, fn: () => voice.setHold(!voice.hold) },
       ...roomUserItems(uid), // time (public/voicerooms.js)
       g && { label: 'Editar perfil do servidor', fn: async () => { const n = await promptBox('Apelido neste servidor', 'Apelido', member(g.id, S.me.id)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${g.id}/members/me`, { nickname: n }); } },
       others.length > 0 && '-',

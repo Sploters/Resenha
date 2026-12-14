@@ -20,7 +20,6 @@ const EXPLAIN = {
   'Transmitir tela': 'Mostre um jogo, uma janela ou a tela inteira para a sala',
   'Câmera': 'Liga ou desliga a sua câmera',
   'Sair da chamada': 'Você sai da sala; dá para voltar quando quiser',
-  'Ficar em espera': 'Desliga microfone e áudio sem sair da sala',
   'Configurações do usuário': 'Conta, aparência, voz, notificações e mais',
 };
 
