@@ -296,6 +296,10 @@ fn mb(n: u64) -> String {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self) {
+        self.conta.fechar(); // QR Code ou Discord esperando: encerra o pedido no servidor
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.sh.show.swap(false, Ordering::SeqCst) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
