@@ -61,7 +61,7 @@ await gap();
 }
 await call(ana.tok, 'PATCH', `/channels/${room.id}`, { password: 'segredo' });
 ok((await peek(beto)).status === 403 && await noAsk(), 'sala com senha: quem não entrou não espia');
-await call(ana.tok, 'PATCH', `/channels/${room.id}`, { password: null });
+await call(ana.tok, 'PATCH', `/channels/${room.id}`, { password: '' });
 await gap();
 { // app antigo ou aparelho travado
   const t = Date.now(), r = await peek(caio), ms = Date.now() - t; await asked();
