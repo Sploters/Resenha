@@ -269,8 +269,8 @@ function newPostModal(f, edit) {
     if (!title.value.trim()) { toast('Dê um título ao post', true); title.focus(); return false; }
     if (files.some(a => a.state === 'up')) { toast('Espere os arquivos terminarem de enviar', true); return false; }
     busy = true;
-    const payload = { title: title.value, content: body.value, tags, attachments: files.map(({ url, name, size, type }) => ({ url, name, size, type })) };
-    const r = await tryApi(edit ? 'PATCH' : 'POST', edit ? `/posts/${edit.id}` : `/forums/${f.id}/posts`, edit ? { title: payload.title, content: payload.content, tags } : payload);
+    const payload = { title: title.value, content: body.value, tags, attachments: files.map(({ url, name, size, type, width, height }) => ({ url, name, size, type, width, height })) };
+    const r = await tryApi(edit ? 'PATCH' : 'POST', edit ? `/posts/${edit.id}` : `/forums/${f.id}/posts`, payload);
     busy = false; if (!r) return false;
     rememberPost(r);
     if (!edit) ctx.go(f.guild_id, r.id); else refreshPost(S.posts.get(r.id).post);

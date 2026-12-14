@@ -155,6 +155,20 @@ try {
   const ed = await call(tb, 'PATCH', `/posts/${p2.id}`, { title: 'Bora jogar sexta? (20h)' }); await sleep(600);
   ok(ed.title === 'Bora jogar sexta? (20h)' && await A.evaluate((id) => document.querySelector(`.fo-post[data-pid="${id}"] .fo-title`)?.textContent, p2.id) === 'Bora jogar sexta? (20h)', 'autor edita o título; muda no feed dos outros na hora');
   ok((await call(ta, 'PATCH', `/posts/${p2.id}`, { title: 'hackeado' })).status === 200, 'moderação (dona) também edita');
+  // anexos na edição (#240): pela tela, tira a imagem antiga e põe outra; sem o campo, ficam como estão
+  const a0 = (await call(ta, 'GET', `/posts/${pid}`)).attachments;
+  await A.evaluate((pid) => window.__lc.go(window.__lc.S.view.gid, pid), pid); await A.waitForSelector('.fo-posthead .fo-more-btn'); await sleep(400);
+  await A.evaluate(() => document.querySelector('.fo-posthead .fo-more-btn').click()); await sleep(300);
+  await A.evaluate(() => [...document.querySelectorAll('.menu *')].find(b => b.children.length === 0 && b.textContent.trim() === 'Editar post').click()); await A.waitForSelector('.fo-thumb .ibtn');
+  await A.evaluate(() => document.querySelector('.fo-thumb .ibtn').click()); const fi2 = await A.$('.fo-attrow input[type=file]'); await fi2.uploadFile(imgPath);
+  await A.waitForFunction(() => document.querySelector('.fo-thumb') && !document.querySelector('.fo-thumb .fo-upl'), { timeout: 10000 });
+  await A.evaluate(() => [...document.querySelectorAll('.modal .btn')].find(b => b.textContent === 'Salvar').click()); await sleep(900);
+  const a1 = (await call(ta, 'GET', `/posts/${pid}`)).attachments, naTela = await A.evaluate(() => [...document.querySelectorAll('.fo-posthead .fo-img')].map(i => new URL(i.src).pathname));
+  ok(a0.length === 1 && a1.length === 1 && a1[0].url !== a0[0].url && naTela.join() === new URL(a1[0].url, 'http://x').pathname, 'editar pela tela troca a imagem, e o post aberto mostra a nova', { a0, a1, naTela });
+  await call(ta, 'PATCH', `/posts/${pid}`, { content: 'só o texto' }); ok((await call(ta, 'GET', `/posts/${pid}`)).attachments.length === 1, 'editar só o texto não mexe nos anexos');
+  const vazio = await call(ta, 'PATCH', `/posts/${pid}`, { attachments: [] }); ok(vazio.attachments.length === 0 && vazio.cover === null, 'dá para tirar todos os anexos');
+  ok((await call(tb, 'PATCH', `/posts/${pid}`, { attachments: a1 })).status === 403, 'quem não é autor nem moderador não troca anexos');
+  await A.evaluate((f) => window.__lc.go(window.__lc.S.view.gid, f), created.id); await A.waitForSelector('.fo-feed .fo-post'); await sleep(400);
   ok((await call(tb, 'DELETE', `/posts/${p3.id}`)).status === 403, 'quem não é autor nem moderador não apaga');
   await call(ta, 'DELETE', `/posts/${p3.id}`); await sleep(600);
   ok(!(await A.evaluate((id) => !!document.querySelector(`.fo-post[data-pid="${id}"]`), p3.id)), 'post apagado some do feed na hora');
