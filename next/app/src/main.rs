@@ -17,6 +17,7 @@ mod entrar;
 mod ident;
 mod install;
 mod log;
+mod navegar;
 #[cfg(test)]
 mod telas;
 mod ui;

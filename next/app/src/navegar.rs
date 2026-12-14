@@ -1,0 +1,695 @@
+// N1c: barra de servidores, canais, conversas diretas, amigos e presença, desenhados com os dados da conexão (dados.rs).
+// O chat (N1d) e a voz (N1f) ainda não estão aqui: abrir um canal mostra o lugar onde eles vão aparecer.
+use std::collections::HashMap;
+
+use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2, pos2};
+
+use crate::dados::{Canal, Conversa, Dados, Grupo, Pessoa, Relacao, Status, Voz};
+use crate::ui::{BG_INPUT, BG_PRI, BG_SEC, BG_TERT, MUTED, POP_BLUE, POP_PINK, POP_Y, TEXT, bold};
+
+const HOVER: Color32 = Color32::from_rgb(0x2c, 0x2f, 0x36);
+const LINHA: f32 = 34.0;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Vista {
+    #[default]
+    Amigos,
+    Conversa(String),
+    Servidor(String),
+    Sobre,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Aba {
+    #[default]
+    Online,
+    Todos,
+    Pendentes,
+    Bloqueados,
+}
+
+#[derive(Default)]
+pub struct Nav {
+    pub vista: Vista,
+    canal: HashMap<String, String>, // último canal aberto em cada servidor
+    aba: Aba,
+}
+
+pub fn cor_status(s: Status) -> Color32 {
+    match s {
+        Status::Online => Color32::from_rgb(0x23, 0xa5, 0x5a),
+        Status::Ausente => Color32::from_rgb(0xf0, 0xb2, 0x32),
+        Status::Ocupado => Color32::from_rgb(0xf2, 0x3f, 0x43),
+        Status::Offline => Color32::from_rgb(0x80, 0x84, 0x8e),
+    }
+}
+
+pub fn texto_status(s: Status) -> &'static str {
+    match s {
+        Status::Online => "Online",
+        Status::Ausente => "Ausente",
+        Status::Ocupado => "Não perturbe",
+        Status::Offline => "Offline",
+    }
+}
+
+/// Letras do ícone de um servidor sem imagem: a primeira de cada palavra, até duas.
+pub fn iniciais(nome: &str) -> String {
+    let s: String = nome.split_whitespace().filter_map(|p| p.chars().next()).take(2).collect();
+    if s.is_empty() { "?".into() } else { s.to_uppercase() }
+}
+
+fn simbolo(tipo: u8) -> &'static str {
+    match tipo {
+        2 => "🔊",
+        5 => "📢",
+        15 => "💬",
+        16 => "📄",
+        _ => "#",
+    }
+}
+
+/// Canais na ordem do site: os soltos primeiro, depois cada categoria com os dela (já vêm por posição).
+pub fn arvore(g: &Grupo) -> Vec<(Option<&Canal>, Vec<&Canal>)> {
+    let cats: Vec<&Canal> = g.canais.iter().filter(|c| c.tipo == 4).collect();
+    let de = |pai: Option<&str>| {
+        g.canais.iter().filter(|c| c.tipo != 4 && c.pai.as_deref().filter(|p| cats.iter().any(|k| k.id == *p)) == pai).collect::<Vec<&Canal>>()
+    };
+    let mut v = vec![(None, de(None))];
+    v.extend(cats.iter().map(|k| (Some(*k), de(Some(k.id.as_str())))));
+    v
+}
+
+/// Servidor com mensagem não lida (marca branca) e quantas menções (número rosa).
+pub fn pendencias(d: &Dados, g: &Grupo) -> (bool, u32) {
+    g.canais.iter().filter_map(|c| d.nao_lidas.get(&c.id)).fold((false, 0), |(_, m), u| (true, m + u.mencoes))
+}
+
+/// Mensagens não lidas nas conversas diretas (número no botão Início).
+pub fn nao_lidas_diretas(d: &Dados) -> u32 {
+    d.conversas.keys().filter_map(|c| d.nao_lidas.get(c)).map(|u| u.quantas).sum()
+}
+
+/// Nome que aparece: o apelido no servidor, senão o nome da pessoa.
+pub fn nome_de(d: &Dados, g: Option<&Grupo>, id: &str) -> String {
+    g.and_then(|g| g.membros.get(id)?.apelido.clone()).or_else(|| d.pessoas.get(id).map(|p| p.nome.clone())).unwrap_or_else(|| "Alguém".into())
+}
+
+/// Membros do servidor, cada grupo por nome: online (inclui ausente e não perturbe) e offline.
+pub fn membros<'a>(d: &'a Dados, g: &Grupo) -> (Vec<(String, &'a Pessoa)>, Vec<(String, &'a Pessoa)>) {
+    let mut v: Vec<(String, &Pessoa)> = g.membros.keys().filter_map(|id| Some((nome_de(d, Some(g), id), d.pessoas.get(id)?))).collect();
+    v.sort_by_key(|(n, _)| n.to_lowercase());
+    v.into_iter().partition(|(_, p)| p.status != Status::Offline)
+}
+
+pub fn nome_conversa(d: &Dados, c: &Conversa) -> String {
+    let v: Vec<String> = c.pessoas.iter().map(|id| nome_de(d, None, id)).collect();
+    if v.is_empty() { "Só você".into() } else { v.join(", ") }
+}
+
+/// Conversas diretas: as com mensagem nova primeiro (a mais recente no topo), depois por nome.
+pub fn conversas(d: &Dados) -> Vec<(&Conversa, String)> {
+    let mut v: Vec<(&Conversa, String)> = d.conversas.values().map(|c| (c, nome_conversa(d, c))).collect();
+    let ultima = |c: &Conversa| d.nao_lidas.get(&c.id).map(|u| (u.ultima.len(), u.ultima.clone()));
+    v.sort_by(|a, b| ultima(b.0).cmp(&ultima(a.0)).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+    v
+}
+
+pub fn amigos_da_aba(d: &Dados, aba: Aba) -> Vec<(&Pessoa, Relacao)> {
+    let mut v: Vec<(&Pessoa, Relacao)> = d
+        .relacoes
+        .iter()
+        .filter_map(|(id, r)| Some((d.pessoas.get(id)?, *r)))
+        .filter(|(p, r)| match aba {
+            Aba::Online => *r == Relacao::Amigo && p.status != Status::Offline,
+            Aba::Todos => *r == Relacao::Amigo,
+            Aba::Pendentes => matches!(r, Relacao::PediuParaMim | Relacao::EuPedi),
+            Aba::Bloqueados => *r == Relacao::Bloqueado,
+        })
+        .collect();
+    v.sort_by_key(|(p, _)| p.nome.to_lowercase());
+    v
+}
+
+/// Quem está numa sala de voz, por nome.
+pub fn na_sala<'a>(d: &'a Dados, g: Option<&Grupo>, canal: &str) -> Vec<(String, &'a Voz)> {
+    let mut v: Vec<(String, &Voz)> = d.voz.iter().filter(|(_, s)| s.canal == canal).map(|(id, s)| (nome_de(d, g, id), s)).collect();
+    v.sort_by_key(|(n, _)| n.to_lowercase());
+    v
+}
+
+impl Nav {
+    /// Servidor aberto (o app avisa o servidor, que manda a presença de quem está nele).
+    pub fn servidor(&self) -> Option<&str> {
+        match &self.vista {
+            Vista::Servidor(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Canal aberto no servidor: o último escolhido ou o primeiro que não é de voz.
+    pub fn canal<'a>(&self, g: &'a Grupo) -> Option<&'a Canal> {
+        self.canal.get(&g.id).and_then(|id| g.canais.iter().find(|c| c.id == *id)).or_else(|| arvore(g).into_iter().flat_map(|(_, v)| v).find(|c| c.tipo != 2))
+    }
+
+    /// Servidor ou conversa que sumiu (saiu, foi apagado): volta para os amigos.
+    fn conferir(&mut self, d: &Dados) {
+        let sumiu = match &self.vista {
+            Vista::Servidor(id) => d.grupo(id).is_none(),
+            Vista::Conversa(id) => !d.conversas.contains_key(id),
+            _ => false,
+        };
+        if sumiu && !d.eu.is_empty() {
+            self.vista = Vista::Amigos;
+        }
+    }
+}
+
+fn texto_cortado(ui: &egui::Ui, t: &str, fonte: FontId, cor: Color32, largura: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(t.to_owned(), fonte, cor);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(largura.max(10.0));
+    ui.painter().layout_job(job)
+}
+
+/// Bolinha com a inicial da pessoa e, embaixo à direita, a cor da presença.
+fn avatar(ui: &egui::Ui, centro: egui::Pos2, raio: f32, nome: &str, status: Option<Status>, fundo: Color32) {
+    let p = ui.painter();
+    p.circle_filled(centro, raio, BG_INPUT);
+    let letra = nome.chars().next().map_or("?".into(), |c| c.to_uppercase().to_string());
+    p.text(centro, egui::Align2::CENTER_CENTER, letra, FontId::new(raio, bold()), TEXT);
+    if let Some(s) = status {
+        let r = (raio * 0.38).max(4.0);
+        p.circle(centro + Vec2::splat(raio * 0.72), r, cor_status(s), Stroke::new(2.5, fundo));
+    }
+}
+
+/// Número rosa (menções, pedidos).
+fn numero(ui: &egui::Ui, direita_centro: egui::Pos2, n: u32, borda: Color32) {
+    let t = if n > 99 { "99+".to_string() } else { n.to_string() };
+    let g = ui.painter().layout_no_wrap(t, FontId::new(11.0, bold()), Color32::WHITE);
+    let tam = Vec2::new((g.size().x + 10.0).max(18.0), 18.0);
+    let r = egui::Rect::from_min_size(direita_centro - Vec2::new(tam.x, tam.y / 2.0), tam);
+    ui.painter().rect(r, 9.0, POP_PINK, Stroke::new(if borda == Color32::TRANSPARENT { 0.0 } else { 3.0 }, borda), StrokeKind::Outside);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, Color32::WHITE);
+}
+
+/// Linha clicável da coluna (canal, conversa, item do Início).
+fn linha(ui: &mut egui::Ui, nome: &str, sel: bool, forte: bool, n: u32, desenhar_icone: impl FnOnce(&egui::Ui, egui::Pos2, Color32)) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), LINHA), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, nome));
+    if sel || resp.hovered() {
+        ui.painter().rect_filled(r, 6.0, if sel { BG_INPUT } else { HOVER });
+    }
+    let cor = if sel || forte { TEXT } else { MUTED };
+    desenhar_icone(ui, pos2(r.left() + 20.0, r.center().y), cor);
+    let fim = r.right() - if n > 0 { 36.0 } else { 8.0 };
+    let g = texto_cortado(ui, nome, FontId::new(15.0, if forte { bold() } else { egui::FontFamily::Proportional }), cor, fim - r.left() - 40.0);
+    ui.painter().galley(pos2(r.left() + 40.0, r.center().y - g.size().y / 2.0), g, cor);
+    if n > 0 {
+        numero(ui, pos2(r.right() - 8.0, r.center().y), n, Color32::TRANSPARENT);
+    }
+    crate::entrar::foco(ui, &resp, r);
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp
+}
+
+fn titulo_secao(ui: &mut egui::Ui, t: &str) {
+    ui.add_space(8.0);
+    ui.label(RichText::new(t.to_uppercase()).font(FontId::new(12.0, bold())).color(MUTED));
+}
+
+/// Ícone da barra da esquerda: Início (logo amarela do Pop) ou servidor (iniciais; azul quando aberto).
+fn icone(ui: &mut egui::Ui, nome: &str, letras: &str, inicio: bool, sel: bool, novidade: bool, n: u32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, nome));
+    let hover = resp.hovered();
+    let p = ui.painter();
+    // marca branca à esquerda: alta no aberto, média ao passar o mouse, curta com mensagem nova
+    let h = if sel { 36.0 } else if hover { 20.0 } else if novidade { 8.0 } else { 0.0 };
+    if h > 0.0 {
+        let x = ui.clip_rect().left();
+        p.rect_filled(egui::Rect::from_min_size(pos2(x - 4.0, r.center().y - h / 2.0), Vec2::new(8.0, h)), 4.0, TEXT);
+    }
+    if inicio {
+        p.rect_filled(r.translate(Vec2::splat(3.0)), 10.0, Color32::BLACK);
+        p.rect(r, 10.0, POP_Y, Stroke::new(2.0, Color32::BLACK), StrokeKind::Inside);
+        p.text(r.center(), egui::Align2::CENTER_CENTER, letras, FontId::new(24.0, bold()), Color32::BLACK);
+    } else {
+        let canto = if sel || hover { 14.0 } else { 24.0 };
+        p.rect_filled(r, canto, if sel { POP_BLUE } else if hover { HOVER } else { BG_INPUT });
+        let tam = if letras.chars().count() > 1 { 16.0 } else { 20.0 };
+        p.text(r.center(), egui::Align2::CENTER_CENTER, letras, FontId::new(tam, bold()), TEXT);
+    }
+    if n > 0 {
+        numero(ui, pos2(r.right() + 2.0, r.bottom() - 6.0), n, BG_TERT);
+    }
+    crate::entrar::foco(ui, &resp, r);
+    if hover {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    resp.on_hover_text(nome)
+}
+
+/// A tela de dentro da conta. Devolve verdadeiro quando o meio é "Sobre esta prévia", que quem chama desenha.
+pub fn tela(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) -> bool {
+    nav.conferir(d);
+    barra(ui, d, nav);
+    coluna(ui, d, nav);
+    match nav.vista.clone() {
+        Vista::Sobre => return true,
+        Vista::Amigos => amigos(ui, d, nav),
+        Vista::Conversa(id) => {
+            if let Some(c) = d.conversas.get(&id) {
+                conversa(ui, d, c);
+            }
+        }
+        Vista::Servidor(id) => {
+            if let Some(g) = d.grupo(&id) {
+                if ui.available_width() > 560.0 {
+                    lista_membros(ui, d, g);
+                }
+                canal(ui, d, g, nav.canal(g));
+            }
+        }
+    }
+    false
+}
+
+fn barra(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
+    egui::Panel::left("barra").exact_size(72.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(0, 12))).show(ui, |ui| {
+        egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                let dm = nao_lidas_diretas(d);
+                let no_inicio = nav.servidor().is_none();
+                if icone(ui, "Início", "R", true, no_inicio, false, dm).clicked() && !no_inicio {
+                    nav.vista = Vista::Amigos;
+                }
+                ui.add_space(2.0);
+                let (r, _) = ui.allocate_exact_size(Vec2::new(32.0, 2.0), Sense::hover());
+                ui.painter().rect_filled(r, 1.0, BG_INPUT);
+                for g in &d.servidores {
+                    let (novidade, m) = pendencias(d, g);
+                    let sel = nav.servidor() == Some(g.id.as_str());
+                    if icone(ui, &g.nome, &iniciais(&g.nome), false, sel, novidade, m).clicked() {
+                        nav.vista = Vista::Servidor(g.id.clone());
+                    }
+                }
+            });
+        });
+    });
+}
+
+fn coluna(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
+    egui::Panel::left("coluna").exact_size(240.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(BG_SEC)).show(ui, |ui| {
+        egui::Panel::bottom("eu").exact_size(52.0).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(10, 8))).show(ui, |ui| eu(ui, d));
+        let grupo = nav.servidor().and_then(|id| d.grupo(id));
+        let cabeca = grupo.map_or("Início", |g| g.nome.as_str());
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let g = texto_cortado(ui, cabeca, FontId::new(16.0, bold()), TEXT, ui.available_width());
+            ui.label(g);
+        });
+        let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(r, 0.0, BG_TERT);
+        egui::ScrollArea::vertical().id_salt("coluna-lista").show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 8)).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                match grupo {
+                    Some(g) => canais(ui, d, g, nav),
+                    None => inicio(ui, d, nav),
+                }
+            });
+        });
+    });
+}
+
+fn inicio(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
+    let pedidos = d.relacoes.values().filter(|r| **r == Relacao::PediuParaMim).count() as u32;
+    let icone_texto = |t: &'static str| move |ui: &egui::Ui, c: egui::Pos2, cor: Color32| {
+        ui.painter().text(c, egui::Align2::CENTER_CENTER, t, FontId::proportional(18.0), cor);
+    };
+    if linha(ui, "Amigos", nav.vista == Vista::Amigos, false, pedidos, icone_texto("👥")).clicked() {
+        nav.vista = Vista::Amigos;
+    }
+    if linha(ui, "Sobre esta prévia", nav.vista == Vista::Sobre, false, 0, icone_texto("ℹ")).clicked() {
+        nav.vista = Vista::Sobre;
+    }
+    titulo_secao(ui, "Conversas diretas");
+    let lista = conversas(d);
+    if lista.is_empty() {
+        ui.label(RichText::new("Nenhuma conversa ainda.").color(MUTED));
+    }
+    for (c, nome) in lista {
+        let sel = nav.vista == Vista::Conversa(c.id.clone());
+        let u = d.nao_lidas.get(&c.id);
+        // conversa com uma pessoa: a presença dela no ícone; em grupo, sem presença
+        let st = (c.pessoas.len() == 1).then(|| d.pessoas.get(&c.pessoas[0]).map_or(Status::Offline, |p| p.status));
+        let fundo = if sel { BG_INPUT } else { BG_SEC };
+        let resp = linha(ui, &nome, sel, u.is_some(), u.map_or(0, |u| u.quantas), |ui, centro, _| avatar(ui, centro, 13.0, &nome, st, fundo));
+        if resp.clicked() {
+            nav.vista = Vista::Conversa(c.id.clone());
+        }
+    }
+}
+
+fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
+    let aberto = nav.canal(g).map(|c| c.id.clone());
+    let mut algum = false;
+    for (cat, lista) in arvore(g) {
+        if let Some(k) = cat {
+            titulo_secao(ui, &k.nome);
+        }
+        for c in lista {
+            algum = true;
+            let u = d.nao_lidas.get(&c.id);
+            let sel = aberto.as_deref() == Some(c.id.as_str());
+            let s = simbolo(c.tipo);
+            let resp = linha(ui, &c.nome, sel, u.is_some(), u.map_or(0, |u| u.mencoes), |ui, centro, cor| {
+                ui.painter().text(centro, egui::Align2::CENTER_CENTER, s, FontId::new(if s == "#" { 20.0 } else { 16.0 }, egui::FontFamily::Proportional), cor);
+            });
+            if resp.clicked() {
+                nav.canal.insert(g.id.clone(), c.id.clone());
+            }
+            if c.tipo == 2 {
+                for (nome, v) in na_sala(d, Some(g), &c.id) {
+                    quem_esta(ui, &nome, v);
+                }
+            }
+        }
+    }
+    if !algum {
+        ui.label(RichText::new("Este servidor ainda não tem canais.").color(MUTED));
+    }
+}
+
+/// Pessoa dentro de uma sala de voz, embaixo do canal.
+fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
+    avatar(ui, pos2(r.left() + 44.0, r.center().y), 10.0, nome, None, BG_SEC);
+    let mut x = r.left() + 62.0;
+    let fim = r.right() - 8.0 - if v.tela { 64.0 } else { 0.0 } - if v.mudo || v.surdo { 22.0 } else { 0.0 };
+    let g = texto_cortado(ui, nome, FontId::proportional(14.0), MUTED, fim - x);
+    let w = g.size().x;
+    ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, MUTED);
+    x += w + 6.0;
+    if v.mudo || v.surdo {
+        ui.painter().text(pos2(x, r.center().y), egui::Align2::LEFT_CENTER, if v.surdo { "🔕" } else { "🔇" }, FontId::proportional(13.0), MUTED);
+        x += 22.0;
+    }
+    if v.tela {
+        // rosa para o que está ao vivo
+        let g = ui.painter().layout_no_wrap("AO VIVO".into(), FontId::new(10.0, bold()), Color32::WHITE);
+        let caixa = egui::Rect::from_min_size(pos2(x, r.center().y - 8.0), Vec2::new(g.size().x + 10.0, 16.0));
+        ui.painter().rect_filled(caixa, 4.0, POP_PINK);
+        ui.painter().galley(caixa.center() - g.size() / 2.0, g, Color32::WHITE);
+    }
+}
+
+/// Quem está nesta conta, embaixo da coluna, com a presença.
+fn eu(ui: &mut egui::Ui, d: &Dados) {
+    let p = d.pessoas.get(&d.eu);
+    let nome = p.map_or("Você", |p| p.nome.as_str());
+    let st = p.map_or(Status::Offline, |p| p.status);
+    let (r, _) = ui.allocate_exact_size(ui.available_size(), Sense::hover());
+    avatar(ui, pos2(r.left() + 18.0, r.center().y), 16.0, nome, Some(st), BG_TERT);
+    let x = r.left() + 44.0;
+    let g = texto_cortado(ui, nome, FontId::new(14.0, bold()), TEXT, r.right() - x);
+    ui.painter().galley(pos2(x, r.top() + 1.0), g, TEXT);
+    let recado = p.map(|p| p.recado.as_str()).filter(|t| !t.is_empty()).unwrap_or(texto_status(st));
+    let g = texto_cortado(ui, recado, FontId::proportional(12.0), MUTED, r.right() - x);
+    ui.painter().galley(pos2(x, r.top() + 20.0), g, MUTED);
+}
+
+/// Topo do meio (nome do canal, da conversa ou "Amigos").
+fn topo(ui: &mut egui::Ui, id: &str, conteudo: impl FnOnce(&mut egui::Ui)) {
+    egui::Panel::top(id.to_owned()).exact_size(48.0).frame(egui::Frame::new().fill(BG_PRI).inner_margin(egui::Margin::symmetric(16, 10))).show(ui, |ui| {
+        ui.horizontal_centered(conteudo);
+    });
+}
+
+/// Aviso no meio enquanto a parte ainda não existe nesta prévia.
+fn em_breve(ui: &mut egui::Ui, titulo: &str, texto: &str) {
+    ui.add_space(48.0);
+    ui.vertical_centered(|ui| {
+        ui.set_max_width(440.0);
+        ui.label(RichText::new(titulo).font(FontId::new(20.0, bold())));
+        ui.label(RichText::new(texto).color(MUTED));
+        ui.hyperlink_to("Abrir o resenha.io", "https://resenha.io");
+    });
+}
+
+fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>) {
+    let Some(c) = c else {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI)).show(ui, |ui| em_breve(ui, &g.nome, "Este servidor ainda não tem canais."));
+        return;
+    };
+    topo(ui, "topo-canal", |ui| {
+        ui.label(RichText::new(simbolo(c.tipo)).font(FontId::proportional(20.0)).color(MUTED));
+        ui.label(RichText::new(&c.nome).font(FontId::new(16.0, bold())));
+    });
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(16.0)).show(ui, |ui| {
+        if c.tipo != 2 {
+            return em_breve(ui, "O chat chega na próxima parte da prévia", "Por enquanto, para ler e escrever aqui, use o app atual ou o resenha.io.");
+        }
+        let gente = na_sala(d, Some(g), &c.id);
+        em_breve(
+            ui,
+            if gente.is_empty() { "Ninguém na sala agora" } else { "Na sala agora" },
+            "Entrar na chamada por este app chega numa próxima parte da prévia. Por enquanto, use o app atual ou o resenha.io.",
+        );
+        ui.add_space(16.0);
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(320.0);
+            for (nome, v) in gente {
+                quem_esta(ui, &nome, v);
+            }
+        });
+    });
+}
+
+fn lista_membros(ui: &mut egui::Ui, d: &Dados, g: &Grupo) {
+    enum Item<'a> {
+        Titulo(String),
+        Gente(String, &'a Pessoa),
+    }
+    let (on, off) = membros(d, g);
+    let mut itens = vec![Item::Titulo(format!("Online — {}", on.len()))];
+    itens.extend(on.into_iter().map(|(n, p)| Item::Gente(n, p)));
+    if !off.is_empty() {
+        itens.push(Item::Titulo(format!("Offline — {}", off.len())));
+        itens.extend(off.into_iter().map(|(n, p)| Item::Gente(n, p)));
+    }
+    egui::Panel::right("membros").exact_size(232.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(BG_SEC).inner_margin(egui::Margin::symmetric(8, 12))).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        // lista com rolagem que só desenha as linhas à vista (servidor grande não pesa)
+        egui::ScrollArea::vertical().id_salt("membros-lista").show_rows(ui, LINHA, itens.len(), |ui, faixa| {
+            for i in &itens[faixa] {
+                let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), LINHA), Sense::hover());
+                match i {
+                    Item::Titulo(t) => {
+                        ui.painter().text(pos2(r.left() + 8.0, r.bottom() - 8.0), egui::Align2::LEFT_BOTTOM, t.to_uppercase(), FontId::new(12.0, bold()), MUTED);
+                    }
+                    Item::Gente(nome, p) => {
+                        let off = p.status == Status::Offline;
+                        avatar(ui, pos2(r.left() + 22.0, r.center().y), 14.0, nome, (!off).then_some(p.status), BG_SEC);
+                        let cor = if off { MUTED } else { TEXT };
+                        let x = r.left() + 46.0;
+                        let dono = if p.id == g.dono { "  👑" } else { "" };
+                        let gal = texto_cortado(ui, &format!("{nome}{dono}"), FontId::proportional(14.0), cor, r.right() - x - 4.0);
+                        ui.painter().galley(pos2(x, r.center().y - gal.size().y / 2.0), gal, cor);
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn amigos(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
+    let pedidos = d.relacoes.values().filter(|r| **r == Relacao::PediuParaMim).count();
+    topo(ui, "topo-amigos", |ui| {
+        ui.label(RichText::new("👥").font(FontId::proportional(18.0)).color(MUTED));
+        ui.label(RichText::new("Amigos").font(FontId::new(16.0, bold())));
+        ui.add_space(12.0);
+        for (aba, nome) in [(Aba::Online, "Online".to_string()), (Aba::Todos, "Todos".into()), (Aba::Pendentes, if pedidos > 0 { format!("Pendentes ({pedidos})") } else { "Pendentes".into() }), (Aba::Bloqueados, "Bloqueados".into())] {
+            let b = egui::Button::new(RichText::new(nome).color(if nav.aba == aba { TEXT } else { MUTED })).fill(if nav.aba == aba { BG_INPUT } else { Color32::TRANSPARENT }).corner_radius(6.0);
+            if ui.add(b).clicked() {
+                nav.aba = aba;
+            }
+        }
+    });
+    let lista = amigos_da_aba(d, nav.aba);
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(egui::Margin::symmetric(24, 16))).show(ui, |ui| {
+        if lista.is_empty() {
+            let t = match nav.aba {
+                Aba::Online => "Nenhum amigo online agora.",
+                Aba::Todos => "Você ainda não tem amigos aqui. Por enquanto, adicione pelo app atual ou pelo resenha.io.",
+                Aba::Pendentes => "Nenhum pedido de amizade.",
+                Aba::Bloqueados => "Ninguém bloqueado.",
+            };
+            ui.label(RichText::new(t).color(MUTED));
+            return;
+        }
+        ui.label(RichText::new(format!("{} — {}", match nav.aba { Aba::Online => "Online", Aba::Todos => "Todos os amigos", Aba::Pendentes => "Pendentes", Aba::Bloqueados => "Bloqueados" }, lista.len())).font(FontId::new(12.0, bold())).color(MUTED));
+        egui::ScrollArea::vertical().id_salt("amigos-lista").show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (p, rel) in lista {
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &p.nome));
+                if resp.hovered() {
+                    ui.painter().rect_filled(r, 8.0, HOVER);
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                avatar(ui, pos2(r.left() + 26.0, r.center().y), 16.0, &p.nome, (rel != Relacao::Bloqueado).then_some(p.status), if resp.hovered() { HOVER } else { BG_PRI });
+                let x = r.left() + 54.0;
+                let g = texto_cortado(ui, &p.nome, FontId::new(15.0, bold()), TEXT, r.right() - x - 8.0);
+                ui.painter().galley(pos2(x, r.top() + 9.0), g, TEXT);
+                let sub = match rel {
+                    Relacao::PediuParaMim => "Pediu para ser seu amigo".to_string(),
+                    Relacao::EuPedi => "Você pediu amizade".into(),
+                    Relacao::Bloqueado => "Bloqueado".into(),
+                    Relacao::Amigo if !p.recado.is_empty() => p.recado.clone(),
+                    Relacao::Amigo => texto_status(p.status).into(),
+                };
+                let g = texto_cortado(ui, &sub, FontId::proportional(13.0), MUTED, r.right() - x - 8.0);
+                ui.painter().galley(pos2(x, r.top() + 30.0), g, MUTED);
+                crate::entrar::foco(ui, &resp, r);
+                // clique no amigo: abre a conversa direta com ele, se já existe
+                if resp.clicked() {
+                    if let Some(c) = d.conversas.values().find(|c| c.pessoas == [p.id.clone()]) {
+                        nav.vista = Vista::Conversa(c.id.clone());
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn conversa(ui: &mut egui::Ui, d: &Dados, c: &Conversa) {
+    let nome = nome_conversa(d, c);
+    let st = (c.pessoas.len() == 1).then(|| d.pessoas.get(&c.pessoas[0]).map_or(Status::Offline, |p| p.status));
+    topo(ui, "topo-conversa", |ui| {
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
+        avatar(ui, r.center(), 12.0, &nome, st, BG_PRI);
+        ui.label(RichText::new(&nome).font(FontId::new(16.0, bold())));
+        if let Some(s) = st {
+            ui.label(RichText::new(texto_status(s)).color(MUTED));
+        }
+    });
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(16.0)).show(ui, |ui| {
+        em_breve(ui, "O chat chega na próxima parte da prévia", "Por enquanto, para conversar aqui, use o app atual ou o resenha.io.");
+    });
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Conta de exemplo, também usada nas fotos das telas.
+    pub fn exemplo() -> Dados {
+        let mut x = Dados::default();
+        let u = |id: &str, nome: &str, st: &str| json!({ "id": id, "username": nome.to_lowercase(), "display_name": nome, "status": st });
+        let d = json!({
+            "user": u("1", "Ana", "online"),
+            "users": [u("2", "Beto", "offline"), u("3", "Caio", "dnd"), u("4", "Dani", "idle"), u("5", "Edu", "online")],
+            "guilds": [
+                { "id": "10", "name": "Turma do Café", "owner_id": "1",
+                  "channels": [
+                    { "id": "40", "type": 4, "name": "Conversa", "position": 1 },
+                    { "id": "41", "type": 4, "name": "Jogos", "position": 4 },
+                    { "id": "20", "type": 0, "name": "avisos-gerais", "position": 0 },
+                    { "id": "22", "type": 0, "name": "geral", "position": 2, "parent_id": "40" },
+                    { "id": "23", "type": 0, "name": "memes", "position": 3, "parent_id": "40" },
+                    { "id": "21", "type": 2, "name": "Sala da turma", "position": 5, "parent_id": "41" },
+                    { "id": "24", "type": 15, "name": "dicas", "position": 6, "parent_id": "41" },
+                    { "id": "25", "type": 0, "name": "perdido", "position": 7, "parent_id": "999" }],
+                  "members": [{ "user_id": "1" }, { "user_id": "2", "nickname": "Betinho" }, { "user_id": "3" }, { "user_id": "4" }, { "user_id": "5" }],
+                  "voice_states": [{ "channel_id": "21", "user_id": "5", "screen": 1 }, { "channel_id": "21", "user_id": "4", "mute": 1 }] },
+                { "id": "11", "name": "rpg", "owner_id": "3", "channels": [], "members": [{ "user_id": "1" }, { "user_id": "3" }] }],
+            "dms": [
+                { "id": "30", "recipients": [u("1", "Ana", "online"), u("3", "Caio", "dnd")] },
+                { "id": "31", "recipients": [u("1", "Ana", "online"), u("2", "Beto", "offline"), u("5", "Edu", "online")] },
+                { "id": "32", "recipients": [u("1", "Ana", "online"), u("4", "Dani", "idle")] }],
+            "relationships": [
+                { "user": u("3", "Caio", "dnd"), "type": 1 }, { "user": u("4", "Dani", "idle"), "type": 1 },
+                { "user": u("2", "Beto", "offline"), "type": 1 }, { "user": u("6", "Fabi", "offline"), "type": 3 },
+                { "user": u("7", "Gui", "offline"), "type": 2 }],
+            "unread": { "23": { "count": 2, "last_id": "900" }, "24": { "count": 1, "last_id": "905", "mentions": 1 }, "32": { "count": 3, "last_id": "990" } },
+            "dm_voice": [],
+        });
+        assert!(x.aplicar("READY", &d));
+        x
+    }
+
+    #[test]
+    fn letras_do_servidor() {
+        assert_eq!((iniciais("Turma do Café").as_str(), iniciais("rpg").as_str(), iniciais("  ").as_str()), ("TD", "R", "?"));
+    }
+
+    #[test]
+    fn canais_em_arvore() {
+        let d = exemplo();
+        let g = d.grupo("10").unwrap();
+        let arv = arvore(g);
+        let nomes: Vec<(Option<&str>, Vec<&str>)> = arv.iter().map(|(k, v)| (k.map(|k| k.nome.as_str()), v.iter().map(|c| c.nome.as_str()).collect())).collect();
+        assert_eq!(nomes, [(None, vec!["avisos-gerais", "perdido"]), (Some("Conversa"), vec!["geral", "memes"]), (Some("Jogos"), vec!["Sala da turma", "dicas"])], "categoria que não existe: fica solto");
+        let mut nav = Nav { vista: Vista::Servidor("10".into()), ..Nav::default() };
+        assert_eq!(nav.canal(g).unwrap().nome, "avisos-gerais", "abre no primeiro canal que não é de voz");
+        nav.canal.insert("10".into(), "23".into());
+        assert_eq!(nav.canal(g).unwrap().nome, "memes", "volta no último aberto");
+        assert!(nav.canal(d.grupo("11").unwrap()).is_none());
+    }
+
+    #[test]
+    fn marcas_e_numeros() {
+        let mut d = exemplo();
+        assert_eq!(pendencias(&d, d.grupo("10").unwrap()), (true, 1));
+        assert_eq!(pendencias(&d, d.grupo("11").unwrap()), (false, 0));
+        assert_eq!(nao_lidas_diretas(&d), 3);
+        d.aplicar("READ_STATE", &json!({ "channel_id": "32", "last_id": "990", "latest": true }));
+        assert_eq!(nao_lidas_diretas(&d), 0);
+    }
+
+    #[test]
+    fn membros_e_presenca() {
+        let mut d = exemplo();
+        let g = d.grupo("10").unwrap().clone();
+        fn nomes(v: Vec<(String, &Pessoa)>) -> Vec<String> {
+            v.into_iter().map(|(n, _)| n).collect()
+        }
+        let (on, off) = membros(&d, &g);
+        assert_eq!(nomes(on), ["Ana", "Caio", "Dani", "Edu"], "ausente e não perturbe contam como online");
+        assert_eq!(nomes(off), ["Betinho"], "apelido no servidor");
+        d.aplicar("PRESENCE", &json!({ "id": "5", "status": "offline" }));
+        assert_eq!(nomes(membros(&d, &g).1), ["Betinho", "Edu"]);
+        assert_eq!(na_sala(&d, Some(&g), "21").iter().map(|(n, v)| (n.as_str(), v.tela, v.mudo)).collect::<Vec<_>>(), [("Dani", false, true), ("Edu", true, false)]);
+    }
+
+    #[test]
+    fn conversas_e_amigos() {
+        let d = exemplo();
+        let ordem: Vec<String> = conversas(&d).into_iter().map(|(_, n)| n).collect();
+        assert_eq!(ordem, ["Dani", "Beto, Edu", "Caio"], "com mensagem nova primeiro, depois por nome");
+        let nomes = |a| amigos_da_aba(&d, a).into_iter().map(|(p, _)| p.nome.as_str()).collect::<Vec<_>>();
+        assert_eq!(nomes(Aba::Online), ["Caio", "Dani"]);
+        assert_eq!(nomes(Aba::Todos), ["Beto", "Caio", "Dani"]);
+        assert_eq!(nomes(Aba::Pendentes), ["Fabi"]);
+        assert_eq!(nomes(Aba::Bloqueados), ["Gui"]);
+    }
+
+    #[test]
+    fn servidor_que_sumiu() {
+        let mut d = exemplo();
+        let mut nav = Nav { vista: Vista::Servidor("11".into()), ..Nav::default() };
+        nav.conferir(&d);
+        assert_eq!(nav.servidor(), Some("11"));
+        d.aplicar("GUILD_DELETE", &json!({ "id": "11" }));
+        nav.conferir(&d);
+        assert_eq!(nav.vista, Vista::Amigos);
+        nav.vista = Vista::Conversa("404".into());
+        nav.conferir(&Dados::default());
+        assert_eq!(nav.vista, Vista::Conversa("404".into()), "antes da conexão trazer a conta, não mexe");
+    }
+}
