@@ -3017,6 +3017,7 @@ body:has(#call-banner):has(#intent-banner) #samegame-banner { top: 230px; }
 .snd-det > summary > .icon:last-child { transition: transform .15s; }
 .snd-det[open] > summary > .icon:last-child { transform: rotate(180deg); }
 .snd-det > :not(summary) { margin: 0 14px 14px; }
+.ap-det > summary small { margin-left: 0; } .ap-det > summary > .icon:last-child { margin-left: auto; fill: currentColor; }
 
 /* ---------- Mesa de RPG (public/rpg.js): quadro no palco da chamada, tokens do Resenha 2.0 (v2.css) ----------
    Superfícies lisas e uma cor só de destaque (--brand); verde/vermelho só no que é vida, dano, crítico e falha. */

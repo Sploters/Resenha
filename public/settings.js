@@ -581,14 +581,18 @@ function appearancePage() {
   };
   drawTh();
   const set = (k) => (v) => { S.prefs[k] = v; save(); applyTheme(); };
+  // os dois grupos de temas prontos ficam recolhidos (a fonte e o tamanho só apareciam depois de rolar por eles); abre sozinho
+  // o grupo do tema em uso
+  const inUse = GRADIENT_THEMES[String(S.prefs.theme || '').replace(/^g:/, '')] && String(S.prefs.theme).startsWith('g:') ? GRADIENT_THEMES[S.prefs.theme.slice(2)].group || 'geral' : null;
+  const group = (key, title, box, txt) => h('details.snd-det.ap-det', { 'data-grupo': key, ...(inUse === key ? { open: true } : {}) }, h('summary', h('b', title), h('small.mut', String(box.childElementCount)), icon('chevdown', 16)), h('div', box, hint(txt)));
   return h('div', h('h2', 'Aparência'), section('Tema'), card(th),
-    section('Temas em gradiente'), card(gr, hint('Passe o mouse num tema e clique no lápis para criar uma versão sua a partir dele.')),
-    section('Agentes do Valorant'), card(val, hint('Um tema para cada agente, nas cores dele.')),
+    section('Fonte'), card(h('label.f', 'Família da fonte'), choiceCards([['default', 'Padrão (Geist)'], ['ggsans', 'Clássica'], ['rounded', 'Arredondada'], ['serif', 'Serifada'], ['mono', 'Monoespaçada'], ['dyslexia', 'Legível (dislexia)']].map(([k, l]) => [k, l, h('span.ff-prev.ff-' + k, 'Aa')]), S.prefs.fontFamily || 'default', set('fontFamily')),
+      h('label.f', 'Tamanho da interface', slider(80, 140, S.prefs.zoom, 5, set('zoom'), v => v + '%'))),
+    group('geral', 'Temas em gradiente', gr, 'Passe o mouse num tema e clique no lápis para criar uma versão sua a partir dele.'),
+    group('valorant', 'Agentes do Valorant', val, 'Um tema para cada agente, nas cores dele.'),
     section('Seus temas'), card(mine, hint('Crie um gradiente com até 5 cores e compartilhe: o código colado no chat vira um cartão com o botão "Usar tema".')),
     section('Layout'), card(row('Visual clássico', 'Volta ao visual antigo: colunas grudadas, sem a cor do servidor no fundo, cinzas e azul-roxo de antes. A fonte antiga fica em Fonte › Clássica.', toggle(!!S.prefs.classicLayout, v => { S.prefs.classicLayout = v; save(); applyTheme(); }))),
     section('Cor de destaque'), card(swatches((!S.prefs.accent || S.prefs.accent === '#5865f2') ? (S.prefs.classicLayout ? '#5865f1' : '#4b8bff') : S.prefs.accent, (c) => { S.prefs.accent = c; save(); applyTheme(); })),
-    section('Fonte'), card(h('label.f', 'Família da fonte'), choiceCards([['default', 'Padrão (Geist)'], ['ggsans', 'Clássica'], ['rounded', 'Arredondada'], ['serif', 'Serifada'], ['mono', 'Monoespaçada'], ['dyslexia', 'Legível (dislexia)']].map(([k, l]) => [k, l, h('span.ff-prev.ff-' + k, 'Aa')]), S.prefs.fontFamily || 'default', set('fontFamily')),
-      h('label.f', 'Tamanho da interface', slider(80, 140, S.prefs.zoom, 5, set('zoom'), v => v + '%'))),
     section('Mensagens'), card(h('label.f', 'Exibição das mensagens'), choiceCards([[0, 'Confortável', msgPrev(false)], [1, 'Compacta', msgPrev(true)]], S.prefs.compact ? 1 : 0, v => { S.prefs.compact = !!v; save(); }),
       h('label.f', { style: { marginTop: '12px' } }, 'Espaço entre grupos de mensagens', slider(0, 32, S.prefs.msgGap, 1, set('msgGap'), v => v + 'px')),
       h('label.f', 'Arredondamento dos cartões', slider(0, 20, S.prefs.radius, 1, set('radius'), v => v + 'px')),

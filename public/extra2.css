@@ -306,6 +306,14 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 /* ---------- ícones SVG no lugar de emojis (alinhamento e cores) ---------- */
 .msg.system .arrow { display: inline-flex; align-items: center; } .msg.system .arrow .icon { fill: var(--green, #23a55a); }
 .msg.system .wave { display: inline-flex; align-items: center; gap: 6px; } .msg.system .wave .icon { fill: currentColor; }
+/* entradas seguidas numa linha só (public/joins.js): o resumo mora na primeira; as outras só aparecem com a lista aberta */
+.msg.system.jg-in:not(.open), .msg.system.jg-head:not(.open) > :not(.jg), .msg.system:is(.jg-in, .jg-head) > .wave { display: none; }
+.msg.system.jg-head { padding-top: 6px; padding-bottom: 6px; } .msg.system.jg-head:not(.open) { margin-bottom: 4px; box-shadow: inset 0 -1px 0 var(--divider); }
+.msg.system .jg { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.msg.system.jg-head.open > .arrow, .msg.system.jg-in > .arrow { margin-left: 28px; }
+.jg-names { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 6px; margin-left: -6px; border-radius: 6px; color: inherit; text-align: left; } .jg-names:hover { background: var(--bg-mod-hover); color: var(--text); }
+.jg-names > .icon { fill: currentColor; transition: transform .15s; } .msg.system.open .jg-names > .icon { transform: rotate(180deg); }
+.jg-avs { display: flex; flex: none; } .jg-avs .avatar { box-shadow: 0 0 0 2px var(--bg-pri); } .jg-avs .avatar + .avatar { margin-left: -8px; }
 #chprev .pmsg.sys .arrow { display: inline-flex; vertical-align: -2px; margin-right: 4px; } #chprev .pmsg.sys .arrow .icon { fill: var(--green, #23a55a); }
 #chprev .preply .icon { fill: currentColor; vertical-align: -2px; }
 .empty .empty-ic { display: flex; justify-content: center; margin-bottom: 4px; } .empty .empty-ic .icon { fill: var(--text-muted); opacity: .7; }
@@ -318,7 +326,7 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .newsitem .newse { display: flex; align-items: flex-start; justify-content: center; padding-top: 2px; } .newsitem .newse .icon { fill: var(--brand, var(--c-blurple)); }
 .pcrow b .icon { fill: var(--green, #23a55a); vertical-align: -2px; margin-left: 4px; }
 /* .role-row: regra única em style.css (radar V4) */
-#auth p.sub.invited { color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; } #auth p.sub.invited .icon { fill: currentColor; }
+#auth p.sub.invited { color: var(--header); display: flex; align-items: center; gap: 8px; } #auth p.sub.invited .icon { fill: currentColor; }
 /* convite aberto sem conta: o servidor (capa, ícone, nome e quantos online) antes do cadastro (auth.js inviteCard) */
 #auth .auth-inv.on { border-radius: 12px; overflow: hidden; background: var(--bg-sec); margin: 4px 0 12px; text-align: left; }
 #auth .auth-inv-cover { height: 72px; background: linear-gradient(135deg, var(--brand), var(--bg-tert)) center/cover; }
@@ -406,52 +414,42 @@ html.anim #home .tab .tab-badge { animation: lc-pop .25s cubic-bezier(.2, .9, .3
 .mepop .meitem.danger { color: var(--red, var(--c-red)); } .mepop .meitem.danger:hover { background: var(--red, var(--c-red)); color: #fff; }
 
 /* ---- tela de entrar ---- */
-/* fundo liso do tema: sem manchas desfocadas nem grade de pontos */
-/* apresentação do Resenha (auth.js landingPanel): ao lado do cartão no computador, embaixo dele no celular */
-#auth .landing { color: var(--text); }
-#auth .landing h2 { margin: 0 0 10px; font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; color: var(--header); }
-#auth .ld-sub { margin: 0 0 22px; font-size: 16px; line-height: 1.45; color: var(--text-muted); }
-#auth .ld-list { list-style: none; margin: 0 0 22px; padding: 0; display: grid; gap: 14px; }
-#auth .ld-list li { display: flex; gap: 12px; align-items: flex-start; }
-#auth .ld-list b { display: block; color: var(--header); font-size: 15px; }
-#auth .ld-list span:not(.ld-ic) { font-size: 14px; color: var(--text-muted); line-height: 1.4; }
-#auth .ld-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 18%, transparent); } #auth .ld-ic .icon { fill: var(--brand); }
-#auth .ld-cta { min-height: 44px; padding: 0 22px; font-weight: 600; }
-@media (min-width: 1100px) { #auth.has-landing { gap: 64px; } #auth.has-landing .landing { order: -1; width: 440px; flex: none; } }
-@media (max-width: 1099px) { #auth.has-landing { flex-direction: column; justify-content: safe center; } #auth.has-landing .landing { width: 480px; max-width: 100%; margin-top: 28px; padding: 0 20px 24px; } #auth .landing h2 { font-size: 26px; } }
-#auth .auth-brand { position: fixed; top: 28px; left: 32px; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 22px; font-weight: 800; letter-spacing: -.01em; z-index: 1; }
-#auth .auth-brand img { width: 38px; height: 38px; border-radius: 8px; }
-#auth .auth-card { position: relative; z-index: 1; width: 480px; max-width: 100%; padding: 32px; border-radius: 8px; background: var(--bg-pri); box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+/* o fundo azul com pontos de HQ, o painel da apresentação e a moldura do cartão ficam no public/index.html (valem também
+   para a casca, antes do JavaScript); aqui, o que vai dentro do cartão */
+#auth .auth-card { position: relative; z-index: 1; }
 html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1); }
 @keyframes authIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
-#auth .auth-card.two { width: 784px; display: flex; align-items: center; }
 #auth .auth-form { flex: 1; min-width: 0; }
 #auth .auth-f { margin-bottom: 20px; }
-#auth .auth-l { display: block; } #auth .auth-req { color: var(--red, var(--c-red)); }
-#auth .auth-f input { height: 40px; font-size: 16px; }
+#auth .auth-f { position: relative; font-size: 14px; line-height: 18px; letter-spacing: 0; text-transform: none; color: var(--header); } #auth .auth-l { display: block; } #auth .auth-req { color: var(--red, var(--c-red)); }
+#auth .auth-f input { height: 40px; font-size: 16px; border: 2px solid var(--divider); border-radius: 8px; transition: border-color .12s; } #auth .auth-f input:focus { outline: none; border-color: var(--brand); }
 #auth .auth-hint { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-muted); }
 /* código de convite (cadastro só com convite, server/signup.js) */
 #auth .auth-code { text-transform: uppercase; letter-spacing: .12em; font-family: var(--font-code, ui-monospace, monospace); }
 #auth .auth-code::placeholder { text-transform: none; letter-spacing: 0; }
 #auth .auth-hint.ok { color: var(--green, #23a55a); } #auth .auth-hint.bad { color: var(--red, var(--c-red)); }
-#auth .auth-link { color: var(--text-link, var(--c-link)); font-weight: 500; text-decoration: none; } #auth .auth-link:hover { text-decoration: underline; }
-#auth .auth-forgot-l { display: inline-block; margin-top: 6px; font-size: 14px; text-transform: none; letter-spacing: 0; }
+#auth .auth-link { color: var(--header); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; } #auth .auth-link:hover { color: var(--interactive-hover); }
+/* "Esqueceu?" na linha do rótulo Senha, à direita; no HTML vem depois do campo, para o Tab ir do usuário direto à senha */
+#auth .auth-forgot-l { position: absolute; top: 0; right: 0; font-size: 14px; text-decoration: none; color: #93A2FF; } #auth .auth-forgot-l:hover { color: #B3BEFF; text-decoration: underline; }
+:root[data-theme="light"] #auth .auth-forgot-l { color: var(--brand); }
 #auth .err { margin: -8px 0 10px; }
-#auth .auth-go { margin-top: 4px; min-height: 44px; font-size: 16px; font-weight: 600; }
-#auth .auth-switch { margin: 10px 0 0; font-size: 14px; color: var(--text-muted); }
-/* "Primeira vez no Resenha? [Criar uma conta]": separado do Entrar por uma linha, para não parecer o mesmo passo */
-#auth .auth-new { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--divider); display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--text-muted); text-align: center; }
-#auth .auth-newbtn { min-height: 40px; font-size: 15px; font-weight: 600; }
-/* "Entrar com o celular (QR Code)": contorno discreto logo abaixo do Entrar; troca o cartão pela tela do QR */
-#auth .auth-qrbtn { margin-top: 8px; min-height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--text); background: transparent; box-shadow: inset 0 0 0 1px var(--divider); }
-#auth .auth-qrbtn:hover { background: var(--bg-mod-hover); }
-#auth .auth-qrbtn .icon { fill: currentColor; color: var(--text-muted); }
+/* Entrar: o botão de HQ do app (pop.css .btn.hero), em azul */
+#auth .auth-go { min-height: 44px; font-size: 16px; font-weight: 700; background: var(--brand); border: 2px solid #000; border-radius: 6px; box-shadow: 4px 4px 0 #000; }
+#auth .auth-go:hover:not(:disabled) { background: var(--brand); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #000; } #auth .auth-go:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
+#auth .auth-switch { margin: 24px 0 0; font-size: 15px; line-height: 20px; color: var(--text-muted); text-align: center; }
+/* "Primeira vez? Criar uma conta" */
+#auth .auth-new { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; font-size: 15px; line-height: 24px; color: var(--text-muted); }
+#auth .auth-newbtn { padding: 0; font-weight: 700; color: var(--header); text-decoration: underline; text-underline-offset: 3px; } #auth .auth-newbtn:hover { color: var(--interactive-hover); }
+/* "ou entre com": Discord, Google (só os que o servidor ligou; public/oauth.js) e Celular (o QR Code) discretos numa linha só */
+#auth .oa-btns { margin-top: 24px; } #auth .oa-btns.vazio { display: none; }
+#auth .oa-or { margin-bottom: 12px; font-size: 14px; line-height: 18px; text-align: center; color: var(--text-muted); }
+#auth .oa-line { display: flex; gap: 8px; }
+#auth .oa-line .btn { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 8px; border: 1px solid var(--divider); border-radius: 6px; background: transparent; color: var(--header); font-size: 14px; font-weight: 700; } #auth .oa-line .btn:hover { background: var(--bg-mod-hover); border-color: var(--interactive); }
 #auth .auth-qrview { display: flex; flex-direction: column; align-items: center; }
 #auth .auth-qrview .auth-qr { width: 100%; max-width: 300px; padding: 4px 0 8px; }
 #auth .auth-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; margin: -8px 0 8px -6px; }
 #auth .auth-back .icon { fill: currentColor; }
-@media (max-width: 830px) { #auth .auth-qrbtn { display: none; } } /* no celular o QR não serve: é ele que lê o código */
-#auth .auth-sep { align-self: stretch; width: 1px; margin: 0 32px; background: var(--divider); }
+@media (max-width: 830px) { #auth .auth-qrbtn, #auth .oa-btns.soqr { display: none; } } /* no celular o QR não serve: é ele que lê o código */
 #auth .auth-qr { flex: none; width: 240px; text-align: center; }
 #auth .auth-qr h2 { margin: 26px 0 8px; font-size: 22px; color: var(--header); }
 #auth .auth-qr p { margin: 0; font-size: 15px; line-height: 1.35; color: var(--text-muted); } #auth .auth-qr p b { color: var(--text); font-weight: 600; }
@@ -462,12 +460,6 @@ html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1
 #auth .auth-qrnew { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--interactive); font-size: 13px; font-weight: 600; padding: 12px; border-radius: 8px; }
 #auth .auth-qrnew:hover { color: var(--header); background: var(--bg-mod-hover); } #auth .auth-qrnew .icon { fill: currentColor; }
 html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier(.2, .9, .3, 1.3); }
-@media (max-width: 830px) { #auth .auth-card.two { width: 480px; } #auth .auth-sep, #auth .auth-qr { display: none; } }
-@media (max-width: 560px) {
-  #auth { padding: 0; align-items: stretch; }
-  #auth .auth-card, #auth .auth-card.two { width: 100%; min-height: 100%; border-radius: 0; padding: 88px 20px 32px; box-shadow: none; }
-  #auth .auth-brand { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); }
-}
 /* celular aprovando o login de outro aparelho */
 .qr-approve .qra-who, .qr-approve .qra-dev { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; background: var(--bg-sec); }
 .qr-approve .qra-who b, .qr-approve .qra-dev b { display: block; color: var(--header); } .qr-approve small { color: var(--text-muted); }
@@ -485,10 +477,9 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .auth-forgot p { margin: 0 0 10px; color: var(--text); line-height: 1.45; } .auth-forgot ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; color: var(--text); line-height: 1.45; }
 .auth-forgot code { font-size: 12.5px; padding: 1px 5px; border-radius: 4px; background: var(--bg-tert); word-break: break-all; }
 /* janelas (Esqueceu a senha, avisos) por cima da tela de entrar; logo à frente do cartão no celular; sem buraco quando não há erro */
-#auth:not(.hidden) ~ #layer { z-index: 101; } /* irmão, não body:has(): o :has() no body era o seletor mais caro do app (scripts/css-audit.mjs) */
-#auth .auth-brand { z-index: 2; }
+#auth:not(.hidden) ~ #layer { z-index: 101; --brand: var(--pop-blue); --brand-hover: #304BE0; } /* irmão, não body:has(): o :has() no body era o seletor mais caro do app (scripts/css-audit.mjs) */
 #auth .err:empty { min-height: 0; margin: 0; }
-#auth .auth-go { margin-top: 20px; }
+#auth .auth-go { margin-top: 8px; }
 
 /* ===== Bot de música (public/music.js) ===== */
 .mu-pop { width: 400px; max-width: calc(100vw - 16px); padding: 0; overflow: hidden; border-radius: 8px; }

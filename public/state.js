@@ -198,6 +198,8 @@ export function applyTheme() {
   r.style.setProperty('--brand', a); r.style.setProperty('--brand-hover', `color-mix(in srgb, ${a} 80%, black)`);
   const rm = reduceMotionOn();
   r.classList.toggle('reduce-motion', rm); r.classList.toggle('anim', S.prefs.animations !== false && !rm && !systemReduceMotion()); // também o "reduzir movimento" do sistema
+  // um azul só (pop.css): no tema padrão, sem cor de destaque escolhida, os botões usam o azul da Pop em vez do #4b8bff
+  r.classList.toggle('pop-btn', a === '#4b8bff' && a !== acc && !grad && r.dataset.theme === 'dark');
   r.classList.toggle('classic', classic); r.classList.toggle('high-contrast', highContrastOn()); r.classList.toggle('underline-links', !!S.prefs.underlineLinks);
   // Geist é a fonte do texto em todo o app, também no "Visual clássico"; a "Clássica" é a do sistema, que era a que aparecia
   // de fato (a "gg sans" que o CSS pedia não vem com o app)

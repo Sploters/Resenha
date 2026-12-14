@@ -457,8 +457,8 @@ export function renderVoiceUI(speakOnly) {
     voice.screen ? btn('screenoff', 'Parar transmissão' + shareKeyHint() + ' — você continua na chamada', false, () => stopSharing(), '.red.stopshare')
       : btn('callleave', 'Sair da chamada', false, () => voice.leave(), '.leave'),
   ] : !dm && !chCan(ch, CH.CONNECT) ? h('div.vc-noconnect', icon('lock', 16), 'Você não tem permissão para entrar nesta sala')
-    : S.prefs.joinBtn === 'compact' ? h('button.btn.green.sm.join-compact.hero', { onclick: () => joinVoice(ch.id) }, icon(dm ? 'callstart' : 'voice', 16), dm ? 'Atender' : 'Entrar')
-    : h('button.btn.green.hero', { style: { minWidth: '220px', minHeight: '46px', fontSize: '16px' }, onclick: () => joinVoice(ch.id) }, dm ? 'Atender / entrar na chamada' : 'Entrar na sala de voz'));
+    : S.prefs.joinBtn === 'compact' ? h('button.btn.green.join.sm.join-compact.hero', { onclick: () => joinVoice(ch.id) }, icon(dm ? 'callstart' : 'voice', 16), dm ? 'Atender' : 'Entrar')
+    : h('button.btn.green.join.hero', { style: { minWidth: '220px', minHeight: '46px', fontSize: '16px' }, onclick: () => joinVoice(ch.id) }, dm ? 'Atender / entrar na chamada' : 'Entrar na sala de voz'));
   // "Entrar" do topo só quando o palco não mostra o dele (Watch Together cobrindo a barra); dentro da sala, nunca. Os dois
   // juntos eram a mesma ação repetida
   document.querySelector('.vc-join-top')?.classList.toggle('hidden', !!inRoom || !stage.classList.contains('wt-cover'));

@@ -9,7 +9,8 @@ import { nativeApp } from './pwa.js';
 import { showRecoveryCodes, recoverDialog } from './recovery.js';
 import { oauthButtons, resumeOAuth } from './oauth.js';
 
-const req = (label, input, extra) => h('label.f.auth-f', h('span.auth-l', label, h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
+// mark: o asterisco de obrigatório, só no cadastro (lá há campo opcional; para entrar, os dois são)
+const req = (label, input, extra, mark) => h('label.f.auth-f', h('span.auth-l', label, mark && h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
 // celular com toque: o teclado não abre sozinho e o Enter leva ao próximo campo (no computador nada muda)
 const touch = () => isPhone() && matchMedia('(pointer: coarse)').matches;
 // login e códigos: o teclado do celular não põe maiúscula, não corrige nem sublinha
@@ -86,7 +87,7 @@ function forgotHelp(username, onToken) {
     h('ol',
       h('li', h('b', 'Use um código de recuperação'), ' (os que você guardou ao criar a conta) e escolha uma senha nova. ',
         h('button.btn.green.rc-use', { type: 'button', onclick: () => { m.close(); recoverDialog(username, onToken); } }, 'Usar um código')),
-      h('li', h('b', 'Entre com o QR Code'), ' (botão "Entrar com o celular"), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
+      h('li', h('b', 'Entre com o QR Code'), ' (botão "Celular", na tela de entrar no computador), lendo com o celular em que você ainda está logado. Depois troque a senha em ', h('i', 'Configurações › Minha conta'), '.'),
       h('li', h('b', 'Peça ao administrador do servidor'), ' para redefinir sua senha. Ele roda no servidor: ', h('code', 'node scripts/reset-password.mjs <usuário> <senha nova>'), '.'))),
   [{ label: 'Entendi' }]);
 }
@@ -119,19 +120,13 @@ function inviteCard(code) {
   return box;
 }
 
-// Apresentação para quem chega em resenha.io sem conta e sem convite: o que é o Resenha e o que tem de diferente. No
-// computador fica ao lado do cartão de entrar; no celular, embaixo dele (o entrar continua a 1 toque, como antes)
-function landingPanel(register, login) {
-  const item = (ic, t, d) => h('li', h('span.ld-ic', icon(ic, 20)), h('div', h('b', t), h('span', d)));
+// Apresentação para quem chega em resenha.io sem conta e sem convite: metade azul da tela, ao lado do formulário; no celular,
+// uma faixa no alto. A mesma da casca (public/index.html), que é aproveitada no lugar
+function landingPanel() {
   return h('section.landing', { 'aria-label': 'Sobre o Resenha' },
-    h('h2', 'A resenha da sua turma, num lugar só'),
-    h('p.ld-sub', 'Chat, voz, vídeo e transmissão de tela com os seus amigos, no seu servidor.'),
-    h('ul.ld-list',
-      item('headset', 'Salas de voz sempre abertas', 'Entra e sai quando quiser, sem ligar para ninguém.'),
-      item('screen', 'Transmissão de tela em até 60 fps', 'Mostre o jogo com o som dele, em até 1080p ou mais.'),
-      item('play', 'Assistir junto', 'Vídeos sincronizados para todo mundo, com a voz rolando.'),
-      item('gamepad', 'Bora jogar?', 'Chame a turma e veja na hora quem topa.')),
-    login && h('button.btn.ld-cta', { type: 'button', onclick: register }, 'Criar uma conta'));
+    h('h2', 'A resenha ', h('br.ld-br'), 'da sua turma, ', h('br'), 'num lugar só'),
+    h('p.ld-bora', 'Bora? Só falta você!'),
+    h('div.ld-gente', { 'aria-hidden': 'true' }, [1, 5, 12, 4].map((n) => h('img', { src: `/avatars/s128/${n}.webp`, alt: '', width: 96, height: 96 }))));
 }
 
 export function renderAuth(root, mode, o) {
@@ -187,24 +182,23 @@ export function renderAuth(root, mode, o) {
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
   // Entrar com Discord / Google (public/oauth.js): só os que o servidor ligou; no cadastro leva o código de convite digitado
-  const oa = h('div.oa-slot');
-  if (!o.qrPending) oauthButtons(o, () => code.value.trim()).then((b) => b && oa.isConnected && oa.replaceChildren(b), () => { });
+  // e, só para entrar, "Celular" (o QR Code, que troca o cartão pela tela dele): tudo numa linha, abaixo do Entrar
+  const qrBtn = login && !o.qrPending && h('button.btn.auth-qrbtn', { type: 'button', 'aria-label': 'Entrar com o celular (QR Code)', title: 'Entrar com o QR Code, lendo com o celular', onclick: () => showQr() }, 'Celular');
+  const line = h('div.oa-line', qrBtn), oa = h('div.oa-btns' + (qrBtn ? '.soqr' : '.vazio'), h('div.oa-or', login ? 'ou entre com' : 'ou crie com'), line);
+  if (!o.qrPending) oauthButtons(o, () => code.value.trim()).then((l) => { if (l && oa.isConnected) { line.prepend(...l); oa.classList.remove('soqr', 'vazio'); } }, () => { });
   if (mode === 'login' && !renderAuth.resumed) { renderAuth.resumed = true; resumeOAuth(o).catch(() => { }); } // voltou do provedor (/?oauth=…)
-  const title = login ? 'Entrar no Resenha' : 'Criar uma conta';
+  const title = login ? 'Entrar' : 'Criar uma conta';
   const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && inviteCard(o.inviteCode),
     o.qrPending && h('p.sub.invited.qr', icon('phone', 18), 'Entre aqui para aprovar o login no outro aparelho.'),
     o.qrPending && openInApp(),
-    req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).')),
+    req('Nome de usuário', u, !login && h('small.auth-hint', 'Seu login. É por ele que os amigos te adicionam (sem espaços).'), !login),
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
-    req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu sua senha?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.')),
+    req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', 'aria-label': 'Esqueceu? Recuperar a senha', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.'), !login),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
     err, go, oa,
-    // QR Code: um botão discreto que troca o cartão pela tela do QR (antes ele ocupava meia tela até para quem nem tem conta)
-    login && !o.qrPending && h('button.btn.block.auth-qrbtn', { type: 'button', onclick: () => showQr() }, icon('qrcode', 18), 'Entrar com o celular (QR Code)'),
-    // primeira vez: um botão de verdade para criar a conta (o link pequeno "Registre-se" passava batido para quem nunca usou)
-    login ? h('div.auth-new', h('span', 'Primeira vez no Resenha?'), h('button.btn.block.grey.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
+    login ? h('div.auth-new', h('span', 'Primeira vez?'), h('button.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
       : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar'))];
   const brand = h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha'));
   let form, card;
@@ -225,10 +219,7 @@ export function renderAuth(root, mode, o) {
   // apresentação do Resenha ao lado do cartão (sem convite, QR nem código de cadastro): o formulário não muda
   const ldOn = !!o.landing && !o.qrPending, ldOld = root.querySelector(':scope > .landing');
   root.classList.toggle('has-landing', ldOn);
-  if (ldOn && ldOld && pre) { // a da casca (index.html): ganha os ícones e o botão, sem trocar o elemento
-    for (const s of ldOld.querySelectorAll('.ld-ic[data-ic]:empty')) s.append(icon(s.dataset.ic, 20));
-    const cta = ldOld.querySelector('.ld-cta'); if (cta) { cta.hidden = !login; cta.onclick = () => renderAuth(root, 'register', o); }
-  } else { ldOld?.remove(); if (ldOn) root.append(landingPanel(() => renderAuth(root, 'register', o), login)); }
+  if (!(ldOn && ldOld && pre)) { ldOld?.remove(); if (ldOn) root.append(landingPanel()); } // a da casca (index.html) fica no lugar
   const showQr = () => card.replaceChildren(h('div.auth-qrview',
     h('button.btn.link.auth-back', { type: 'button', onclick: () => renderAuth(root, 'login', o) }, icon('chevl', 18), 'Voltar'),
     qrPanel(o.onToken)));

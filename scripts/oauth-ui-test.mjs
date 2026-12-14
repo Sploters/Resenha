@@ -1,5 +1,5 @@
 // Entrar com Discord e Google na tela (public/oauth.js), com o provedor de mentira de scripts/oauth-mock.mjs:
-//  - botões "Entrar com Discord/Google" na tela de entrar e na de criar conta (só os que o servidor ligou);
+//  - botões Discord e Google ("ou entre com") na tela de entrar e na de criar conta (só os que o servidor ligou);
 //  - navegador: vai ao provedor na mesma aba, volta em /?oauth=<id>, mostra o cadastro com o nome sugerido e entra;
 //  - Minha conta (sem senha): "Discord vinculado", "Criar senha"; gerar códigos confirma pelo Discord numa janelinha
 //    (sem pedir senha); criar a senha também, e depois a conta entra com ela;
@@ -24,12 +24,9 @@ try {
   await fetch(BASE + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'ana', password: 'senha-boa-123' }) });
   const ctx = await browser.createBrowserContext(), p = await ctx.newPage(); await p.setViewport({ width: 1280, height: 800 });
   await p.goto(BASE); await p.waitForSelector('#auth .oa-btn', { timeout: 10000 }).catch(() => { });
-  const btns = await p.$$eval('#auth .oa-btn', l => l.map(b => b.textContent.trim()));
-  ok(btns.join('|') === 'Entrar com Discord|Entrar com Google', 'tela de entrar: botões do Discord e do Google', btns);
-  // logos oficiais (public/icons/): carregam e o "G" do Google fica em 20x20, sem esticar
-  await p.waitForFunction(() => [...document.querySelectorAll('#auth .oa-btn img.oa-logo')].every(i => i.complete && i.naturalWidth > 0), { timeout: 5000 }).catch(() => { });
-  const logos = await p.$$eval('#auth .oa-btn img.oa-logo', l => l.map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height })));
-  ok(logos.length === 2 && logos[0].src.split('?')[0] === '/icons/discord-mark-white.svg' && logos[1].src.split('?')[0] === '/icons/google-g.svg' /* ?v=<versão>: cache longo (#219) */ && logos.every(x => x.ok) && logos[1].w === 20 && logos[1].h === 20, 'botões com os logos oficiais (SVG), G do Google em 20x20', logos);
+  const btns = await p.$$eval('#auth .oa-btn', l => l.map(b => b.textContent.trim() + '/' + b.getAttribute('aria-label') + '/' + Math.round(b.getBoundingClientRect().top)));
+  const alt = await p.$eval('#auth .auth-qrbtn', b => Math.round(b.getBoundingClientRect().top));
+  ok(btns.join('|') === `Discord/Entrar com Discord/${alt}|Google/Entrar com Google/${alt}`, 'tela de entrar: Discord, Google e Celular na mesma linha', [btns, alt]);
   await p.evaluate(() => document.querySelector('#auth .auth-newbtn').click());
   await p.waitForFunction(() => document.querySelectorAll('#auth .oa-btn').length === 2, { timeout: 5000 }).then(() => ok(true, 'e na de criar conta'), () => ok(false, 'e na de criar conta'));
   await p.evaluate(() => document.querySelector('#auth .auth-switch a').click());
@@ -51,6 +48,10 @@ try {
   await okWait(p.waitForFunction(() => /Vinculado/.test(document.querySelector('.oa-row')?.textContent || '') && document.querySelector('.oa-newpw'), { timeout: 8000 }), 'Minha conta: Discord vinculado e "Criar senha" (a conta não tem senha)');
   const rows = await p.$$eval('.oa-row', l => l.map(r => r.textContent));
   ok(rows.length === 2 && /Desvincular/.test(rows[0]) && /Google.*Vincular/.test(rows[1]), 'Discord com Desvincular, Google com Vincular', rows);
+  // logos oficiais (public/icons/): carregam e o "G" do Google fica em 20x20, sem esticar
+  await p.waitForFunction(() => [...document.querySelectorAll('.oa-row .oa-logo img')].every(i => i.complete && i.naturalWidth > 0), { timeout: 5000 }).catch(() => { });
+  const logos = await p.$$eval('.oa-row .oa-logo img', l => l.map(i => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0, w: i.getBoundingClientRect().width, h: i.getBoundingClientRect().height })));
+  ok(logos.length === 2 && logos[0].src.split('?')[0] === '/icons/discord-mark-white.svg' && logos[1].src.split('?')[0] === '/icons/google-g.svg' /* ?v=<versão>: cache longo (#219) */ && logos.every(x => x.ok) && logos[1].w === 20 && logos[1].h === 20, 'logos oficiais (SVG), G do Google em 20x20', logos);
   await p.evaluate(() => [...document.querySelectorAll('.rc-card button')].find(b => /Gerar/.test(b.textContent)).click());
   await p.waitForSelector('.modal .oa-note');
   ok(!(await p.$('.modal input[name=password]')), 'gerar códigos não pede senha: explica que confirma pelo Discord');
