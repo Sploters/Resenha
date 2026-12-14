@@ -31,6 +31,7 @@ import { botTile } from './botmusic.js';
 import { teamBadge, rivalOf, TEAMS } from './voicerooms.js';
 import { appBadge } from './appver.js';
 import { readyButton, readyPanel } from './readycheck.js';
+import { syncReplay, replayButton, replayStrip } from './ouvir15.js';
 import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
 import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton, watchFriend } from './userbar.js';
@@ -315,7 +316,7 @@ function autoClosed() {
 // Antes cada um redesenhava a lista lateral e o palco inteiros na hora (~400 elementos por vez).
 let vuiQ = 0; // 1 = só as falas, 2 = completo
 export function voiceUpdate(speakOnly) {
-  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); syncMobileCall(); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
+  if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); syncMobileCall(); syncReplay(voice); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
   const want = speakOnly ? 1 : 2; if (vuiQ >= want) return;
   const first = !vuiQ; vuiQ = want;
   if (first) queueMicrotask(() => { const k = vuiQ; vuiQ = 0; renderVoiceUI(k === 1); if (k !== 1) { applyCamFlow(); watchVoiceChanged(); } }); // câmera nova com a sala fora da tela também pausa
@@ -454,6 +455,7 @@ export function renderVoiceUI(speakOnly) {
     more(activityButton(24)), // Atividades: Watch Together, música, chamar pra jogar, lousa, código (userbar.js)
     more(readyButton(ch)), // "Todo mundo pronto?" com 3 ou mais na chamada (public/readycheck.js)
     h('button.roundbtn.solo-narrow.more-narrow', { title: voice.deafened ? 'Soundboard indisponível (ensurdecido)' : 'Soundboard', disabled: voice.deafened, style: voice.deafened ? { opacity: .4, cursor: 'not-allowed' } : null, onclick: (e) => openSoundboard(e.currentTarget, voice, { openSettings: (k) => openSettings(k, ctxSettings()) }) }, icon('soundboard', 24)),
+    more(replayButton(voice, '', true)), // "Ouvir os últimos 15 segundos" (no computador fica no painel de voz)
     // transmitindo: a bola vermelha da ponta vira "Parar transmissão" (mesmo tamanho das outras) no lugar do "Sair da chamada";
     // para sair da chamada continua o botão do painel de voz (ou parar a transmissão e o Sair volta aqui)
     h('button.roundbtn.only-narrow.morebtn' + (barMore ? '.on' : ''), { type: 'button', title: barMore ? 'Menos opções' : 'Mais opções', 'aria-label': 'Mais opções', 'aria-expanded': String(barMore), onclick: () => { barMore = !barMore; renderVoiceUI(); } }, icon('more', 24)),
@@ -468,7 +470,8 @@ export function renderVoiceUI(speakOnly) {
   // botão de layout no topo do palco (à direita): mostra o layout atual e abre o painel com as miniaturas
   const slot = document.getElementById('vc-layout-slot');
   if (slot) slot.replaceChildren(...(inRoom && allTiles > 1 ? [h('button#vc-layout' + (document.querySelector('.layoutpop') ? '.open' : ''), { title: 'Mudar o layout do palco', onclick: layoutMenu }, icon('layout', 18), h('span', STAGE_LAYOUTS.find(l => l.id === layout).label), icon('chevdown', 14))] : []));
-  { const rp = inRoom && readyPanel(); if (rp) bar.append(rp); } // cartão do "Todo mundo pronto?" acima da barra
+  { const rp = inRoom && readyPanel(); if (rp) bar.append(rp); }
+  if (inRoom && phoneCall() && replayStrip()) bar.append(replayStrip()); // celular: a linha dos 15 s em cima da barra // cartão do "Todo mundo pronto?" acima da barra
   if (phoneParts) bar.append(h('button.partbtn.mparts', { type: 'button', 'aria-label': `Participantes (${members.filter(v => !v.bot).length})`, onclick: () => openParts(ch) }, icon('users', 18), h('span', String(members.filter(v => !v.bot).length))));
   else if (hasScreen) bar.append(h('button.partbtn' + (S.hideMembers ? '.membershid' : ''), { title: S.hideMembers ? 'Mostrar participantes' : 'Ocultar participantes', onclick: () => { S.hideMembers = !S.hideMembers; renderVoiceUI(); } }, icon('caret', 16), icon('users', 18)));
   for (const t of screens) { const sid = t.dataset.sid; if (sid && sid !== S.me.id) voice.setStreamLayer(sid, focusTile && t !== focusTile ? 0 : screens.length > 2 && !focusTile ? 1 : 2); } // miniaturas e grades cheias pedem a camada menor

@@ -12,6 +12,7 @@ import { go } from './nav.js';
 import { fxHotkey, joinVoice, voiceToggle } from './userbar.js';
 import { clipHotkey } from './stage.js';
 import { shareKey, shareHotkey, offerGameShare } from './share.js';
+import { toggleReplay } from './ouvir15.js';
 import { setLocalGame } from './gamepanel.js';
 import { initIdle } from './idle.js';
 export function incomingCall(dm, uid) {
@@ -98,6 +99,7 @@ export function setupDesktop() {
     if (c && c === hotkey('keyClip')) { e.preventDefault(); clipHotkey(); }
     if (c && c === hotkey('keyFx')) { e.preventDefault(); fxHotkey(); }
     if (c && c === hotkey('keySb') && !e.repeat && !(typing(e.target) && !e.ctrlKey && !e.altKey)) { e.preventDefault(); toggleSoundboardKey(); }
+    if (c && c === hotkey('keyReplay') && !e.repeat && voice?.active && !(typing(e.target) && !e.ctrlKey && !e.altKey)) { e.preventDefault(); toggleReplay(voice); }
     if (c && c === shareKey() && !e.repeat) { e.preventDefault(); shareHotkey(); }
   });
   setupPtt(() => voice);

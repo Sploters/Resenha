@@ -36,7 +36,8 @@ import { renderVoiceUI } from './stage.js';
 import { startShare, stopSharing, mediaDevs, camOptItems, watchOnly, menuAbove, shareKeyHint, liveStrip } from './share.js';
 import { pingEl } from './ping.js';
 import { gameTick } from './desktopsetup.js';
-import { mobileCallHooks } from './mobilecall.js';
+import { mobileCallHooks, phoneCall } from './mobilecall.js';
+import { replayButton, replayStrip } from './ouvir15.js';
 import { touchOnly } from './phone.js';
 let panelFor = 0;
 export function voicePanel() {
@@ -49,9 +50,11 @@ export function voicePanel() {
         h('button.ibtn.vp-hold' + (voice.hold ? '.on' : ''), { title: voice.hold ? 'Voltar da espera (microfone e áudio voltam como estavam)' : 'Ficar em espera: desliga microfone e áudio sem sair da sala; os outros veem "Em espera"', 'aria-pressed': String(!!voice.hold), onclick: () => voice.setHold(!voice.hold) }, icon(voice.hold ? 'play' : 'pause', 20)),
         h('button.ibtn.vp-leave', { title: 'Sair da chamada', onclick: () => voice.leave() }, icon('callleave', 20)))),
     voice.screen && liveStrip(),
-    h('div.sub', { title: 'Ir para a sala', onclick: () => ch && (ch.type === 1 ? go('@me', ch.id) : go(ch.guild_id, ch.id)) }, `${ch?.type === 1 ? 'Chamada com ' + user(dmPeer(ch).id).display_name : (ch?.name || '')}${g ? ' / ' + g.name : ''}`,
+    h('div.vp-subrow', h('div.sub', { title: 'Ir para a sala', onclick: () => ch && (ch.type === 1 ? go('@me', ch.id) : go(ch.guild_id, ch.id)) }, `${ch?.type === 1 ? 'Chamada com ' + user(dmPeer(ch).id).display_name : (ch?.name || '')}${g ? ' / ' + g.name : ''}`,
       fxInfo(voice.fx) && h('span.vp-fx', { title: 'Efeito de voz ligado' }, '·', fxIcon(voice.fx, 12), fxInfo(voice.fx).label),
       autoClipActive() && h('span.vp-fx.vp-auto', { title: `Clipes automáticos: quando a call explodir (risada, grito, todo mundo junto) o lance é salvo neste aparelho. ${autoClipCount()}/${AUTO_MAX} nesta transmissão. Desligar: Configurações → Clipes.` }, '·', icon('clipsparkle', 12), 'Clipes auto')),
+      replayButton(voice, hotkey('keyReplay') && comboLabel(hotkey('keyReplay')))),
+    (!phoneCall() || S.view.cid !== voice.channelId) && replayStrip(), // no celular, com a sala aberta, a linha fica em cima da barra (stage.js)
     h('div.row',
       h('button' + (voice.cam ? '.on' : ''), { title: 'Câmera (clique direito: escolher a câmera)', onclick: () => voiceAct(() => voice.toggleCam()), oncontextmenu: async (e) => { e.preventDefault(); const t = e.currentTarget; menuAbove(t, camOptItems(await mediaDevs())); } }, icon('video', 20)),
       voice.screen ? h('button.stopshare', { title: 'Parar transmissão' + shareKeyHint(), onclick: stopSharing }, icon('screenoff', 20)) : h('button', { title: 'Transmitir tela', onclick: startShare }, icon('screen', 20)),

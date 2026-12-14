@@ -61,6 +61,7 @@ import { ghostFor, renderTyping, loadDrafts, onDraftEvent } from './composer.js'
 import { renderMembers } from './members.js';
 import { renderActiveNow } from './home.js';
 import { voiceUpdate, renderVoiceUI, hasScreenOf } from './stage.js';
+import { syncReplay, replayVolume } from './ouvir15.js';
 import { initReadyCheck, onReadyCheck } from './readycheck.js';
 import { initVoiceRooms, onRoomDenied, onTeamEvent } from './voicerooms.js';
 import { wsPings, wsPing } from './ping.js';
@@ -369,6 +370,7 @@ export function onEvent(t, d) {
       voice.onNativeFail = (msg) => toast(msg, true);
       setNewsActions(newsActions);
       voice.isMusicBot = (uid) => S.voice.get(uid)?.bot?.kind === 'music';
+      voice.onVolume = (uid) => { replayVolume(uid); syncReplay(voice); }; // silenciei ou mudei o volume de alguém: vale também nos "últimos 15 segundos"
       voice.noClip = (uid) => !!S.voice.get(uid)?.noclip; // não quer a voz em clipes (fica fora do clipe e dos clipes automáticos)
       voice.fxLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId ? S.voice.get(uid)?.fx : null;
       voice.prioLookup = (uid) => S.voice.get(uid)?.channel_id === voice.channelId && !!S.voice.get(uid)?.prio; // orador prioritário
@@ -528,6 +530,7 @@ export function onEvent(t, d) {
       if (d.channel_id && d.channel_id === voice.channelId) { if (d.user_id === S.me.id && before !== d.channel_id) scanOutdated(); else warnOutdated(d); }
       if (d.user_id !== S.me.id && (prevVs?.fx || null) !== (d.fx || null)) voice?.setPeerFx(d.user_id);
       if (!!prevVs?.prio !== !!d.prio) voice?.prioCheck(); // orador prioritário ligou/desligou
+      if (voice?.active) syncReplay(voice); // mutou, saiu ou não quer a voz guardada (noclip): public/ouvir15.js
       if (d.user_id === S.me.id && d.channel_id && d.channel_id === voice?.channelId) {
         if (!!d.mod_mute !== !!prevVs?.mod_mute && prevVs?.channel_id === d.channel_id) toast(d.mod_mute ? 'A moderação mutou você nas salas deste servidor' : 'A moderação liberou o seu microfone');
         if (!!d.mod_deaf !== !!prevVs?.mod_deaf && prevVs?.channel_id === d.channel_id) toast(d.mod_deaf ? 'A moderação ensurdeceu você nas salas deste servidor' : 'A moderação liberou o seu áudio');
