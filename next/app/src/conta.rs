@@ -16,6 +16,33 @@ const SESSAO: &str = "sessao";
 const APARELHOS: &str = "aparelhos"; // { usuário: código }, no máximo MAX_APARELHOS
 const MAX_APARELHOS: usize = 10;
 const PASSO: Duration = Duration::from_millis(1500);
+/// quanto tempo insistir para cancelar um pedido sem internet (o servidor esquece os pedidos sozinho em 10 min)
+const LARGAR: Duration = Duration::from_secs(600);
+
+/// Pedido aberto no servidor, esperando o celular ou o navegador. Cancelar ou fechar o app encerra ele lá também: senão
+/// quem terminasse depois criaria uma sessão que ninguém recebe.
+#[derive(Clone)]
+enum Pedido {
+    Qr(api::QrNovo),
+    Externo(api::Externo),
+}
+
+impl Pedido {
+    fn largar(&self, prazo: Duration) {
+        let t = Instant::now();
+        loop {
+            let r = match self {
+                Pedido::Qr(q) => api::qr_largar(q),
+                Pedido::Externo(x) => api::externo_largar(x),
+            };
+            match r {
+                Err(Erro::Rede(_)) | Err(Erro::Servidor(429 | 500..=599, _)) if t.elapsed() + PASSO < prazo => thread::sleep(PASSO),
+                Err(Erro::Servidor(403 | 410, _)) | Ok(()) => return, // encerrado, ou o servidor já tinha esquecido
+                Err(e) => return crate::log::line(&format!("cancelando o pedido de entrada: {e:?}")),
+            }
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tela {
@@ -62,6 +89,7 @@ impl Estado {
 pub struct Conta {
     st: Mutex<Estado>,
     sessao: Mutex<Option<String>>,
+    pedido: Mutex<Option<Pedido>>,
     tentar: AtomicBool,
     avisar: Box<dyn Fn() + Send + Sync>,
     abrir_url: Box<dyn Fn(&str) + Send + Sync>,
@@ -97,6 +125,7 @@ impl Conta {
         Arc::new(Conta {
             st: Mutex::new(Estado::novo(Tela::Abrindo)),
             sessao: Mutex::new(None),
+            pedido: Mutex::new(None),
             tentar: AtomicBool::new(false),
             avisar: Box::new(avisar),
             abrir_url: Box::new(abrir_url),
@@ -130,6 +159,42 @@ impl Conta {
         true
     }
 
+    /// Guarda o pedido aberto pela tentativa `v`. Se ela já foi cancelada, encerra o pedido e devolve false.
+    fn segurar(&self, v: u64, p: Pedido) -> bool {
+        let e = self.st(); // com o estado preso, nenhum cancelamento passa no meio
+        if e.vez == v {
+            *self.pedido.lock().unwrap_or_else(|e| e.into_inner()) = Some(p);
+            return true;
+        }
+        drop(e);
+        p.largar(LARGAR);
+        false
+    }
+
+    fn soltar(&self) -> Option<Pedido> {
+        self.pedido.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// Encerra no servidor o pedido que estava aberto, sem segurar a tela.
+    fn largar(&self) {
+        if let Some(p) = self.soltar() {
+            thread::spawn(move || p.largar(LARGAR));
+        }
+    }
+
+    /// O app vai fechar: encerra o pedido aberto, esperando no máximo 3 s.
+    pub fn fechar(&self) {
+        self.st().vez += 1;
+        if let Some(p) = self.soltar() {
+            let (fim, acabou) = std::sync::mpsc::channel();
+            thread::spawn(move || {
+                p.largar(Duration::ZERO);
+                let _ = fim.send(());
+            });
+            let _ = acabou.recv_timeout(Duration::from_secs(3));
+        }
+    }
+
     /// Começa outra tentativa: a anterior deixa de valer.
     fn nova_vez(&self, f: impl FnOnce(&mut Estado)) -> u64 {
         let v = {
@@ -142,6 +207,7 @@ impl Conta {
             f(&mut e);
             e.vez
         };
+        self.largar();
         (self.avisar)();
         v
     }
@@ -157,6 +223,7 @@ impl Conta {
             e.externo = None;
             e.provedores.is_empty()
         };
+        self.largar();
         (self.avisar)();
         if falta {
             let s = self.clone();
@@ -229,6 +296,7 @@ impl Conta {
             e.qr = Qr::Fechado;
             e.externo = None;
             e.tela = Tela::Dentro(nome.clone());
+            self.soltar(); // a chave já foi entregue: o pedido acabou
             *self.sessao.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
             if guardar && let Err(m) = cofre::guardar(SESSAO, nome.as_deref().unwrap_or("Resenha"), &json!({ "token": token, "nome": nome }).to_string()) {
                 crate::log::line(&format!("guardando a sessão: {m}"));
@@ -281,12 +349,17 @@ impl Conta {
         let s = self.clone();
         thread::spawn(move || {
             let parar = |m: &str| {
-                s.se_vale(v, |x| x.qr = Qr::Parou(m.into()));
+                if s.se_vale(v, |x| x.qr = Qr::Parou(m.into())) {
+                    s.largar();
+                }
             };
             let (publico, q) = match api::servidor().and_then(|p| Ok((p.publico, api::qr_novo()?))) {
                 Ok(x) => x,
                 Err(e) => return parar(&e.texto()),
             };
+            if !s.segurar(v, Pedido::Qr(q.clone())) {
+                return;
+            }
             let Some(p) = pontos(&format!("{publico}/qr/{}", q.codigo)) else { return parar("Não deu para desenhar o QR Code.") };
             if !s.se_vale(v, |x| x.qr = Qr::Aberto(p)) {
                 return;
@@ -320,16 +393,19 @@ impl Conta {
         let (s, id, nome) = (self.clone(), id.to_string(), nome.to_string());
         thread::spawn(move || {
             let parar = |m: String| {
-                s.se_vale(v, |x| {
+                let valia = s.se_vale(v, |x| {
                     x.externo = None;
                     x.erro = Some(m);
                 });
+                if valia {
+                    s.largar();
+                }
             };
             let x = match api::externo_novo(&id) {
                 Ok(x) => x,
                 Err(e) => return parar(e.texto()),
             };
-            if s.st().vez != v {
+            if !s.segurar(v, Pedido::Externo(x.clone())) {
                 return;
             }
             (s.abrir_url)(&x.url);
@@ -337,11 +413,7 @@ impl Conta {
             loop {
                 thread::sleep(PASSO);
                 if s.st().vez != v {
-                    // cancelou: se a pessoa terminou no navegador mesmo assim, a sessão criada é encerrada
-                    if let Ok(ExternoEstado::Entrou(token)) = api::externo_consultar(&x) {
-                        let _ = api::sair(&token);
-                    }
-                    return;
+                    return; // cancelou: quem cancelou já encerrou o pedido no servidor
                 }
                 match api::externo_consultar(&x) {
                     Ok(ExternoEstado::Entrou(token)) => {
@@ -461,10 +533,31 @@ mod tests {
         api::pedir("POST", &format!("/qr-login/{}/approve", q.codigo), Some(&celular), None, Some(&json!({}))).unwrap();
         let QrEstado::Aprovado(t2) = api::qr_consultar(&q).unwrap() else { panic!("QR não aprovado") };
         api::conferir(&t2).unwrap();
-        c.abrir_qr();
-        ate(&c, "o QR Code na tela", &|e| matches!(e.qr, Qr::Aberto(_)));
-        c.cancelar();
-        assert_eq!(c.ver().qr, Qr::Fechado);
+        // "Voltar" e fechar o app encerram o pedido no servidor: aprovar depois, no celular, não cria sessão nenhuma
+        let sessoes = || api::pedir("GET", "/sessions", Some(&celular), None, None).unwrap().as_array().unwrap().len();
+        let antes = sessoes();
+        for fechar in [false, true] {
+            c.abrir_qr();
+            ate(&c, "o QR Code na tela", &|e| matches!(e.qr, Qr::Aberto(_)));
+            let Some(Pedido::Qr(q)) = c.pedido.lock().unwrap().clone() else { panic!("sem pedido aberto") };
+            api::pedir("POST", &format!("/qr-login/{}/scan", q.codigo), Some(&celular), None, Some(&json!({}))).unwrap();
+            if fechar {
+                c.fechar();
+            } else {
+                c.cancelar();
+                assert_eq!(c.ver().qr, Qr::Fechado);
+                let t = Instant::now();
+                while api::qr_consultar(&q).unwrap() != QrEstado::Expirou && t.elapsed() < Duration::from_secs(10) {
+                    thread::sleep(Duration::from_millis(50));
+                }
+            }
+            let aprovar = api::pedir("POST", &format!("/qr-login/{}/approve", q.codigo), Some(&celular), None, Some(&json!({})));
+            assert!(matches!(aprovar, Err(Erro::Servidor(410, _))), "aprovar depois de desistir: {aprovar:?}");
+            assert!(c.soltar().is_none() && sessoes() == antes, "nenhuma sessão a mais");
+        }
+        let c = nova();
+        c.abrir();
+        ate(&c, "a tela de entrar", &|e| e.tela == Tela::Entrar);
 
         // Discord: 1ª vez sem conta; depois de criada, entra
         c.abrir_externo("discord", "Discord");
@@ -479,6 +572,19 @@ mod tests {
         ate(&c, "o endereço para o navegador", &|_| !urls.lock().unwrap().is_empty());
         navegador(&urls.lock().unwrap().remove(0));
         ate(&c, "entrar com o Discord", &dentro);
+        assert!(c.soltar().is_none());
+        // cancelou no app com a página do navegador aberta: ela já não leva a lugar nenhum
+        let c2 = nova();
+        c2.abrir_externo("discord", "Discord");
+        ate(&c2, "o endereço para o navegador", &|_| !urls.lock().unwrap().is_empty());
+        let (u, Some(Pedido::Externo(x))) = (urls.lock().unwrap().remove(0), c2.pedido.lock().unwrap().clone()) else { panic!("sem pedido aberto") };
+        c2.cancelar();
+        let t = Instant::now();
+        while api::externo_consultar(&x).is_ok() && t.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(50));
+        }
+        let st = ureq::Agent::new_with_config(ureq::config::Config::builder().http_status_as_error(false).build()).get(&u).call().unwrap().status();
+        assert_eq!(st, 410, "a página do navegador morreu junto");
         api::conferir(&c.token().unwrap()).unwrap();
         c.sair();
         esquecer();
