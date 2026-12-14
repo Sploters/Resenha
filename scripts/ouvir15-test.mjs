@@ -94,6 +94,15 @@ try {
   // sair da call no meio: para, apaga e não deixa nada ligado
   await A.evaluate(() => window.__lc.voice.leave()); await sleep(400); ok(!(await M(A, 'm => m.replaying()')) && !(await M(A, 'm => m.replayStats()')).length && (await A.evaluate(() => window.__lc.voice.replayDuck)) === 1, 'sair da call: para de tocar e apaga tudo');
   await A.setViewport({ width: 1440, height: 900 });
+  // app de PC: o atalho global ('replay') abre; a mesma tecla chegando também pela página não fecha; o próximo aperto fecha
+  const P = await (await bA.createBrowserContext()).newPage(); await P.setViewport({ width: 1440, height: 900 }); P.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  await P.evaluateOnNewDocument((tok) => { localStorage.lc_token = tok; localStorage.lc_prefs = JSON.stringify({ keyReplay: 'Ctrl+Alt+KeyR' }); window.__set = []; window.lcDesktop = { isDesktop: true, replayHotkey: true, onHotkey: (f) => { window.__hk = f; }, setSettings: async (s) => { window.__set.push(s); return true; }, getSettings: async () => ({}), detectGame: async () => null, setBadge: () => { }, setThrottle: () => { } }; }, ana.tok);
+  await P.goto(BASE); await P.waitForSelector('#rail .rail-wrap', { timeout: 60000 }); await entra(P, vc); await P.waitForFunction((b) => window.__lc.voice.peers.get(b)?.audioEl, { timeout: 20000 }, bia.id); await sleep(1000); await fala(B, 1500); await sleep(300);
+  const acc = await P.evaluate(() => window.__set.filter(x => 'hotkeyReplay' in x).at(-1)?.hotkeyReplay);
+  await P.evaluate(() => { window.__hk('replay'); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', ctrlKey: true, altKey: true, bubbles: true })); window.__hk('replay'); }); await sleep(500); const g1 = await M(P, 'm => m.replaying()');
+  await sleep(300); await P.evaluate(() => window.__hk('replay')); await sleep(200); const g2 = await M(P, 'm => m.replaying()');
+  ok(acc === 'CommandOrControl+Alt+R' && g1 && !g2, 'app de PC: atalho global abre uma vez só e o próximo aperto fecha', { acc, g1, g2 });
+  const ac = await P.evaluate(async () => { const u = await window.__lc.import('ui.js'), S = window.__lc.S; return ['KeyR', 'Shift+KeyR', 'F9', 'Ctrl+KeyJ', ''].map(k => { S.prefs.keyReplay = k; return u.desktopHotkeys().hotkeyReplay; }); }); ok(JSON.stringify(ac) === '["","","F9","CommandOrControl+J",""]', 'letra sozinha não vira atalho global (travaria a digitação no PC todo)', ac); await P.close();
   if (process.env.CUSTO) {
     const cdp = await bA.target().createCDPSession(), cpu = async () => (await cdp.send('SystemInfo.getProcessInfo')).processInfo.reduce((s, x) => s + x.cpuTime, 0);
     await A.evaluate(() => { window.__lc.S.prefs.mutedUsers = {}; window.__M = window.MediaStreamTrackProcessor; });

@@ -91,6 +91,9 @@ export function setupDesktop() {
   desktop?.onWallpaperEngine?.(wallpaperTip);
   desktop?.getSettings?.().then(s => { if (s?.wallpaperEngine && s.hardwareAcceleration !== false) wallpaperTip(); }).catch(() => { });
   const typing = (t) => /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName) || t?.isContentEditable;
+  // "Últimos 15 segundos": com o app em foco a mesma tecla pode chegar pela página e pelo atalho global, e segurar a tecla
+  // repete o aviso: o que vier em menos de 600 ms do anterior é o mesmo aperto
+  let rpAt = -1e9; const replayKey = () => { const n = performance.now(), dup = n - rpAt < 600; rpAt = n; if (!dup) toggleReplay(voice); };
   addEventListener('keydown', (e) => {
     if (!(typing(e.target) && !e.ctrlKey && !e.altKey) && sbKey(e, voice)) return;
     const c = comboFromEvent(e);
@@ -99,12 +102,12 @@ export function setupDesktop() {
     if (c && c === hotkey('keyClip')) { e.preventDefault(); clipHotkey(); }
     if (c && c === hotkey('keyFx')) { e.preventDefault(); fxHotkey(); }
     if (c && c === hotkey('keySb') && !e.repeat && !(typing(e.target) && !e.ctrlKey && !e.altKey)) { e.preventDefault(); toggleSoundboardKey(); }
-    if (c && c === hotkey('keyReplay') && !e.repeat && voice?.active && !(typing(e.target) && !e.ctrlKey && !e.altKey)) { e.preventDefault(); toggleReplay(voice); }
+    if (c && c === hotkey('keyReplay') && !e.repeat && voice?.active && !(typing(e.target) && !e.ctrlKey && !e.altKey)) { e.preventDefault(); replayKey(); }
     if (c && c === shareKey() && !e.repeat) { e.preventDefault(); shareHotkey(); }
   });
   setupPtt(() => voice);
   desktop?.setSettings?.(desktopHotkeys());
   // soundboard no Windows: atalhos registrados só enquanto está numa chamada (confere a cada 2 s; só reenvia se mudar)
   setInterval(() => syncSoundKeys(voice), 2000); document.addEventListener('sb-changed', () => syncSoundKeys(voice));
-  desktop?.onHotkey?.((k) => { if (typeof k === 'string' && k.startsWith('sb:')) return playSoundById(k.slice(3), voice); if (k === 'mute') voiceToggle('mute'); if (k === 'deafen') voiceToggle('deaf'); if (k === 'clip') clipHotkey(); if (k === 'share') shareHotkey(); if (k === 'leave') voice?.leave(); }); // leave: botão "Sair da chamada" da miniatura (desktop/thumbar.js), o mesmo do botão do app
+  desktop?.onHotkey?.((k) => { if (typeof k === 'string' && k.startsWith('sb:')) return playSoundById(k.slice(3), voice); if (k === 'mute') voiceToggle('mute'); if (k === 'deafen') voiceToggle('deaf'); if (k === 'clip') clipHotkey(); if (k === 'share') shareHotkey(); if (k === 'replay') replayKey(); if (k === 'leave') voice?.leave(); }); // leave: botão "Sair da chamada" da miniatura (desktop/thumbar.js), o mesmo do botão do app
 }

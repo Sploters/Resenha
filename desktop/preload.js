@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   speakOverlay: (s) => ipcRenderer.send('speak-overlay', s),
   speakOverlayAvatar: (id, png) => ipcRenderer.send('speak-overlay-av', id, png),
   speakOverlayCapable: () => ipcRenderer.invoke('speak-overlay-capable'),
+  replayHotkey: true, // sabe registrar o atalho global de "Ouvir os últimos 15 segundos" (hotkeyReplay)
   onHotkey: (cb) => ipcRenderer.on('hotkey', (_e, k) => cb(k)),
   // atalhos do soundboard no Windows (com o jogo em foco), só enquanto está numa chamada: [{ combo (e.code), id }]; o
   // atalho chega pelo onHotkey como 'sb:<id>' (desde a 1.0.53)
