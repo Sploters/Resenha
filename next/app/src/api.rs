@@ -113,6 +113,15 @@ pub fn conferir(token: &str) -> Res<()> {
     pedir("GET", "/auth/check", Some(token), None, None).map(|_| ())
 }
 
+/// Bilhete de uso único da conexão viva (server/wsticket.js): vai no endereço do WebSocket no lugar da sessão.
+pub fn bilhete(token: &str) -> Res<String> {
+    let b = texto(&pedir("POST", "/ws-ticket", Some(token), None, Some(&json!({})))?, "ticket")?;
+    if !b.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
+        return Err(Erro::Rede("bilhete inválido".into()));
+    }
+    Ok(b)
+}
+
 pub fn sair(token: &str) -> Res<()> {
     pedir("POST", "/logout", Some(token), None, Some(&json!({}))).map(|_| ())
 }

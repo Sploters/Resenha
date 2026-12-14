@@ -11,10 +11,12 @@ use serde_json::{Map, Value, json};
 
 use crate::api::{self, Erro, ExternoEstado, QrEstado};
 use crate::cofre;
+use crate::conexao::Conexao;
 
 const SESSAO: &str = "sessao";
 const APARELHOS: &str = "aparelhos"; // { usuário: código }, no máximo MAX_APARELHOS
 const MAX_APARELHOS: usize = 10;
+const TERMINOU: &str = "Sua sessão terminou. Entre de novo.";
 const PASSO: Duration = Duration::from_millis(1500);
 /// quanto tempo insistir para cancelar um pedido sem internet (o servidor esquece os pedidos sozinho em 10 min)
 const LARGAR: Duration = Duration::from_secs(600);
@@ -90,8 +92,10 @@ pub struct Conta {
     st: Mutex<Estado>,
     sessao: Mutex<Option<String>>,
     pedido: Mutex<Option<Pedido>>,
+    /// ligada enquanto a pessoa está dentro da conta
+    conexao: Mutex<Option<Arc<Conexao>>>,
     tentar: AtomicBool,
-    avisar: Box<dyn Fn() + Send + Sync>,
+    avisar: Arc<dyn Fn() + Send + Sync>,
     abrir_url: Box<dyn Fn(&str) + Send + Sync>,
 }
 
@@ -126,8 +130,9 @@ impl Conta {
             st: Mutex::new(Estado::novo(Tela::Abrindo)),
             sessao: Mutex::new(None),
             pedido: Mutex::new(None),
+            conexao: Mutex::new(None),
             tentar: AtomicBool::new(false),
-            avisar: Box::new(avisar),
+            avisar: Arc::new(avisar),
             abrir_url: Box::new(abrir_url),
         })
     }
@@ -144,6 +149,43 @@ impl Conta {
     #[allow(dead_code)]
     pub fn token(&self) -> Option<String> {
         self.sessao.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// A conexão com o servidor e os dados da conta (só dentro da conta).
+    pub fn conexao(&self) -> Option<Arc<Conexao>> {
+        self.conexao.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn ligar(self: &Arc<Self>, token: &str) {
+        let (a, fraca, t) = (self.avisar.clone(), Arc::downgrade(self), token.to_string());
+        let encerrada = move || {
+            if let Some(s) = fraca.upgrade() {
+                s.sessao_encerrada(&t);
+            }
+        };
+        let c = Conexao::ligar(token.to_string(), move || a(), encerrada).map_err(|e| crate::log::line(&format!("conexão: {e}"))).ok();
+        self.trocar_conexao(c);
+    }
+
+    fn trocar_conexao(&self, nova: Option<Arc<Conexao>>) {
+        let velha = std::mem::replace(&mut *self.conexao.lock().unwrap_or_else(|e| e.into_inner()), nova);
+        if let Some(c) = velha {
+            c.desligar();
+        }
+    }
+
+    /// O servidor não aceita mais a sessão `token` (senha trocada ou encerrada em outro aparelho).
+    fn sessao_encerrada(self: &Arc<Self>, token: &str) {
+        {
+            let mut atual = self.sessao.lock().unwrap_or_else(|e| e.into_inner());
+            if atual.as_deref() != Some(token) {
+                return; // já saiu, ou entrou de novo com outra
+            }
+            *atual = None;
+        }
+        crate::log::line("a sessão terminou no servidor");
+        cofre::apagar(SESSAO);
+        self.mostrar_entrada(Some(TERMINOU.into()));
     }
 
     /// Muda o estado se a tentativa `v` ainda vale. Devolve se valia.
@@ -182,9 +224,10 @@ impl Conta {
         }
     }
 
-    /// O app vai fechar: encerra o pedido aberto, esperando no máximo 3 s.
+    /// O app vai fechar: desliga a conexão e encerra o pedido aberto, esperando no máximo 3 s.
     pub fn fechar(&self) {
         self.st().vez += 1;
+        self.trocar_conexao(None);
         if let Some(p) = self.soltar() {
             let (fim, acabou) = std::sync::mpsc::channel();
             thread::spawn(move || {
@@ -223,6 +266,7 @@ impl Conta {
             e.externo = None;
             e.provedores.is_empty()
         };
+        self.trocar_conexao(None);
         self.largar();
         (self.avisar)();
         if falta {
@@ -254,7 +298,7 @@ impl Conta {
                             return; // saiu da conta enquanto conferia
                         }
                         cofre::apagar(SESSAO);
-                        return s.mostrar_entrada(Some("Sua sessão terminou. Entre de novo.".into()));
+                        return s.mostrar_entrada(Some(TERMINOU.into()));
                     }
                     Err(e) => {
                         crate::log::line(&format!("conferindo a sessão: {e:?}"));
@@ -280,7 +324,7 @@ impl Conta {
     }
 
     /// Guarda a sessão recebida e mostra o app; se a tentativa foi cancelada no meio, encerra a sessão no servidor.
-    fn concluir(&self, v: u64, token: String, nome: Option<String>, guardar: bool) -> bool {
+    fn concluir(self: &Arc<Self>, v: u64, token: String, nome: Option<String>, guardar: bool) -> bool {
         {
             let mut e = self.st();
             if e.vez != v {
@@ -298,6 +342,7 @@ impl Conta {
             e.tela = Tela::Dentro(nome.clone());
             self.soltar(); // a chave já foi entregue: o pedido acabou
             *self.sessao.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
+            self.ligar(&token); // com o estado preso: sair no meio não deixa uma conexão para trás
             if guardar && let Err(m) = cofre::guardar(SESSAO, nome.as_deref().unwrap_or("Resenha"), &json!({ "token": token, "nome": nome }).to_string()) {
                 crate::log::line(&format!("guardando a sessão: {m}"));
                 e.erro = Some("Você entrou, mas o Windows não deixou guardar a sessão. Da próxima vez será preciso entrar de novo.".into());
@@ -449,9 +494,16 @@ impl Conta {
     }
 }
 
+impl Drop for Conta {
+    fn drop(&mut self) {
+        self.trocar_conexao(None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::conexao::Ligacao;
 
     #[test]
     fn qr_tem_os_tres_cantos() {
@@ -485,6 +537,7 @@ mod tests {
             }
         };
         let dentro = |e: &Estado| matches!(e.tela, Tela::Dentro(_));
+        let ligacao = |c: &Arc<Conta>| c.conexao().map(|x| x.ligacao());
         esquecer();
 
         let c = nova();
@@ -503,7 +556,19 @@ mod tests {
         }
         assert!(aparelhos().contains_key(&chave_do_usuario(&usuario)), "o código do aparelho também");
 
-        let c = nova(); // abriu o app de novo
+        // a conexão viva: a conta chega sozinha, um evento muda os dados e, caindo, ela volta
+        ate(&c, "a conexão", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+        let eu = c.conexao().unwrap().ver(|d| (d.pessoas[&d.eu].usuario.clone(), d.servidores.len()));
+        assert_eq!(eu, (usuario.to_lowercase(), 0));
+        let g = api::pedir("POST", "/guilds", Some(&celular), None, Some(&json!({ "name": "Turma" }))).unwrap();
+        ate(&c, "o servidor criado em outro aparelho", &|_| c.conexao().unwrap().ver(|d| d.servidores.iter().any(|x| x.nome == "Turma" && !x.canais.is_empty())));
+        assert!(g["id"].is_string(), "o servidor responde só o id do servidor criado");
+        c.conexao().unwrap().derrubar();
+        ate(&c, "a queda", &|_| ligacao(&c) == Some(Ligacao::Caida));
+        ate(&c, "a volta sozinha", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+
+        c.fechar(); // o app fechou
+        let c = nova(); // abriu de novo
         c.abrir();
         ate(&c, "entrar sozinho com a sessão do cofre", &dentro);
         c.sair();
@@ -585,8 +650,15 @@ mod tests {
         }
         let st = ureq::Agent::new_with_config(ureq::config::Config::builder().http_status_as_error(false).build()).get(&u).call().unwrap().status();
         assert_eq!(st, 410, "a página do navegador morreu junto");
-        api::conferir(&c.token().unwrap()).unwrap();
-        c.sair();
+        // com o app aberto, a sessão é encerrada em outro aparelho: volta para a tela de entrar e limpa o cofre
+        let t3 = c.token().unwrap();
+        api::conferir(&t3).unwrap();
+        ate(&c, "a conexão de quem entrou pelo Discord", &|_| ligacao(&c) == Some(Ligacao::Ligada));
+        assert_eq!(c.conexao().unwrap().ver(|d| d.pessoas[&d.eu].usuario.clone()), "do_discord");
+        api::sair(&t3).unwrap();
+        c.conexao().unwrap().derrubar();
+        ate(&c, "o aviso de sessão terminada com o app aberto", &|e| e.tela == Tela::Entrar && e.erro.as_deref() == Some(TERMINOU));
+        assert!(ler_sessao().is_none() && c.token().is_none() && c.conexao().is_none());
         esquecer();
     }
 
