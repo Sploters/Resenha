@@ -206,16 +206,34 @@ const avLoaded = (key, src) => { const px = pxOf(src), b = avBest.get(key); if (
 function avatarImg(key, want, size) {
   const b = avBest.get(key), wpx = pxOf(want);
   if (b && (b.src === want || (wpx && b.px >= wpx))) return h('img', { src: b.src, alt: '', width: size, height: size });
-  const img = h('img', { src: b ? b.src : want, alt: '', width: size, height: size, loading: 'lazy', onload: () => avLoaded(key, img.currentSrc || img.src) });
+  // avatar padrão (1 a 6 KB, cache longo): carrega na hora; com "lazy" o círculo ficava vazio até o navegador resolver buscar
+  const img = h('img', { src: b ? b.src : want, alt: '', width: size, height: size, loading: DEF_AV.test(key) ? 'eager' : 'lazy', onload: () => avLoaded(key, img.currentSrc || img.src) });
   if (b) { const pre = new Image(); pre.src = want; pre.decode().then(() => { avLoaded(key, want); img.src = want; }, () => { }); }
   return img;
 }
+// a foto não chegou (rede oscilou): a inicial na cor da pessoa no lugar do círculo vazio, e mais duas tentativas
+function avatarFail(el, img, u) {
+  const src = img.src, neutral = el.style.background, letter = document.createTextNode(initialOf(u));
+  img.replaceWith(letter); el.style.background = u.color || '#5865f2';
+  const retry = (wait, next) => setTimeout(() => {
+    if (!letter.parentNode) return;
+    const pre = new Image(); pre.onerror = next || null;
+    pre.onload = () => { if (!letter.parentNode) return; img.src = src; letter.replaceWith(img); el.style.background = neutral; };
+    pre.src = src;
+  }, wait);
+  retry(1500, () => retry(8000));
+}
+const initialOf = (u) => (u?.display_name || u?.username || '?')[0].toUpperCase();
 export function avatar(u, size = 40, opts = {}) {
   if (u?.bot) return h('div.avatar.botav', { style: { width: size + 'px', height: size + 'px' }, title: 'Bot de música' }, icon('musicbot', Math.round(size * .56)));
   const el = h('div.avatar', { style: { width: size + 'px', height: size + 'px', fontSize: Math.round(size * .42) + 'px', background: u?.avatar ? 'var(--bg-mod-hover, #35373c)' : u?.color || '#5865f2' } }); // com foto: fundo neutro até ela carregar (antes piscava a cor da pessoa)
   // piso de 40 (era 64): o avatar de 40 px do chat em tela de densidade 1,75 pedia 112 e levava a versão de 128 (um GIF de
   // perfil de 53 KB; Lighthouse mobile, 2026-12-05); agora leva a de 96
-  if (u?.avatar) el.append(framePos(avatarImg(u.avatar, imgUrl(u.avatar, Math.max(40, size * Math.min(3, parsePos(u.avatar_pos).z)), true), size), u.avatar_pos, true)); else el.append((u?.display_name || u?.username || '?')[0].toUpperCase());
+  if (u?.avatar) {
+    const img = avatarImg(u.avatar, imgUrl(u.avatar, Math.max(40, size * Math.min(3, parsePos(u.avatar_pos).z)), true), size);
+    img.addEventListener('error', () => avatarFail(el, img, u), { once: true });
+    el.append(framePos(img, u.avatar_pos, true));
+  } else el.append(initialOf(u));
   if (opts.status !== false && u) el.append(h('div.status.s-' + (u.status || 'offline'), { title: STATUS_LABEL[u.status] || 'Offline', style: opts.ring ? { borderColor: opts.ring, '--st-hole': opts.ring } : null }));
   return el;
 }

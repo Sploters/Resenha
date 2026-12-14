@@ -24,7 +24,7 @@ export function track(event, detail = '', { once = false, bg = false } = {}) {
 }
 export function flushUx() {
   clearTimeout(timer); timer = 0;
-  if (!queue.size || !S.token) return;
+  if (!queue.size || !S.token || S.demo) return;
   if (!uxOn()) { queue.clear(); return; }
   const device = window.lcDesktop ? 'app' : matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop';
   const events = [...queue].map(([k, n]) => { const [e, d] = k.split(SEP); return { e, d, n: Math.min(n, 200) }; });

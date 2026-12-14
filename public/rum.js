@@ -21,7 +21,7 @@ function ctx() {
     noise: S.prefs?.noiseMode || 'standard', hidden: document.visibilityState === 'hidden', dom: document.getElementsByTagName('*').length };
 }
 function sendFreezes() {
-  freezeT = 0; if (!S.token || !freezes.length) return;
+  freezeT = 0; if (!S.token || S.demo || !freezes.length) return;
   const device = window.lcDesktop ? 'app' : matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop', body = { device, freezes: freezes.splice(0) };
   freezeSent += body.freezes.length;
   fetch('/api/rum/freeze', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + S.token }, body: JSON.stringify(body) }).catch(() => { });
@@ -38,7 +38,7 @@ addEventListener('pagehide', sendFreezes);
 
 let sent = false;
 function send() {
-  if (sent || !S.token || v.ready == null) return; sent = true;
+  if (sent || !S.token || S.demo || v.ready == null) return; sent = true;
   const nav = performance.getEntriesByType('navigation')[0];
   const device = window.lcDesktop ? 'app' : matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop';
   const r = (x) => (x == null ? undefined : Math.round(x));
