@@ -77,7 +77,7 @@ html.preauth #auth:not(.has-landing) .landing { display: none; }
 /* com a apresentação, o formulário fica no meio da altura: a casca tem a altura do de verdade e o título não pula quando ele
    monta (sem ela, o cartão parte sempre do mesmo ponto, no alto). scripts/abertura-auth-test.mjs confere; ao mudar os
    campos da tela de entrar, atualize aqui */
-@media (min-width: 561px) { html.preauth #auth .pa-form { min-height: 470px; } html.preauth-reg #auth .pa-form { min-height: 588px; } }
+@media (min-width: 561px) { html.preauth #auth .pa-form { min-height: 448px; } html.preauth-reg #auth .pa-form { min-height: 588px; } }
 @media (min-width: 900px) {
   #auth.has-landing { padding: 0; align-items: stretch; }
   #auth.has-landing .landing { order: -1; flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; padding: 100px 32px 36px; }
@@ -90,7 +90,7 @@ html.preauth #auth:not(.has-landing) .landing { display: none; }
 @media (max-width: 899px) {
   #auth.has-landing { flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; }
   #auth.has-landing .landing { order: -1; flex: none; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 14px 12px; padding: calc(76px + env(safe-area-inset-top)) 20px 18px; }
-  #auth .landing h2 { grid-column: 1 / -1; font-size: clamp(21px, 7vw, 30px); } #auth .landing h2 .ld-br { display: none; }
+  #auth .landing h2 { grid-column: 1 / -1; font-size: clamp(21px, 7vw, 30px); white-space: nowrap; } #auth .landing h2 .ld-br { display: none; }
   #auth .ld-bora { padding: 6px 12px; font-size: 14px; line-height: 20px; box-shadow: 3px 3px 0 #000; }
   #auth .ld-gente { justify-self: end; padding-right: 6px; } #auth .ld-gente img { width: 42px; height: 42px; margin-right: -6px; border-width: 2px; box-shadow: 2px 2px 0 #000; }
   #auth.has-landing :is(.pa-form, .auth-form, .auth-qrview) { width: 100%; max-width: 440px; margin: 0 auto; }
