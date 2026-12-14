@@ -130,8 +130,10 @@
 :root[data-theme="light"] #voice-panel .ibtn.vp-leave { color: #4a4d55; } :root[data-theme="light"] #voice-panel .ibtn.vp-leave:hover { color: #1e1f22; }
 :root:not([data-theme="light"]) #voice-panel .row button:not(.on) { background: #0f1013; color: #f4f5f8; }
 :root:not([data-theme="light"]) #voice-panel .row button:not(.on):hover { background: #24262c; color: #f4f5f8; }
-/* menu do servidor: porta de "Sair do servidor" no rosa; com o mouse em cima (fundo vermelho) acompanha o texto */
-.menu .it:not(:hover) .mic.pink { color: var(--pop-pink); } :root[data-theme="light"] .menu .it:not(:hover) .mic.pink { color: #E6207A; }
+/* "Sair do servidor" (menu do servidor e a janela que confirma): rosa no lugar do vermelho; com o mouse ou o foco, fundo rosa e texto preto */
+.menu .it.pink { color: var(--pop-pink); } :root[data-theme="light"] .menu .it.pink:not(:hover, :focus-visible) { color: #E6207A; }
+.menu .it.pink:is(:hover, :focus-visible) { background: var(--pop-pink); color: var(--pop-ink); }
+.modal .mf .btn.red.pink { background: var(--pop-pink); color: var(--pop-ink); } .modal .mf .btn.red.pink:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
 :root #stage .bar .roundbtn.leave, #mcall .mc-leave, .pb-av .pb-off, .pb-av .pb-off .icon { background: var(--pop-pink); color: var(--pop-ink); }
 :root #stage .bar .roundbtn.leave:hover { background: color-mix(in srgb, var(--pop-pink) 82%, #000); }
 :root #stage .bar .roundbtn.off:is(.mic, .deaf) { color: var(--pop-pink); }
