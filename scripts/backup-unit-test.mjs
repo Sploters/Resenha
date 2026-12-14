@@ -44,7 +44,7 @@ if (process.argv[2] === 'filho') { // processo com DATA_DIR próprio: db.js abre
   addUser('depois1'); const r2 = await B.makeBackup(db, dir, { keep: 2 });
   addUser('depois2'); const r3 = await B.makeBackup(db, dir, { keep: 2 });
   const list = B.listBackups(dir);
-  ok(r2.ok && r3.ok && list.length === 2 && list[0].file === r3.file && !fs.existsSync(r1.file), 'guarda só as 2 mais novas', list.map(x => x.name));
+  ok(r2.ok && r3.ok && list.length === 2 && list[0].file === r3.file && !fs.existsSync(r1.file), 'guarda só as 2 mais novas', [list.map(x => x.name), r2.error, r3.error]);
   const both = await Promise.all([B.makeBackup(db, dir, { keep: 5 }), B.makeBackup(db, dir, { keep: 5 })]);
   ok(both[0] === both[1] || both[0].file === both[1].file, 'duas pedidas juntas = uma cópia só');
 

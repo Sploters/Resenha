@@ -129,7 +129,7 @@ export function composer(ch, label) {
   const recordVoice = () => recordVoiceMessage(ch, wrap.querySelector('#composer'), { onSent: () => { S.replyTo = null; renderReplyBar(); } });
   // botão de enviar (no PC, discreto ao lado dos outros; no celular, o círculo). Tocar nele não tira o foco do campo (o teclado continua aberto)
   const sendBtn = h('button.ibtn.send-btn', { type: 'button', title: 'Enviar (segure ou clique com o botão direito para escolher o tom)', 'aria-label': 'Enviar mensagem', onpointerdown: (e) => e.preventDefault(), onmousedown: (e) => e.preventDefault(),
-    onclick: () => { sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); } }, icon('send', 22));
+    onclick: () => { sendMsg(ta, ch); setTimeout(() => { grow(); count(); }); } }, icon('sendfill', 22));
   // segurar (ou clique direito / toque longo): escolhe o tom da mensagem (public/tone.js)
   toneHold(sendBtn, (tone) => { sendMsg(ta, ch, tone); setTimeout(() => { grow(); count(); }); });
   const wrap = h('div#composer-wrap', h('div#softmute-bar.hidden', { role: 'status' }), h('div#slow-bar.hidden'), h('div#sched-bar.hidden'), h('div#reply-bar.hidden'), h('div#attach-prev.hidden'),

@@ -167,7 +167,7 @@ export function ignoreItem(uid) {
   } };
 }
 // ícone de microfone cortado: cinza se a própria pessoa se silenciou, vermelho se fui eu que a silenciei (mesmo ícone, só muda a cor)
-export const muteIco = (v) => { const lm = isLocalMuted(v.user_id), mm = !!v.mod_mute, ns = !!v.no_speak; return (v.mute || lm || mm || ns) && h('span.mico' + (lm || mm || ns ? '.lmute' : ''), { title: mm ? 'Mutado pela moderação' : ns ? 'Sem permissão para falar nesta sala' : lm ? 'Silenciado por você' : null }, icon('micoff', 14)); };
+export const muteIco = (v) => { const lm = isLocalMuted(v.user_id), mm = !!v.mod_mute, ns = !!v.no_speak; return (v.mute || lm || mm || ns) && h('span.mico' + (lm || mm || ns ? '.lmute' : ''), { title: mm ? 'Mutado pela moderação' : ns ? 'Sem permissão para falar nesta sala' : lm ? 'Silenciado por você' : null }, icon(mm || ns ? 'micban' : 'micoff', 14)); };
 export function toggleLocalMute(uid) {
   const m = (S.prefs.mutedUsers ||= {});
   if (m[uid]) delete m[uid]; else m[uid] = true;

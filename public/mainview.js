@@ -123,7 +123,7 @@ export function renderMain() {
     h('div#content',
       vc && h('div#vcall', top, h('div#stage')),
       chatOpen && h('div#chat' + (vc ? '.side' : '') + (post ? '.fo-chat' : ''),
-        vc && h('div.vchead', h('span.vcico', icon('dm', 20)), h('span.vctitle', { title: ch.name }, chName(ch)), h('button.ibtn', { title: 'Fechar chat', onclick: () => toggleVcChat(ch) }, icon('x'))),
+        vc && h('div.vchead', h('span.vcico', icon('chatfill', 20)), h('span.vctitle', { title: ch.name }, chName(ch)), h('button.ibtn', { title: 'Fechar chat', onclick: () => toggleVcChat(ch) }, icon('x'))),
         inCall && h('div#stage.dmstage'), dm && h('div#e2-bar.hidden'), threadWatch(h('div#msgs')), h('div#typing'), composer(ch, dm ? '@' + shownName(peer.id) : post ? null : (vc ? 'chat de ' : '#') + chName(ch))),
       !dm && !vc && S.membersOpen && h('div#members'),
       dm && S.prefs.dmPanel !== false && h('div#dmpanel'))].filter(Boolean));
