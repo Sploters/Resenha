@@ -9,6 +9,7 @@ import { openSoundboard } from './soundboard.js';
 import { volumeControl } from './quick.js';
 import { chName } from './chnames.js';
 import { updatePip } from './livepip.js';
+import { peekTile, peekSync } from './peek.js';
 import { zoomControls, pruneZoom } from './zoom.js';
 import { boardCanvas, boardTools, annotTools, clearBoard, pruneBoardCanvases } from './board.js';
 import { codeTile, keepEditorFocus } from './code.js';
@@ -32,7 +33,7 @@ import { appBadge } from './appver.js';
 import { readyButton, readyPanel } from './readycheck.js';
 import { openSettings, ctxSettings } from './nav.js';
 import { renderSide } from './side.js';
-import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton } from './userbar.js';
+import { voiceAct, fxButton, trackLastCall, joinVoice, voiceToggle, activityButton, watchFriend } from './userbar.js';
 import { refreshGamePanel } from './gamepanel.js';
 import { muteIco, userMenu } from './usermenu.js';
 import { sheet } from './sheet.js';
@@ -387,6 +388,8 @@ export function renderVoiceUI(speakOnly) {
               ondblclick: (e) => { if (S.annot === key || e.target.closest('button, input, .sctl, .annot-bar, .snote')) return; fullscreenStream(scr, inRoom ? { key, who: nm(uid) } : null); },
               oncontextmenu: (e) => menu(e, [!mine && { node: volumeControl(voice, uid, 'screen', 'Volume da transmissão de ' + nm(uid)) }, !mine && '-', ...streamItems({ key, uid, mine, scr, inRoom, who: nm(uid) }, e)]) }, vid, vid.classList.contains('nofr') && h('div.vwait', icon('screen', 28), h('span', mine ? 'Iniciando a prévia…' : `Conectando à transmissão de ${nm(uid)}…`)), !mine && v.screen_note && h('div.snote', icon('screen', 22), h('b', v.screen_note === 'closed' ? 'A janela transmitida foi fechada' : v.screen_note === 'away' ? 'O jogo não está na tela' : 'Janela minimizada'), h('span', v.screen_note === 'closed' ? `${nm(uid)} precisa escolher outra fonte.` : v.screen_note === 'away' ? `A imagem volta quando ${nm(uid)} voltar para o jogo.` : `A imagem volta quando ${nm(uid)} restaurar a janela.`)), mine && healthPill(), mine && (voice.fse?.state === 'confirmed' || voice.captureBlack) && h('button.blackwarn', { title: 'Como corrigir', onclick: (e) => { e.stopPropagation(); liveShareModal(); } }, icon('screen', 18), h('span', voice.fse?.state === 'confirmed' ? 'Tela cheia exclusiva: use "Janela sem bordas" no jogo. Clique para ver as opções.' : 'Transmissão preta — jogos em tela cheia exclusiva/anti-cheat bloqueiam a captura. Use "Janela sem bordas".')), sctl, vid.tagName === 'VIDEO' && boardCanvas('s:' + uid, { interactive: S.annot === key, video: vid }), S.annot === key && vid.tagName === 'VIDEO' && h('div.annot-bar', annotTools('s:' + uid, () => { S.annot = null; renderVoiceUI(); })), vid.tagName === 'VIDEO' && zoomControls(key, vid, scr), S.qstats === key && !mine && qstatsPanel(uid),
         screenLabel(nm(uid), uid, v, info)));
+    } else if (v.screen && !mine && !inRoom && !dm && chCan(ch, CH.CONNECT)) {
+      tiles.push(peekTile({ uid, cid: ch.id, name: nm(uid), game: streamGameName(uid, v), face: avatar(user(uid), 40, { status: false }), onWatch: () => watchFriend(uid, ch) })); // espiar antes de entrar (peek.js)
     } else if (v.screen && !mine && (!inRoom || !voice.closedStreams.has(uid))) {
       // transmitindo, mas o vídeo ainda não chegou (fora da sala ou entrando agora): o quadro já entra no lugar dele, para a
       // grade montar uma vez só (antes ela pulava de 2+2+1 para 2×3 quando o vídeo chegava)
@@ -482,6 +485,7 @@ export function renderVoiceUI(speakOnly) {
     !(empty && !inRoom) && bar].flat().filter(Boolean)));
   if (partSheet) partSheet.fill(); // folha de participantes aberta: acompanha quem entra e sai
   watchStage(); observeTiles(); markNarrow();
+  peekSync(tiles.filter(t => t.classList.contains('peek')).map(t => t.dataset.uid));
   if (flipFrom?.size) flipTiles(stage, flipFrom);
   if (inRoom && wasJoin && animOn()) stage.querySelector(':scope > .bar')?.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }); // acabou de entrar: os controles sobem no lugar do Entrar
   watchVoiceChanged();

@@ -52,6 +52,7 @@ import { mountOpenCritic } from './opencritic.js';
 import { mountIntents } from './intents.js';
 import { mountBora } from './bora.js';
 import { mountVoiceWatch } from './voicewatch.js';
+import { mountPeek } from './peek.js';
 import { mountReminders } from './reminders.js';
 import { mountScheduled } from './scheduled.js';
 import { mountDrafts } from './drafts.js';
@@ -853,6 +854,10 @@ mountBora(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, guildMembe
   voiceChannelOf: (uid) => currentVoice(uid), canConnect: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid); return !!ch && !timedOut(ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT); } });
 // sino na sala de voz: "me avise quando tiver gente" / "quando Fulano entrar numa call" (server/voicewatch.js)
 const voiceSee = (uid, ch) => !!ch?.guild_id && !!get('SELECT 1 x FROM members WHERE guild_id=? AND user_id=?', ch.guild_id, uid) && chp.chCan(ch, uid, CH.CONNECT);
+// espiar a transmissão antes de entrar (server/peek.js): as mesmas regras do VOICE_JOIN, conferidas a cada pedido
+mountPeek(app, { auth, wrap, bad, sendTo: (st, t, d) => send(st.ws, t, d),
+  canEnter: (uid, cid) => { const ch = get('SELECT * FROM channels WHERE id=?', cid), room = voice.get(cid); return ch?.type === 2 && !room?.has(uid) && voiceSee(uid, ch) && !timedOut(ch.guild_id, uid) && !onbSvc?.mustAccept(ch.guild_id, uid) && !vrooms.checkJoin(ch, uid, room); },
+  streamer: (cid, uid) => { const st = voice.get(cid)?.get(uid); return st?.screen && !st.bot && st.ws ? st : null; } });
 const voiceWatch = mountVoiceWatch(app, { auth, wrap, bad, db, all, get, run, dispatch, userPub, push,
   canConnect: (uid, ch) => voiceSee(uid, ch) && !timedOut(ch.guild_id, uid), canSeeChannel: voiceSee,
   presenceVisible: (v, o) => privacy.presenceVisible(v, o), isInvisible: (u) => getUser(u)?.status === 'invisible',
