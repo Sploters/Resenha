@@ -1,5 +1,5 @@
 // N1c: barra de servidores, canais, conversas diretas, amigos e presença, desenhados com os dados da conexão (dados.rs).
-// O chat (N1d) e a voz (N1f) ainda não estão aqui: abrir um canal mostra o lugar onde eles vão aparecer.
+// O chat (N1d) fica em mensagens.rs; a voz (N1f) ainda não está aqui: abrir uma sala mostra quem está nela.
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2, pos2};
@@ -33,6 +33,13 @@ pub struct Nav {
     pub vista: Vista,
     canal: HashMap<String, String>, // último canal aberto em cada servidor
     aba: Aba,
+    pub chat: crate::mensagens::Caixa,
+    pub acoes: Vec<crate::chat::Acao>, // pedidos do chat, feitos pela conexão depois de desenhar
+}
+
+/// Canal com chat nesta parte da prévia: texto e avisos (fórum e documento chegam depois).
+pub fn tem_chat(tipo: u8) -> bool {
+    matches!(tipo, 0 | 5)
 }
 
 pub fn cor_status(s: Status) -> Color32 {
@@ -152,6 +159,15 @@ impl Nav {
         self.canal.get(&g.id).and_then(|id| g.canais.iter().find(|c| c.id == *id)).or_else(|| arvore(g).into_iter().flat_map(|(_, v)| v).find(|c| c.tipo != 2))
     }
 
+    /// Canal com o chat na tela (o servidor não avisa no celular o que chega nele).
+    pub fn canal_aberto(&self, d: &Dados) -> Option<String> {
+        match &self.vista {
+            Vista::Conversa(id) => d.conversas.contains_key(id).then(|| id.clone()),
+            Vista::Servidor(id) => d.grupo(id).and_then(|g| self.canal(g)).filter(|c| tem_chat(c.tipo)).map(|c| c.id.clone()),
+            _ => None,
+        }
+    }
+
     /// Servidor ou conversa que sumiu (saiu, foi apagado): volta para os amigos.
     fn conferir(&mut self, d: &Dados) {
         let sumiu = match &self.vista {
@@ -165,14 +181,14 @@ impl Nav {
     }
 }
 
-fn texto_cortado(ui: &egui::Ui, t: &str, fonte: FontId, cor: Color32, largura: f32) -> std::sync::Arc<egui::Galley> {
+pub fn texto_cortado(ui: &egui::Ui, t: &str, fonte: FontId, cor: Color32, largura: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(t.to_owned(), fonte, cor);
     job.wrap = egui::text::TextWrapping::truncate_at_width(largura.max(10.0));
     ui.painter().layout_job(job)
 }
 
 /// Bolinha com a inicial da pessoa e, embaixo à direita, a cor da presença.
-fn avatar(ui: &egui::Ui, centro: egui::Pos2, raio: f32, nome: &str, status: Option<Status>, fundo: Color32) {
+pub fn avatar(ui: &egui::Ui, centro: egui::Pos2, raio: f32, nome: &str, status: Option<Status>, fundo: Color32) {
     let p = ui.painter();
     p.circle_filled(centro, raio, BG_INPUT);
     let letra = nome.chars().next().map_or("?".into(), |c| c.to_uppercase().to_string());
@@ -262,15 +278,15 @@ pub fn tela(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) -> bool {
         Vista::Amigos => amigos(ui, d, nav),
         Vista::Conversa(id) => {
             if let Some(c) = d.conversas.get(&id) {
-                conversa(ui, d, c);
+                conversa(ui, d, c, nav);
             }
         }
         Vista::Servidor(id) => {
             if let Some(g) = d.grupo(&id) {
-                if ui.available_width() > 560.0 {
+                if ui.available_width() > 760.0 {
                     lista_membros(ui, d, g);
                 }
-                canal(ui, d, g, nav.canal(g));
+                canal(ui, d, g, nav.canal(g), nav);
             }
         }
     }
@@ -440,7 +456,7 @@ fn em_breve(ui: &mut egui::Ui, titulo: &str, texto: &str) {
     });
 }
 
-fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>) {
+fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>, nav: &mut Nav) {
     let Some(c) = c else {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI)).show(ui, |ui| em_breve(ui, &g.nome, "Este servidor ainda não tem canais."));
         return;
@@ -449,9 +465,12 @@ fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>) {
         ui.label(RichText::new(simbolo(c.tipo)).font(FontId::proportional(20.0)).color(MUTED));
         ui.label(RichText::new(&c.nome).font(FontId::new(16.0, bold())));
     });
+    if tem_chat(c.tipo) {
+        return crate::mensagens::chat(ui, d, Some(g), &mut nav.chat, &mut nav.acoes, &c.id, &format!("#{}", c.nome));
+    }
     egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(16.0)).show(ui, |ui| {
         if c.tipo != 2 {
-            return em_breve(ui, "O chat chega na próxima parte da prévia", "Por enquanto, para ler e escrever aqui, use o app atual ou o resenha.io.");
+            return em_breve(ui, "Fóruns e documentos chegam numa próxima parte da prévia", "Por enquanto, para ler e escrever aqui, use o app atual ou o resenha.io.");
         }
         let gente = na_sala(d, Some(g), &c.id);
         em_breve(
@@ -566,7 +585,7 @@ fn amigos(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
     });
 }
 
-fn conversa(ui: &mut egui::Ui, d: &Dados, c: &Conversa) {
+fn conversa(ui: &mut egui::Ui, d: &Dados, c: &Conversa, nav: &mut Nav) {
     let nome = nome_conversa(d, c);
     let st = (c.pessoas.len() == 1).then(|| d.pessoas.get(&c.pessoas[0]).map_or(Status::Offline, |p| p.status));
     topo(ui, "topo-conversa", |ui| {
@@ -577,9 +596,7 @@ fn conversa(ui: &mut egui::Ui, d: &Dados, c: &Conversa) {
             ui.label(RichText::new(texto_status(s)).color(MUTED));
         }
     });
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI).inner_margin(16.0)).show(ui, |ui| {
-        em_breve(ui, "O chat chega na próxima parte da prévia", "Por enquanto, para conversar aqui, use o app atual ou o resenha.io.");
-    });
+    crate::mensagens::chat(ui, d, None, &mut nav.chat, &mut nav.acoes, &c.id, &format!("@{nome}"));
 }
 
 #[cfg(test)]
@@ -620,7 +637,39 @@ pub mod tests {
             "dm_voice": [],
         });
         assert!(x.aplicar("READY", &d));
+        // chat: o canal que abre primeiro no servidor e a conversa com o Caio
+        let h = crate::chat::agora_ms() - 3 * 3_600_000;
+        let m = |id: &str, de: &str, t: &str, min: i64| crate::chat::tests::msg(id, de, t, h + min * 60_000);
+        let mut resp = m("105", "3", "*Eu vou*, mas chego atrasado ~~como sempre~~", 30);
+        resp["reply"] = json!({ "id": "101", "content": "Bom dia, turma! Amanhã tem ranked às 20h.", "author": { "id": "1" } });
+        resp["edited_at"] = json!(h);
+        let mut riso = m("106", "4", "Sem ||spoiler|| do episódio de ontem, por favor", 41);
+        riso["reactions"] = json!([{ "emoji": "😂", "users": ["2", "5"] }]);
+        let mut foto = m("107", "5", "olha o print", 50);
+        foto["attachments"] = json!([{ "url": "/attachments/1/print.png", "name": "print.png", "type": "image/png" }]);
+        x.chat.carregou("20", &json!([
+            m("101", "1", "Bom dia, **turma**! Amanhã tem `ranked` às 20h.", 0),
+            m("102", "2", "bora! <@1> leva o café", 12),
+            m("103", "2", "e alguém viu https://resenha.io/novidades ?", 13),
+            resp, riso, foto,
+        ]));
+        x.chat.carregou("30", &json!([m("201", "3", "fechou então, até amanhã", 5), m("202", "1", "até!", 6)]));
+        x.chat.digitou("20", "4");
         x
+    }
+
+    #[test]
+    fn chat_na_tela() {
+        let d = exemplo();
+        let mut nav = Nav { vista: Vista::Servidor("10".into()), ..Nav::default() };
+        assert_eq!(nav.canal_aberto(&d).as_deref(), Some("20"));
+        nav.canal.insert("10".into(), "21".into());
+        assert_eq!(nav.canal_aberto(&d), None, "sala de voz: sem chat");
+        nav.vista = Vista::Conversa("30".into());
+        assert_eq!(nav.canal_aberto(&d).as_deref(), Some("30"));
+        nav.vista = Vista::Amigos;
+        assert_eq!(nav.canal_aberto(&d), None);
+        assert_eq!(d.chat.canais["20"].msgs.len(), 6);
     }
 
     #[test]

@@ -90,6 +90,9 @@ pub struct Dados {
     pub relacoes: HashMap<String, Relacao>,
     pub nao_lidas: HashMap<String, NaoLidas>,
     pub voz: HashMap<String, Voz>,
+    pub chat: crate::chat::Chat,
+    /// canal com o chat na tela (a janela à vista): mensagem nova nele não conta como não lida
+    pub aberto: Option<String>,
 }
 
 fn txt(v: &Value) -> String {
@@ -231,7 +234,9 @@ impl Dados {
     }
 
     fn pronto(&mut self, d: &Value) {
-        *self = Dados { eu: txt(&d["user"]["id"]), ..Dados::default() };
+        // depois de reconectar, o chat vem de novo do servidor (pode ter perdido mensagens no meio)
+        let aberto = self.aberto.take();
+        *self = Dados { eu: txt(&d["user"]["id"]), aberto, ..Dados::default() };
         self.juntar_pessoa(&d["user"]);
         for u in lista(&d["users"]) {
             self.juntar_pessoa(u);
@@ -252,11 +257,11 @@ impl Dados {
         }
     }
 
-    /// Mensagem nova em qualquer canal: conta como não lida (o chat, na próxima parte, marca como lida ao abrir).
+    /// Mensagem nova em qualquer canal: conta como não lida, menos no canal que está na tela (o chat marca como lida).
     fn mensagem(&mut self, d: &Value) -> bool {
         let (Some(canal), Some(id)) = (opc(&d["channel_id"]), opc(&d["id"])) else { return false };
         let autor = d["author"]["id"].as_str().or(d["author_id"].as_str()).unwrap_or("");
-        if autor == self.eu || self.relacoes.get(autor) == Some(&Relacao::Bloqueado) {
+        if autor == self.eu || self.relacoes.get(autor) == Some(&Relacao::Bloqueado) || self.aberto.as_deref() == Some(canal.as_str()) {
             return false;
         }
         let me_chama = !self.eu.is_empty() && d["content"].as_str().is_some_and(|t| t.contains(&format!("<@{}>", self.eu)));
@@ -321,6 +326,7 @@ impl Dados {
                 let Some(g) = self.grupo_mut(&d["guild_id"]) else { return false };
                 g.canais.retain(|c| c.id != id);
                 self.nao_lidas.remove(&id);
+                self.chat.canais.remove(&id);
                 self.voz.retain(|_, s| s.canal != id);
             }
             "CHANNELS_ORDER" => {
@@ -357,7 +363,19 @@ impl Dados {
                     None => d["user_id"].as_str().is_some_and(|id| self.voz.remove(id).is_some()),
                 };
             }
-            "MESSAGE_CREATE" => return self.mensagem(d),
+            "MESSAGE_CREATE" => {
+                let no_chat = self.chat.chegou(d);
+                return self.mensagem(d) || no_chat;
+            }
+            "MESSAGE_UPDATE" => return self.chat.mudou(d),
+            "MESSAGE_DELETE" => return self.chat.apagou(d),
+            "TYPING" => {
+                let (Some(canal), Some(quem)) = (d["channel_id"].as_str(), d["user_id"].as_str()) else { return false };
+                if quem == self.eu || self.relacoes.get(quem) == Some(&Relacao::Bloqueado) {
+                    return false;
+                }
+                self.chat.digitou(canal, quem);
+            }
             // lido em outro aparelho (ou no app atual)
             "READ_STATE" => {
                 let canal = txt(&d["channel_id"]);
@@ -430,6 +448,11 @@ mod tests {
         assert!(x.aplicar("MESSAGE_CREATE", &msg("1001", "2", "oi <@1>")));
         assert_eq!(x.nao_lidas["20"], NaoLidas { quantas: 4, mencoes: 2, ultima: "1001".into() });
         assert!(!x.aplicar("MESSAGE_CREATE", &msg("1002", "1", "minha")), "a própria mensagem não conta");
+        x.aberto = Some("20".into());
+        assert!(!x.aplicar("MESSAGE_CREATE", &msg("1003", "2", "lida na hora")) && x.nao_lidas["20"].quantas == 4, "canal na tela: não conta");
+        x.aberto = None;
+        assert!(x.aplicar("TYPING", &json!({ "channel_id": "20", "user_id": "2" })) && !x.aplicar("TYPING", &json!({ "channel_id": "20", "user_id": "1" })));
+        assert_eq!(x.chat.quem_digita("20"), ["2"]);
         assert!(!x.aplicar("READ_STATE", &json!({ "channel_id": "20", "last_id": "999", "latest": false })), "lido até antes da última: continua");
         assert!(x.aplicar("READ_STATE", &json!({ "channel_id": "20", "last_id": "1001", "latest": true })) && x.nao_lidas.is_empty());
 

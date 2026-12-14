@@ -361,7 +361,7 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.escondida = true;
             if let Some(c) = self.conta.conexao() {
-                c.olhar(None);
+                c.olhar(None, None);
             }
             if !self.hidden_once {
                 self.hidden_once = true;
@@ -443,14 +443,25 @@ impl App {
                 ui.label(RichText::new(m).color(POP_PINK));
             });
         }
-        // servidores, canais, conversas e amigos (navegar.rs); os dados ficam presos só enquanto desenha
+        // servidores, canais, conversas, amigos e chat (navegar.rs); os dados ficam presos só enquanto desenha
         let nav = &mut self.nav;
-        let sobre = match &conexao {
-            Some(c) => c.ver(|d| navegar::tela(ui, d, nav)),
-            None => navegar::tela(ui, &Dados::default(), nav),
+        let (sobre, aberto) = match &conexao {
+            Some(c) => c.ver(|d| (navegar::tela(ui, d, nav), nav.canal_aberto(d))),
+            None => (navegar::tela(ui, &Dados::default(), nav), None),
         };
-        if let Some(c) = &conexao {
-            c.olhar(if self.escondida { None } else { self.nav.servidor() });
+        match &conexao {
+            Some(c) => {
+                let visivel = !self.escondida;
+                c.olhar(if visivel { self.nav.servidor() } else { None }, if visivel { aberto.as_deref() } else { None });
+                // pedidos do chat; "lido" só com a janela à vista e em foco
+                let em_foco = visivel && ctx.input(|i| i.viewport().focused.unwrap_or(true));
+                for a in self.nav.acoes.drain(..) {
+                    if em_foco || !matches!(a, crate::chat::Acao::Lido(_)) {
+                        c.fazer(a);
+                    }
+                }
+            }
+            None => self.nav.acoes.clear(),
         }
         if !sobre {
             return;
