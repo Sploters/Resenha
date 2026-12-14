@@ -249,7 +249,13 @@ export function mountStatic(app, dir) {
     });
   }
   const mk = (body, ext) => ({ mtime: 0, body, type: TYPES[ext] || null, ext, etag: '"' + crypto.createHash('sha1').update(body).digest('base64url').slice(0, 16) + '"' });
-  const brAsync = (e) => new Promise((res) => zlib.brotliCompress(e.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: e.body.length } }, (err, out) => { if (!err) e.br = out; res(); }));
+  const brAsync = (e, q = 9) => new Promise((res) => zlib.brotliCompress(e.body, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: e.body.length } }, (err, out) => { if (!err) e.br = out; res(); }));
+  // já no ar com a compressão rápida: refaz no máximo, um arquivo por vez e fora da linha principal (uns 3 s de processador por
+  // atualização do site). Quem abre depois disso baixa ~8% menos; o conteúdo e o ETag são os mesmos
+  // começa 60 s depois de montar (fora da hora em que todo mundo reconecta depois de uma atualização) e com o processo em pé;
+  // STATIC_SQUEEZE=0 desliga (os testes em geral, para não disputar o processador com eles), STATIC_SQUEEZE_DELAY_MS muda a espera
+  const squeezeOn = process.env.STATIC_SQUEEZE !== '0', squeezeDelay = Math.max(0, +(process.env.STATIC_SQUEEZE_DELAY_MS ?? 60000) || 0);
+  const squeeze = (list) => { if (squeezeOn) setTimeout(async () => { for (const e of list) await brAsync(e, 11); }, squeezeDelay).unref(); };
   async function useBundle(b) {
     // CSS: os da página, na mesma ordem, num arquivo só (já minificados pela entrega de cada um)
     const cssList = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="\/([\w.-]+\.css)">/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(root, f)));
@@ -259,10 +265,11 @@ export function mountStatic(app, dir) {
     const fresh = [];
     for (const [n, text] of Object.entries(b.files)) if (!bunFiles.has(n)) { const e = mk(Buffer.from(assetRefs(text)), '.js'); bunFiles.set(n, e); fresh.push(e); } // assetRefs: ícones, bibliotecas e worklets com versão
     if (!bunFiles.has(css)) { const e = mk(cssBody, '.css'); bunFiles.set(css, e); fresh.push(e); }
-    await Promise.all(fresh.map(brAsync)); // comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
+    await Promise.all(fresh.map(e => brAsync(e))); // (não map(brAsync): o índice viraria a qualidade) comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
     // guarda as 3 últimas versões; arquivo que só as mais antigas usavam sai da memória
     bunBuilds.push(names);
     while (bunBuilds.length > 3) { const gone = bunBuilds.shift(); for (const n of gone) if (!bunBuilds.some(s => s.has(n))) bunFiles.delete(n); }
+    squeeze(fresh.sort((x, y) => y.body.length - x.body.length));
     return { app: b.entries['app.js'], boot: b.boot, pre: b.entries['preauth.js'], preBoot: b.preBoot || [], mods: b.mods, css, cssList, names };
   }
   prewarm();

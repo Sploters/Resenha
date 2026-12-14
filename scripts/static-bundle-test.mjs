@@ -11,6 +11,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import puppeteer from 'puppeteer-core';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -19,7 +20,7 @@ const PORT = +(process.env.PORT || 3438), RTC = process.env.RTC_PORT || '41438',
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 fs.cpSync('public', PUB, { recursive: true });
 let log = '';
-const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, STATIC_BUNDLE: '', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, PUBLIC_DIR: PUB, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, STATIC_BUNDLE: '', STATIC_SQUEEZE: '1', STATIC_SQUEEZE_DELAY_MS: '0', PORT: String(PORT), HTTPS: '0', DATA_DIR: DIR, PUBLIC_DIR: PUB, RTC_PORT: RTC, RTC_IPS: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 srv.stdout.on('data', d => { log += d; }); srv.stderr.on('data', d => { log += d; });
 process.on('exit', () => { try { srv.kill(); } catch { } });
 const BASE = `http://localhost:${PORT}`;
@@ -51,6 +52,11 @@ try {
   ok(r.status === 200 && /immutable/.test(r.headers.get('cache-control') || '') && /javascript/.test(r.headers.get('content-type') || ''), 'pacote: 200, JS, cache longo');
   const rc = await fetch(`${BASE}/${a.css[0]}`), cssText = await rc.text();
   ok(rc.status === 200 && /text\/css/.test(rc.headers.get('content-type') || '') && cssText.length > 50000, 'CSS junto: 200, text/css, com o conteúdo dos arquivos', cssText.length);
+  // depois de no ar, o servidor recomprime no máximo em segundo plano: menos bytes que a compressão da subida, mesmo conteúdo
+  const naRede = async () => { const x = await fetch(`${BASE}/${a.css[0]}`, { headers: { 'accept-encoding': 'br' } }); return { n: +x.headers.get('content-length'), t: await x.text(), tag: x.headers.get('etag') }; };
+  const q9 = zlib.brotliCompressSync(Buffer.from(cssText), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: Buffer.byteLength(cssText) } }).length;
+  let rede; await until(async () => { rede = await naRede(); return rede.n < q9 * 0.96; }, 30000);
+  ok(rede.n > 0 && rede.n < q9 * 0.96 && rede.t === cssText && rede.tag === rc.headers.get('etag'), 'compressão máxima em segundo plano, com o mesmo conteúdo', { antes: q9, agora: rede.n });
   // nenhum import de módulo solto dentro dos pacotes da abertura (seria uma segunda instância)
   const loose = [];
   for (const f of [a.app, ...a.pre]) { const t = await (await fetch(`${BASE}/${f}`)).text(); for (const m of t.matchAll(/(?:from|import)\s*\(?\s*["']\.\/([\w.-]+\.js)["']/g)) if (!HASHED.test(m[1])) loose.push(`${f} -> ${m[1]}`); }

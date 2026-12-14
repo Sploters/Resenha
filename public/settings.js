@@ -1,5 +1,5 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, cleanLinks, logoImg } from './util.js';
-import { onboardingPage } from './onboarding.js';
+import { onboardingPage } from './welcome.js';
 import { recoveryCard } from './recovery.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';

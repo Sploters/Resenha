@@ -3,7 +3,7 @@
 import { h, icon, avatar } from './util.js';
 import { S, api, tryApi, toast, modal, closeFloating } from './state.js';
 import { lazy } from './lazy.js';
-import { openRetro } from './retro.js';
+const retroMod = lazy('retro', () => import('./retro.js'));
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 
 const uOf = (id) => S.users.get(id) || { id, display_name: '?', username: '?' };
@@ -83,7 +83,7 @@ export async function openNights(gid) {
   modal('Nossas noites', 'As sessões de voz da turma, guardadas para sempre', body, [], { width: 'min(720px, 96vw)' });
   const show = async (tab) => {
     tabs.replaceChildren(...[['nights', 'Noites'], ['pearls', 'Pérolas']].map(([k, l]) => h('button.ctab' + (k === tab ? '.active' : ''), { onclick: () => show(k) }, l)),
-      h('button.btn.green.sm.nt-retro', { title: 'Resumo da semana, do mês ou do ano', onclick: () => openRetro(gid) }, icon('star', 14), 'Rewind'));
+      h('button.btn.green.sm.nt-retro', { title: 'Resumo da semana, do mês ou do ano', onclick: () => retroMod.call('openRetro', gid) }, icon('star', 14), 'Rewind'));
     list.replaceChildren(h('div.nt-load', 'Carregando…'));
     if (tab === 'pearls') {
       const r = await tryApi('GET', `/guilds/${gid}/pearls`); addUsers(r?.users);

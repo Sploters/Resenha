@@ -17,7 +17,6 @@ import './gifs.js';
 import './mediasafe.js';
 import { initKinds } from './chkinds.js';
 import './mediafavs.js';
-import './importer.js';
 import './media.js';
 import './steamcard.js';
 import { initEvents } from './events.js';
