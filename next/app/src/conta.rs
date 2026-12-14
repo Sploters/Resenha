@@ -185,6 +185,7 @@ impl Conta {
         }
         crate::log::line("a sessão terminou no servidor");
         cofre::apagar(SESSAO);
+        crate::historico::apagar_tudo(); // senha trocada ou saiu em outro aparelho: as conversas não ficam no PC
         self.mostrar_entrada(Some(TERMINOU.into()));
     }
 
@@ -298,6 +299,7 @@ impl Conta {
                             return; // saiu da conta enquanto conferia
                         }
                         cofre::apagar(SESSAO);
+                        crate::historico::apagar_tudo();
                         return s.mostrar_entrada(Some(TERMINOU.into()));
                     }
                     Err(e) => {
