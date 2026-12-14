@@ -4,7 +4,10 @@
 // - Ficam de fora: a sua voz, bots, quem desligou "Permitir que minha voz entre em clipes" (noclip) e quem você silenciou.
 //   Ligou isso no meio: o trecho da pessoa some na hora, mesmo tocando.
 // - Enquanto toca, a call ao vivo desce a 20% (voice.setReplay, no volume do elemento: não entra nos clipes) e volta no fim.
-//   O som sai só num <audio> desta página: não passa pelo microfone, pela transmissão nem pelos clipes.
+//   O som sai só num <audio> desta página: não passa pelo microfone nem pelas fontes dos clipes (voice.clipTracks).
+// - Transmissão: com o áudio de um programa, desta tela ou "tudo menos a Resenha" (app de PC, lc-audio), o Windows deixa o som
+//   da Resenha de fora. Com o áudio do PC inteiro não dá para garantir: aí o recurso fica bloqueado, e começar a transmitir
+//   assim para a repetição antes de a transmissão ir ao ar (voice.beforeScreen). O clipe próprio usa esse mesmo áudio.
 import { h, icon } from './util.js';
 import { S, nameOf, user, toast, channelById } from './state.js';
 import { createFx, loadFx } from './voicefx.js';
@@ -20,11 +23,16 @@ export const replayState = () => run && { pos: posNow(run), end: run.end, uids: 
 
 // não pode ser guardada: bot (música), noclip, silenciada por mim
 const barred = (v, uid) => uid === S.me?.id || !!S.voice.get(uid)?.bot || !!v.isMusicBot?.(uid) || !!v.noClip?.(uid) || !!S.prefs.mutedUsers?.[uid];
+// transmitindo o áudio do PC inteiro (navegador, ou app sem o áudio por programa): a repetição poderia sair na transmissão e no
+// clipe. Aba do navegador não entra: ela só leva o som dela mesma
+export const replayBlocked = (v) => !!v?.screen && !v.appAudio && v.screen.getAudioTracks().some(t => t.readyState === 'live') && v.screen.getVideoTracks()[0]?.getSettings?.().displaySurface !== 'browser';
+const BLOCKED = 'Indisponível enquanto você transmite com o áudio do PC: a repetição poderia sair na transmissão.';
 // chamado a cada mudança da call (entrou, saiu, mutou, noclip, silenciei): acerta de quem guardar. Nunca lança
 export function syncReplay(v) {
   try {
     V = v || V; if (!replaySupported()) return;
     if (!V?.active) { if (W) { W.terminate(); W = null; } on.clear(); kept.clear(); for (const ok of waits.values()) ok([]); waits.clear(); if (run) stopReplay(); return; }
+    if (run && replayBlocked(V)) stopReplay();
     for (const uid of [...kept]) if (barred(V, uid)) { kept.delete(uid); on.delete(uid); post({ op: 'drop', uid }); cutUser(uid); } // apaga já, mesmo de quem já tinha mutado
     const want = new Map();
     for (const p of V.peers.values()) { const t = p.audioEl?.raw?.getAudioTracks?.()[0]; if (t?.readyState === 'live' && !barred(V, p.uid) && !S.voice.get(p.uid)?.mute) want.set(p.uid, t); }
@@ -43,7 +51,7 @@ export const replaying = () => !!run;
 const posNow = (r) => Math.min(SECS, r.from + Math.max(0, r.ctx.currentTime - r.t0));
 export async function toggleReplay(v) {
   V = v || V; if (run) return stopReplay();
-  if (busy || !V?.active) return; if (!replaySupported()) return toast('Este navegador não guarda os últimos 15 segundos da call.');
+  if (busy || !V?.active) return; if (replayBlocked(V)) return toast(BLOCKED); if (!replaySupported()) return toast('Este navegador não guarda os últimos 15 segundos da call.');
   busy = true;
   try {
     const cid = V.channelId, not = [...V.peers.keys()].filter(uid => barred(V, uid));
@@ -53,7 +61,7 @@ export async function toggleReplay(v) {
     const ctx = V.getCtx(), lim = ctx.createDynamicsCompressor(), dest = ctx.createMediaStreamDestination(), el = document.createElement('audio');
     lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .15; lim.connect(dest);
     if (list.some(x => V.fxFor(x.uid))) await loadFx(ctx).catch(() => { });
-    if (V.channelId !== cid) return;
+    if (V.channelId !== cid || replayBlocked(V)) return;
     list.forEach((x, i) => { x.buf = ctx.createBuffer(1, x.pcm.length, x.rate); x.buf.copyToChannel(x.pcm, 0); x.pcm = null; x.color = COLORS[i % COLORS.length]; x.name = nameOf(x.uid, channelById(cid)?.guild_id) || user(x.uid).display_name; });
     el.srcObject = dest.stream; if (S.prefs.outputId && el.setSinkId) el.setSinkId(S.prefs.outputId).catch(() => { }); el.play?.().catch(() => { });
     run = { list, ctx, dest, lim, el, nodes: new Map(), from: 0, t0: 0, end: SECS }; setEnd(run);
@@ -123,6 +131,6 @@ function buildStrip(r) {
 export const replayStrip = () => run?.strip || null;
 const TITLE = 'Ouvir os últimos 15 segundos';
 export function replayButton(v, keyTxt, big) {
-  if (!replaySupported()) return null;
-  return h(big ? 'button.roundbtn.solo-narrow.rp-big' + (run ? '.active' : '') : 'button.rp-btn' + (run ? '.on' : ''), { type: 'button', title: run ? 'Voltar ao vivo' : TITLE + (keyTxt ? ` (${keyTxt})` : '') + ': só você ouve', 'aria-label': run ? 'Voltar ao vivo' : TITLE, 'aria-pressed': String(!!run), onclick: (e) => { e.stopPropagation(); toggleReplay(v); } }, icon('back15', big ? 20 : 14), h('b', '15'));
+  if (!replaySupported()) return null; const no = replayBlocked(v);
+  return h(big ? 'button.roundbtn.solo-narrow.rp-big' + (run ? '.active' : '') : 'button.rp-btn' + (run ? '.on' : ''), { type: 'button', 'aria-disabled': no ? 'true' : null, title: no ? BLOCKED : run ? 'Voltar ao vivo' : TITLE + (keyTxt ? ` (${keyTxt})` : '') + ': só você ouve', 'aria-label': run ? 'Voltar ao vivo' : TITLE, 'aria-pressed': String(!!run), onclick: (e) => { e.stopPropagation(); toggleReplay(v); } }, icon('back15', big ? 20 : 14), h('b', '15'));
 }

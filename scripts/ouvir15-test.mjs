@@ -52,6 +52,9 @@ try {
   ok(Math.abs(15 - sE[0] - 5.8 - .2) < 1, 'hora do trecho bate com a hora em que falou', +(15 - sE[0]).toFixed(2));
   const dur = [await vol(A, edu.id), await vol(A, bia.id)]; ok(dur[0].v === .2 && dur[0].g === antes[0].g && dur[1].v === .1, 'call ao vivo a 20%; o ganho que vai para os clipes não muda', { antes, dur });
   const el = await A.evaluate(() => { const v = window.__lc.voice, t = new Set(v.clipTracks().flatMap(x => x.stream.getTracks().map(y => y.id))); return { clipe: t.size, mic: v.mic.getAudioTracks().length }; }); ok(el.clipe >= 3, 'fontes do clipe são as de sempre', el);
+  const naClipe = await A.evaluate(async () => { const v = window.__lc.voice, c = new AudioContext(), a = c.createAnalyser(), b = new Float32Array(2048); for (const x of v.clipTracks()) c.createMediaStreamSource(x.stream).connect(a); let m = 0; for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 50)); a.getFloatTimeDomainData(b); for (const x of b) m = Math.max(m, Math.abs(x)); } await c.close(); return +m.toFixed(4); });
+  ok(await M(A, 'm => m.replaying()') && naClipe < .01, 'tocando a repetição com a call calada: nada chega às fontes do clipe', naClipe);
+  await A.evaluate(() => { const b = document.querySelector('.rp-line').getBoundingClientRect(); document.querySelector('.rp-line').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: b.left + b.width * .62 })); });
   const tom = await M(E, '() => new Promise(r => { const v = window.__lc.voice, s = v.peers.get(' + JSON.stringify(ana.id) + ').audioEl.raw, c = new AudioContext(), a = c.createAnalyser(), b = new Float32Array(2048); c.createMediaStreamSource(s).connect(a); let m = 0, n = 0; const t = setInterval(() => { a.getFloatTimeDomainData(b); for (const x of b) m = Math.max(m, Math.abs(x)); if (++n > 20) { clearInterval(t); c.close(); r(m); } }, 50); })'); ok(tom < .01, 'quem está na call não ouve a repetição', tom);
   await A.screenshot({ path: SHOTS + '/ouvir15-pc.png' });
   // palco: etiqueta no quadro; clicar na linha pula para o trecho
@@ -72,6 +75,16 @@ try {
   await E.evaluate(() => { window.__lc.S.prefs.clipVoiceOff = true; window.__lc.voice.sendState(); }); await sleep(700);
   s = await M(A, 'm => m.replayState()'); st = await M(A, 'm => m.replayStats()'); ok(s && !s.uids.includes(edu.id) && !st.some(x => x.uid === edu.id), 'Edu ligou o noclip: trecho apagado na hora', [s?.uids.length, st.length]);
   await A.evaluate(() => document.querySelector('.rp-live').click()); await sleep(200); ok(!(await painel(A)).strip && (await vol(A, bia.id)).v === .5, '"Voltar ao vivo" fecha e devolve o volume');
+  // transmitindo com o áudio do PC inteiro: bloqueado; começar assim para a repetição antes de ir ao ar; áudio por programa: liberado
+  await fala(B, 1500); await M(A, 'm => m.toggleReplay()'); const tocava = await M(A, 'm => m.replaying()');
+  const tr = await A.evaluate(async () => { const v = window.__lc.voice, cv = document.createElement('canvas'); cv.width = 640; cv.height = 360; cv.getContext('2d').fillRect(0, 0, 9, 9); window.__cv = cv; const m = await window.__lc.import('ouvir15.js');
+    navigator.mediaDevices.getDisplayMedia = async () => { const s = cv.captureStream(5), c = window.__ac, d = c.createMediaStreamDestination(); s.addTrack(d.stream.getAudioTracks()[0]); return s; };
+    const pub = v.publish; let noAr = null; v.publish = function (k, ...a) { if (k === 'screen') noAr = m.replaying(); return pub.call(this, k, ...a); }; await v.toggleScreen({ res: 720, fps: 15, audio: true }); v.publish = pub; return { noAr, screen: !!v.screen }; }); await sleep(600);
+  await A.evaluate(() => document.querySelector('#voice-panel .rp-btn').click()); await sleep(400);
+  const bl = await A.evaluate(() => document.querySelector('#voice-panel .rp-btn').getAttribute('aria-disabled')), abriu = await M(A, 'm => m.replaying()');
+  ok(tocava && tr.screen && tr.noAr === false && bl === 'true' && !abriu, 'áudio do PC inteiro: a repetição para antes de a transmissão ir ao ar e o botão fica bloqueado', { tocava, ...tr, bl, abriu });
+  await A.evaluate(() => { window.__lc.voice.appAudio = { mode: 'exclude', node: { disconnect() { } }, track: { stop() { } } }; window.__lc.voice.onUpdate(); }); await sleep(300); await M(A, 'm => m.toggleReplay()');
+  ok(await M(A, 'm => m.replaying()'), 'áudio por programa (app de PC): liberado'); await M(A, 'm => m.stopReplay()'); await A.evaluate(() => window.__lc.voice.toggleScreen()); await sleep(500);
   // celular: dentro do "Mais", e a linha em cima da barra
   await A.setViewport({ width: 390, height: 844 }); await sleep(800); await fala(B, 1000);
   await A.evaluate(() => document.querySelector('#stage .morebtn').click()); await sleep(300);

@@ -2162,6 +2162,7 @@ export class Voice {
     // app desktop: troca o áudio do PC inteiro pelo áudio só do jogo (ou "tudo menos a Resenha"); se não der, fica o do sistema
     if (opts.audio && opts.appAudio && window.lcDesktop?.appAudioStart) await this.useAppAudio(opts.appAudio);
     if (!this.screen) return; // parou enquanto preparava o áudio
+    this.beforeScreen?.(); // vai ao ar agora: a repetição dos "últimos 15 segundos" para se puder sair no áudio do PC (public/ouvir15.js)
     const nat = await this.wantNative(opts);
     if (nat) { this.native = { pending: true }; this.previewOnly(vt, true); }
     this.publish('screen', this.screen); playSound('selfStreamStart'); this.watchScreen(); this.meterCapture(); this.meterBlack(); this.watchSource(); this.watchFse(); this.watchOver();
