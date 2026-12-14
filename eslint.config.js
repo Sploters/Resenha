@@ -20,7 +20,7 @@ export default [
       'no-useless-escape': 'off',
     },
   },
-  { files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', '*.js', '*.mjs', 'desktop/**/*.mjs', 'deploy/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['server/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}', '*.js', '*.mjs', 'desktop/**/*.mjs', 'deploy/**/*.mjs', 'next/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   // páginas do navegador: app, workers e worklets de áudio
   { files: ['public/**/*.js'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['public/*-worker.js', 'public/sw.js'], languageOptions: { globals: { ...globals.worker, ...globals.serviceworker } } },
@@ -28,6 +28,6 @@ export default [
   // app desktop (Electron): CommonJS no processo principal e no preload; as páginas locais rodam no navegador
   { files: ['desktop/**/*.js'], languageOptions: { sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } } },
   // testes: o código passado ao navegador (page.evaluate) usa window/document dentro de arquivos Node
-  { files: ['scripts/**/*.{js,mjs}'], languageOptions: { globals: { ...globals.browser } } },
+  { files: ['scripts/**/*.{js,mjs}', 'next/**/*.mjs'], languageOptions: { globals: { ...globals.browser } } },
   { files: ['scripts/load/k6-*.js'], languageOptions: { globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' } } },
 ];
