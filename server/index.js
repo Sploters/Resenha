@@ -16,7 +16,7 @@ import { offsiteJob } from './offsite.js';
 import { sendAlert } from './alerts.js';
 import './parentwatch.js'; // testes: encerra junto com quem abriu (EXIT_WITH_PARENT)
 // SFU no processo da voz (server/voz.js, quando o app roda como filho dele) ou neste mesmo processo: server/sfuapi.js
-import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuLastVoice, sfuSplit, sfuRestore, sfuAdopt, sfuSnapshot, sfuRtpAdopt, sfuRtpDrop } from './sfuapi.js';
+import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuLastVoice, sfuSplit, sfuRestore, sfuAdopt, sfuSnapshot, sfuRtpAdopt, sfuRtpDrop, onVozNova, sfuVozAtual, sfuRoomVozes, sfuRoomPeers, sfuSetRoomVoz, sfuStaleRooms, sfuLeaveOn } from './sfuapi.js';
 import { mountHealth } from './health.js';
 import { getAdapter, listAdapters } from './integrations/index.js';
 import { createActivityService } from './activity.js';
@@ -81,7 +81,7 @@ import { createVoiceRooms } from './voicerooms.js';
 import { createLimits, LIMITS } from './limits.js';
 import { createWatch } from './watch.js';
 import { searchTracks as musicSearch, musicAvailable, listPlaylist as musicPlaylist } from './music.js';
-import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll, saveAll as musicSaveAll, resumeAll as musicResumeAll } from './music.js';
+import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll, saveAll as musicSaveAll, resumeAll as musicResumeAll, migrate as musicMigrate, migrateDone as musicMigrateDone } from './music.js';
 import { mountAuth } from './routes/auth.js';
 import { mountRecovery } from './recovery.js';
 import { createSignup, mountSignup } from './signup.js';
@@ -686,6 +686,7 @@ const core = {
   dispatch, send, guildMemberIds, channelAudience, canAccessChannel, channelFor, getUser, ignoredJson, userPub, pubUser, messageObj, audit, timedOut, rateOk,
   conns, voice, leaveVoice, currentVoice, isFileUrl, cssColor, privacy, statusFor, platformsFor, social, sessions, reputation,
   removeMember, joinGuild, unlinkIfUnused, reportAdmin, refreshVoicePerms, UPLOAD_DIR, DATA_DIR, canView, viewerIds, viewAll, blindGuilds, CH_VIEW,
+  migratingTo: (cid) => migs.get(cid)?.to ?? null, // troca da voz em andamento nesta sala (migrateRoom)
 };
 const site = createSiteUrl({ get, run }); // endereço oficial dos links (server/siteurl.js)
 const signup = createSignup({ db, get, run, envClosed: !OPEN_REGISTRATION }); // cadastro aberto / por código de convite / fechado (server/signup.js)
@@ -776,7 +777,7 @@ mountGameArt(app, { auth, wrap: wrapA, bad, isAdmin: (uid) => reportAdmin()?.id 
 
 mountFiles(app, { ...core, thumbs, clipKeys }); // /files e miniaturas de vídeo (server/routes/files.js)
 
-const { natives, endNative, startNative, nativeOut, adoptNative } = mountNativeScreen(app, core); // transmissão nativa (server/routes/nativescreen.js)
+const { natives, endNative, startNative, nativeOut, adoptNative, dropOldNatives } = mountNativeScreen(app, core); // transmissão nativa (server/routes/nativescreen.js)
 
 // saúde do servidor (server/health.js): CPU, memória, disco, rede, workers do SFU, pessoas e chamadas, erros e alertas
 mountHealth(app, { auth, wrap: wrapA, bad, isAdmin: (uid) => reportAdmin()?.id === uid, dataDir: DATA_DIR, uiVersion: () => ui?.version,
@@ -1111,9 +1112,9 @@ async function joinBot(cid, botId, bot, onReset) {
   dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(cid, botId, st), guild_id: ch.guild_id });
   await sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); });
 }
-initMusic({ db, all, get, run, newId, canManage: (gid, uid) => can(gid, uid, P.MANAGE_CHANNELS) || can(gid, uid, P.MANAGE_GUILD), voice, send, dispatch, guildMemberIds, memberObj, userPub, joinBot, rejoinBotSfu: (cid, botId, onReset) => sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }), leaveBot: (cid, botId) => leaveVoice(botId, cid), attachRtp: sfuAttachRtp, sfuEnabled,
+initMusic({ db, all, get, run, newId, canManage: (gid, uid) => can(gid, uid, P.MANAGE_CHANNELS) || can(gid, uid, P.MANAGE_GUILD), voice, send, dispatch, guildMemberIds, memberObj, userPub, joinBot, rejoinBotSfu: (cid, botId, onReset, v) => sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }, v), leaveBot: (cid, botId) => leaveVoice(botId, cid), attachRtp: sfuAttachRtp, sfuEnabled,
   // reinício só do app: o envio RTP do bot ficou aberto no processo da voz (server/music.js resumeAll)
-  adoptRtp: async (cid, botId, r, onReset) => { sfuAdopt(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }); return sfuRtpAdopt(r); }, dropRtp: sfuRtpDrop });
+  adoptRtp: async (cid, botId, r, onReset) => { sfuAdopt(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }, r.v); return sfuRtpAdopt(r); }, dropRtp: sfuRtpDrop });
 // Watch Together (server/watch.js): sessão por sala de voz; eventos só para quem está na sala
 const watchDb = () => db.exec(`CREATE TABLE IF NOT EXISTS watch_history(guild_id TEXT NOT NULL, service TEXT NOT NULL, ref TEXT NOT NULL, url TEXT, title TEXT, channel TEXT, thumb TEXT, duration INTEGER, by_id TEXT, at INTEGER, PRIMARY KEY(guild_id, service, ref));
   CREATE INDEX IF NOT EXISTS idx_watch_hist ON watch_history(guild_id, at);`);
@@ -1225,6 +1226,52 @@ function holdVoice(uid, c, st, ms = VOICE_GRACE_MS) {
 // eventos do SFU para quem está na sala: vão para a conexão ATUAL da pessoa (depois de um VOICE_RESUME ela é outra; antes
 // iam para a da entrada, já morta, e quem retomava a sessão deixava de saber de câmeras e transmissões novas)
 const sfuNotify = (cid, uid) => (t, x) => { const st = voice.get(cid)?.get(uid); if (st) send(st.ws, t, { ...x, channel_id: cid }); };
+// ---- troca da voz sem derrubar ninguém (azul-verde; server/sfuproxy.js, deploy/servidor.sh) ----
+// A voz nova já está ligada e é a atual: cada sala aberta muda para ela. Quem chega agora já entra na nova; quem está
+// na sala ganha a entrada na nova (SFU_MIGRATE) e o app dele liga a mídia lá ANTES de soltar a velha: manda microfone,
+// câmera e tela para as duas e troca cada voz/vídeo que recebe quando o da nova já está chegando (public/voice.js
+// sfuMigrate). Quando todos avisam que mudaram (SFU_MIGRATED), ou no prazo, a sala sai da voz velha. Quem não mudou
+// a tempo (app antigo, mídia que não ligou) refaz a mídia como numa queda (SFU_RESET), já na nova.
+const migs = new Map(); // cid -> { to, from, want, acked }
+const MIG_MS = Number(process.env.VOZ_TROCA_MS || 20000);
+const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
+async function migrateRoom(cid, to = sfuVozAtualNow()) {
+  const room = voice.get(cid); if (!room || to == null || migs.has(cid)) return;
+  const from = sfuRoomVozes(cid).filter(v => v !== to); if (!from.length) { sfuSetRoomVoz(cid, to); return; }
+  const m = { to, from, want: new Set(), acked: new Set() }; migs.set(cid, m);
+  sfuSetRoomVoz(cid, to); // quem entrar ou refizer a mídia agora já vai para a nova
+  const t0 = Date.now();
+  try {
+    await musicMigrate(cid, to).catch((e) => console.log('  troca da voz: bot de música', e.message)); // antes: quem muda já ouve a música na nova
+    await Promise.all([...room].map(async ([uid, st]) => {
+      if (st.bot || !st.ws || st.ws.readyState !== 1) return; // bots: server/music.js; quem está retomando a sessão: SFU_RESET no fim
+      const sfu = await sfuJoin(cid, uid, sfuNotify(cid, uid), to);
+      if (voice.get(cid)?.get(uid) !== st) return sfuLeaveOn(to, cid, uid);
+      if (st.modMute || st.modDeaf || st.noSpeak) sfuModerate(cid, uid, { mute: st.modMute || st.noSpeak, deaf: st.modDeaf });
+      m.want.add(uid);
+      send(st.ws, 'SFU_MIGRATE', { channel_id: cid, v: to, sfu });
+    }).map(p => p.catch((e) => console.log('  troca da voz: entrada na nova', e.message))));
+    if (Object.keys(teamsOfRoom(cid)).length) syncTeams(cid);
+    const end = Date.now() + MIG_MS;
+    while (Date.now() < end && [...m.want].some(u => !m.acked.has(u) && voice.get(cid)?.has(u))) await sleepMs(100);
+  } finally {
+    migs.delete(cid);
+    // quem ainda estava na velha sai dela (quem entrou ou refez a mídia no meio da troca já está só na nova)
+    const onOld = new Set();
+    for (const v of from) for (const uid of sfuRoomPeers(v, cid)) { onOld.add(uid); sfuLeaveOn(v, cid, uid); }
+    try { musicMigrateDone(cid); } catch { }
+    dropOldNatives(cid);
+    const r = voice.get(cid), late = [];
+    if (r) for (const [uid, st] of r) {
+      if (st.bot) continue;
+      if (m.acked.has(uid)) send(st.ws, 'SFU_MIGRATE_DONE', { channel_id: cid, v: to });
+      else if (onOld.has(uid)) { late.push(uid); send(st.ws, 'SFU_RESET', { channel_id: cid, reason: 'voz' }); }
+    }
+    console.log(`  Voz: sala ${cid} passou para ${to} em ${((Date.now() - t0) / 1000).toFixed(1)} s (${m.acked.size} sem cair${late.length ? `, ${late.length} refazendo a mídia` : ''})`);
+  }
+}
+const sfuVozAtualNow = () => sfuVozAtual();
+onVozNova((to) => { for (const cid of [...voice.keys()]) if (voice.get(cid)?.size) migrateRoom(cid, to).catch((e) => console.log('  troca da voz falhou', cid, e.message)); });
 // a pessoa abriu uma conexão nova e o servidor ainda a tem numa sala por uma conexão antiga (caiu a internet sem aviso,
 // F5 atrás de proxy, app reiniciado): a mesma aba/janela (tab) sai da sala na hora; outra conexão da mesma conta pode ser
 // outro aparelho de verdade, então a antiga só sai se não responder a um ping em 5 s
@@ -1421,13 +1468,18 @@ wss.on('connection', (ws) => {
           }).catch(e => { console.error('sfu rejoin', e.message); if (voice.get(c)?.get(uid) === st) send(ws, 'SFU_RESET', { channel_id: c, reason: 'rejoin_failed' }); });
           break;
         }
+        case 'SFU_MIGRATED': { // troca da voz: o app desta pessoa já recebe e manda tudo pela voz nova (migrateRoom)
+          const c = currentVoice(uid), m = c && migs.get(c);
+          if (m && String(d.v) === m.to && voice.get(c).get(uid)?.ws === ws) m.acked.add(uid);
+          break;
+        }
         case 'SFU': { // sinalização do SFU: requisição/resposta
           const c = currentVoice(uid), rid = d.rid;
           if (!c || voice.get(c).get(uid).ws !== ws) return send(ws, 'SFU_RES', { rid, error: 'fora da sala' });
           { const me = voice.get(c).get(uid); // sem a permissão Vídeo da sala: nada de câmera nem tela
             if (me.noVideo && (d.op === 'native_start' || (d.op === 'produce' && String(d.source) !== 'mic'))) { send(ws, 'SFU_RES', { rid, error: 'Você não tem permissão de vídeo nesta sala (câmera e transmissão de tela)' }); break; } }
           if (d.op === 'native_start') { // transmissão a 120 fps pelo programa nativo do app desktop (só o vídeo; áudio segue pelo WebRTC)
-            startNative(uid, c, true, Math.max(1, Math.min(3, d.layers | 0 || 1))).then(n => send(ws, 'SFU_RES', { rid, data: nativeOut(n, null) }), e => send(ws, 'SFU_RES', { rid, error: e.message }));
+            startNative(uid, c, true, Math.max(1, Math.min(3, d.layers | 0 || 1)), d.v != null ? String(d.v) : undefined).then(n => send(ws, 'SFU_RES', { rid, data: nativeOut(n, null) }), e => send(ws, 'SFU_RES', { rid, error: e.message }));
             break;
           }
           if (d.op === 'native_stop') { if (!d.producer_id || natives.get(uid)?.producer.id === String(d.producer_id)) endNative(uid, 'stopped'); send(ws, 'SFU_RES', { rid, data: {} }); break; }
@@ -1742,7 +1794,7 @@ async function restoreVoice() {
   const s = await sfuRestore().catch((e) => { console.log('  Voz: não consegui pegar o estado das salas:', e.message); return null; });
   if (!s) return;
   let n = 0;
-  for (const { cid, peers } of s.rooms || []) {
+  for (const { cid, peers, v } of s.rooms || []) {
     const ch = get('SELECT * FROM channels WHERE id=?', cid), saved = s.snap?.rooms?.[cid];
     for (const uid of peers) {
       const meta = saved?.peers?.[uid];
@@ -1752,11 +1804,12 @@ async function restoreVoice() {
         if (!voice.has(cid)) { voice.set(cid, new Map()); roomStart.set(cid, saved?.start || Date.now()); }
         voice.get(cid).set(uid, { mute: false, deaf: false, video: false, screen: false, ...meta, ws: DEAD_WS }); continue;
       }
-      if (!ch || meta?.bot || String(uid).startsWith('bot_') || !get('SELECT id FROM users WHERE id=?', uid)) { sfuLeave(cid, uid); continue; }
+      if (!ch || meta?.bot || String(uid).startsWith('bot_') || !get('SELECT id FROM users WHERE id=?', uid)) { sfuLeaveOn(v, cid, uid); continue; }
+      if (voice.get(cid)?.has(uid)) { sfuAdopt(cid, uid, sfuNotify(cid, uid), v); continue; } // a mesma pessoa nas duas vozes (troca pela metade)
       if (!voice.has(cid)) { voice.set(cid, new Map()); roomStart.set(cid, saved?.start || Date.now()); }
       const st = { mute: false, deaf: false, video: false, screen: false, ...meta, ...voicePermsOf(ch, uid), ws: DEAD_WS, at: meta?.at || Date.now() };
       voice.get(cid).set(uid, st);
-      sfuAdopt(cid, uid, sfuNotify(cid, uid));
+      sfuAdopt(cid, uid, sfuNotify(cid, uid), v);
       holdVoice(uid, cid, st, RESTORE_GRACE_MS); n++;
     }
   }
@@ -1770,6 +1823,8 @@ async function restoreVoice() {
 
 await startSfu();
 await restoreVoice();
+// salas que ficaram numa voz velha (o app reiniciou no meio de uma troca): passam para a atual
+for (const cid of sfuStaleRooms()) migrateRoom(cid).catch((e) => console.log('  Voz: troca da sala falhou', e.message));
 activity.start();
 refreshCf(); // TURN da Cloudflare (server/turn.js): credenciais prontas antes do primeiro READY
 server.listen(PORT, HOST, () => {

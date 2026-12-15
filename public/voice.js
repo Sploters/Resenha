@@ -100,6 +100,15 @@ export const VOICE_BITRATES = [['auto', 'Automático'], [32, '32 kbps'], [64, '6
 export const AUTO_MAX = 64, AUTO_STEPS = [32, 48, 64];
 // voz pelo túnel (public/voztunnel.js): sem conectar direto em tanto tempo na entrada, a voz segue pela conexão do site
 const TUNNEL_WAIT = 5000;
+// troca da voz (onSfuMigrate): quanto espera cada voz/vídeo da nova começar a chegar antes de pôr no lugar do da velha
+// mesmo assim, e o prazo para a nova assumir (o servidor espera 20 s pelo aviso de todos)
+export const MIG_FLOW_MS = 4000, MIG_LOCAL_MS = 12000;
+// a trilha remota já recebe pacotes (o WebRTC tira o muted no primeiro RTP); ms: no máximo isso
+export const trackFlowing = (t, ms) => new Promise((res) => {
+  if (!t || !t.muted || t.readyState === 'ended') return res(true);
+  const done = (ok) => { clearTimeout(timer); t.removeEventListener('unmute', on); res(ok); }, on = () => done(true), timer = setTimeout(() => done(false), ms);
+  t.addEventListener('unmute', on);
+});
 // Muda os parâmetros de um envio de vídeo: edit(prm) altera o que getParameters devolveu. Com H.264 o Chromium devolve um
 // scalabilityMode que o próprio setParameters recusa ("unsupported value for the current codecs"), e a mudança INTEIRA se
 // perdia calada: teto de FPS, troca de qualidade e o controle da transmissão não faziam nada. Recusou por isso: de novo sem ele
@@ -685,7 +694,8 @@ export class Voice {
     return new Promise((resolve, reject) => {
       (this.pending ||= new Map()).set(rid, { resolve, reject });
       // sem conexão com o servidor agora: falha na hora (antes esperava 15 s por uma resposta que não vinha)
-      if (this.send('SFU', { ...d, rid, op }) === false) { this.pending.delete(rid); return reject(new Error('sem conexão com o servidor (' + op + ')')); }
+      const v = d.v !== undefined ? d.v : this.sfu?.v; // a voz desta conexão de mídia (na troca de voz, a nova manda a dela)
+      if (this.send('SFU', { ...d, rid, op, ...(v != null ? { v } : {}) }) === false) { this.pending.delete(rid); return reject(new Error('sem conexão com o servidor (' + op + ')')); }
       setTimeout(() => { if (this.pending.delete(rid)) reject(new Error('sem resposta do servidor (' + op + ')')); }, 15000);
     });
   }
@@ -693,7 +703,31 @@ export class Voice {
     const p = this.pending?.get(rid); if (!p) return;
     this.pending.delete(rid); error ? p.reject(new Error(error)) : p.resolve(data);
   }
-  async sfuStart({ rtpCapabilities }) {
+  // um canal de mídia (envio ou recebimento) desta conexão; os pedidos levam a voz dela (sfu.v: na troca de voz há duas)
+  async sfuTransport(sfu, dir) {
+    const info = await this.sfuReq('transport', { dir, v: sfu.v });
+    if (info.iceCandidates?.some(c => /^[23][0-9a-f]*:/i.test(c.address || ''))) sfu.has6 = true; // o servidor anuncia IPv6 público (connInfo)
+    const t = sfu.device[dir === 'send' ? 'createSendTransport' : 'createRecvTransport']({ ...info, iceServers: this.ice, ...(this.e2eeLegacy() ? { additionalSettings: { encodedInsertableStreams: true } } : {}) });
+    this.punchFor(t, info, sfu.v);
+    t.on('connect', ({ dtlsParameters }, ok, fail) => this.sfuReq('connect', { transport_id: t.id, dtlsParameters, v: sfu.v }).then(ok, fail));
+    t.on('connectionstatechange', (st) => {
+      if (sfu.shadow) { if (st === 'connected') this.migCheck(); return; } // troca de voz: a nova só vale depois de assumir
+      if (st === 'disconnected' || st === 'failed') this._cq?.drop();
+      if (st === 'failed') track('voice_fail', 'ice_failed');
+      if (st === 'connected') { stopTimer('voice_connect', this.channelId); const jt = this._jt; if (jt?.joined) { this._jt = null; timing('voice_media', performance.now() - jt.joined); } }
+      this.watchMedia(t, sfu, st); this.onUpdate(true);
+    });
+    // recebimento protegido: a decifragem entra no evento 'track', durante a negociação de cada consumer (depois dela o
+    // Chromium não entrega mais os quadros ao worker)
+    if (dir === 'recv' && this.e2ee) t.handler?._pc?.addEventListener('track', (e) => this.e2eeAttach(e.receiver, 'dec'));
+    if (dir === 'send') t.on('produce', ({ kind, rtpParameters, appData }, ok, fail) =>
+      this.sfuReq('produce', { transport_id: t.id, kind, rtpParameters, source: appData.source, v: sfu.v }).then(ok, fail));
+    // canal dos comandos do jogar junto (public/remote.js), pelo mesmo caminho da mídia
+    if (dir === 'send') t.on('producedata', ({ sctpStreamParameters }, ok, fail) =>
+      this.sfuReq('produce_data', { transport_id: t.id, sctpStreamParameters, v: sfu.v }).then(ok, fail));
+    return t;
+  }
+  async sfuStart({ rtpCapabilities, v }) {
     const tok = this._sfuTok;
     const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
     // saiu, trocou de sala ou a mídia recomeçou enquanto esperava a placa: esta entrada não vale mais
@@ -701,32 +735,10 @@ export class Voice {
     const cid = this.channelId, device = new Device();
     await device.load({ routerRtpCapabilities: rtpCapabilities });
     this._sfuCaps = rtpCapabilities;
-    const sfu = { cid, device, producers: {}, consumers: new Map(), seen: new Set(), ready: false };
+    const sfu = { cid, v, device, producers: {}, consumers: new Map(), seen: new Set(), ready: false };
     this.sfu = sfu;
-    const transport = async (dir) => {
-      const info = await this.sfuReq('transport', { dir });
-      if (info.iceCandidates?.some(c => /^[23][0-9a-f]*:/i.test(c.address || ''))) sfu.has6 = true; // o servidor anuncia IPv6 público (connInfo)
-      const t = device[dir === 'send' ? 'createSendTransport' : 'createRecvTransport']({ ...info, iceServers: this.ice, ...(this.e2eeLegacy() ? { additionalSettings: { encodedInsertableStreams: true } } : {}) });
-      this.punchFor(t, info);
-      t.on('connect', ({ dtlsParameters }, ok, fail) => this.sfuReq('connect', { transport_id: t.id, dtlsParameters }).then(ok, fail));
-      t.on('connectionstatechange', (st) => {
-        if (st === 'disconnected' || st === 'failed') this._cq?.drop();
-        if (st === 'failed') track('voice_fail', 'ice_failed');
-        if (st === 'connected') { stopTimer('voice_connect', this.channelId); const jt = this._jt; if (jt?.joined) { this._jt = null; timing('voice_media', performance.now() - jt.joined); } }
-        this.watchMedia(t, sfu, st); this.onUpdate(true);
-      });
-      // recebimento protegido: a decifragem entra no evento 'track', durante a negociação de cada consumer (depois dela o
-      // Chromium não entrega mais os quadros ao worker)
-      if (dir === 'recv' && this.e2ee) t.handler?._pc?.addEventListener('track', (e) => this.e2eeAttach(e.receiver, 'dec'));
-      if (dir === 'send') t.on('produce', ({ kind, rtpParameters, appData }, ok, fail) =>
-        this.sfuReq('produce', { transport_id: t.id, kind, rtpParameters, source: appData.source }).then(ok, fail));
-      // canal dos comandos do jogar junto (public/remote.js), pelo mesmo caminho da mídia
-      if (dir === 'send') t.on('producedata', ({ sctpStreamParameters }, ok, fail) =>
-        this.sfuReq('produce_data', { transport_id: t.id, sctpStreamParameters }).then(ok, fail));
-      return t;
-    };
     // os dois canais (envio e recebimento) e a lista do que já está no ar: pedidos ao mesmo tempo (antes, um por vez)
-    const [st, rt, pr] = await Promise.all([transport('send'), transport('recv'), this.sfuReq('producers')]);
+    const [st, rt, pr] = await Promise.all([this.sfuTransport(sfu, 'send'), this.sfuTransport(sfu, 'recv'), this.sfuReq('producers')]);
     sfu.send = st; sfu.recv = rt;
     if (this.sfu !== sfu) return;
     const { producers } = pr;
@@ -816,8 +828,10 @@ export class Voice {
     }, wait + jitter);
   }
   // o servidor pediu para refazer a mídia (worker do SFU morreu, ou a entrada no SFU falhou)
-  onSfuReset({ channel_id, reason, gone }) {
+  onSfuReset({ channel_id, reason, gone, v }) {
     if (!this.channelId || (channel_id && channel_id !== this.channelId)) return;
+    // de uma voz que não é a desta conexão: a nova de uma troca (desiste dela) ou uma velha que já foi largada
+    if (v != null && this.sfu?.v != null && v !== this.sfu.v) { if (this._mig?.v === v) this.migAbort(); return; }
     if (gone) { this.stopRecovery(); return this.rejoin(); } // o servidor não tem mais a pessoa na sala: entra de novo
     if (this.tunnel) return this.tunnelRejoin(); // pelo túnel: o servidor refaz a sala e o túnel entra de novo (onJoined)
     clearTimeout(this._mrWait); this._mrWait = null;
@@ -945,7 +959,7 @@ export class Voice {
   }
   // Furo no CGNAT (server/punch.js): o servidor anunciou o candidato dele; conto o meu endereço público (o srflx que o
   // WebRTC descobre pelo STUN, o mesmo que esta conexão usa) para ele mandar o primeiro pacote para cá
-  punchFor(t, info) {
+  punchFor(t, info, v) {
     const furo = info.iceCandidates?.find(c => c.foundation === 'furo'); if (!furo) return;
     this._punchAddr = furo.address || furo.ip;
     const seen = new Set();
@@ -953,7 +967,7 @@ export class Voice {
       const c = e.candidate; if (!c || c.type !== 'srflx' || c.protocol !== 'udp') return;
       const ip = c.address, port = c.port, k = ip + ':' + port;
       if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip || '') || seen.has(k)) return;
-      seen.add(k); this.sfuReq('punch', { candidates: [{ ip, port }] }).catch(() => { });
+      seen.add(k); this.sfuReq('punch', { candidates: [{ ip, port }], v }).catch(() => { });
     });
   }
   // sai do túnel e refaz a mídia direta, sem sair da sala
@@ -1001,6 +1015,7 @@ export class Voice {
     this.sfuClose();
   }
   sfuClose() {
+    this.migAbort(); // troca de voz em andamento: não vale mais
     const s = this.sfu; if (!s) return;
     this.sfu = null;
     for (const t of s.timers?.values() || []) clearTimeout(t); // reinícios de ICE agendados (sair da sala também passa aqui)
@@ -1030,10 +1045,12 @@ export class Voice {
   // sem o programa nativo, o que vai para os outros é esta trilha: se ela ainda está como prévia (360p, 10 FPS) por
   // algum caminho que não a restaurou, volta à qualidade escolhida antes de mandar
   async fullCapture(track) { if (track && !this.native && this._prevSpec) await this.previewOnly(track, false); }
-  async sfuProduce(source, track) {
+  // s: a conexão de mídia (padrão: a atual). Troca de voz em andamento: o que eu ligo agora vai também para a nova
+  async sfuProduce(source, track, s = this.sfu) {
     if (source === 'screen') await this.fullCapture(track);
     if (this.tunnel) { if (source === 'mic') this.tunnel.setMic(track); else if (source === 'screenaudio') this.tunnel.setAudio('screenaudio', track); else this.tunnelVideo(source); return; } // pelo túnel (public/voztunnel.js)
-    const s = this.sfu; if (!s?.ready || !track) return;
+    if (!s?.ready || !track) return;
+    const mig = this._mig; if (s === this.sfu && mig?.sfu?.ready && !mig.swapped) this.sfuProduce(source, track, mig.sfu).catch((e) => console.warn('troca de voz: envio', e));
     const cur = s.producers[source];
     if (cur && !cur.closed) return cur.replaceTrack({ track });
     const opts = { track, appData: { source }, encodings: this.sfuEncodings(source, source === 'screen'), stopTracks: false };
@@ -1063,18 +1080,18 @@ export class Voice {
       if (source !== 'screen') throw e;
       console.warn('produce screen', e); delete opts.codec; opts.encodings = this.sfuEncodings('screen', false); p = await s.send.produce(opts);
     }
-    if (this.sfu !== s) return p.close();
+    if (!this.sfuLive(s)) return p.close();
     // a transmissão parou (ou trocou de som) enquanto o produtor nascia: o parar não achou o produtor para fechar, e ele
     // ficava aberto com a trilha velha; a transmissão seguinte reaproveitava esse produtor e saía sem som
-    if (source === 'screenaudio' && this.screen?.getAudioTracks()[0] !== track) { p.close(); if (!this.screen) this.sfuReq('close_producer', { source }).catch(() => { }); return; }
+    if (source === 'screenaudio' && this.screen?.getAudioTracks()[0] !== track) { p.close(); if (!this.screen) this.sfuReq('close_producer', { source, v: s.v }).catch(() => { }); return; }
     s.producers[source] = p;
     if (source === 'screen' && this._ownTap) { // codec que ficou (H.264 da placa ou VP8): o worker precisa para montar o clipe
       const mt = p.rtpParameters?.codecs?.[0]?.mimeType || '';
       if (/^video\/(vp8|h264)$/i.test(mt)) { this._ownTap.setCodec(mt); this.onUpdate(); } // redesenha: o palco troca o buffer do clipe para os quadros enviados
       else { this._ownTap.close(); this._ownTap = null; }
     }
-    if (source === 'screen') { this.sfuTuneScreen(); this.encWatchStart(); }
-    if (hide) { p.lcHidden = true; this.sfuReq('pause_producer', { source: 'screen', paused: true }).catch(() => { }); this.applyOver(); }
+    if (source === 'screen' && s === this.sfu) { this.sfuTuneScreen(); this.encWatchStart(); }
+    if (hide) { p.lcHidden = true; this.sfuReq('pause_producer', { source: 'screen', paused: true, v: s.v }).catch(() => { }); this.applyOver(); }
   }
   async sfuPublishScreen() {
     const vt = this.screen?.getVideoTracks()[0], at = this.screen?.getAudioTracks()[0];
@@ -1083,6 +1100,8 @@ export class Voice {
     if (at) { const old = this.sfu?.producers.screenaudio; if (old && !old.closed && old.track !== at) this.sfuStop('screenaudio'); await this.sfuProduce('screenaudio', at); }
   }
   sfuStop(source) {
+    // troca de voz em andamento: para nas duas (quem ainda está na velha também deixa de ver)
+    for (const s of [this._mig?.sfu, this._mig?.old].filter(x => x && x !== this.sfu)) { const q = s.producers[source]; if (q) { q.close(); delete s.producers[source]; this.sfuReq('close_producer', { source, v: s.v }).catch(() => { }); } }
     const s = this.sfu, p = s?.producers[source]; if (!p) return;
     p.close(); delete s.producers[source];
     if (source === 'screen') { this._ownTap?.close(); this._ownTap = null; } // o encaixe era daquele enviador
@@ -1564,12 +1583,14 @@ export class Voice {
     if (!p) this.peers.set(uid, p = { uid, streams: {}, meta: {}, audioEl: null, screenAudioEl: null, senders: {}, consumers: new Map() });
     return p;
   }
-  async onSfuProducer({ producer_id, user_id, source, channel_id }) {
-    const s = this.sfu;
+  // s: a conexão de mídia do aviso (o "v" diz de qual voz veio; na troca de voz há duas)
+  async onSfuProducer(d, s = this.sfuFor(d.v)) {
+    const { producer_id, user_id, source, channel_id } = d;
+    if (s?.shadow && !s.ready) { (s.early ||= []).push(d); return; } // troca de voz: a nova ainda abrindo os canais
     if (!s?.ready || channel_id && channel_id !== s.cid || s.seen.has(producer_id) || user_id === this.myId) return;
     s.seen.add(producer_id);
     try {
-      const r = await this.sfuReq('consume', { transport_id: s.recv.id, producer_id, rtpCapabilities: s.device.rtpCapabilities });
+      const r = await this.sfuReq('consume', { transport_id: s.recv.id, producer_id, rtpCapabilities: s.device.rtpCapabilities, v: s.v });
       // clipes das transmissões dos outros ligados: o worker que guarda os quadros comprimidos (clipbuf.js attachTap) entra
       // DURANTE a negociação (onRtpReceiver). Colocado logo depois do consume() (como a cifra, logo abaixo, que funciona
       // assim), ele não recebeu nenhum quadro da transmissão de tela no Chromium 153 — causa não esclarecida; pelo
@@ -1582,22 +1603,147 @@ export class Voice {
       // atrasado, para outro o vídeo). Agora: tela + áudio da tela juntos; câmera + microfone juntos.
       const streamId = `${user_id}-${source === 'screen' || source === 'screenaudio' ? 'screen' : 'cam'}`;
       const c = await s.recv.consume({ id: r.id, producerId: r.producer_id, kind: r.kind, rtpParameters: r.rtpParameters, streamId, ...(wantTap ? { onRtpReceiver: (rx) => { tap = attachTap(rx, r.rtpParameters?.codecs?.[0]?.mimeType); } } : {}) });
-      if (this.sfu !== s) { tap?.close(); return c.close(); }
+      if (!this.sfuLive(s)) { tap?.close(); return c.close(); }
       this.e2eeAttach(c.rtpReceiver, 'dec');
       if (s.closedEarly?.delete(r.id)) { c.close(); tap?.close(); s.seen.delete(producer_id); return; } // a transmissão acabou enquanto preparava
-      const p = this.ensurePeer(user_id), stream = new MediaStream([c.track]);
-      s.consumers.set(c.id, { c, uid: user_id, source, tap });
-      p.consumers.set(c.id, source); p.layer = undefined;
-      if (source === 'mic') this.attachAudio(p, stream, 'mic', c.rtpReceiver);
-      else if (source === 'screenaudio') this.attachAudio(p, stream, 'screen');
-      else { p.streams[source] = stream; c.track.onmute = c.track.onunmute = () => this.onUpdate(); }
-      if (source === 'cam') await this.sfuReq('layers', { consumer_id: c.id, spatial: p.camLayer ?? 1 }).catch(() => { }); // antes do 1º quadro: sem isso chegava a camada cheia
+      const p = this.ensurePeer(user_id), e = { c, uid: user_id, source, tap };
+      s.consumers.set(c.id, e);
       const held = (source === 'screen' || source === 'screenaudio') && this.closedStreams.has(user_id) // transmissão fechada: nem baixa o vídeo
         || source === 'mic' && s.voiceOff // ensurdecido com a janela escondida (syncVoiceFlow)
         || source === 'cam' && p.camPaused; // quadro da câmera fora de vista (camFlow)
-      if (!held) await this.sfuReq('resume', { consumer_id: c.id });
+      // troca de voz: o que chega pela nova só entra no lugar do da velha quando já está chegando (sem buraco no som nem
+      // tela preta); parado (mudo, pausado, fechado aqui) não tem o que esperar
+      const wait = s.shadow && !held && !r.producerPaused;
+      if (!wait) this.sfuShow(e, s.shadow);
+      if (source === 'cam') await this.sfuReq('layers', { consumer_id: c.id, spatial: p.camLayer ?? 1, v: s.v }).catch(() => { }); // antes do 1º quadro: sem isso chegava a camada cheia
+      if (!held) await this.sfuReq('resume', { consumer_id: c.id, v: s.v });
+      if (wait) { await trackFlowing(c.track, MIG_FLOW_MS); if (this.sfuLive(s) && s.consumers.get(c.id) === e) this.sfuShow(e, s.shadow); }
+      if (this._mig?.sfu === s && e.shown) this.migReplace(e);
       this.onUpdate();
     } catch (e) { console.warn('consume', e); s.seen.delete(producer_id); }
+  }
+  // o que chegou por um consumer vai para a tela e para o som (no lugar do anterior da mesma pessoa e fonte)
+  sfuShow(e, mig = false) {
+    if (e.shown) return; e.shown = true;
+    const { c, uid, source } = e, p = this.ensurePeer(uid);
+    p.consumers.set(c.id, source); p.layer = undefined;
+    // troca de voz: o vídeo novo entra no MESMO stream, e o palco fica com o mesmo <video>, parado no último quadro até o
+    // novo desenhar. Um stream novo fazia o palco criar outro <video>, preto até o 1º quadro (tela parada só o chega a 1 s)
+    const st = mig && (source === 'cam' || source === 'screen') ? p.streams[source] : null, old = st?.getVideoTracks()[0];
+    if (old && old !== c.track) { st.addTrack(c.track); st.removeTrack(old); c.track.onmute = c.track.onunmute = () => this.onUpdate(); return; }
+    const stream = new MediaStream([c.track]);
+    if (source === 'mic') this.attachAudio(p, stream, 'mic', c.rtpReceiver);
+    else if (source === 'screenaudio') this.attachAudio(p, stream, 'screen');
+    else { p.streams[source] = stream; c.track.onmute = c.track.onunmute = () => this.onUpdate(); }
+  }
+  // uma conexão de mídia ainda vale: a atual ou a nova de uma troca de voz em andamento
+  sfuLive(s) { return !!s && (this.sfu === s || this._mig?.sfu === s); }
+  // de qual conexão é um aviso do servidor (v = a voz que mandou): a atual, a nova da troca, ou nenhuma (voz velha)
+  sfuFor(v) {
+    if (v == null || this.sfu?.v == null || this.sfu.v === v) return this.sfu;
+    return this._mig?.sfu?.v === v ? this._mig.sfu : null;
+  }
+
+  // ---------- troca da voz sem cair (azul-verde; server/index.js migrateRoom) ----------
+  // O servidor ligou uma voz nova e passou esta sala para ela: liga a mídia lá ANTES de soltar a velha. Manda microfone,
+  // câmera e tela para as duas; cada voz e vídeo que chega pela nova entra no lugar do da velha só quando já está chegando
+  // (sem buraco). Com tudo trocado, a nova vira a conexão da chamada e o servidor fica sabendo (SFU_MIGRATED); a velha
+  // ainda manda o que é meu a quem não mudou e fecha quando a sala inteira mudar (SFU_MIGRATE_DONE). Se a mídia nova não
+  // conectar a tempo, fica na velha e o servidor manda refazer (SFU_RESET), como numa queda.
+  async onSfuMigrate({ channel_id, v, sfu: info }) {
+    if (!this.channelId || channel_id !== this.channelId || v == null || this._mig?.v === v || this.sfu?.v === v) return;
+    if (this.tunnel) return this.tunnelMigrate(v);
+    const old = this.sfu; if (!old?.ready || !info?.rtpCapabilities) return; // ainda conectando: o SFU_RESET do fim refaz
+    this.migAbort();
+    const mig = this._mig = { v, old, t0: Date.now() };
+    mig.timer = setTimeout(() => this.migDeadline(mig), MIG_LOCAL_MS);
+    try {
+      const { Device } = await import('/vendor/msc/mediasoup-client.js');
+      const device = new Device(); await device.load({ routerRtpCapabilities: info.rtpCapabilities });
+      if (this._mig !== mig) return;
+      const ns = mig.sfu = { cid: old.cid, v, device, producers: {}, consumers: new Map(), seen: new Set(), ready: false, shadow: true, voiceOff: old.voiceOff };
+      const [st, rt, pr] = await Promise.all([this.sfuTransport(ns, 'send'), this.sfuTransport(ns, 'recv'), this.sfuReq('producers', { v })]);
+      ns.send = st; ns.recv = rt;
+      if (this._mig !== mig) { st.close(); rt.close(); return; }
+      ns.ready = true;
+      // o que eu mando vai também para a nova (as mesmas trilhas); a transmissão pelo programa nativo reinicia mandando
+      // para a nova (quem assiste vê a imagem parada por um instante, não a tela preta)
+      for (const [source, p] of Object.entries(old.producers)) if (p && !p.closed && p.track) this.sfuProduce(source, p.track, ns).catch((e) => console.warn('troca de voz: envio', source, e));
+      if (this.native && !this.native.pending && this.screen) this.nativeMigrate(ns).catch((e) => console.warn('troca de voz: nativo', e));
+      for (const p of [...(pr.producers || []), ...(ns.early || [])]) this.onSfuProducer(p, ns);
+      this.migCheck();
+    } catch (e) { console.warn('troca de voz', e); if (this._mig === mig) this.migAbort(); }
+  }
+  // tudo o que chegava pela velha já chega pela nova (e a nova conectou): a nova assume
+  migCheck() {
+    const mig = this._mig, ns = mig?.sfu; if (!ns?.ready || mig.swapped) return;
+    const ok = (t) => !t || t.connectionState === 'connected' || t.connectionState === 'new';
+    if (!ok(ns.send) || !ok(ns.recv) || mig.old.consumers.size) return;
+    // ninguém para receber nem nada para mandar: espera o prazo (sem nada conectado não dá para saber se a nova alcança)
+    if (ns.send.connectionState === 'new' && ns.recv.connectionState === 'new' && Date.now() - mig.t0 < MIG_LOCAL_MS && (Object.keys(mig.old.producers).length || ns.consumers.size)) return;
+    this.migSwap();
+  }
+  // prazo da troca: a nova conectou -> assume (quem não mudou ainda volta pelo servidor); não conectou -> desiste
+  migDeadline(mig) {
+    if (this._mig !== mig || mig.swapped) return;
+    const ns = mig.sfu, up = (t) => t && t.connectionState === 'connected';
+    if (ns?.ready && (up(ns.send) || up(ns.recv))) this.migSwap(); else this.migAbort();
+  }
+  // a consumer da nova substituiu o da velha (mesma pessoa e fonte): o da velha sai sem mexer na tela
+  migReplace(e) {
+    const o = this._mig?.old; if (!o) return;
+    for (const [id, x] of [...o.consumers]) if (x.uid === e.uid && x.source === e.source) { o.consumers.delete(id); x.c.close(); x.tap?.close(); this.peers.get(x.uid)?.consumers.delete(id); }
+    this.migCheck();
+  }
+  migSwap() {
+    const mig = this._mig, ns = mig?.sfu, old = mig?.old; if (!ns || mig.swapped) return;
+    mig.swapped = true; clearTimeout(mig.timer);
+    // o que ainda chegava pela velha (quem não mudou a tempo) sai; o servidor faz essa pessoa voltar já na nova
+    for (const id of [...old.consumers.keys()]) this.onSfuConsumerClosed({ consumer_id: id }, old);
+    for (const t of old.timers?.values() || []) clearTimeout(t);
+    old.timers?.clear(); old.recv?.close();
+    ns.shadow = false; ns.ever = true; this.sfu = ns;
+    for (const p of this.peers.values()) p.layer = undefined; // o palco pede de novo a camada de cada transmissão, agora na nova
+    this.syncVoiceFlow?.();
+    if (this.screen) { this.sfuTuneScreen(); this.encWatchStart(); }
+    this.send('SFU_MIGRATED', { channel_id: this.channelId, v: ns.v });
+    mig.doneTimer = setTimeout(() => this.migFinish(mig), 30000); // sem o aviso do servidor: solta a velha mesmo assim
+    this.onUpdate();
+  }
+  // a sala inteira mudou: a velha fecha (o que eu mandava por ela não tem mais quem receba)
+  migFinish(mig) {
+    if (!mig || this._mig !== mig) return;
+    this._mig = null; clearTimeout(mig.timer); clearTimeout(mig.doneTimer);
+    mig.old.send?.close(); mig.old.recv?.close();
+  }
+  onSfuMigrateDone({ channel_id, v }) {
+    const mig = this._mig; if (!mig || mig.v !== v || channel_id !== this.channelId) return;
+    if (!mig.swapped) { this.migDeadline(mig); if (!mig.swapped) return; }
+    this.migFinish(mig);
+  }
+  // desiste da troca (saiu da sala, a mídia foi refeita ou a nova não conectou): fica só a conexão atual
+  migAbort() {
+    const mig = this._mig; if (!mig) return;
+    if (mig.swapped) return this.migFinish(mig);
+    this._mig = null; clearTimeout(mig.timer); clearTimeout(mig.doneTimer);
+    const ns = mig.sfu; if (!ns) return;
+    for (const id of [...ns.consumers.keys()]) this.onSfuConsumerClosed({ consumer_id: id }, ns);
+    ns.send?.close(); ns.recv?.close();
+  }
+  // pela conexão do site: o túnel liga de novo, já na voz nova (o servidor já pôs a pessoa lá). Corte curto na voz
+  tunnelMigrate(v) {
+    const T = this.tunnel; if (!T || !this.channelId) return;
+    T.dropAll();
+    for (const p of this.peers.values()) for (const k of [...(p.consumers?.keys() || [])]) if (String(k).startsWith('tun:')) p.consumers.delete(k);
+    this.tunnelClose();
+    if (this.startTunnel('voz')) this.send('SFU_MIGRATED', { channel_id: this.channelId, v });
+  }
+  // transmissão pelo programa nativo: sessão nova na voz nova e o programa passa a mandar para ela; a sessão velha fica
+  // no servidor (quem ainda assiste pela velha vê o último quadro) até a sala mudar
+  async nativeMigrate(ns) {
+    const n = this.native; if (!n || n.pending) return;
+    clearInterval(n.liveTimer); this.native = null;
+    await this.startNative({ v: ns.v });
   }
   // Clipe da transmissão de outra pessoa direto dos quadros comprimidos que chegam (clipbuf.js createTapBuffer): o receptor
   // do vídeo, o codec, o pedido de quadro-chave ao servidor e o atraso entre chegar e aparecer na tela (para alinhar com
@@ -1630,11 +1776,11 @@ export class Voice {
     await this.sfuReq('resume', { consumer_id: c.id });
     return { track: c.track, consumer: c, close: () => { try { c.close(); } catch { } } };
   }
-  onSfuConsumerClosed({ consumer_id }) {
-    const e = this.sfu?.consumers.get(consumer_id);
-    if (!e) { if (this.sfu) (this.sfu.closedEarly ||= new Set()).add(consumer_id); return; } // ainda chegando (onSfuProducer)
-    this.sfu.consumers.delete(consumer_id); e.c.close(); e.tap?.close();
-    const p = this.peers.get(e.uid); if (!p) return;
+  onSfuConsumerClosed({ consumer_id, v }, s = this.sfuFor(v)) {
+    const e = s?.consumers.get(consumer_id);
+    if (!e) { if (s) (s.closedEarly ||= new Set()).add(consumer_id); return; } // ainda chegando (onSfuProducer)
+    s.consumers.delete(consumer_id); e.c.close(); e.tap?.close();
+    const p = this.peers.get(e.uid); if (!p || !e.shown) { p?.consumers.delete(consumer_id); return; }
     p.consumers.delete(consumer_id);
     // só apaga se o que está tocando é deste consumer: a pessoa trocou de caminho (direto -> túnel) ou de microfone e a
     // voz nova já chegou antes do aviso de que a antiga fechou
@@ -2390,7 +2536,7 @@ export class Voice {
     const vt = this.screen?.getVideoTracks()[0], p = this.previewSpec();
     if (vt && this._prevSpec !== p.fps + 'x' + p.h) this.previewOnly(vt, true);
   }
-  async startNative() {
+  async startNative({ v } = {}) {
     const d = window.lcDesktop, o = this.screenOpts || {}, sfu = this.sfu;
     if (!d?.nativeStart || !sfu) return this.nativeFallback('app desktop sem suporte');
     const my = this.native = { pending: true };
@@ -2401,7 +2547,7 @@ export class Voice {
       // ficava ocupado e descartava quadros da cheia (46 capturados, 40 enviados)
       const topH = o.res === 'source' ? 2160 : +o.res || 1080, lowH = topH >= 1080 ? 540 : 360;
       const top = { height: topH, fps: +o.fps, kbps: Math.round(bitrateFor(o.res || 1080, +o.fps, o.bitrate, isGameShare(o)) / 1000) }, low = { height: lowH, fps: +o.fps >= 60 ? Math.min(60, Math.round(+o.fps / 2)) : +o.fps, kbps: lowH >= 540 ? 2500 : 1200 };
-      const r = await this.sfuReq('native_start', { layers: 2 });
+      const r = await this.sfuReq('native_start', { layers: 2, ...(v != null ? { v } : {}) }); // v: troca de voz (sessão na nova)
       if (this.native !== my) { this.sfuReq('native_stop', { producer_id: r.producer_id }).catch(() => { }); return; } // parou enquanto preparava: fecha só esta sessão
       const ss = r.ssrcs || [r.ssrc], layers = ss.length > 1 ? [{ ...low, ssrc: ss[0] }, { ...top, ssrc: ss[ss.length - 1] }] : [{ ...top, ssrc: ss[0] }];
       // cursor: o programa respeita "mostrar o cursor" a partir do app lançado com esta mudança (programas antigos ignoram e sempre mostram)

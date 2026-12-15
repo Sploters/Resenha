@@ -15,7 +15,7 @@ commitado), manda por SSH para o servidor e faz o menor reinício possível (det
 | só `public/` | nada reinicia; cada página recarrega quando não atrapalha | nada |
 | `server/` | só o app reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
 | `Dockerfile`, `package*.json` | troca só o container do app (~3 s); igual à linha de cima | nada |
-| voz (`Dockerfile.voz`, `voz/package*.json`, `server/voz.js`, `server/sfu.js`…) ou a primeira vez com dois containers | troca o container da voz (`resenha-voz`): cada um refaz só a mídia (~1–2 s); na primeira vez as chamadas caem ~6 s | qualquer pessoa em chamada (inclusive transmissão), bot de música ou "assistir junto" (o resto entra na hora) |
+| voz (`Dockerfile.voz`, `voz/package*.json`, `server/voz.js`, `server/sfu.js`…) | troca azul-verde: a voz nova (`resenha-voz` ou `resenha-voz-b`) sobe ao lado, as salas passam para ela sem cair (som ~0,2 s, imagem parada ~0,4 s) e a velha sai quando esvazia | nada, depois da primeira troca azul-verde que deu certo no servidor; antes dela, qualquer pessoa em chamada (inclusive transmissão) |
 
 Quando algo segura, a atualização fica esperando **no servidor**, em segundo plano, e entra sozinha quando liberar. Não é
 erro e não precisa rodar de novo.
@@ -54,6 +54,9 @@ FORCAR=1 sh deploy/umbrel.sh
 
 - "Só a interface mudou": entrou sem reiniciar nada; ninguém percebeu. As páginas abertas recarregam sozinhas quando não atrapalhar.
 - "reiniciando só o app": o servidor reiniciou em ~2 s; quem estava em chamada continuou na chamada.
+- "Voz nova no ar…" / "A velha esvaziou": troca azul-verde; quem estava em chamada continuou, sem cair (no máximo um
+  instante de imagem parada).
+- "AVISO: a velha não esvaziou": alguém não passou a tempo para a voz nova e refez a mídia (1–2 s); a atualização entrou.
 - "trocando o container": as chamadas, se havia, caíram por alguns segundos e voltaram sozinhas.
 - "Agora: … Esta atualização …" / "esperando": diga **o que está segurando** (a linha "Agora:" diz: conversa acontecendo,
   bot de música ou assistir junto), que a atualização entra sozinha quando isso acabar e

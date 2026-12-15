@@ -16,10 +16,12 @@
 #    mesmo ponto (sessoes-retomar.json, server/music.js e server/watch.js). Não espera nada.
 # 3. A imagem do app mudou (Dockerfile, package.json, túnel, domínio, chaves): troca só o container do app (~3 s), igual
 #    ao nível 2 para quem está em chamada. Não espera nada.
-# 4. A voz mudou (arquivos do Dockerfile.voz, voz/package*.json, ~/resenha-voz.env) ou primeira vez com dois containers:
-#    troca o container da voz (as chamadas caem ~6 s e voltam sozinhas; com o app de pé, cada um refaz só a mídia em
-#    ~1-2 s). Regra do dono: enquanto a troca não for "monta a nova antes de desmontar a antiga", ela espera não haver
-#    NINGUÉM em chamada (nem transmissão aberta) nem bot de música / assistir junto, sem a exceção da madrugada.
+# 4. A voz mudou (arquivos do Dockerfile.voz, voz/package*.json, ~/resenha-voz.env): troca azul-verde (trocar_voz). O
+#    app é atualizado antes; a voz nova sobe ao lado (resenha-voz / resenha-voz-b, portas +100) e o app passa cada sala
+#    para ela ligando a mídia nova antes de soltar a velha (voz, câmera, tela e som da tela; o programa nativo reinicia
+#    mandando para a nova). A velha sai quando esvaziar. Até a primeira troca azul-verde dar certo neste servidor
+#    (~/.resenha-deploy/azulverde-ok), ela ainda espera ninguém em chamada (regra do dono). Primeira vez com dois
+#    containers (um container só antes): troca tudo, as chamadas caem ~6 s; espera ninguém em chamada.
 # Com espera: fica em segundo plano no servidor (pode fechar o terminal). FORCAR=1 troca o container na hora, sempre
 # (regra do dono: não usar).
 # Estado em ~/.resenha-deploy: rodando-voz, rodando-imagem e rodando-app (hash do que está no ar), pendente (desde quando espera),
@@ -52,7 +54,7 @@ dominio_oficial() { sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.
 # com o container novo, então mudar o arquivo também conta como "a voz mudou" (sem o arquivo o hash fica igual ao de antes)
 hash_voz() {
   H=$(hash_de Dockerfile.voz voz/package.json voz/package-lock.json server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/vozcanal.js server/parentwatch.js)
-  H=$(echo "$H separado=1" | sha1sum | cut -c1-40)
+  H=$(echo "$H separado=1 azulverde=1" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
 # o container do app: a imagem (dependências, Dockerfile) e as variáveis e portas dele
@@ -70,8 +72,15 @@ hash_imagem() {
   [ -f "$HOME/resenha-igdb.env" ] && H=$(echo "$H igdb=$(sha1sum < "$HOME/resenha-igdb.env")" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
-# a voz já roda no container dela? (antes era um container só, com a voz e o app juntos)
-voz_separada() { [ "$(docker inspect -f '{{.State.Running}}' resenha-voz 2>/dev/null)" = true ]; }
+# a voz já roda no container dela? (antes era um container só, com a voz e o app juntos). Qualquer das duas cores
+voz_separada() { for c in resenha-voz resenha-voz-b; do [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" = true ] && return 0; done; return 1; }
+# troca azul-verde: duas cores da voz, uma no ar e a outra para a próxima troca. a = resenha-voz (socket voz.sock, portas
+# 40000, 40001-40010, 40030 e 40050), b = resenha-voz-b (voz-b.sock, as mesmas +100). A do ar é a do
+# ~/resenha-data/voz/atual (sem o arquivo: a). A pasta é do root (os containers): escrever nela vai pelo container do app
+VD="$HOME/resenha-data/voz"
+cor_atual() { [ "$(cat "$VD/atual" 2>/dev/null)" = voz-b.sock ] && echo b || echo a; }
+nome_voz() { if [ "$1" = b ]; then echo resenha-voz-b; else echo resenha-voz; fi; }
+sock_voz() { if [ "$1" = b ]; then echo voz-b.sock; else echo voz.sock; fi; }
 # o resto do servidor (o app reinicia sozinho dentro do container)
 hash_app() { hash_de server PRIVACIDADE.md SECURITY.md scripts/reset-password.mjs; }
 
@@ -86,8 +95,11 @@ campo() {
   echo "${N:-0}"
 }
 # o que segura cada tipo de troca (vazio = pode trocar). Reinício só do app: nada (tudo continua no app novo)
+# Troca da voz: azul-verde (trocar_voz) não derruba ninguém, então não espera; até a primeira troca azul-verde dar certo
+# neste servidor (~/.resenha-deploy/azulverde-ok, gravado quando a velha esvazia no prazo) ela espera ninguém em chamada
 segura() {
   [ "$1" = voz ] || return 0
+  voz_separada && [ -f "$EST/azulverde-ok" ] && return 0
   S=$(campo sessoes)
   N=$(campo inCalls); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada"; return; }
   [ "$S" -gt 0 ] && echo "$S sala(s) com bot de música ou assistindo junto"
@@ -159,14 +171,17 @@ iniciar_app() {
   return 0
 }
 # o container da voz: as portas da mídia e as variáveis da voz; o socket do app em ~/resenha-data/voz
-iniciar_voz() {
+iniciar_voz() { # $1 = cor (a ou b)
+  C=${1:-a}; O=0; [ "$C" = b ] && O=100; N=$(nome_voz "$C")
   LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   echo "IP na rede de casa: ${LAN:-nenhum}"
-  docker run -d --name resenha-voz --init --restart=always --no-healthcheck \
-    -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
-    -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -e RTC_ANNOUNCED_IP=$IP -e VOZ_SOCK=/data/voz/voz.sock -e VOZ_HOST=resenha-voz $VOZ resenha-voz >/dev/null
-  docker network connect resenha-int resenha-voz
+  M=$((40000 + O)); NA=$((40001 + O))-$((40010 + O)); V6=$((40030 + O)); LP=$((40050 + O))
+  docker run -d --name "$N" --init --restart=always --no-healthcheck \
+    -p $LP:$LP/udp -p $LP:$LP/tcp -e RTC_LAN_IP="$LAN" -e RTC_LAN_PORT=$LP \
+    -p $M:$M/udp -p $M:$M/tcp -p $NA:$NA/udp -p $V6:$V6/udp -p $V6:$V6/tcp \
+    -e RTC_PORT=$M -e RTC_NATIVE_PORTS=$NA -e RTC_EXTRA_PORT=$((40011 + O)) -e RTC_IP6_PORT=$V6 \
+    -v "$HOME/resenha-data:/data" -e RTC_ANNOUNCED_IP=$IP -e VOZ_SOCK=/data/voz/$(sock_voz "$C") -e VOZ_HOST="$N" $VOZ resenha-voz >/dev/null
+  docker network connect resenha-int "$N"
 }
 # os ajudantes na rede do servidor, com a imagem do app: IPv6 público e a entrada da 3443 com o IP de quem acessa
 ajudantes() {
@@ -198,22 +213,42 @@ conferir_app() {
   docker logs --since 25s resenha 2>&1 | grep -E 'Voz:|SFU|Resenha rodando' | head -5 || true
 }
 # nível 4 (ou a primeira vez com dois containers): troca o container da voz. Na primeira vez o container antigo (voz e
-# app juntos) sai e entram os dois; depois, o app fica de pé e reconecta sozinho à voz nova
+# app juntos) sai e entram os dois. Depois, azul-verde: o app é atualizado antes (ele é quem muda as salas), a voz nova
+# sobe na outra cor (outras portas e outro socket), o deploy a marca como a atual e o app passa cada sala para ela sem
+# derrubar ninguém (server/index.js migrateRoom). A velha sai quando o app disser que ela esvaziou
+# (~/resenha-data/voz/estado.json) ou em VOZ_TROCA_MAX s (90): quem ainda estiver nela refaz a mídia na nova.
 trocar_voz() { # $1 = hash da voz, $2 = hash do app, $3 = hash da imagem do app
   preparar_app
   if ! voz_separada; then
     parar_app
-    docker rm -f resenha-voz >/dev/null 2>&1 || true
-    ajudantes; iniciar_voz; iniciar_app; ajudante_vpn
-    echo "$3" > "$EST/rodando-imagem"
+    docker rm -f resenha-voz resenha-voz-b >/dev/null 2>&1 || true
+    ajudantes; iniciar_voz a; iniciar_app; ajudante_vpn
+    echo "$3" > "$EST/rodando-imagem"; echo "$2" > "$EST/rodando-app"
+    sleep 5
+    docker logs resenha-voz 2>&1 | head -4
+    docker logs --since 20s resenha 2>&1 | grep -E 'Voz:|SFU|Resenha rodando' | head -5 || true
   else
-    docker stop -t 10 resenha-voz >/dev/null 2>&1 || true; docker rm -f resenha-voz >/dev/null 2>&1 || true
-    iniciar_voz
+    if [ "$3" != "$(cat "$EST/rodando-imagem" 2>/dev/null)" ]; then trocar_imagem "$3" "$2"
+    elif [ "$2" != "$(cat "$EST/rodando-app" 2>/dev/null)" ]; then reiniciar_app "$2"; fi
+    VELHA=$(cor_atual); NOVA=b; [ "$VELHA" = b ] && NOVA=a
+    docker rm -f "$(nome_voz $NOVA)" >/dev/null 2>&1 || true
+    iniciar_voz $NOVA
+    for _ in $(seq 1 30); do [ -S "$VD/$(sock_voz $NOVA)" ] && docker logs "$(nome_voz $NOVA)" 2>&1 | grep -q 'esperando o app' && break; sleep 1; done
+    docker exec resenha sh -c "printf '%s\n' $(sock_voz $NOVA) > /data/voz/atual.tmp && mv /data/voz/atual.tmp /data/voz/atual"
+    echo "Voz nova no ar ($(nome_voz $NOVA)); as salas passam para ela sem cair. Esperando a velha ($(nome_voz $VELHA)) esvaziar…"
+    T0=$(date +%s); VAZIA=0
+    while [ $(( $(date +%s) - T0 )) -lt "${VOZ_TROCA_MAX:-90}" ]; do
+      E=$(cat "$VD/estado.json" 2>/dev/null || true)
+      if echo "$E" | grep -q "\"atual\":\"$(sock_voz $NOVA)\"" && ! echo "$E" | grep -q "\"$(sock_voz $VELHA)\":{\"salas\":[1-9]"; then VAZIA=1; break; fi
+      sleep 2
+    done
+    if [ $VAZIA = 1 ]; then echo "A velha esvaziou em $(( $(date +%s) - T0 )) s: saindo."; touch "$EST/azulverde-ok"
+    else echo "AVISO: a velha não esvaziou em ${VOZ_TROCA_MAX:-90} s: saindo assim mesmo (quem ainda estava nela refaz a mídia na nova)."; fi
+    docker stop -t 10 "$(nome_voz $VELHA)" >/dev/null 2>&1 || true; docker rm -f "$(nome_voz $VELHA)" >/dev/null 2>&1 || true
+    docker exec resenha rm -f "/data/voz/$(sock_voz $VELHA)" 2>/dev/null || true
+    docker logs --since 120s resenha 2>&1 | grep -E 'Voz:' | tail -6 || true
   fi
-  echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
-  sleep 5
-  docker logs resenha-voz 2>&1 | head -4
-  docker logs --since 20s resenha 2>&1 | grep -E 'Voz:|SFU|Resenha rodando' | head -5 || true
+  echo "$1" > "$EST/rodando-voz"; rm -f "$EST/rodando" "$EST/pendente"
 }
 # nível 3: troca só o container do app (a voz e as chamadas ficam como estão)
 trocar_imagem() { # $1 = hash da imagem do app, $2 = hash do app
@@ -377,7 +412,7 @@ instalar)
   cp "$HOME/resenha/deploy/servidor.sh" "$EST/servidor.sh" # cópia: um deploy novo pode trocar o arquivo original
   setsid nohup sh "$EST/servidor.sh" esperar "$IP" "$TIPO" "$HV" "$HA" "$HI" >> "$EST/espera.log" 2>&1 < /dev/null &
   echo $! > "$EST/espera.pid"
-  echo "A troca da voz espera: $MOTIVO. Ela troca o container da voz, o que derruba as chamadas por segundos."
+  echo "A troca da voz espera: $MOTIVO (até a primeira troca azul-verde dar certo neste servidor, ela espera ninguém em chamada)."
   echo "A imagem nova da voz está pronta e entra sozinha quando não houver ninguém em chamada."
   echo "Pode fechar o terminal. Acompanhar: ssh no servidor e tail -f ~/.resenha-deploy/espera.log  |  Trocar já: FORCAR=1"
   ;;

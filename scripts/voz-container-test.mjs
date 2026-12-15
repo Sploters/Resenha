@@ -4,8 +4,12 @@
 // instalado, o bot de música toca. Mede, do lado de quem recebe, o maior intervalo sem som e de imagem parada em:
 //   1) troca do container do app (o app encerra e um app novo sobe): a chamada, a transmissão, a câmera e a música
 //      continuam sem ninguém sair da sala;
-//   2) troca do container da voz (a voz encerra e uma voz nova sobe): o app fica de pé, reconecta à voz nova e cada
-//      pessoa refaz só a mídia (SFU_RESET -> SFU_REJOIN), sem sair da sala; a transmissão e a câmera voltam sozinhas.
+//   2) troca azul-verde da voz (deploy/servidor.sh trocar_voz): a voz nova sobe ao lado, com outras portas e outro socket,
+//      e vira a atual (arquivo 'atual'); o app passa a sala para ela e cada app liga a mídia na nova antes de soltar a
+//      velha. Com a Carla assistindo também: ninguém sai, a transmissão nunca some (nem tela preta) e o som corta < 1 s;
+//      a velha esvazia (estado.json) e sai sem mexer em nada;
+//   3) queda da voz (a voz encerra e volta no mesmo socket): o app fica de pé, reconecta à voz nova e cada pessoa refaz
+//      só a mídia (SFU_RESET -> SFU_REJOIN), sem sair da sala; a transmissão e a câmera voltam sozinhas.
 // Uso: BROWSER=/caminho/do/chrome node scripts/voz-container-test.mjs
 import puppeteer from 'puppeteer-core';
 import { spawn, execFileSync } from 'node:child_process';
@@ -19,8 +23,10 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await Promise.resolve().then(fn).catch(() => false)) return true; await sleep(200); } return false; };
 
 const PORT = 3368, DIR = path.resolve('.testdata-vozcontainer'), MEDIA = path.join(DIR, 'media');
-const SOCK = WIN ? '\\\\.\\pipe\\resenha-voz-teste-' + process.pid : path.join(DIR, 'voz', 'voz.sock');
-fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true });
+const CTRL = path.join(DIR, 'voz'); // 'atual' e estado.json (no Windows os sockets são named pipes, fora desta pasta)
+const sockOf = (c) => WIN ? '\\\\.\\pipe\\rvt-' + process.pid + '-' + c + '.sock' : path.join(CTRL, c === 'a' ? 'voz.sock' : 'voz-' + c + '.sock');
+const SOCK = sockOf('a');
+fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(MEDIA, { recursive: true }); fs.mkdirSync(CTRL, { recursive: true });
 const WAV = path.join(DIR, 'fala.wav');
 {
   const rate = 48000, n = rate * 4, pcm = new Int16Array(n);
@@ -41,8 +47,9 @@ const run = (file, env, tag) => { const p = spawn(process.execPath, [file], { wi
   p.stdout.on('data', (c) => { log += `[${tag}] ` + c; }); p.stderr.on('data', (c) => { log += `[${tag}] ` + c; }); p.on('exit', () => procs.delete(p)); return p; };
 const stop = async (p) => { if (WIN) { try { execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { } } else p.kill('SIGTERM'); await until(() => p.exitCode !== null || p.signalCode !== null, 15000); };
 process.on('exit', () => { for (const p of procs) try { if (WIN) execFileSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); else p.kill('SIGKILL'); } catch { } });
-const startVoz = () => run('server/voz.js', { VOZ_SOCK: SOCK, RTC_PORT: '41430', RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: '41431-41433' }, 'voz');
-const startApp = () => run('server/index.js', { LC_VOZ_SOCK: SOCK, PORT: String(PORT), HTTPS: '0', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0' }, 'app');
+// cada cor com as próprias portas (como resenha-voz e resenha-voz-b no servidor)
+const startVoz = (c = 'a') => { const o = c === 'a' ? 0 : 20; return run('server/voz.js', { VOZ_SOCK: sockOf(c), RTC_PORT: String(41430 + o), RTC_IPS: '127.0.0.1', RTC_NATIVE_PORTS: `${41431 + o}-${41433 + o}`, RTC_EXTRA_PORT: String(41434 + o), RTC_IP6_PORT: String(41435 + o), RTC_LAN_PORT: String(41436 + o) }, 'voz-' + c); };
+const startApp = () => run('server/index.js', { LC_VOZ_SOCK: SOCK, LC_VOZ_DIR: CTRL, PORT: String(PORT), HTTPS: '0', MUSIC_ALLOW_ANY: '1', YTDLP_REMOTE_EJS: '0', MUSIC_LYRICS: '0' }, 'app');
 const BASE = `http://localhost:${PORT}`;
 const up = () => fetch(BASE + '/api/server-info').then(r => r.ok, () => false);
 let voz = startVoz(); await sleep(1500); let app = startApp();
@@ -52,10 +59,12 @@ const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { '
 const reg = async (name) => { const r = await api('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); const me = await api(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
 
 const args = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + WAV, '--autoplay-policy=no-user-gesture-required', '--no-sandbox'];
-const bA = await puppeteer.launch({ executablePath: EXE, headless: 'new', args }), bB = await puppeteer.launch({ executablePath: EXE, headless: 'new', args });
+const bA = await puppeteer.launch({ executablePath: EXE, headless: 'new', args }), bB = await puppeteer.launch({ executablePath: EXE, headless: 'new', args }), bC = await puppeteer.launch({ executablePath: EXE, headless: 'new', args });
+let vozB = null;
 try {
-  const a = await reg('alice'), b = await reg('bruno');
-  const g = await api(a.tok, 'POST', '/guilds', { name: 'T' }); await api(b.tok, 'POST', '/invites/' + (await api(a.tok, 'POST', `/guilds/${g.id}/invites`)).code);
+  const a = await reg('alice'), b = await reg('bruno'), c = await reg('carla');
+  const g = await api(a.tok, 'POST', '/guilds', { name: 'T' });
+  for (const u of [b, c]) await api(u.tok, 'POST', '/invites/' + (await api(a.tok, 'POST', `/guilds/${g.id}/invites`)).code);
   const open = async (br, tok) => { const p = await br.newPage(); await p.setViewport({ width: 1280, height: 800 });
     p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
     await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t;
@@ -65,9 +74,9 @@ try {
       window.WebSocket.prototype = W.prototype; Object.assign(window.WebSocket, { OPEN: 1, CLOSED: 3, CONNECTING: 0, CLOSING: 2 });
     }, tok);
     await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap', { timeout: 60000 }); return p; };
-  const A = await open(bA, a.tok), B = await open(bB, b.tok);
+  const A = await open(bA, a.tok), B = await open(bB, b.tok), C = await open(bC, c.tok);
   const vch = await A.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(x => x.type === 2), g.id);
-  for (const P of [A, B]) { await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(300);
+  for (const P of [A, B, C]) { await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(300);
     await P.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(x => /Entrar/.test(x.textContent))?.click());
     await P.waitForFunction(() => window.__lc.voice?.sfu?.ready, { timeout: 20000 }); }
   await A.evaluate(() => window.__lc.voice.toggleScreen({ res: 720, fps: 30, audio: true, hint: 'motion' }));
@@ -80,41 +89,69 @@ try {
     await until(async () => { const s = await mstate(A); return s?.current && !s.loading && s.elapsed > 1000; }, 30000);
     bot = (await mstate(A))?.bot_id;
   }
-  const sees = (P, uid) => P.evaluate((uid) => [...(window.__lc.voice.sfu?.consumers.values() || [])].filter(e => e.uid === uid).map(e => e.source).sort().join(','), uid);
+  // o que chega a cada um: os consumers que estão na tela/no som (na troca de voz, os da nova já no lugar dos da velha)
+  const sees = (P, uid) => P.evaluate((uid) => [...new Set([window.__lc.voice.sfu, window.__lc.voice._mig?.sfu].filter(Boolean).flatMap(s => [...s.consumers.values()]).filter(e => e.shown && !e.c.closed).filter(e => e.uid === uid).map(e => e.source))].sort().join(','), uid);
   ok(await until(async () => /mic/.test(await sees(B, a.id)) && /screenaudio/.test(await sees(B, a.id)) && (!bot || /mic/.test(await sees(B, bot))), 30000), 'antes: o Bruno recebe a voz, a tela com som (e a música)', { alice: await sees(B, a.id) });
   ok(await until(async () => /cam/.test(await sees(A, b.id))), 'antes: a Alice vê a câmera do Bruno', await sees(A, b.id));
-  await B.evaluate((aid) => window.__lc.voice.openStream(aid), a.id);
+  for (const P of [B, C]) await P.evaluate((aid) => window.__lc.voice.openStream(aid), a.id);
 
   const counters = (P, want) => P.evaluate(async (want) => {
     const out = {};
-    for (const e of window.__lc.voice.sfu?.consumers.values() || []) {
-      const k = want.find(([uid, src]) => uid === e.uid && src === e.source); if (!k || e.c.closed) continue;
+    for (const e of [window.__lc.voice.sfu, window.__lc.voice._mig?.sfu].filter(Boolean).flatMap(s => [...s.consumers.values()]).filter(e => e.shown && !e.c.closed)) {
+      const k = want.find(([uid, src]) => uid === e.uid && src === e.source); if (!k) continue;
       let v = 0; (await e.c.getStats()).forEach(x => { if (x.type === 'inbound-rtp') v += (x.kind === 'video' ? x.framesDecoded : x.bytesReceived) || 0; });
-      out[k.join(':')] = e.c.id + '/' + v;
+      out[k.join(':')] = (out[k.join(':')] || '') + e.c.id + '/' + v + ' ';
     }
     return out;
   }, want);
-  const WANT_B = [[a.id, 'mic'], [a.id, 'screen'], [a.id, 'screenaudio'], ...(bot ? [[bot, 'mic']] : [])], WANT_A = [[b.id, 'cam']];
-  const NAME = { [a.id + ':mic']: 'voz', [a.id + ':screen']: 'imagem da tela', [a.id + ':screenaudio']: 'som da tela', [b.id + ':cam']: 'imagem da câmera', ...(bot ? { [bot + ':mic']: 'música' } : {}) };
-  const quadros = async () => +String((await counters(B, [[a.id, 'screen']]))[a.id + ':screen'] || '/0').split('/')[1];
+  // a transmissão some da tela de quem assiste? (sem vídeo vivo = tela preta / "transmissão encerrada")
+  const hasScreen = (P) => P.evaluate((aid) => { const t = window.__lc.voice.peers.get(aid)?.streams?.screen?.getVideoTracks()[0]; return !!t && t.readyState === 'live'; }, a.id);
+  // o que quem assiste VÊ no palco: o <video> da transmissão com imagem (nem preto, nem "conectando") e o maior intervalo
+  // entre quadros desenhados na tela (requestVideoFrameCallback) = imagem parada de verdade
+  const tela = (P, op) => P.evaluate(([aid, op]) => {
+    let W = window.__vw;
+    if (!W) {
+      W = window.__vw = { el: null, last: 0 }; const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const g = cv.getContext('2d', { willReadFrequently: true });
+      const lum = (el) => { g.drawImage(el, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let x = 0; for (let i = 0; i < d.length; i += 4) x += d[i] + d[i + 1] + d[i + 2]; return x / (d.length / 4) / 3; };
+      const frames = (el) => { const f = () => { if (W.el !== el) return; const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); };
+      W.reset = () => Object.assign(W, { gap: 0, last: performance.now(), miss: 0, dark: 0, els: 0, n: 0 }); W.reset();
+      setInterval(() => {
+        const el = document.querySelector('#stage .tile[data-key="s:' + aid + '"] video'); W.n++;
+        if (el !== W.el) { W.el = el; if (el) { W.els++; frames(el); } }
+        if (!el || !el.isConnected || el.classList.contains('nofr') || el.readyState < 2 || !el.videoWidth) { W.miss++; return; }
+        const l = lum(el); if (!W.base) W.base = l; else if (W.base > 8 && l < W.base * 0.35) W.dark++;
+      }, 50);
+    }
+    if (op === 'reset') W.reset();
+    return { gap: Math.round(W.gap), miss: W.miss, dark: W.dark, els: W.els, n: W.n, base: Math.round(W.base || 0) };
+  }, [a.id, op]);
+  for (const P of [B, C]) await tela(P);
+  ok(await until(async () => { const r = await Promise.all([B, C].map(P => tela(P, 'reset'))); await sleep(600); return (await Promise.all([B, C].map(P => tela(P)))).every(x => !x.miss && x.base > 0); }, 15000), 'antes: a transmissão aparece no palco do Bruno e da Carla', await Promise.all([B, C].map(P => tela(P))));
+  const VIEWS = [{ P: B, tag: 'B', want: [[a.id, 'mic'], [a.id, 'screen'], [a.id, 'screenaudio'], ...(bot ? [[bot, 'mic']] : [])] }, { P: A, tag: 'A', want: [[b.id, 'cam']] }, { P: C, tag: 'C', want: [[a.id, 'screen'], [a.id, 'screenaudio']] }];
+  const NAME = { [`B|${a.id}:mic`]: 'voz', [`B|${a.id}:screen`]: 'imagem da tela', [`B|${a.id}:screenaudio`]: 'som da tela', [`A|${b.id}:cam`]: 'imagem da câmera', [`C|${a.id}:screen`]: 'imagem da tela (2º espectador)', [`C|${a.id}:screenaudio`]: 'som da tela (2º espectador)', ...(bot ? { [`B|${bot}:mic`]: 'música' } : {}) };
+  const quadros = async (P = B) => +String((await counters(P, [[a.id, 'screen']]))[a.id + ':screen'] || '/0').trim().split(' ').pop().split('/')[1];
   { const q0 = await quadros(); ok(await until(async () => await quadros() > q0 + 10, 15000), 'antes: a imagem da transmissão chega ao Bruno', await quadros()); }
   async function measure(label, action, settle) {
-    const prog = {}; let stopS = false;
-    const take = async (P, want) => { const c = await counters(P, want).catch(() => null); if (!c) return; const t = Date.now(); for (const [k, v] of Object.entries(c)) { const p = prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } } };
-    const sampler = (async () => { while (!stopS) { await Promise.all([take(B, WANT_B), take(A, WANT_A)]); await sleep(100); } })();
+    const prog = {}, gone = { B: 0, C: 0 }; let stopS = false;
+    await Promise.all([B, C].map(P => tela(P, 'reset')));
+    const take = async ({ P, tag, want }) => { const c = await counters(P, want).catch(() => null); if (!c) return; const t = Date.now(); for (const [k0, v] of Object.entries(c)) { const k = tag + '|' + k0, p = prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } } };
+    const sampler = (async () => { while (!stopS) { await Promise.all([...VIEWS.map(take), ...[['B', B], ['C', C]].map(async ([k, P]) => { if (!await hasScreen(P).catch(() => true)) gone[k]++; })]); await sleep(100); } })();
     await sleep(1000); await action(); await settle(); await sleep(3000);
     stopS = true; await sampler;
+    const vis = Object.fromEntries(await Promise.all([['B', B], ['C', C]].map(async ([k, P]) => [k, await tela(P)])));
     const t = Date.now(), res = {};
     for (const k of Object.keys(NAME)) { const p = prog[k]; res[NAME[k]] = p ? Math.max(p.gap, t - p.at) : null; }
-    console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res));
-    return res;
+    console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res), 'amostras sem a transmissão:', JSON.stringify(gone));
+    console.log(`  na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
+    console.log(`::notice title=Medidas voz-container (${label})::voz ${res.voz} ms, som da tela ${res['som da tela']} ms, câmera ${res['imagem da câmera']} ms, imagem parada na tela ${Math.max(vis.B.gap, vis.C.gap)} ms, tela preta/sumida ${vis.B.miss + vis.B.dark + vis.C.miss + vis.C.dark} amostras`);
+    return { ...res, gone, vis };
   }
   const still = async (label) => {
     const st = await A.evaluate(() => ({ cid: window.__lc.voice.channelId, screen: !!window.__lc.voice.screen }));
     ok(st.cid === vch.id && st.screen, `${label}: a Alice continua na sala, transmitindo (sem clicar de novo)`, st);
     ok(await B.evaluate(() => !!window.__lc.voice.cam), `${label}: a câmera do Bruno continua ligada`);
-    ok(await until(async () => /screen/.test(await sees(B, a.id)) && /screenaudio/.test(await sees(B, a.id)), 15000), `${label}: o Bruno continua vendo e ouvindo a transmissão`, await sees(B, a.id));
-    const left = await B.evaluate(() => window.__left.length) + await A.evaluate(() => window.__left.length);
+    for (const [n, P] of [['o Bruno', B], ['a Carla', C]]) ok(await until(async () => /screen/.test(await sees(P, a.id)) && /screenaudio/.test(await sees(P, a.id)), 15000), `${label}: ${n} continua vendo e ouvindo a transmissão`, await sees(P, a.id));
+    const left = (await Promise.all([A, B, C].map(P => P.evaluate(() => window.__left.length)))).reduce((x, y) => x + y, 0);
     ok(left === 0, `${label}: ninguém viu ninguém sair da sala (nem o bot)`, left);
   };
 
@@ -127,19 +164,44 @@ try {
   });
   ok(m1['voz'] < 1500 && m1['som da tela'] < 1500, 'troca do app: a voz e o som da transmissão não pararam (< 1,5 s)', m1);
   ok(m1['imagem da tela'] < 1500 && m1['imagem da câmera'] < 1500, 'troca do app: imagem da tela e da câmera parada < 1,5 s', m1);
+  ok(m1.gone.B === 0 && m1.gone.C === 0, 'troca do app: a transmissão não sumiu da tela de quem assiste', m1.gone);
+  ok(['B', 'C'].every(k => !m1.vis[k].miss && !m1.vis[k].dark && m1.vis[k].gap < 1500), 'troca do app: no palco, imagem parada < 1,5 s e nunca preta', m1.vis);
   if (bot) ok(m1['música'] < 12000, 'troca do app: a música volta sozinha', m1['música']);
   await still('troca do app');
 
-  // 2) troca do container da voz: o app reconecta à voz nova e cada um refaz só a mídia
-  const m2 = await measure('troca da voz', async () => { await stop(voz); voz = startVoz(); }, async () => {
-    ok(await until(() => /conectado a um processo da voz novo/.test(log), 30000), 'troca da voz: o app reconectou à voz nova');
+  // 2) troca azul-verde: a voz nova (b) sobe ao lado e vira a atual; a sala passa para ela sem cair
+  const nomeA = path.basename(sockOf('a')), nomeB = path.basename(sockOf('b'));
+  vozB = startVoz('b');
+  ok(await until(() => /\[voz-b\][^\n]*esperando o app/.test(log), 20000), 'azul-verde: a voz nova subiu ao lado da atual');
+  const vOf = (P) => P.evaluate(() => window.__lc.voice.sfu?.v ?? null);
+  const m2 = await measure('troca azul-verde da voz', async () => { fs.writeFileSync(path.join(CTRL, 'atual'), nomeB + '\n'); }, async () => {
+    ok(await until(() => /passou para/.test(log), 40000), 'azul-verde: o app passou a sala para a voz nova', log.match(/Voz: sala.*/)?.[0]);
+    ok(await until(async () => (await Promise.all([A, B, C].map(vOf))).every(v => v === nomeB), 20000), 'azul-verde: os três apps estão na voz nova', await Promise.all([A, B, C].map(vOf)));
+    if (bot) await until(async () => /mic/.test(await sees(B, bot)), 20000);
+  });
+  console.log('  ' + (log.match(/Voz: sala .*passou para.*/)?.[0] || ''));
+  ok(/passou para \S+ em [\d.]+ s \(3 sem cair\)/.test(log), 'azul-verde: os três mudaram sem refazer a mídia', log.match(/Voz: sala .*passou para.*/)?.[0]);
+  ok(m2['voz'] < 1000 && m2['som da tela'] < 1000 && m2['som da tela (2º espectador)'] < 1000, 'azul-verde: corte de som < 1 s (voz e som da transmissão)', m2);
+  ok(m2['imagem da tela'] < 1000 && m2['imagem da tela (2º espectador)'] < 1000 && m2['imagem da câmera'] < 1000, 'azul-verde: imagem parada < 1 s (tela, para os dois espectadores, e câmera)', m2);
+  ok(m2.gone.B === 0 && m2.gone.C === 0, 'azul-verde: a transmissão nunca sumiu da tela de quem assiste (sem tela preta nem "encerrada")', m2.gone);
+  ok(['B', 'C'].every(k => !m2.vis[k].miss && !m2.vis[k].dark && m2.vis[k].gap < 1000), 'azul-verde: no palco, imagem parada < 1 s e nunca preta (Bruno e Carla)', m2.vis);
+  if (bot) ok(m2['música'] < 1500, 'azul-verde: a música não parou', m2['música']);
+  await still('azul-verde');
+  ok(await until(() => { try { const e = JSON.parse(fs.readFileSync(path.join(CTRL, 'estado.json'), 'utf8')); return e.atual === nomeB && !(e.vozes[nomeA]?.salas > 0); } catch { return false; } }, 30000), 'azul-verde: a voz velha esvaziou (estado.json para o deploy)', fs.existsSync(path.join(CTRL, 'estado.json')) && fs.readFileSync(path.join(CTRL, 'estado.json'), 'utf8'));
+  const m2b = await measure('saída da voz velha', async () => { await stop(voz); }, async () => { });
+  ok(Object.values(m2b).every(v => typeof v === 'object' || v === null || v < 1000), 'azul-verde: a voz velha sai sem mexer em nada', m2b);
+  ok(m2b.gone.B === 0 && m2b.gone.C === 0 && ['B', 'C'].every(k => !m2b.vis[k].miss && !m2b.vis[k].dark && m2b.vis[k].gap < 1000), 'azul-verde: a transmissão continua na tela depois de a velha sair', m2b);
+
+  // 3) queda da voz (a atual encerra e volta no mesmo socket): o app reconecta e cada um refaz só a mídia
+  const m3 = await measure('queda da voz', async () => { await stop(vozB); vozB = startVoz('b'); }, async () => {
+    ok(await until(() => /conectado a um processo da voz novo/.test(log), 30000), 'queda da voz: o app reconectou à voz nova');
     await until(async () => /screen/.test(await sees(B, a.id)) && /cam/.test(await sees(A, b.id)), 30000);
     if (bot) await until(async () => /mic/.test(await sees(B, bot)), 20000);
   });
-  ok(Object.values(m2).every(v => v !== null && v < 15000), 'troca da voz: tudo volta sozinho (< 15 s)', m2);
-  await still('troca da voz');
-  ok(await until(async () => await quadros() > 0, 10000), 'troca da voz: a imagem da transmissão chega de novo');
+  ok(Object.entries(m3).every(([k, v]) => k === 'gone' || k === 'vis' || (v !== null && v < 15000)), 'queda da voz: tudo volta sozinho (< 15 s)', m3);
+  await still('queda da voz');
+  ok(await until(async () => await quadros() > 0, 10000), 'queda da voz: a imagem da transmissão chega de novo');
 } catch (e) { console.log('  EXCEÇÃO', e.message); fails++; }
-finally { await bA.close(); await bB.close(); for (const p of [...procs]) await stop(p); media.close(); }
-if (fails) console.log('\n--- log ---\n' + log.slice(-5000));
+finally { await bA.close(); await bB.close(); await bC.close(); for (const p of [...procs]) await stop(p); media.close(); }
+if (fails) console.log('\n--- log ---\n' + log.slice(-6000));
 console.log(fails ? `\n${fails} FALHA(S)` : '\nVOZ E APP EM CONTAINERS SEPARADOS OK'); process.exit(fails ? 1 : 0);

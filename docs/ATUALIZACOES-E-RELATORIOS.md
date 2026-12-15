@@ -47,8 +47,22 @@ No servidor, cada um tem o próprio container e a própria imagem:
 - Se a voz cair ou for trocada, o app **não** cai: tenta de novo e, ao achar uma voz nova (outro `boot`, salas vazias),
   manda `SFU_RESET` a quem estava nas salas. Cada página refaz só a mídia (`SFU_REJOIN`) sem sair da sala: microfone,
   câmera e transmissão voltam sozinhos; o bot de música entra de novo. Medido no teste: ~1–1,7 s sem som/imagem.
-- Teste: `node scripts/voz-container-test.mjs` (voz e app como processos separados ligados pelo socket; troca do app e
-  troca da voz com transmissão com som, câmera e música abertas; mede o som e a imagem parada).
+- **Troca azul-verde da voz** (monta a nova antes de desmontar a velha): o deploy sobe a outra cor ao lado
+  (`resenha-voz` = a, `voz.sock`, portas de sempre; `resenha-voz-b` = b, `voz-b.sock`, portas **+100**: 40100,
+  40101-40110, 40130, 40150) e escreve o nome do socket dela em `/data/voz/atual`. O app (`server/sfuproxy.js`, lê o
+  arquivo a cada 1 s) liga na nova e passa cada sala para ela (`migrateRoom` em `server/index.js`): cada página abre a
+  mídia na nova (`SFU_MIGRATE`), manda microfone, câmera e tela para as duas e troca cada som e imagem só quando o da
+  nova já está chegando (o vídeo entra no mesmo `<video>`, que fica no último quadro: nunca preto). Com tudo trocado,
+  avisa (`SFU_MIGRATED`); com a sala inteira na nova (ou 20 s, `VOZ_TROCA_MS`), o app solta a velha
+  (`SFU_MIGRATE_DONE`; quem não conseguiu refaz a mídia com `SFU_RESET`). O bot de música toca nas duas durante a
+  troca; a transmissão pelo app do PC (#312) abre a sessão nova antes de fechar a velha. O app grava
+  `/data/voz/estado.json` (salas por voz); o deploy tira a velha quando ela esvazia (até 90 s, `VOZ_TROCA_MAX`).
+  Medido no teste: corte de som ~0,2 s, imagem parada na tela ~0,4 s, ninguém sai da sala.
+- Porta IPv6 da cor b: 40130 UDP precisa da mesma regra no roteador que a 40030 (sem ela, quem usa só IPv6 cai no
+  caminho de reserva durante a cor b).
+- Teste: `node scripts/voz-container-test.mjs` (voz e app como processos separados ligados pelo socket; troca do app,
+  troca azul-verde e queda da voz com transmissão com som, câmera, dois espectadores e música abertas; mede o som, a
+  imagem parada no palco de quem assiste e falha se a transmissão some ou fica preta).
 - `node server/voz.js` sem `VOZ_SOCK` continua como antes (abre o app como filho): é o que o `deploy/resenha.service`
   (sem Docker) usa.
 
@@ -60,13 +74,13 @@ O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/r
 | só `public/` | copia para dentro do container do app e manda `SIGHUP`; nada reinicia | nada |
 | `server/` | copia para dentro do container do app e o reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
 | `Dockerfile`, `package*.json`, túnel, domínio, chaves | troca só o container do app (~3 s), igual à linha de cima para quem está em chamada | nada |
-| arquivos do `Dockerfile.voz`, `voz/package*.json` ou `~/resenha-voz.env` (ou a primeira vez com dois containers) | troca o container da voz: com o app de pé, cada um refaz só a mídia (~1–2 s); na primeira vez (o container antigo tinha voz e app juntos) as chamadas caem ~6 s | **qualquer pessoa em chamada** (inclusive transmissão aberta) ou `sessoes` |
+| arquivos do `Dockerfile.voz`, `voz/package*.json` ou `~/resenha-voz.env` | troca azul-verde da voz: a nova sobe ao lado e as salas passam para ela sem cair (som ~0,2 s, imagem parada ~0,4 s); o app é atualizado antes | nada, depois que a primeira troca azul-verde deu certo neste servidor (`~/.resenha-deploy/azulverde-ok`); antes disso, **qualquer pessoa em chamada** (inclusive transmissão aberta) ou `sessoes` |
 
 Enquanto a troca da voz espera, o resto (app, imagem do app, interface) entra na hora.
 
 Com espera, ela fica em segundo plano no servidor (`~/.resenha-deploy/espera.log`; um deploy novo substitui a anterior)
-e aplica quando liberar. Regra do dono: enquanto a troca da voz não for "monta a nova antes de desmontar a antiga", ela
-espera não haver ninguém em chamada, sem exceção (a antiga entrada de madrugada depois de 24 h saiu).
+e aplica quando liberar. Regra do dono: a troca da voz só deixa de esperar quando a azul-verde já deu certo uma vez
+neste servidor (a velha esvaziou sozinha: `azulverde-ok`); até lá espera não haver ninguém em chamada, sem exceção.
 `FORCAR=1` troca o container na hora (regra do dono: não usar; a troca espera no servidor). **A primeira vez com este deploy
 sempre troca o container.**
 

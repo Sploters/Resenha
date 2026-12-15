@@ -270,6 +270,20 @@ function sfuReset(s, attempt = 0) {
     }
   }, [1500, 2000, 3000, 5000, 5000, 10000, 10000, 30000, 60000][attempt]).unref?.();
 }
+// troca da voz sem derrubar (server/index.js migrateRoom): o bot entra na voz nova e manda para as duas até quem ouve
+// mudar de vez; migrateDone solta a velha. Quem ouve pela velha e quem já ouve pela nova escutam o mesmo, sem buraco
+export async function migrate(cid, v) {
+  const s = sessions.get(cid); if (!s || !s.rtp) return;
+  await env.rejoinBotSfu(cid, s.botId, () => sfuReset(s), v);
+  const rtp = await env.attachRtp(cid, s.botId, v);
+  if (sessions.get(cid) !== s) { rtp.close(); return; }
+  s.outOld?.close(); s.rtpOld?.close();
+  s.outOld = s.out; s.rtpOld = s.rtp; s.rtp = rtp; s.out = rtpOut(rtp);
+}
+export function migrateDone(cid) {
+  const s = sessions.get(cid); if (!s) return;
+  s.outOld?.close(); s.rtpOld?.close(); s.outOld = s.rtpOld = null;
+}
 // ---------- envio RTP no ritmo certo ----------
 // lport: porta de saída fixa. O PlainTransport do mediasoup (comedia) só aceita pacotes do endereço do primeiro que
 // chegou; o app reiniciado (resumeAll) volta a mandar da mesma porta para o mesmo envio, sem renegociar nada
@@ -312,7 +326,7 @@ function pace(s) {
   if (s.clock === null) { s.clock = now; s.sentSince = 0; if (f.stalled) { f.stalled = false; push(s); } }
   let due = Math.floor((now - s.clock) / FRAME_MS) + 1 - s.sentSince;
   if (due > 25) { s.clock = now; s.sentSince = 0; due = 1; }
-  while (due-- > 0 && f.buf.length) { s.out.send(f.buf.shift(), now); s.sentSince++; s.played++; }
+  while (due-- > 0 && f.buf.length) { const b = f.buf.shift(); s.out.send(b, now); s.outOld?.send(b, now); s.sentSince++; s.played++; }
   if (f.held && f.buf.length < BUF_LOW) { f.held = false; f.lastData = Date.now(); f.src.resume(); }
 }
 // lê Opus em Ogg e devolve cada pacote (pula os cabeçalhos OpusHead/OpusTags)
@@ -345,7 +359,7 @@ function killProc(s) {
 }
 function teardown(s) {
   clearTimeout(s.idleTimer); clearTimeout(s.aloneTimer); clearInterval(s.timer);
-  killProc(s); s.out?.close(); s.out = null; s.rtp?.close(); s.rtp = null;
+  killProc(s); s.out?.close(); s.out = null; s.rtp?.close(); s.rtp = null; s.outOld?.close(); s.rtpOld?.close(); s.outOld = s.rtpOld = null;
 }
 export function endSession(s, reason) {
   if (!s || sessions.get(s.channelId) !== s) return;
@@ -368,7 +382,7 @@ export function saveAll() {
       paused: s.paused, at, loop: s.loop, autoplay: s.autoplay, stay: s.stay,
       // endereço direto do áudio já descoberto (atual e próxima): o app novo não precisa perguntar ao yt-dlp de novo
       cache: [s.current, s.queue[0]].map(t => t && [t.url || t.search, urlCache.get(t.url || t.search)]).filter(e => e && e[1]?.st && e[1].exp > Date.now()),
-      rtp: s.rtp?.h ? { h: s.rtp.h, port: s.rtp.port, host: s.rtp.host, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
+      rtp: s.rtp?.h ? { h: s.rtp.h, v: s.rtp.v, port: s.rtp.port, host: s.rtp.host, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
   }
   return out;
 }

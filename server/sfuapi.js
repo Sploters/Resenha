@@ -12,3 +12,12 @@ export const sfuAdopt = impl.sfuAdopt || none;
 export const sfuSnapshot = impl.sfuSnapshot || (async () => null);
 export const sfuRtpAdopt = impl.sfuRtpAdopt || (async () => null);
 export const sfuRtpDrop = impl.sfuRtpDrop || none;
+// troca da voz sem derrubar (azul-verde, server/sfuproxy.js): só com a voz no próprio container. No mesmo processo há
+// uma voz só, então nada troca
+export const onVozNova = impl.onVozNova || none;
+export const sfuVozAtual = impl.sfuVozAtual || none;
+export const sfuRoomVozes = impl.sfuRoomVozes || (() => []);
+export const sfuRoomPeers = impl.sfuRoomPeers || (() => []);
+export const sfuSetRoomVoz = impl.sfuSetRoomVoz || none;
+export const sfuStaleRooms = impl.sfuStaleRooms || (() => []);
+export const sfuLeaveOn = impl.sfuLeaveOn || none;

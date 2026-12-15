@@ -434,7 +434,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
       fs.mkdirSync(BIN); fs.mkdirSync(path.join(HOME, 'resenha', 'server'), { recursive: true }); fs.mkdirSync(path.join(HOME, 'resenha-data'));
       for (const f of ['server/voz.js', 'server/sfu.js', 'server/index.js', 'package.json', 'Dockerfile']) fs.writeFileSync(path.join(HOME, 'resenha', f), f + '\n');
       const fake = (name, body) => fs.writeFileSync(path.join(BIN, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
-      fake('docker', 'case "$1" in run) echo "$*" >>"$LOGF" ;; inspect) case "$*" in *Running*resenha-voz) ;; *Running*) echo true ;; esac ;; esac\nexit 0');
+      fake('docker', 'case "$1" in run) echo "$*" >>"$LOGF" ;; inspect) case "$*" in *Running*resenha-voz*) ;; *Running*) echo true ;; esac ;; esac\nexit 0');
       fake('sleep', 'exit 0'); fake('ip', 'exit 0');
       const sh = (p) => p.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, dd) => '/' + dd.toLowerCase());
       const deploy = (cfgYml) => {
