@@ -6,6 +6,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createClipStats, weeklyRanking, minViewsFor } from '../clipstats.js';
 import { pruneHits } from '../limits.js';
+import { spawn } from 'node:child_process';
+import { DATA_DIR } from '../db.js';
 import { trimWebm, keyframeTimes } from '../../public/webm.js';
 
 export function mountClips(app, d) {
@@ -206,6 +208,75 @@ export function mountClips(app, d) {
     dispatch(commentAudience(c), 'CLIP_COMMENT_DELETE', { clip_id: c.id, guild_id: c.guild_id, id: r.id, count });
     res.json({ count });
   }));
+  // ---- baixar em MP4 (clipe gravado em WEBM): o servidor converte uma vez com o ffmpeg, guarda FORA de /files e entrega
+  // por um link assinado (10 min, de quem pediu) que confere de novo se a pessoa vê o clipe. Uma conversão por vez, com
+  // prioridade baixa (nice 19, 2 threads), tempo e tamanho máximos: não pode travar o servidor nem as chamadas.
+  const MP4_DIR = path.resolve(DATA_DIR, 'clip-mp4'), MP4_MAX_IN = (+process.env.CLIP_MP4_MAX_MB || 400) * 1048576, MP4_MAX_OUT = 800 * 1048576;
+  const MP4_TIMEOUT_MS = (+process.env.CLIP_MP4_TIMEOUT_S || 300) * 1000, MP4_QUEUE = 8, MP4_TICKET_MS = 10 * 60e3, MP4_ERR_MS = 10 * 60e3;
+  const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg', FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
+  const NICE = process.platform !== 'win32' && ['/usr/bin/nice', '/bin/nice'].find(x => fs.existsSync(x));
+  const mp4Key = crypto.randomBytes(32); // links valem até o servidor reiniciar (e no máximo 10 min)
+  const mp4Jobs = new Map(), mp4Queue = []; let mp4Busy = false; // arquivo webm -> { state: queued|running|error, uid, error, at }
+  const mp4Path = (f) => path.join(MP4_DIR, f.replace(/\.webm$/, '.mp4'));
+  const mp4Name = (c) => String(c.title || 'clipe').replace(/[\\/:*?"<>|#%]+/g, '_').slice(0, 80) + '.mp4';
+  const mp4Sig = (id, uid, exp) => crypto.createHmac('sha256', mp4Key).update(`${id}.${uid}.${exp}`).digest('base64url').slice(0, 32);
+  const mp4Url = (c, uid) => { const exp = Date.now() + MP4_TICKET_MS; return `/api/clips/${c.id}/mp4/${uid}.${exp}.${mp4Sig(c.id, uid, exp)}/` + encodeURIComponent(mp4Name(c)); };
+  const runFF = (bin, args, ms) => new Promise((resolve) => {
+    let p; try { p = spawn(NICE || bin, NICE ? ['-n', '19', bin, ...args] : args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return resolve({ code: -1, out: '', err: e.message }); }
+    let out = '', err = '', late = false; const t = setTimeout(() => { late = true; p.kill('SIGKILL'); }, ms);
+    p.stdout.on('data', (b) => { if (out.length < 4096) out += b; }); p.stderr.on('data', (b) => { err = (err + b).slice(-2000); });
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, out, err: e.message }); });
+    p.on('close', (code) => { clearTimeout(t); resolve({ code: late ? -2 : code, out, err }); });
+  });
+  async function mp4Convert(f) {
+    const src = path.join(UPLOAD_DIR, f), dst = mp4Path(f), tmp = dst + '.part';
+    await fs.promises.mkdir(MP4_DIR, { recursive: true });
+    const pr = await runFF(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', src], 30e3);
+    if (pr.code !== 0) throw new Error(pr.code === -1 ? 'o servidor está sem o ffmpeg' : 'o vídeo do clipe não abriu');
+    // H.264 dentro do WEBM só troca de embalagem (rápido); VP8/VP9 é recodificado
+    const v = /^h264/.test(pr.out.trim()) ? ['-c:v', 'copy'] : ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p'];
+    const r = await runFF(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', ...v, '-threads', '2', '-filter_threads', '1',
+      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-fs', String(MP4_MAX_OUT), '-f', 'mp4', tmp], MP4_TIMEOUT_MS);
+    const size = r.code === 0 ? (await fs.promises.stat(tmp).catch(() => null))?.size || 0 : 0;
+    if (r.code !== 0 || !size || size >= MP4_MAX_OUT * 0.99) {
+      await fs.promises.unlink(tmp).catch(() => { });
+      throw new Error(r.code === -2 ? 'a conversão passou do tempo máximo' : r.code === -1 ? 'o servidor está sem o ffmpeg' : size ? 'o MP4 ficaria grande demais' : 'o ffmpeg não conseguiu converter');
+    }
+    await fs.promises.rename(tmp, dst);
+  }
+  async function mp4Pump() {
+    if (mp4Busy || !mp4Queue.length) return;
+    const f = mp4Queue.shift(), j = mp4Jobs.get(f); mp4Busy = true; if (j) j.state = 'running';
+    try { await mp4Convert(f); mp4Jobs.delete(f); } catch (e) { console.error('[clipe mp4]', f, e.message); mp4Jobs.set(f, { state: 'error', error: e.message, at: Date.now() }); }
+    mp4Busy = false; mp4Pump();
+  }
+  const mp4Pos = (f) => (mp4Jobs.get(f)?.state === 'running' ? 0 : mp4Queue.indexOf(f) + 1);
+  // pedir o MP4: pronto -> link; senão entra na fila e a página pergunta de novo a cada poucos segundos ("preparando")
+  app.post('/api/clips/:id/mp4', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    if (/\.mp4\//.test(c.url)) return bad(res, 'Este clipe já é MP4', 400);
+    const f = clipFile(c); if (!f) return bad(res, 'Arquivo do clipe não encontrado', 404);
+    if (fs.existsSync(mp4Path(f))) return res.json({ status: 'ready', url: mp4Url(c, req.uid) });
+    const j = mp4Jobs.get(f);
+    if (j?.state === 'error' && Date.now() - j.at < MP4_ERR_MS) return bad(res, `Não deu para preparar o MP4 (${j.error}). Baixe em WEBM.`, 422);
+    if (j && j.state !== 'error') return res.json({ status: 'preparing', position: mp4Pos(f) });
+    if (fs.statSync(path.join(UPLOAD_DIR, f)).size > MP4_MAX_IN) return bad(res, 'Clipe grande demais para converter. Baixe em WEBM.', 413);
+    if (mp4Queue.length >= MP4_QUEUE) return bad(res, 'Muitos clipes sendo convertidos agora. Tente de novo em alguns minutos.', 503);
+    if (mp4Queue.filter(x => mp4Jobs.get(x)?.uid === req.uid).length >= 2) return bad(res, 'Espere os seus outros MP4 ficarem prontos.', 429);
+    mp4Jobs.set(f, { state: 'queued', uid: req.uid, at: Date.now() }); mp4Queue.push(f); mp4Pump();
+    res.json({ status: 'preparing', position: mp4Pos(f) });
+  }));
+  // o arquivo: sem login no cabeçalho (link de download comum), mas só com o link assinado e só para quem ainda vê o clipe
+  app.get('/api/clips/:id/mp4/:ticket/:name', wrap((req, res) => {
+    const [uid, exp, sig] = String(req.params.ticket).split('.');
+    const want = uid && /^\d+$/.test(exp || '') && +exp > Date.now() ? mp4Sig(req.params.id, uid, exp) : null;
+    const good = !!want && typeof sig === 'string' && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+    const c = good && get('SELECT * FROM clips WHERE id=?', req.params.id);
+    if (!c || !clipAccess(uid, c)) return bad(res, 'Link vencido ou sem acesso. Peça o MP4 de novo.', 404);
+    const f = clipFile(c), p = f && mp4Path(f); if (!p || !fs.existsSync(p)) return bad(res, 'MP4 não encontrado. Peça de novo.', 404);
+    res.setHeader('Cache-Control', 'private, no-store'); res.attachment(mp4Name(c));
+    res.sendFile(p, { dotfiles: 'allow' });
+  }));
   // apagar o clipe: some da galeria, a mensagem sai do chat e o arquivo é removido se nada mais usa
   app.delete('/api/clips/:id', auth, wrap((req, res) => {
     const c = clipFor(req, res); if (!c) return;
@@ -216,6 +287,8 @@ export function mountClips(app, d) {
     if (c.author_id !== req.uid) audit(c.guild_id, req.uid, 'message_delete', c.author_id, `clipe "${c.title}"`);
     dispatch(shareTo, 'CLIP_DELETE', { id: c.id, guild_id: c.guild_id });
     unlinkIfUnused(c.url);
+    { const f = path.basename(String(c.url).split('/')[2] || ''); // o MP4 convertido vai junto quando o arquivo do clipe sai
+      if (/^[a-f0-9]{24}\.webm$/.test(f)) setTimeout(() => { if (!fs.existsSync(path.join(UPLOAD_DIR, f))) fs.promises.unlink(mp4Path(f)).catch(() => { }); }, 3000); }
     res.json({});
   }));
   // Clipes antigos (de antes da galeria) que só existiam como mensagem no chat da sala: entram na galeria do servidor.

@@ -6,6 +6,7 @@ import { h, icon, fsVideo, fitVideoModal, whenGone, thumbUrl, skeleton, clipLink
 import { openTrimmer } from './cliptrim.js';
 import { trackWatch } from './clipwatch.js';
 import { postClip } from './clips.js';
+import { dlButton, downloadClip, paintDl, clipIsMp4 } from './clipdl.js';
 import { stagger, pulse } from './motion.js';
 import { S, tryApi, toast, menu, modal, confirmBox, promptBox, can, PERM, guild, nameOf } from './state.js';
 
@@ -109,7 +110,7 @@ function card(c, i) {
       h('div.cmeta', c.streamer && h('span', 'de ', h('b', who(c.streamer))), h('span', 'clipado por ', h('b', who(c.author))), h('span', ago(c.created_at))),
       clipStatsRow(c.stats, { comments: c.comments }),
       h('div.cbtns', fav, like,
-        h('a.ibtn', { title: `Baixar (${mb(c.size)})`, href: clipVideoLink(c) + '?download=1', download: fileName(c), onclick: (e) => e.stopPropagation() }, icon('clipdl', 18)),
+        dlButton('button.ibtn.cdl', c, { size: mb(c.size) }),
         h('button.ibtn', { title: 'Mais opções', onclick: (e) => { e.stopPropagation(); moreMenu(e, c); } }, icon('more', 18)))));
 }
 
@@ -119,13 +120,11 @@ function moreMenu(e, c) {
     canEdit(c) && { label: 'Renomear…', icon: 'edit', fn: () => rename(c) },
     { label: c.fav ? 'Tirar dos favoritos' : 'Favoritar', icon: 'star', fn: () => toggleFav(c) },
     /\.webm\//.test(c.url) && { label: 'Cortar', icon: 'cliptrim', fn: () => trimCopy(c) },
-    { label: 'Baixar', icon: 'clipdl', hint: mb(c.size), fn: () => { const a = h('a', { href: clipVideoLink(c) + '?download=1', download: fileName(c) }); document.body.append(a); a.click(); a.remove(); } },
+    { label: 'Baixar MP4', icon: 'clipdl', hint: clipIsMp4(c) ? mb(c.size) : 'abre em qualquer lugar', fn: () => downloadClip(c, 'mp4') },
+    !clipIsMp4(c) && { label: 'Baixar WEBM (original)', icon: 'clipdl', hint: mb(c.size), fn: () => downloadClip(c, 'webm') },
     { label: 'Ir para a mensagem', icon: 'dm', fn: () => { ctx.go(c.guild_id, c.channel_id); setTimeout(() => ctx.jumpTo?.(c.message_id), 600); } },
     { label: 'Compartilhar…', icon: 'clipshare', fn: () => ctx.share?.(c) },
     { label: 'Copiar link do clipe', icon: 'link', fn: () => { navigator.clipboard?.writeText(clipLink(c.id)); toast('Link do clipe copiado'); } },
-    c.author?.id === S.me.id && (S.me.pinned_clip === c.id
-      ? { label: 'Tirar do meu perfil', icon: 'pin', fn: async () => { if (await tryApi('PATCH', '/me', { pinned_clip: null })) { S.me.pinned_clip = null; toast('Clipe tirado do perfil'); } } }
-      : { label: 'Fixar no meu perfil', icon: 'pin', hint: 'Vira o banner do seu cartão', fn: async () => { if (await tryApi('PATCH', '/me', { pinned_clip: c.id })) { S.me.pinned_clip = c.id; toast('Clipe fixado no seu perfil'); } } }),
     canEdit(c) && '-',
     canEdit(c) && { label: 'Apagar clipe', icon: 'cliptrash', danger: true, fn: () => remove(c) },
   ]);
@@ -247,7 +246,7 @@ function player(i, list = st.clips, opts = {}) {
   const title = h('b.pttl'), meta = h('div.pmeta'), prev = h('button.pnav.prev', { title: 'Anterior (←)', onclick: () => show(cur - 1) }, icon('chevl', 28)), next = h('button.pnav.next', { title: 'Próximo (→)', onclick: () => show(cur + 1) }, icon('chevr', 28));
   const pen = h('button.ibtn.pedit', { title: 'Renomear', onclick: () => editTitle() }, icon('edit', 16));
   const trow = h('div.ptrow', title, pen);
-  const dl = h('a.btn.grey', { download: '' }, icon('clipdl', 16), 'Baixar');
+  const dl = dlButton('button.btn.pdl', list[i] || {}, { label: true, isz: 16, size: (c) => mb(c.size) });
   const shareBtn = h('button.btn', { type: 'button', onclick: () => ctx.share?.(list[cur]) }, icon('clipshare', 16), 'Compartilhar');
   const likeBtn = h('button.btn.grey.plike', { type: 'button', onclick: async () => { const c = list[cur]; const r = await toggleLike(c); if (r && list[cur] === c) { paintLike(c); if (r.liked) pulse(likeBtn); } } });
   const stats = h('div.pstats');
@@ -271,7 +270,7 @@ function player(i, list = st.clips, opts = {}) {
     paintLike(c); coms.show(c);
     title.textContent = c.title; title.title = c.title; pen.hidden = !canEdit(c);
     meta.textContent = `${c.streamer ? 'de ' + who(c.streamer) + ' · ' : ''}clipado por ${who(c.author)} · ${ago(c.created_at)} · ${c.secs}s${c.has_audio ? '' : ' · sem áudio'}`;
-    dl.href = clipVideoLink(c) + '?download=1'; dl.download = fileName(c);
+    dl._clip = c; dl.dataset.mp4 = c.id; paintDl(dl);
     prev.disabled = k === 0; next.disabled = k === list.length - 1; prev.hidden = next.hidden = list.length < 2;
   };
   // renomear no lugar: Enter salva, Esc ou clicar fora cancela/salva
@@ -284,7 +283,7 @@ function player(i, list = st.clips, opts = {}) {
       const t = inp.value.trim();
       if (save && t && t !== c.title) {
         const r = await tryApi('PATCH', `/clips/${c.id}`, { title: t });
-        if (r) { Object.assign(c, { title: r.title }); upsert({ ...r, fav: c.fav }); if (list[cur]?.id === c.id) { title.textContent = title.title = r.title; dl.href = clipVideoLink(c) + '?download=1'; dl.download = fileName(c); } }
+        if (r) { Object.assign(c, { title: r.title }); upsert({ ...r, fav: c.fav }); if (list[cur]?.id === c.id) { title.textContent = title.title = r.title; } }
       }
       if (inp.isConnected) trow.replaceChildren(title, pen);
     };

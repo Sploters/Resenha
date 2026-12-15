@@ -42,7 +42,6 @@ export function profileCard(u, { nickname, roles = [], since, extra, top, accent
       h('h4', 'Na Resenha desde'), h('p', new Date(+u.created_at || Date.now()).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })),
       roles.length > 0 && [h('h4', 'Cargos'), h('div.chips', roles.map(r => h('span.chip', h('i.dot', { style: { background: r.color } }), r.name)))],
       extra));
-  if (u.pinned_clip && !onEditBanner) clipBanner(banner, u.pinned_clip);
   // variáveis CSS só entram via setProperty (Object.assign no style as ignora)
   el.style.setProperty('--pc', color);
   if (themed) { el.style.setProperty('--tp', tp); el.style.setProperty('--ta', ta); }
@@ -67,20 +66,4 @@ function showcase(u) {
     box.classList.remove('hidden');
   });
   return box;
-}
-// clipe fixado: vira o banner do cartão, tocando sem som em loop (com "reduzir animações", fica a miniatura parada).
-// Quem não tem acesso ao clipe (servidor onde não está) continua vendo o banner normal.
-const clipCache2 = new Map();
-function clipBanner(banner, id) {
-  if (!clipCache2.has(id)) clipCache2.set(id, api('GET', `/clips/${encodeURIComponent(id)}`).catch(() => null));
-  clipCache2.get(id).then(c => {
-    if (!c?.url) return;
-    const still = document.documentElement.classList.contains('reduce-motion') || !document.documentElement.classList.contains('anim');
-    const media = still ? (thumbUrl(c.url) && h('img', { src: thumbUrl(c.url), alt: '' }))
-      : h('video', { src: c.url, muted: true, autoplay: true, loop: true, playsInline: true, preload: 'metadata', poster: thumbUrl(c.url) || undefined, 'aria-hidden': 'true' });
-    if (!media) return;
-    if (media.tagName === 'VIDEO') { media.muted = true; media.play?.().catch(() => { }); }
-    banner.classList.add('clipban');
-    banner.append(h('div.clipban-media', media), h('span.clipban-tag', icon('clip', 12), c.title || 'Clipe'));
-  });
 }

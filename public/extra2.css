@@ -902,6 +902,12 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .clipplayer .pstats { margin-top: 4px; } .clipplayer .pstats:empty { display: none; }
 .clipcard .cbtns .ibtn.clike.on, .clipplayer .plike.on { color: #f0478f; }
 .clipplayer .plike.on .icon { fill: #f0478f; }
+/* Baixar (MP4 ou WEBM) na paleta Pop: o botão do player em amarelo; preparando o MP4 = rosa pulsando (public/clipdl.js) */
+.clipplayer .pdl { background: var(--pop-y); color: var(--pop-ink); font-weight: 700; } .clipplayer .pdl:hover { filter: brightness(.95); }
+.clipplayer .pdl.prep, .clipcard .cdl.prep, .cmdl.prep { background: var(--pop-pink); color: #fff; animation: dlprep 1.2s ease-in-out infinite; }
+.clipcard .cdl.prep, .cmdl.prep { border-radius: 6px; }
+@keyframes dlprep { 50% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .clipplayer .pdl.prep, .clipcard .cdl.prep, .cmdl.prep { animation: none; } }
 /* comentários do clipe (public/clipsgallery.js commentsBox): paleta Pop, cabe no celular */
 /* com os comentários embaixo o vídeo fica mais baixo e a janela (que segue a largura do vídeo) estreitava: largura mínima,
    e a barra quebra a linha (botões embaixo do nome) em vez de espremer o nome e os números */
