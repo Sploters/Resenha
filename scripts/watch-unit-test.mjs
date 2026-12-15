@@ -292,6 +292,20 @@ ok(S().pb.status === 'playing' && S().pb.at - clock === 3000, 'play assistido co
 await cmd('beto', 'report', { item_id: S().current.id, external: true, ready: true, state: 'paused', pos: 0 });
 await sleep(800);
 ok(last('ana', 'WATCH_MEMBERS').reports.beto.ready === true, '"estou pronto" chega ao anfitrião');
+// reinício só do app (deploy de server/): a sessão vai para o app novo (JSON em arquivo) sem WATCH_END e segue do mesmo ponto
+{
+  const before = JSON.parse(JSON.stringify({ id: S().id, host: S().host, pb: S().pb, cur: S().current?.id, q: S().queue.length, members: [...S().members.keys()] }));
+  const ends = () => (inbox.get('beto') || []).filter(m => m.t === 'WATCH_END').length, e0 = ends();
+  const saved = JSON.parse(JSON.stringify(W.saveAll()));
+  ok(!S() && ends() === e0, 'reinício do app: a sessão sai deste app sem avisar o fim');
+  W.resumeAll(saved);
+  ok(S()?.id === before.id && S().host === before.host && S().current?.id === before.cur && S().queue.length === before.q && JSON.stringify(S().pb) === JSON.stringify(before.pb), 'reinício do app: a sessão volta igual (vídeo, fila, posição)');
+  ok([...S().members.values()].every(m => !m.online), 'reinício do app: cada um conta como fora até voltar');
+  for (const u of before.members) W.onVoiceJoin(u, 'c1');
+  ok([...S().members.values()].every(m => m.online) && last('beto', 'WATCH_STATE')?.id === before.id, 'reinício do app: quem volta (VOICE_RESUME) continua na mesma sessão');
+  await sleep(300); // mais que os prazos do anfitrião (150 ms) e da sessão vazia (250 ms)
+  ok(S()?.host === before.host && ends() === e0, 'reinício do app: o anfitrião que voltou continua, e a sessão não acaba');
+}
 await cmd('ana', 'end');
 ok(!S() && last('beto', 'WATCH_END')?.reason === 'host_ended', 'anfitrião encerra para todos');
 ok(itemKey({ service: 'youtube', ref: 'x' }) === 'youtube:x', 'chave de duplicado');

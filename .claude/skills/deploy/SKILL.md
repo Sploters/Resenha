@@ -13,8 +13,8 @@ commitado), manda por SSH para o servidor e faz o menor reinício possível (det
 | Mudou | O que acontece | Espera por |
 |---|---|---|
 | só `public/` | nada reinicia; cada página recarrega quando não atrapalha | nada |
-| `server/` (menos a voz) | só o app reinicia (~2 s); as chamadas continuam | bot de música ou "assistir junto" tocando |
-| `server/voz.js`, `server/sfu.js`, dependências, `Dockerfile` (ou primeira vez) | troca o container: as chamadas caem por ~6 s e voltam sozinhas | conversa acontecendo em alguma chamada |
+| `server/` (menos a voz) | só o app reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
+| `server/voz.js`, `server/sfu.js`, dependências, `Dockerfile` (ou primeira vez) | troca o container: as chamadas caem por ~6 s e voltam sozinhas | conversa acontecendo em alguma chamada, bot de música ou "assistir junto" |
 
 Quando algo segura, a atualização fica esperando **no servidor**, em segundo plano, e entra sozinha quando liberar (ou de
 madrugada, se ficar pendente mais de 24 h). Não é erro e não precisa rodar de novo.

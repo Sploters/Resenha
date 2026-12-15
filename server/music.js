@@ -271,17 +271,23 @@ function sfuReset(s, attempt = 0) {
   }, [1500, 2000, 3000, 5000, 5000, 10000, 10000, 30000, 60000][attempt]).unref?.();
 }
 // ---------- envio RTP no ritmo certo ----------
-function rtpOut(rtp) {
+// lport: porta de saída fixa. O PlainTransport do mediasoup (comedia) só aceita pacotes do endereço do primeiro que
+// chegou; o app reiniciado (resumeAll) volta a mandar da mesma porta para o mesmo envio, sem renegociar nada
+function rtpOut(rtp, lport = 0) {
   const sock = dgram.createSocket('udp4');
+  const ready = new Promise((res) => { sock.once('listening', () => res(true)); sock.once('error', () => res(false)); });
   sock.on('error', () => { });
+  sock.bind({ port: lport, address: '127.0.0.1', exclusive: true });
   let seq = crypto.randomInt(0, 65536), ts = crypto.randomInt(0, 2 ** 31), lastAt = 0, mark = true;
   return {
+    ready,
+    port() { try { return sock.address().port; } catch { return 0; } },
     send(payload, now) {
       if (lastAt && now - lastAt > FRAME_MS * 2) { ts = (ts + Math.round((now - lastAt - FRAME_MS) * 48)) >>> 0; mark = true; } // voltou de uma pausa: o relógio do RTP acompanha o tempo real
       const hd = Buffer.allocUnsafe(12);
       hd[0] = 0x80; hd[1] = (mark ? 0x80 : 0) | rtp.payloadType;
       hd.writeUInt16BE(seq, 2); hd.writeUInt32BE(ts, 4); hd.writeUInt32BE(rtp.ssrc >>> 0, 8);
-      sock.send([hd, payload], rtp.port, '127.0.0.1');
+      try { sock.send([hd, payload], rtp.port, '127.0.0.1'); } catch { }
       seq = (seq + 1) & 0xffff; ts = (ts + FRAME_TS) >>> 0; lastAt = now; mark = false;
     },
     close() { try { sock.close(); } catch { } },
@@ -347,6 +353,47 @@ export function endSession(s, reason) {
   env.leaveBot(s.channelId, s.botId);
 }
 export const stopAll = () => { for (const s of [...sessions.values()]) endSession(s, 'Servidor reiniciando'); };
+
+// ---------- reinício só do app (deploy de server/, com a voz no server/voz.js) ----------
+// O bot fica na sala e o envio RTP continua aberto no processo da voz (quem ouve não renegocia nada); aqui só param o
+// ffmpeg e os relógios. Devolve o que o app novo precisa para continuar do mesmo ponto (resumeAll), sem avisar ninguém.
+export function saveAll() {
+  const out = [];
+  for (const s of [...sessions.values()]) {
+    const at = Math.round(elapsedOf(s)), lport = s.out?.port() || 0;
+    clearTimeout(s.idleTimer); clearTimeout(s.aloneTimer); clearInterval(s.timer); killProc(s); s.out?.close(); s.out = null;
+    sessions.delete(s.channelId);
+    out.push({ guildId: s.guildId, channelId: s.channelId, botId: s.botId, n: s.n, queue: s.queue, history: s.history.slice(-MAX_HISTORY), current: s.current,
+      paused: s.paused, at, loop: s.loop, autoplay: s.autoplay, stay: s.stay,
+      // endereço direto do áudio já descoberto (atual e próxima): o app novo não precisa perguntar ao yt-dlp de novo
+      cache: [s.current, s.queue[0]].map(t => t && [t.url || t.search, urlCache.get(t.url || t.search)]).filter(e => e && e[1]?.st && e[1].exp > Date.now()),
+      rtp: s.rtp?.h ? { h: s.rtp.h, port: s.rtp.port, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
+  }
+  return out;
+}
+// o app voltou: cada bot continua a faixa do ponto em que parou (a fila, o histórico e os modos voltam iguais). Com o
+// envio antigo vivo, manda da mesma porta para ele; senão (o worker da sala caiu no meio) entra de novo no SFU.
+export async function resumeAll(list = []) {
+  for (const x of Array.isArray(list) ? list : []) {
+    const cid = x?.channelId; if (!cid || sessions.has(cid) || !env.voice.get(cid)?.has(x.botId)) continue;
+    for (const [k, c] of Array.isArray(x.cache) ? x.cache : []) if (k && c?.st?.url && c.exp > Date.now() && !urlCache.has(k)) urlCache.set(k, { st: c.st, exp: c.exp });
+    if (!humansIn(cid).length) { if (x.rtp) env.dropRtp?.(x.rtp); env.leaveBot(cid, x.botId); continue; } // a sala esvaziou no reinício
+    const s = { guildId: x.guildId, channelId: cid, botId: x.botId, n: x.n || 1, queue: Array.isArray(x.queue) ? x.queue : [], history: Array.isArray(x.history) ? x.history : [],
+      current: x.current || null, paused: !!x.paused, loading: false, offset: 0, played: 0, loop: LOOPS.includes(x.loop) ? x.loop : 'off', autoplay: !!x.autoplay, stay: !!x.stay,
+      feed: null, rtp: null, out: null, timer: null, clock: null, sentSince: 0, idleTimer: null, aloneTimer: null, gen: 0 };
+    sessions.set(cid, s);
+    try {
+      let rtp = x.rtp ? await env.adoptRtp(cid, s.botId, x.rtp, () => sfuReset(s)) : null, out = null;
+      if (rtp) { out = rtpOut(rtp, x.rtp.lport); if (!(await out.ready)) { out.close(); rtp.close(); rtp = out = null; } }
+      if (!rtp) { await env.rejoinBotSfu(cid, s.botId, () => sfuReset(s)); rtp = await env.attachRtp(cid, s.botId); out = rtpOut(rtp); }
+      if (sessions.get(cid) !== s) { out.close(); rtp.close(); continue; }
+      s.rtp = rtp; s.out = out; s.timer = setInterval(() => pace(s), 10);
+    } catch (e) { console.log(`[música] sala ${cid}: o bot não voltou depois do reinício do app: ${e.message}`); endSession(s, 'O bot de música não conseguiu voltar depois da atualização'); continue; }
+    if (s.current) startTrack(s, x.at || 0, { paused: s.paused }); else push(s);
+    armIdle(s);
+    console.log(`[música] sala ${cid}: continuou${s.current ? ' de ' + Math.round((x.at || 0) / 1000) + ' s' : ''} depois do reinício do app`);
+  }
+}
 
 const remember = (s, t) => { if (!t) return; s.history.push(t); if (s.history.length > MAX_HISTORY * 2) s.history.splice(0, s.history.length - MAX_HISTORY); };
 // próxima faixa: respeita repetir faixa/fila e, com a fila vazia, a reprodução automática

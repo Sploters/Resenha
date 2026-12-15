@@ -64,3 +64,11 @@ export async function sfuRestore() {
 // quem já estava na sala: os eventos do SFU para essa pessoa voltam a ter para onde ir
 export function sfuAdopt(cid, uid, notify) { notifies.set(key(cid, uid), notify); }
 export const sfuSnapshot = (data) => call('snapshot', data);
+// bot de música depois do reinício do app (server/music.js resumeAll): o envio RTP dele ficou aberto aqui. Vivo (o
+// produtor ainda existe e já recebeu áudio) = o app novo continua mandando para ele; senão fecha e devolve null
+export async function sfuRtpAdopt(r) {
+  const st = await call('pstats', r.h).catch(() => []);
+  if (Array.isArray(st) && st.length) return { h: r.h, port: r.port, ssrc: r.ssrc, payloadType: r.payloadType, close: () => quiet(call('detach', r.h)) };
+  quiet(call('detach', r.h)); return null;
+}
+export const sfuRtpDrop = (r) => { if (r?.h) quiet(call('detach', r.h)); };

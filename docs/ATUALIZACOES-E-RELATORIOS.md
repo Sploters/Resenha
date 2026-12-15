@@ -14,8 +14,14 @@ vira um pedido; as consultas síncronas leem o estado que a voz manda a cada 2 s
   encerrar; o app novo pega dali quem está em cada sala (`restoreVoice`), segura o lugar de cada um por
   `VOICE_RESTORE_GRACE_MS` (60 s) e cada app retoma a própria sessão (`VOICE_RESUME`). Para os outros, ninguém saiu.
   Medido com Docker de verdade, duas pessoas conversando: maior intervalo sem áudio de ~0,4 s durante o reinício.
-- **O que vive no app e acaba no reinício:** bot de música e "assistir junto" (o deploy espera por eles), controle remoto,
-  quadro/destaque da sala e a lista de quem assiste cada transmissão (refeita conforme as pessoas voltam).
+- **Bot de música e "assistir junto" continuam (o deploy não espera por eles).** Vivem no app: no encerramento vão para
+  `DATA_DIR/sessoes-retomar.json` (`saveAll` em `server/music.js` e `server/watch.js`) e o app novo continua do mesmo
+  ponto (`resumeAll`, só com o arquivo recente, < 2 min, e a sala com gente). O bot não sai da sala e o envio RTP dele fica
+  aberto no processo da voz: o app novo volta a mandar da mesma porta para o mesmo produtor (quem ouve não renegocia nada)
+  e o ffmpeg recomeça da posição em que a faixa estava (fila, histórico e modos iguais). No "assistir junto" a reprodução
+  está na hora do servidor, então o vídeo segue no ponto certo; cada um volta para a mesma sessão pelo `VOICE_RESUME`.
+- **O que vive no app e acaba no reinício:** controle remoto, quadro/destaque da sala e a lista de quem assiste cada
+  transmissão (refeita conforme as pessoas voltam).
 - **Sinais para o processo da voz:** `SIGUSR2` reinicia só o app (com o código que estiver no disco); `SIGHUP` troca só a
   interface; `SIGTERM` encerra tudo. Se o app cair sozinho, volta em 1 s, 2 s, 5 s… e as chamadas continuam.
   No systemd: `systemctl kill --kill-whom=main -s USR2 resenha` (sem `--kill-whom=main` o sinal vai também para o app e
@@ -24,7 +30,9 @@ vira um pedido; as consultas síncronas leem o estado que a voz manda a cada 2 s
   "fantasma" ocupando a sala).
 - `node server/index.js` sozinho continua funcionando com o SFU no mesmo processo (desenvolvimento e quase todos os
   testes). Teste do modo separado: `node scripts/voz-processo-test.mjs` (reinício pelo deploy e `kill -9` do app no meio da
-  chamada).
+  chamada) e `node scripts/deploy-chamada-test.mjs` (só Linux: transmissão de tela com som, câmera e bot de música abertos;
+  mede o maior intervalo sem som e de imagem parada na versão nova da interface e no reinício do app, e confere que a
+  música continua a mesma faixa do mesmo ponto).
 
 ### Os três níveis do deploy
 O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/rodando-voz` e `rodando-app`):
@@ -32,12 +40,13 @@ O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/r
 | Mudou | O que acontece | Espera por |
 |---|---|---|
 | só `public/` | copia para dentro do container e manda `SIGHUP`; nada reinicia | nada |
-| `server/` (menos a voz) | copia para dentro do container e manda `SIGUSR2`: só o app reinicia (~2 s) | bot de música ou "assistir junto" tocando (`sessoes`) |
+| `server/` (menos a voz) | copia para dentro do container e manda `SIGUSR2`: só o app reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
 | `server/voz.js`, `server/sfu.js`, dependências ou `Dockerfile` (ou primeira vez) | troca o container: as chamadas caem por ~6 s e voltam sozinhas | chamada **ativa** ou `sessoes` |
 
 Com espera, ela fica em segundo plano no servidor (`~/.resenha-deploy/espera.log`; um deploy novo substitui a anterior)
 e aplica quando liberar, ou de madrugada (`FUSO`, padrão America/Sao_Paulo) depois de `ESPERA_HORAS` (24) pendente.
-`FORCAR=1` troca o container na hora. **A primeira vez com este deploy sempre troca o container.**
+`FORCAR=1` troca o container na hora (regra do dono: não usar; a troca espera no servidor). **A primeira vez com este deploy
+sempre troca o container.**
 
 Chamada **ativa** (`callActive` em `server/index.js`): 2+ pessoas e (alguém falou nos últimos 15 min, `CALL_ACTIVE_MS`,
 medido no SFU pelo `AudioLevelObserver`; alguém entrou há menos que isso; ou alguém transmite a tela). Pessoa sozinha ou
