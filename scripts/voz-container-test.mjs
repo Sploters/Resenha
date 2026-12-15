@@ -142,8 +142,7 @@ try {
     const t = Date.now(), res = {};
     for (const k of Object.keys(NAME)) { const p = prog[k]; res[NAME[k]] = p ? Math.max(p.gap, t - p.at) : null; }
     console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res), 'amostras sem a transmissão:', JSON.stringify(gone));
-    console.log(`  na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
-    console.log(`::notice title=Medidas voz-container (${label})::voz ${res.voz} ms, som da tela ${res['som da tela']} ms, câmera ${res['imagem da câmera']} ms, imagem parada na tela ${Math.max(vis.B.gap, vis.C.gap)} ms, tela preta/sumida ${vis.B.miss + vis.B.dark + vis.C.miss + vis.C.dark} amostras`);
+    console.log(`  medida na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
     return { ...res, gone, vis };
   }
   const still = async (label) => {

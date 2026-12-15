@@ -95,12 +95,12 @@ a versão também vai no `READY` e na `<meta name="lc-ui">`). A versão anterior
 (`?v=<anterior>`), para uma página velha que abre uma tela sob demanda não misturar módulos novos e velhos.
 A página recarrega quando não atrapalha (`public/uiupdate.js`):
 - fora de chamada: com a janela escondida/minimizada ou 10 min sem mexer;
-- em chamada **parada** (pergunta ao servidor, `/api/voice/quiet`): recarrega e volta sozinha para a chamada, com o
-  mesmo mudo/ensurdecido. Fecha a conexão com o código 4002: o servidor avisa a saída com `reason: 'reload'` e os outros
-  não ouvem o som de sair e entrar (`public/sounds.js` segura o som por 30 s; a volta anula);
-- chamada com conversa: espera. Pendente há mais de 24 h, recarrega de madrugada (3 h às 6 h, hora do aparelho) com a
-  pessoa longe do aparelho;
-- com a pessoa usando: cartão "Versão nova do Resenha" com "Recarregar agora" e "Depois". Rascunhos ficam guardados.
+- em chamada: **nunca sozinha** (nem chamada parada, nem de madrugada); espera a pessoa sair da chamada (aí vale a linha de cima);
+- com a pessoa usando: cartão "Versão nova do Resenha" com "Recarregar agora" e "Depois". Em chamada, recarregar pelo
+  cartão volta sozinho para a chamada, com o mesmo mudo/ensurdecido (fecha com o código 4002: o servidor avisa a saída
+  com `reason: 'reload'` e os outros não ouvem o som de sair e entrar). Rascunhos ficam guardados.
+- App do PC: a versão nova baixa em segundo plano e só entra ao fechar o app (ou na próxima abertura) ou pelo
+  "Reiniciar agora"; nunca reinicia sozinho no meio de uma chamada.
 Teste: `node scripts/uiupdate-test.mjs`.
 
 ## App desktop: atualizações (repositório pode ser privado)

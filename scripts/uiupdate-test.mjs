@@ -2,8 +2,8 @@
 // SIGHUP e callActive em server/index.js, public/uiupdate.js, volta para a chamada em public/userbar.js):
 // - SIGHUP com public/ mudado: versão nova, UI_VERSION para as páginas abertas e a versão anterior ainda servida;
 // - chamada com conversa (2 pessoas falando): a página NÃO recarrega, mesmo com a pessoa longe do aparelho;
-// - chamada parada (todos no mudo há mais que CALL_ACTIVE_MS): recarrega sozinha e volta para a chamada, mudo mantido,
-//   e quem ficou recebe a saída com reason 'reload' (sem som de sair/entrar);
+// - chamada parada (todos no mudo há mais que CALL_ACTIVE_MS): também NÃO recarrega no meio da chamada; recarrega
+//   sozinha logo depois de a pessoa sair da chamada;
 // - em-chamada.json e /api/voice/quiet com a contagem de chamadas ativas.
 // Uso: node scripts/uiupdate-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -82,17 +82,17 @@ try {
   await hide(A); await sleep(2500);
   ok(await A.evaluate((v) => document.querySelector('meta[name="lc-ui"]').content !== v, v1), 'chamada ativa: a página não recarregou');
 
-  // 3) os dois no mudo: depois de CALL_ACTIVE_MS a chamada fica parada, a Alice recarrega e volta sozinha
+  // 3) os dois no mudo: a chamada fica parada e mesmo assim a Alice não recarrega; recarrega logo depois de sair
   await A.evaluate(() => window.__lc.voice.toggleMute()); await B.evaluate(() => window.__lc.voice.toggleMute());
   ok(await until(async () => (await api(a.tok, 'GET', '/voice/quiet')).quiet, ACTIVE + 8000), 'todos no mudo: a chamada fica parada');
   ok(await until(() => emChamada()?.ativas === 0, 15000), 'em-chamada.json: nenhuma chamada ativa (o deploy pode reiniciar)', emChamada());
   await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))).catch(() => { });
-  ok(await until(() => A.evaluate((v) => document.querySelector('meta[name="lc-ui"]')?.content === v, v1).catch(() => false), 40000), 'a Alice recarregou para a versão nova');
-  ok(await until(() => A.evaluate((c) => window.__lc.voice?.channelId === c && !!window.__lc.voice?.sfu?.ready, vch.id).catch(() => false), 30000), 'e voltou sozinha para a chamada');
-  ok(await A.evaluate(() => window.__lc.voice.muted), 'continua no mudo');
-  const left = await B.evaluate((uid) => window.__left.filter(x => x.user_id === uid).map(x => x.reason), a.id);
-  ok(left.length === 1 && left[0] === 'reload', 'o Bruno recebeu a saída como recarga (sem som de sair e entrar)', left);
-  ok(await B.evaluate((uid, c) => window.__lc.S.voice.get(uid)?.channel_id === c, a.id, vch.id), 'para o Bruno a Alice está de novo na sala');
+  await sleep(12000); // mais de duas conferências (5 s) com a chamada parada e a Alice longe
+  ok(await A.evaluate((v) => document.querySelector('meta[name="lc-ui"]').content !== v && window.__lc.voice.channelId, v1) === vch.id, 'chamada parada: a página continua sem recarregar e na chamada');
+  ok((await B.evaluate((uid) => window.__left.filter(x => x.user_id === uid).length, a.id)) === 0, 'o Bruno não viu a Alice sair');
+  await A.evaluate(() => window.__lc.voice.leave());
+  ok(await until(() => A.evaluate((v) => document.querySelector('meta[name="lc-ui"]')?.content === v, v1).catch(() => false), 20000), 'saiu da chamada: a Alice recarregou para a versão nova');
+  ok(!await A.evaluate(() => window.__lc.voice?.channelId), 'e não voltou para a chamada (saiu por vontade própria)');
   ok(!await A.evaluate(() => !!document.querySelector('.appupd.uiupd')), 'na versão nova não sobra cartão');
 } catch (e) { console.log('  EXCEÇÃO', e.message); fails++; }
 finally { await bA.close(); await bB.close(); srv.kill(); }
