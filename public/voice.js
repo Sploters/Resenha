@@ -8,6 +8,7 @@ import { track, stopTimer, cancelTimer, timing } from './ux.js';
 import { CallQuality, SAMPLE_MS, recordCallQuality } from './callqual.js';
 import { attachTap } from './clipbuf.js';
 import { newMicWatch, micWatchStep, newTalkMuted, talkMutedStep } from './micwatch.js';
+import { newAudioWatch, audioWatchStep } from './audiowatch.js';
 // voz pelo túnel (voztunnel.js e voztunnel-video.js): só baixam ao entrar numa chamada, fora da abertura do app. As
 // checagens de suporte ficam aqui (iguais às de lá) porque são síncronas
 const tunnelSupported = () => typeof AudioEncoder === 'function' && typeof AudioDecoder === 'function' && typeof AudioWorkletNode === 'function' && typeof WebSocket === 'function';
@@ -459,6 +460,31 @@ export class Voice {
     if (this._mfix != null && g.id !== this._mfix && w.heard) { this._mfix = null; if (performance.now() - this._mfixAt < 30e3) this.note('micok'); } // voltou bem depois: era o jeito do dispositivo, não queda
     if (w.deadNew) { w.deadNew = false; this._mfix = null; track('mic_dead'); this.note('micdead'); }
   }
+  // Vigia do envio de áudio (regras em public/audiowatch.js): o servidor recebe mesmo o microfone e o som da transmissão?
+  // Produtor sumido: manda de novo, com o aviso de "reconectando". Sem pacotes chegando: refaz a conexão de mídia.
+  async audioWatch() {
+    const s = this.sfu; if (!s?.ready || !this.channelId || this.tunnel || this.recovering || this._awBusy || !this._aw) return;
+    const tracks = { mic: this.mic?.getAudioTracks()[0], screenaudio: this.screen?.getAudioTracks()[0] }, src = {};
+    for (const [k, t] of Object.entries(tracks)) { const p = s.producers[k]; src[k] = { live: t?.readyState === 'live', prod: !!p && !p.closed, paused: !!p?.paused || t?.enabled === false }; } // mudo/apertar-para-falar solto: sem conta de pacotes
+    if (!src.mic.live && !src.screenaudio.live) return;
+    this._awBusy = true;
+    try {
+      const r = await Promise.race([this.sfuReq('myaudio'), new Promise(res => setTimeout(() => res(null), 3000))]).catch(() => null);
+      if (this.sfu !== s || this.recovering || this.tunnel || !this._aw) return;
+      const a = audioWatchStep(this._aw, src, r); if (!a) return;
+      const what = a.src === 'mic' ? 'microfone' : 'som da transmissão';
+      console.warn(`vigia do áudio: ${what} ${a.act === 'produce' ? 'não chegava ao servidor, mandando de novo' : 'parado no servidor, refazendo a conexão'}`);
+      track('audio_watch', a.act + ':' + a.src, { bg: true });
+      if (this.screen) this.capLog({ t: 'capnote', msg: `vigia do áudio: ${what} ${a.act === 'produce' ? 'não chegava ao servidor: mandando de novo' : 'sem pacotes no servidor: refazendo a conexão'}` });
+      if (a.act === 'reconnect') return this.mediaReconnect('audio');
+      this.markRecovering('audio');
+      const p = s.producers[a.src]; if (p && !p.closed) p.close(); delete s.producers[a.src];
+      const t = tracks[a.src];
+      if (t?.readyState === 'live' && (a.src === 'mic' ? this.mic?.getAudioTracks()[0] === t : this.screen?.getAudioTracks()[0] === t)) await this.sfuProduce(a.src, t);
+      if (this.sfu === s) this.checkRecovered(s);
+    } catch (e) { console.warn('vigia do áudio', e); if (this.sfu === s && this.recovering && this._mrReason === 'audio') this.mediaReconnect('audio'); }
+    finally { this._awBusy = false; }
+  }
   // aviso pequeno em cima do botão do microfone (falando mutado, microfone religando/voltou/sem som): public/voicenote.js,
   // carregado só na primeira vez que precisa
   note(kind) { if (typeof document === 'undefined') return; import('./voicenote.js').then(m => m.voiceNote(this, kind)).catch(() => { }); }
@@ -579,6 +605,7 @@ export class Voice {
     this.channelId = channelId; this.joinedAt = Date.now();
     clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 100);
     this._mw = newMicWatch(); this._tm = newTalkMuted(); this._mfix = null; clearInterval(this._mwT); this._mwT = setInterval(() => this.micWatch(), 250); // vigia da captura do microfone
+    this._aw = newAudioWatch(); clearInterval(this._awT); this._awT = setInterval(() => this.audioWatch(), 5000); // vigia do envio de áudio (public/audiowatch.js)
     this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS); // qualidade técnica (public/callqual.js)
     this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
     this.sendState(); this.onUpdate(); if (!silent) playSound('selfJoin');
@@ -597,7 +624,7 @@ export class Voice {
     // qualidade técnica da chamada que acabou: vai para a telemetria em faixas e junto do aviso (a avaliação cruza com ela)
     const ms = Date.now() - (this.joinedAt || Date.now());
     clearInterval(this._cqT); this._cqT = null; let quality = null;
-    clearInterval(this._mwT); this._mwT = null; this._mw = null; this._mfix = null; if (this.micGraph) this.note('close'); // sem aviso do microfone fora da sala
+    clearInterval(this._mwT); this._mwT = null; this._mw = null; clearInterval(this._awT); this._awT = null; this._aw = null; this._mfix = null; if (this.micGraph) this.note('close'); // sem aviso do microfone fora da sala
     try { quality = this._cq?.summary(ms) || null; recordCallQuality(quality); } catch (e) { console.warn('qualidade da chamada', e); }
     this._cq = null;
     // avisa que a chamada acabou (avaliação da chamada, public/callrate.js): quanto durou, em que sala e como a rede estava
@@ -1037,6 +1064,9 @@ export class Voice {
       console.warn('produce screen', e); delete opts.codec; opts.encodings = this.sfuEncodings('screen', false); p = await s.send.produce(opts);
     }
     if (this.sfu !== s) return p.close();
+    // a transmissão parou (ou trocou de som) enquanto o produtor nascia: o parar não achou o produtor para fechar, e ele
+    // ficava aberto com a trilha velha; a transmissão seguinte reaproveitava esse produtor e saía sem som
+    if (source === 'screenaudio' && this.screen?.getAudioTracks()[0] !== track) { p.close(); if (!this.screen) this.sfuReq('close_producer', { source }).catch(() => { }); return; }
     s.producers[source] = p;
     if (source === 'screen' && this._ownTap) { // codec que ficou (H.264 da placa ou VP8): o worker precisa para montar o clipe
       const mt = p.rtpParameters?.codecs?.[0]?.mimeType || '';
@@ -1049,7 +1079,8 @@ export class Voice {
   async sfuPublishScreen() {
     const vt = this.screen?.getVideoTracks()[0], at = this.screen?.getAudioTracks()[0];
     if (vt && !this.native) await this.sfuProduce('screen', vt); // 120 FPS: o vídeo vai pelo programa nativo
-    if (at) await this.sfuProduce('screenaudio', at);
+    // transmissão nova: o som vai num produtor novo (o velho, de outra trilha, sai), para quem assiste receber o som de novo
+    if (at) { const old = this.sfu?.producers.screenaudio; if (old && !old.closed && old.track !== at) this.sfuStop('screenaudio'); await this.sfuProduce('screenaudio', at); }
   }
   sfuStop(source) {
     const s = this.sfu, p = s?.producers[source]; if (!p) return;
