@@ -27,7 +27,7 @@ export function renderGallery(main, ch) {
   const more = h('button.btn.grey.gal-more.hidden', { type: 'button', onclick: () => load(false) }, 'Carregar mais');
   gal.moreBtn = more;
   main.replaceChildren(
-    topbar(ch, 'image',
+    topbar(ch, 'galleryfill',
       h('button.ibtn', { title: 'Ver como conversa', 'aria-label': 'Ver como conversa', onclick: () => ctx.galleryChat(ch.id, true) }, icon('dm')),
       canPost && h('button.btn.green.sm.gal-post', { type: 'button', onclick: () => postModal(ch) }, icon('plus', 16), 'Postar')),
     h('div#content.gal-page', h('div.gal-wrap',
@@ -53,7 +53,7 @@ function draw() {
   const ps = posts();
   gal.count.textContent = ps.length ? ` · ${ps.length}${gal.more ? '+' : ''} post${ps.length === 1 ? '' : 's'}` : '';
   gal.moreBtn.classList.toggle('hidden', !gal.more);
-  if (!ps.length) return gal.grid.replaceChildren(h('div.gal-empty', icon('image', 40), h('b', 'Nenhum post ainda'), h('small', 'Fotos e vídeos postados aqui aparecem em grade.')));
+  if (!ps.length) return gal.grid.replaceChildren(h('div.gal-empty', icon('galleryfill', 40), h('b', 'Nenhum post ainda'), h('small', 'Fotos e vídeos postados aqui aparecem em grade.')));
   gal.grid.replaceChildren(...ps.map(card));
 }
 function mediaThumb(m, f, size) {

@@ -471,7 +471,7 @@ export function canViewGuild(g) {
   return (g.roles || []).some(r => mine.includes(r.id) && (r.ch_allow & CH_VIEW));
 }
 // tipos de canal (ideia "Kinds of Channels", Stoat #1027): texto, anúncios e galeria têm conversa; documento é uma página
-export const CH_KINDS = { 0: ['hash', 'Texto'], 2: ['voice', 'Voz'], 5: ['megaphone', 'Anúncios'], 15: ['forum', 'Fórum'], 16: ['image', 'Galeria'], 17: ['doc', 'Documento'] };
+export const CH_KINDS = { 0: ['hash', 'Texto'], 2: ['voice', 'Voz'], 5: ['announcefill', 'Anúncios'], 15: ['forumfill', 'Fórum'], 16: ['galleryfill', 'Galeria'], 17: ['doc', 'Documento'] };
 export const isChatCh = (c) => !!c && (c.type === 0 || c.type === 5 || c.type === 16);
 export const dmPeer = (dm) => dm.recipients.find(r => r.id !== S.me.id) || dm.recipients[0];
 export function relType(uid) { return S.rels.get(uid)?.type || 0; }

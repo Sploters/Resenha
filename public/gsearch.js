@@ -205,7 +205,7 @@ function gFlyShow(anchor, g) {
   const opt = (on, ic, label, fn, extra, tip) => h('button.rf-opt' + (on ? '.on' : ''), { type: 'button', role: 'menuitem', title: tip || null, 'aria-current': on ? 'page' : null, onclick: () => { gFlyHide(); S.favMode = false; fn(); } }, icon(ic, 20), h('span.gf-l', label), extra);
   const el = RG.el = popout(anchor, h('div.rf-pop.gf-pop', { role: 'menu', 'aria-label': g.name },
     h('div.gf-head', g.name),
-    opt(here && S.view.kind === 'events', 'calendar', 'Eventos', () => go(g.id, 'events')),
+    opt(here && S.view.kind === 'events', 'eventfill', 'Eventos', () => go(g.id, 'events')),
     opt(here && S.view.kind === 'clips', 'clip', 'Clipes', () => go(g.id, 'clips')),
     opt(here && S.view.kind === 'files', 'file', 'Arquivos', () => go(g.id, 'files')),
     opt(here && S.view.kind === 'wishlist', 'gift', 'Wishlist', () => go(g.id, 'wishlist')),

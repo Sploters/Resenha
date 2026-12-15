@@ -3,7 +3,7 @@
 import { h, icon } from './util.js';
 import { tryApi, toast, modal } from './state.js';
 
-const TYPE_ICON = { 0: 'hash', 2: 'voice', 4: 'chevdown', 5: 'megaphone', 15: 'forum', 16: 'image' };
+const TYPE_ICON = { 0: 'hash', 2: 'voice', 4: 'chevdown', 5: 'announcefill', 15: 'forumfill', 16: 'galleryfill' };
 export function discordStructureModal(g) {
   const link = h('input', { placeholder: 'https://discord.new/AbCdEf123', maxLength: 200, name: 'discord-template' });
   const out = h('div.dsi-out'), roles = h('input', { type: 'checkbox', checked: true }), chans = h('input', { type: 'checkbox', checked: true });

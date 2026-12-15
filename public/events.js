@@ -165,14 +165,14 @@ export function renderGuildEvents(main, gid) {
     const tab = (on, label, n, fn) => h('button.ev-tab' + (on ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(on), onclick: fn }, label, n ? h('span.ev-tabn', String(n)) : null);
     const upcoming = now.length + next.length;
     const empty = (title, text, cta) => h('div.ev-empty',
-      h('div.ev-empty-art', icon('calendar', 36)), h('b', title), h('p', text),
+      h('div.ev-empty-art', icon('eventfill', 36)), h('b', title), h('p', text),
       cta && [h('div.ev-steps',
         h('div.ev-step', h('span.ev-stepn', '1'), h('div', h('b', 'Escolha dia e hora'), h('small', 'Cada pessoa vê no próprio fuso'))),
         h('div.ev-step', h('span.ev-stepn', '2'), h('div', h('b', 'O pessoal responde'), h('small', 'Vou, Talvez ou Não vou'))),
         h('div.ev-step', h('span.ev-stepn', '3'), h('div', h('b', 'Aviso na hora certa'), h('small', 'Com som, 30 min antes')))),
         h('button.btn.ev-cta', { onclick: () => eventModal(gid) }, icon('plus', 16), 'Marcar evento')]);
     root.replaceChildren(
-      h('div#topbar', h('span.hash', icon('calendar', 24)), h('span', 'Eventos'), h('span.topic', g?.name || ''), h('div.spacer'), helpBtn('events')),
+      h('div#topbar', h('span.hash', icon('eventfill', 24)), h('span', 'Eventos'), h('span.topic', g?.name || ''), h('div.spacer'), helpBtn('events')),
       h('div.cbody', h('div.ev-wrap',
         h('header.ev-head',
           h('div.ev-headt', h('h1', 'Eventos'), h('p', data ? (upcoming ? `${now.length ? now.length + ' acontecendo agora · ' : ''}${next.length} ${next.length === 1 ? 'marcado' : 'marcados'} em ${g?.name || 'este servidor'}` : `Jogatinas marcadas em ${g?.name || 'este servidor'}`) : ' ')),
