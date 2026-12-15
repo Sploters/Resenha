@@ -7,6 +7,7 @@ import { prepVideo } from './media.js';
 import { eventModal } from './events.js';
 import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, clipVideoLink, clipFileName, downloadUrl, imgUrl, imgSrcset } from './util.js';
 import { timestampModal } from './timestamp.js';
+import { dlButton } from './clipdl.js';
 import { S, api, tryApi, user, channelById, nameOf, can, PERM, dmPeer, toast, modal, confirmBox, menu, popout, lightbox, emojiUrl, CH, chCan, isChatCh } from './state.js';
 import { chName } from './chnames.js';
 import { pollModal } from './polls.js';
@@ -222,7 +223,7 @@ function clipMsgCard(m, full, msg = m.id ? m : null) {
   const paintSeen = (cc) => { const n = cc?.stats?.views || 0; seen.replaceChildren(...(n ? [icon('eye', 14), `${n} ${n === 1 ? 'assistiu' : 'assistiram'}`] : [])); };
   if (full) paintSeen(full); else if (c.id) fetchClip(c.id).then(paintSeen);
   return h('div.clipmsg', thumb, h('div.cminfo', h('b', c.title), h('small', [who && `transmissão de ${who}`, !c.has_audio && 'sem áudio'].filter(Boolean).join(' · ') || 'clipe'),
-    h('div.cmfoot', seen, dl && h('button.btn.link.sm.cmdl', { type: 'button', onclick: () => downloadUrl(dl.href, dl.name) }, icon('dl', 14), 'Baixar'), gid && h('button.btn.link.sm', { onclick: () => { clipsMod.call('galleryFocus', c.id).then(() => go(gid, 'clips')); } }, icon('clip', 14), 'Ver na galeria'))));
+    h('div.cmfoot', seen, c.url && c.id && dlButton('button.btn.link.sm.cmdl', c, { label: true, isz: 14, size: c.size ? bytes(c.size) : '' }), gid && h('button.btn.link.sm', { onclick: () => { clipsMod.call('galleryFocus', c.id).then(() => go(gid, 'clips')); } }, icon('clip', 14), 'Ver na galeria'))));
 }
 // cartão de um clipe compartilhado por link: busca o clipe pelo id (nome e vídeo sempre atuais, mesmo depois de renomear)
 const clipCache = new Map(); // id -> Promise<clipe | null>

@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createClipStats, weeklyRanking, minViewsFor } from '../clipstats.js';
+import { pruneHits } from '../limits.js';
+import { spawn } from 'node:child_process';
+import { DATA_DIR } from '../db.js';
 import { trimWebm, keyframeTimes } from '../../public/webm.js';
 
 export function mountClips(app, d) {
@@ -31,7 +34,7 @@ export function mountClips(app, d) {
   // stats: passe o resultado de clipStats.statsFor quando montar vários de uma vez (a galeria); sozinho, calcula o do clipe
   const clipObj = (c, uid, st = clipStats.statsFor([c.id], uid).get(c.id)) => ({ id: c.id, guild_id: c.guild_id, channel_id: c.channel_id, message_id: c.message_id, title: c.title, url: c.url, size: c.size, secs: c.secs, has_audio: !!c.has_audio, created_at: c.created_at,
     author: userPub(c.author_id), streamer: c.streamer_id ? userPub(c.streamer_id) : null, fav: !!get('SELECT 1 x FROM clip_favs WHERE user_id=? AND clip_id=?', uid, c.id),
-    stats: st?.stats || null, liked: !!st?.liked });
+    stats: st?.stats || null, liked: !!st?.liked, comments: clipAccess(uid, c) ? commentCount(c.id) : null }); // contador só para quem vê o clipe
   const canEditClip = (c, uid) => c.author_id === uid || (c.guild_id && can(c.guild_id, uid, P.MANAGE_MESSAGES));
   const clipAudience = (c) => { const ch = get('SELECT * FROM channels WHERE id=?', c.channel_id); return ch ? channelAudience(ch) : []; };
   const clipShareAudience = (c) => [...new Set([...clipAudience(c), ...all('SELECT DISTINCT channel_id FROM clip_shares WHERE clip_id=?', c.id).flatMap(r => { const ch = get('SELECT * FROM channels WHERE id=?', r.channel_id); return ch ? channelAudience(ch) : []; })])];
@@ -163,6 +166,117 @@ export function mountClips(app, d) {
   app.delete('/api/clips/:id/like', auth, likeRoute(false));
   app.put('/api/clips/:id/fav', auth, wrap((req, res) => { const c = clipFor(req, res); if (!c) return; run('INSERT OR IGNORE INTO clip_favs VALUES(?,?)', req.uid, c.id); res.json(clipObj(c, req.uid)); }));
   app.delete('/api/clips/:id/fav', auth, wrap((req, res) => { const c = clipFor(req, res); if (!c) return; run('DELETE FROM clip_favs WHERE user_id=? AND clip_id=?', req.uid, c.id); res.json(clipObj(c, req.uid)); }));
+  // ---------- Comentários ----------
+  // Tudo passa pelo clipFor (clipAccess: vê o canal de origem ou uma mensagem onde o clipe foi compartilhado): quem não vê o
+  // clipe não lista, não comenta, não apaga, não vê o contador (clipObj) e não recebe CLIP_COMMENT_CREATE/DELETE.
+  // Apagar: o autor apaga o seu; dono do servidor ou quem gerencia mensagens apaga o de qualquer um.
+  const COM_MAX = 500, COM_PER_CLIP = 1000, COM_PAGE = 50, COM_WIN_MS = 30e3, COM_PER_WIN = +process.env.CLIP_COMMENTS_PER_30S || 6;
+  const comHits = new Map(); pruneHits(comHits, COM_WIN_MS); // uid -> [instantes] (limite de frequência)
+  const commentCount = (id) => get('SELECT COUNT(*) n FROM clip_comments WHERE clip_id=?', id).n;
+  const commentObj = (r) => ({ id: r.id, clip_id: r.clip_id, author: userPub(r.author_id), content: r.content, created_at: r.created_at });
+  const canDropComment = (c, r, uid) => r.author_id === uid || (!!c.guild_id && can(c.guild_id, uid, P.MANAGE_MESSAGES));
+  const commentAudience = (c) => clipShareAudience(c).filter(u => clipAccess(u, c));
+  app.get('/api/clips/:id/comments', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const before = req.query.before ? String(req.query.before) : null;
+    const rows = all(`SELECT * FROM clip_comments WHERE clip_id=?${before ? ' AND id<?' : ''} ORDER BY id DESC LIMIT ?`, ...(before ? [c.id, before] : [c.id]), COM_PAGE + 1);
+    const more = rows.length > COM_PAGE;
+    res.json({ comments: rows.slice(0, COM_PAGE).reverse().map(commentObj), more, count: commentCount(c.id) });
+  }));
+  app.post('/api/clips/:id/comments', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const raw = String(req.body?.content ?? '').trim();
+    if (!raw) return bad(res, 'Escreva o comentário');
+    if (raw.length > COM_MAX) return bad(res, `Comentário longo demais (máximo ${COM_MAX} caracteres)`);
+    const now = Date.now(), hits = (comHits.get(req.uid) || []).filter(t => t > now - COM_WIN_MS);
+    if (hits.length >= COM_PER_WIN) return bad(res, 'Calma: muitos comentários seguidos. Espere alguns segundos.', 429);
+    if (commentCount(c.id) >= COM_PER_CLIP) return bad(res, 'Este clipe já tem comentários demais', 409);
+    hits.push(now); comHits.set(req.uid, hits);
+    const id = newId();
+    run('INSERT INTO clip_comments(id,clip_id,author_id,content,created_at) VALUES(?,?,?,?,?)', id, c.id, req.uid, raw, now);
+    const com = commentObj(get('SELECT * FROM clip_comments WHERE id=?', id)), count = commentCount(c.id);
+    dispatch(commentAudience(c), 'CLIP_COMMENT_CREATE', { clip_id: c.id, guild_id: c.guild_id, comment: com, count });
+    res.json({ comment: com, count });
+  }));
+  app.delete('/api/clips/:id/comments/:cid', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const r = get('SELECT * FROM clip_comments WHERE id=? AND clip_id=?', req.params.cid, c.id); if (!r) return bad(res, 'Comentário não encontrado', 404);
+    if (!canDropComment(c, r, req.uid)) return bad(res, 'Sem permissão', 403);
+    run('DELETE FROM clip_comments WHERE id=?', r.id);
+    if (r.author_id !== req.uid) audit(c.guild_id, req.uid, 'message_delete', r.author_id, `comentário no clipe "${c.title}"`);
+    const count = commentCount(c.id);
+    dispatch(commentAudience(c), 'CLIP_COMMENT_DELETE', { clip_id: c.id, guild_id: c.guild_id, id: r.id, count });
+    res.json({ count });
+  }));
+  // ---- baixar em MP4 (clipe gravado em WEBM): o servidor converte uma vez com o ffmpeg, guarda FORA de /files e entrega
+  // por um link assinado (10 min, de quem pediu) que confere de novo se a pessoa vê o clipe. Uma conversão por vez, com
+  // prioridade baixa (nice 19, 2 threads), tempo e tamanho máximos: não pode travar o servidor nem as chamadas.
+  const MP4_DIR = path.resolve(DATA_DIR, 'clip-mp4'), MP4_MAX_IN = (+process.env.CLIP_MP4_MAX_MB || 400) * 1048576, MP4_MAX_OUT = 800 * 1048576;
+  const MP4_TIMEOUT_MS = (+process.env.CLIP_MP4_TIMEOUT_S || 300) * 1000, MP4_QUEUE = 8, MP4_TICKET_MS = 10 * 60e3, MP4_ERR_MS = 10 * 60e3;
+  const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg', FFPROBE = process.env.FFPROBE_PATH || 'ffprobe';
+  const NICE = process.platform !== 'win32' && ['/usr/bin/nice', '/bin/nice'].find(x => fs.existsSync(x));
+  const mp4Key = crypto.randomBytes(32); // links valem até o servidor reiniciar (e no máximo 10 min)
+  const mp4Jobs = new Map(), mp4Queue = []; let mp4Busy = false; // arquivo webm -> { state: queued|running|error, uid, error, at }
+  const mp4Path = (f) => path.join(MP4_DIR, f.replace(/\.webm$/, '.mp4'));
+  const mp4Name = (c) => String(c.title || 'clipe').replace(/[\\/:*?"<>|#%]+/g, '_').slice(0, 80) + '.mp4';
+  const mp4Sig = (id, uid, exp) => crypto.createHmac('sha256', mp4Key).update(`${id}.${uid}.${exp}`).digest('base64url').slice(0, 32);
+  const mp4Url = (c, uid) => { const exp = Date.now() + MP4_TICKET_MS; return `/api/clips/${c.id}/mp4/${uid}.${exp}.${mp4Sig(c.id, uid, exp)}/` + encodeURIComponent(mp4Name(c)); };
+  const runFF = (bin, args, ms) => new Promise((resolve) => {
+    let p; try { p = spawn(NICE || bin, NICE ? ['-n', '19', bin, ...args] : args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return resolve({ code: -1, out: '', err: e.message }); }
+    let out = '', err = '', late = false; const t = setTimeout(() => { late = true; p.kill('SIGKILL'); }, ms);
+    p.stdout.on('data', (b) => { if (out.length < 4096) out += b; }); p.stderr.on('data', (b) => { err = (err + b).slice(-2000); });
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, out, err: e.message }); });
+    p.on('close', (code) => { clearTimeout(t); resolve({ code: late ? -2 : code, out, err }); });
+  });
+  async function mp4Convert(f) {
+    const src = path.join(UPLOAD_DIR, f), dst = mp4Path(f), tmp = dst + '.part';
+    await fs.promises.mkdir(MP4_DIR, { recursive: true });
+    const pr = await runFF(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', src], 30e3);
+    if (pr.code !== 0) throw new Error(pr.code === -1 ? 'o servidor está sem o ffmpeg' : 'o vídeo do clipe não abriu');
+    // H.264 dentro do WEBM só troca de embalagem (rápido); VP8/VP9 é recodificado
+    const v = /^h264/.test(pr.out.trim()) ? ['-c:v', 'copy'] : ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p'];
+    const r = await runFF(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', ...v, '-threads', '2', '-filter_threads', '1',
+      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-fs', String(MP4_MAX_OUT), '-f', 'mp4', tmp], MP4_TIMEOUT_MS);
+    const size = r.code === 0 ? (await fs.promises.stat(tmp).catch(() => null))?.size || 0 : 0;
+    if (r.code !== 0 || !size || size >= MP4_MAX_OUT * 0.99) {
+      await fs.promises.unlink(tmp).catch(() => { });
+      throw new Error(r.code === -2 ? 'a conversão passou do tempo máximo' : r.code === -1 ? 'o servidor está sem o ffmpeg' : size ? 'o MP4 ficaria grande demais' : 'o ffmpeg não conseguiu converter');
+    }
+    await fs.promises.rename(tmp, dst);
+  }
+  async function mp4Pump() {
+    if (mp4Busy || !mp4Queue.length) return;
+    const f = mp4Queue.shift(), j = mp4Jobs.get(f); mp4Busy = true; if (j) j.state = 'running';
+    try { await mp4Convert(f); mp4Jobs.delete(f); } catch (e) { console.error('[clipe mp4]', f, e.message); mp4Jobs.set(f, { state: 'error', error: e.message, at: Date.now() }); }
+    mp4Busy = false; mp4Pump();
+  }
+  const mp4Pos = (f) => (mp4Jobs.get(f)?.state === 'running' ? 0 : mp4Queue.indexOf(f) + 1);
+  // pedir o MP4: pronto -> link; senão entra na fila e a página pergunta de novo a cada poucos segundos ("preparando")
+  app.post('/api/clips/:id/mp4', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    if (/\.mp4\//.test(c.url)) return bad(res, 'Este clipe já é MP4', 400);
+    const f = clipFile(c); if (!f) return bad(res, 'Arquivo do clipe não encontrado', 404);
+    if (fs.existsSync(mp4Path(f))) return res.json({ status: 'ready', url: mp4Url(c, req.uid) });
+    const j = mp4Jobs.get(f);
+    if (j?.state === 'error' && Date.now() - j.at < MP4_ERR_MS) return bad(res, `Não deu para preparar o MP4 (${j.error}). Baixe em WEBM.`, 422);
+    if (j && j.state !== 'error') return res.json({ status: 'preparing', position: mp4Pos(f) });
+    if (fs.statSync(path.join(UPLOAD_DIR, f)).size > MP4_MAX_IN) return bad(res, 'Clipe grande demais para converter. Baixe em WEBM.', 413);
+    if (mp4Queue.length >= MP4_QUEUE) return bad(res, 'Muitos clipes sendo convertidos agora. Tente de novo em alguns minutos.', 503);
+    if (mp4Queue.filter(x => mp4Jobs.get(x)?.uid === req.uid).length >= 2) return bad(res, 'Espere os seus outros MP4 ficarem prontos.', 429);
+    mp4Jobs.set(f, { state: 'queued', uid: req.uid, at: Date.now() }); mp4Queue.push(f); mp4Pump();
+    res.json({ status: 'preparing', position: mp4Pos(f) });
+  }));
+  // o arquivo: sem login no cabeçalho (link de download comum), mas só com o link assinado e só para quem ainda vê o clipe
+  app.get('/api/clips/:id/mp4/:ticket/:name', wrap((req, res) => {
+    const [uid, exp, sig] = String(req.params.ticket).split('.');
+    const want = uid && /^\d+$/.test(exp || '') && +exp > Date.now() ? mp4Sig(req.params.id, uid, exp) : null;
+    const good = !!want && typeof sig === 'string' && sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));
+    const c = good && get('SELECT * FROM clips WHERE id=?', req.params.id);
+    if (!c || !clipAccess(uid, c)) return bad(res, 'Link vencido ou sem acesso. Peça o MP4 de novo.', 404);
+    const f = clipFile(c), p = f && mp4Path(f); if (!p || !fs.existsSync(p)) return bad(res, 'MP4 não encontrado. Peça de novo.', 404);
+    res.setHeader('Cache-Control', 'private, no-store'); res.attachment(mp4Name(c));
+    res.sendFile(p, { dotfiles: 'allow' });
+  }));
   // apagar o clipe: some da galeria, a mensagem sai do chat e o arquivo é removido se nada mais usa
   app.delete('/api/clips/:id', auth, wrap((req, res) => {
     const c = clipFor(req, res); if (!c) return;
@@ -173,6 +287,8 @@ export function mountClips(app, d) {
     if (c.author_id !== req.uid) audit(c.guild_id, req.uid, 'message_delete', c.author_id, `clipe "${c.title}"`);
     dispatch(shareTo, 'CLIP_DELETE', { id: c.id, guild_id: c.guild_id });
     unlinkIfUnused(c.url);
+    { const f = path.basename(String(c.url).split('/')[2] || ''); // o MP4 convertido vai junto quando o arquivo do clipe sai
+      if (/^[a-f0-9]{24}\.webm$/.test(f)) setTimeout(() => { if (!fs.existsSync(path.join(UPLOAD_DIR, f))) fs.promises.unlink(mp4Path(f)).catch(() => { }); }, 3000); }
     res.json({});
   }));
   // Clipes antigos (de antes da galeria) que só existiam como mensagem no chat da sala: entram na galeria do servidor.

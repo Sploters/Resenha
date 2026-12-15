@@ -118,7 +118,20 @@ addCol('users', 'banner', 'TEXT');
 addCol('users', 'status_emoji', "TEXT DEFAULT ''");
 addCol('users', 'theme_primary', 'TEXT'); // tema do perfil: gradiente principal → destaque
 addCol('users', 'theme_accent', 'TEXT');
-addCol('users', 'pinned_clip', 'TEXT'); // clipe fixado no perfil (banner animado do cartão)
+addCol('users', 'pinned_clip', 'TEXT'); // clipe fixado no perfil (banner animado do cartão): saiu em 14/12, ver abaixo
+// "Fixar no meu perfil" saiu (14/12): o clipe fixado de cada perfil vai para um registro em DATA_DIR (para desfazer) e sai
+// do perfil. Só desvincula: clipes e arquivos ficam. Só age se houver algum fixado (depois disso, nada: ninguém fixa mais).
+{
+  const pins = db.prepare("SELECT id AS user_id, pinned_clip FROM users WHERE pinned_clip IS NOT NULL AND pinned_clip<>''").all();
+  if (pins.length) {
+    const f = path.join(DATA_DIR, `fixados-removidos-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+    try {
+      fs.writeFileSync(f, JSON.stringify({ at: new Date().toISOString(), count: pins.length, desfazer: 'para cada item: UPDATE users SET pinned_clip=<pinned_clip> WHERE id=<user_id>', pins }, null, 1));
+      db.prepare('UPDATE users SET pinned_clip=NULL WHERE pinned_clip IS NOT NULL').run();
+      console.log(`[fixados] ${pins.length} perfil(s) sem clipe fixado; registro para desfazer: ${f}`);
+    } catch (e) { console.error('[fixados] registro não gravado, nada mudou:', e.message); }
+  }
+}
 addCol('users', 'pc_notice_at', 'INTEGER'); // jogo do PC passou a aparecer para mais gente (migração pc-always-on-1): mensagem uma vez (public/activity.js)
 addCol('users', 'banned_at', 'INTEGER'); addCol('users', 'banned_reason', 'TEXT'); // conta suspensa pelo administrador da instalação (server/admin.js)
 addCol('users', 'pc_activity', "TEXT DEFAULT 'servers'"); // jogo aberto no PC (app desktop): 'servers' (amigos + quem está nos seus servidores) | 'friends' | 'off'
@@ -227,6 +240,10 @@ CREATE INDEX IF NOT EXISTS idx_clip_shares_clip ON clip_shares(clip_id);`);
 db.exec(`CREATE TABLE IF NOT EXISTS clip_views(clip_id TEXT NOT NULL REFERENCES clips(id) ON DELETE CASCADE, user_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(clip_id, user_id));
 CREATE INDEX IF NOT EXISTS idx_clip_views_user ON clip_views(user_id);
 CREATE INDEX IF NOT EXISTS idx_msg_reply ON messages(reply_to) WHERE reply_to IS NOT NULL;`); // respostas à mensagem do clipe
+// comentários nos clipes (server/routes/clips.js): somem junto com o clipe
+db.exec(`CREATE TABLE IF NOT EXISTS clip_comments(id TEXT PRIMARY KEY, clip_id TEXT NOT NULL REFERENCES clips(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
+  content TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_clip_comments_clip ON clip_comments(clip_id, id);`);
 
 // Enquetes: uma mensagem do chat com pergunta, opções e votos (visíveis: cada opção mostra quem votou)
 db.exec(`CREATE TABLE IF NOT EXISTS polls(

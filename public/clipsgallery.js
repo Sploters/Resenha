@@ -1,10 +1,12 @@
 // Galeria de clipes do servidor: todos os clipes salvos nas salas de voz, num só lugar.
 // Abas Todos / Meus / Favoritos, busca, prévia que só carrega quando aparece na tela, player com anterior/próximo,
 // renomear, favoritar, baixar, ir para a mensagem e apagar. Atualiza em tempo real (CLIP_CREATE/UPDATE/DELETE).
+// Comentários no player (lista, caixa de escrever e apagar), com contador no cartão e no player (CLIP_COMMENT_CREATE/DELETE).
 import { h, icon, fsVideo, fitVideoModal, whenGone, thumbUrl, skeleton, clipLink, clipVideoLink } from './util.js';
 import { openTrimmer } from './cliptrim.js';
 import { trackWatch } from './clipwatch.js';
 import { postClip } from './clips.js';
+import { dlButton, downloadClip, paintDl, clipIsMp4 } from './clipdl.js';
 import { stagger, pulse } from './motion.js';
 import { S, tryApi, toast, menu, modal, confirmBox, promptBox, can, PERM, guild, nameOf } from './state.js';
 
@@ -24,11 +26,12 @@ const fileName = (c) => c.title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + (c
 
 // engajamento (server/clipstats.js): visualizações qualificadas, curtidas, compartilhamentos e retenção
 const num = (n) => n >= 1e4 ? Math.round(n / 1e3) + ' mil' : n >= 1e3 ? (Math.round(n / 100) / 10).toString().replace('.', ',') + ' mil' : String(n);
-export function clipStatsRow(st, { retention = false, cls = 'cstats' } = {}) {
-  if (!st) return null;
+export function clipStatsRow(st, { retention = false, cls = 'cstats', comments = null } = {}) {
+  if (!st && comments == null) return null;
   const it = (ic, n, sg, pl) => h('span', { title: `${n} ${n === 1 ? sg : pl}` }, icon(ic, 13), num(n));
-  return h('div.' + cls, it('eye', st.views, 'visualização', 'visualizações'), it('heart', st.likes, 'curtida', 'curtidas'), it('clipshare', st.shares, 'compartilhamento', 'compartilhamentos'),
-    retention && st.retention != null && h('span', { title: `Em média, quem assiste vê ${st.retention}% do clipe` }, icon('clock', 13), st.retention + '% assistido'));
+  return h('div.' + cls, st && it('eye', st.views, 'visualização', 'visualizações'), st && it('heart', st.likes, 'curtida', 'curtidas'), st && it('clipshare', st.shares, 'compartilhamento', 'compartilhamentos'),
+    comments != null && it('dm', comments, 'comentário', 'comentários'),
+    retention && st?.retention != null && h('span', { title: `Em média, quem assiste vê ${st.retention}% do clipe` }, icon('clock', 13), st.retention + '% assistido'));
 }
 // curtir/descurtir (o autor não curte o próprio clipe: o botão nem aparece)
 export async function toggleLike(c) {
@@ -44,9 +47,19 @@ export function onClipStats(d) {
   for (const c of st.clips) if (String(c.id) === id) {
     c.stats = d.stats;
     const row = st.root?.querySelector(`.clipcard[data-id="${CSS.escape(id)}"] .cstats`);
-    if (row) row.replaceWith(clipStatsRow(c.stats));
+    if (row) row.replaceWith(clipStatsRow(c.stats, { comments: c.comments }));
   }
   for (const p of players) p.update(id, d.stats);
+}
+// comentário novo ou apagado (só chega a quem vê o clipe): contador do cartão e lista do player aberto
+export function onClipComment(t, d) {
+  const id = String(d.clip_id);
+  for (const c of st.clips) if (String(c.id) === id) {
+    c.comments = d.count;
+    const row = st.root?.querySelector(`.clipcard[data-id="${CSS.escape(id)}"] .cstats`);
+    if (row) row.replaceWith(clipStatsRow(c.stats, { comments: c.comments }));
+  }
+  for (const p of players) p.comment(t, d);
 }
 const mineClip = (c) => (c.author?.id || c.author_id) === S.me.id;
 
@@ -95,9 +108,9 @@ function card(c, i) {
     h('div.cinfo',
       h('div.ctitle', { title: c.title }, c.title),
       h('div.cmeta', c.streamer && h('span', 'de ', h('b', who(c.streamer))), h('span', 'clipado por ', h('b', who(c.author))), h('span', ago(c.created_at))),
-      clipStatsRow(c.stats),
+      clipStatsRow(c.stats, { comments: c.comments }),
       h('div.cbtns', fav, like,
-        h('a.ibtn', { title: `Baixar (${mb(c.size)})`, href: clipVideoLink(c) + '?download=1', download: fileName(c), onclick: (e) => e.stopPropagation() }, icon('clipdl', 18)),
+        dlButton('button.ibtn.cdl', c, { size: mb(c.size) }),
         h('button.ibtn', { title: 'Mais opções', onclick: (e) => { e.stopPropagation(); moreMenu(e, c); } }, icon('more', 18)))));
 }
 
@@ -107,13 +120,11 @@ function moreMenu(e, c) {
     canEdit(c) && { label: 'Renomear…', icon: 'edit', fn: () => rename(c) },
     { label: c.fav ? 'Tirar dos favoritos' : 'Favoritar', icon: 'star', fn: () => toggleFav(c) },
     /\.webm\//.test(c.url) && { label: 'Cortar', icon: 'cliptrim', fn: () => trimCopy(c) },
-    { label: 'Baixar', icon: 'clipdl', hint: mb(c.size), fn: () => { const a = h('a', { href: clipVideoLink(c) + '?download=1', download: fileName(c) }); document.body.append(a); a.click(); a.remove(); } },
+    { label: 'Baixar MP4', icon: 'clipdl', hint: clipIsMp4(c) ? mb(c.size) : 'abre em qualquer lugar', fn: () => downloadClip(c, 'mp4') },
+    !clipIsMp4(c) && { label: 'Baixar WEBM (original)', icon: 'clipdl', hint: mb(c.size), fn: () => downloadClip(c, 'webm') },
     { label: 'Ir para a mensagem', icon: 'dm', fn: () => { ctx.go(c.guild_id, c.channel_id); setTimeout(() => ctx.jumpTo?.(c.message_id), 600); } },
     { label: 'Compartilhar…', icon: 'clipshare', fn: () => ctx.share?.(c) },
     { label: 'Copiar link do clipe', icon: 'link', fn: () => { navigator.clipboard?.writeText(clipLink(c.id)); toast('Link do clipe copiado'); } },
-    c.author?.id === S.me.id && (S.me.pinned_clip === c.id
-      ? { label: 'Tirar do meu perfil', icon: 'pin', fn: async () => { if (await tryApi('PATCH', '/me', { pinned_clip: null })) { S.me.pinned_clip = null; toast('Clipe tirado do perfil'); } } }
-      : { label: 'Fixar no meu perfil', icon: 'pin', hint: 'Vira o banner do seu cartão', fn: async () => { if (await tryApi('PATCH', '/me', { pinned_clip: c.id })) { S.me.pinned_clip = c.id; toast('Clipe fixado no seu perfil'); } } }),
     canEdit(c) && '-',
     canEdit(c) && { label: 'Apagar clipe', icon: 'cliptrash', danger: true, fn: () => remove(c) },
   ]);
@@ -158,6 +169,72 @@ async function remove(c) {
 }
 function upsert(c) { const i = st.clips.findIndex(x => x.id === c.id); if (i >= 0) { st.clips[i] = c; draw(); } }
 
+// comentários do clipe aberto no player: os mais antigos em cima, caixa de escrever embaixo. Apaga o seu; o dono do
+// servidor e quem gerencia mensagens apagam qualquer um (o servidor confere de novo). Texto sempre como texto (h()).
+const COM_MAX = 500;
+const canDropCom = (c, m) => m.author?.id === S.me.id || (!!c?.guild_id && can(c.guild_id, PERM.MANAGE_MESSAGES));
+function commentsBox(onSize) {
+  let clip = null, list = [], more = false, seq = 0, busy = false;
+  const name = (u) => (u ? nameOf(u.id, clip?.guild_id) || u.display_name : 'alguém');
+  const count = h('span.pccount'), items = h('div.pclist', { role: 'log', 'aria-live': 'polite' });
+  const older = h('button.btn.grey.pcmore', { type: 'button', hidden: true, onclick: () => load(true) }, 'Ver comentários anteriores');
+  const inp = h('textarea.pcin', { name: 'clip-comment', 'aria-label': 'Escreva um comentário', placeholder: 'Escreva um comentário…', maxLength: COM_MAX, rows: 1 });
+  const send = h('button.btn.pcsend', { type: 'submit' }, icon('send', 16), 'Comentar');
+  const form = h('form.pcform', { onsubmit: (e) => { e.preventDefault(); post(); } }, inp, send);
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); post(); } });
+  const el = h('section.pcoms', { 'aria-label': 'Comentários' }, h('div.pchead', icon('dm', 16), h('b', 'Comentários'), count), older, items, form);
+  const paintCount = () => { const n = clip?.comments ?? list.length; count.textContent = num(n); count.title = `${n} ${n === 1 ? 'comentário' : 'comentários'}`; };
+  const row = (m) => h('div.pcom', { 'data-id': m.id },
+    h('div.pcmeta', h('b', name(m.author)), h('span', ago(m.created_at)),
+      canDropCom(clip, m) && h('button.ibtn.pcdel', { type: 'button', title: 'Apagar comentário', 'aria-label': 'Apagar comentário', onclick: () => drop(m) }, icon('trash', 14))),
+    h('div.pctxt', m.content));
+  const paint = (where) => {
+    const keep = items.scrollHeight - items.scrollTop;
+    items.replaceChildren(...(list.length ? list.map(row) : [h('div.pcempty', 'Ninguém comentou ainda. Comente primeiro!')]));
+    older.hidden = !more; paintCount();
+    if (where === 'end') items.scrollTop = items.scrollHeight; else if (where === 'keep') items.scrollTop = items.scrollHeight - keep; // anteriores entram acima sem pular
+    onSize();
+  };
+  async function load(prev) {
+    const c = clip, my = ++seq; if (!c) return;
+    const qs = prev && list[0] ? '?before=' + encodeURIComponent(list[0].id) : '';
+    const r = await tryApi('GET', `/clips/${c.id}/comments${qs}`);
+    if (!r || my !== seq || clip !== c) return;
+    list = prev ? [...r.comments.filter(m => !list.some(x => x.id === m.id)), ...list] : r.comments; more = r.more; c.comments = r.count;
+    paint(prev ? 'keep' : 'end');
+  }
+  async function post() {
+    const c = clip, t = inp.value.trim(); if (!c || !t || busy) return;
+    if (t.length > COM_MAX) return toast(`Comentário longo demais (máximo ${COM_MAX} caracteres)`, true);
+    busy = true; send.disabled = true;
+    const r = await tryApi('POST', `/clips/${c.id}/comments`, { content: t });
+    busy = false; send.disabled = false;
+    if (!r) return; // tryApi já avisou (limite de frequência, sem acesso…)
+    c.comments = r.count;
+    if (clip !== c) return;
+    inp.value = '';
+    if (!list.some(x => x.id === r.comment.id)) list.push(r.comment);
+    paint('end');
+  }
+  async function drop(m) {
+    if (!await confirmBox('Apagar comentário', 'O comentário sai do clipe para todo mundo.', 'Apagar')) return;
+    const c = clip, r = await tryApi('DELETE', `/clips/${c.id}/comments/${m.id}`); if (!r) return;
+    c.comments = r.count; if (clip === c) { list = list.filter(x => x.id !== m.id); paint(); }
+  }
+  return {
+    el,
+    show(c) { clip = c; list = []; more = false; seq++; inp.value = ''; items.replaceChildren(); older.hidden = true; paintCount(); load(false); },
+    event(t, d) {
+      if (!clip || String(clip.id) !== String(d.clip_id)) return;
+      clip.comments = d.count;
+      const end = items.scrollHeight - items.scrollTop - items.clientHeight < 40; // estava lendo o fim: acompanha o novo
+      if (t === 'CLIP_COMMENT_CREATE' && !list.some(x => x.id === d.comment.id)) list.push(d.comment);
+      if (t === 'CLIP_COMMENT_DELETE') list = list.filter(x => x.id !== d.id);
+      paint(end ? 'end' : 'keep');
+    },
+  };
+}
+
 // player: vídeo grande, anterior/próximo (botões e setas), Esc fecha; lápis ao lado do nome renomeia ali mesmo
 // list: os clipes navegáveis (a galeria passa os dela; o popup do "Ativo agora" passa só um). opts.standalone: aberto fora da galeria
 function player(i, list = st.clips, opts = {}) {
@@ -169,28 +246,31 @@ function player(i, list = st.clips, opts = {}) {
   const title = h('b.pttl'), meta = h('div.pmeta'), prev = h('button.pnav.prev', { title: 'Anterior (←)', onclick: () => show(cur - 1) }, icon('chevl', 28)), next = h('button.pnav.next', { title: 'Próximo (→)', onclick: () => show(cur + 1) }, icon('chevr', 28));
   const pen = h('button.ibtn.pedit', { title: 'Renomear', onclick: () => editTitle() }, icon('edit', 16));
   const trow = h('div.ptrow', title, pen);
-  const dl = h('a.btn.grey', { download: '' }, icon('clipdl', 16), 'Baixar');
+  const dl = dlButton('button.btn.pdl', list[i] || {}, { label: true, isz: 16, size: (c) => mb(c.size) });
   const shareBtn = h('button.btn', { type: 'button', onclick: () => ctx.share?.(list[cur]) }, icon('clipshare', 16), 'Compartilhar');
   const likeBtn = h('button.btn.grey.plike', { type: 'button', onclick: async () => { const c = list[cur]; const r = await toggleLike(c); if (r && list[cur] === c) { paintLike(c); if (r.liked) pulse(likeBtn); } } });
   const stats = h('div.pstats');
   const paintLike = (c) => { likeBtn.hidden = mineClip(c); likeBtn.classList.toggle('on', !!c.liked); likeBtn.setAttribute('aria-pressed', String(!!c.liked)); likeBtn.replaceChildren(icon('heart', 16), c.liked ? 'Curtido' : 'Curtir'); stats.replaceChildren(clipStatsRow(c.stats, { retention: true, cls: 'pstatrow' }) || ''); };
   let stopWatch = null; // sessão de exibição do clipe que está tocando (clipwatch.js)
-  const live = { update: (id, stats) => { for (const c of list) if (String(c.id) === id) c.stats = stats; if (String(list[cur]?.id) === id) paintLike(list[cur]); } };
+  let refit = () => { };
+  const coms = commentsBox(() => refit());
+  const live = { update: (id, stats) => { for (const c of list) if (String(c.id) === id) c.stats = stats; if (String(list[cur]?.id) === id) paintLike(list[cur]); },
+    comment: (t, d) => { for (const c of list) if (String(c.id) === String(d.clip_id)) c.comments = d.count; coms.event(t, d); } };
   players.add(live);
   // fora da galeria: atalho para a galeria do servidor (e para a mensagem no chat)
   const member = (c) => !!c && S.guilds.has(c.guild_id); // recebeu por link e não é do servidor: sem atalhos para a galeria/mensagem
   const extra = opts.standalone && member(list[cur]) && [h('button.btn.grey', { onclick: () => { dlg.close(); galleryFocus(list[cur].id); ctx.go(list[cur].guild_id, 'clips'); } }, icon('clip', 16), 'Ver na galeria'),
     list[cur].message_id && h('button.btn.grey', { onclick: () => { const c = list[cur]; dlg.close(); ctx.go(c.guild_id, c.channel_id); setTimeout(() => ctx.jumpTo?.(c.message_id), 600); } }, icon('dm', 16), 'Ir para a mensagem')];
-  const box = h('div.clipplayer', h('div.pstage', prev, vbox, next), h('div.pbar', h('div.ptxt', trow, meta, stats), h('div.pbtns', extra, likeBtn, dl, shareBtn)));
+  const box = h('div.clipplayer', h('div.pstage', prev, vbox, next), h('div.pbar', h('div.ptxt', trow, meta, stats), h('div.pbtns', extra, likeBtn, dl, shareBtn)), coms.el);
   const show = (k) => {
     if (k < 0 || k >= list.length) return; cur = k; const c = list[k];
     if (trow.querySelector('input')) trow.replaceChildren(title, pen);
     v.poster = thumbUrl(c.url) || ''; v.src = c.url; v.play().catch(() => { });
     stopWatch?.(); stopWatch = trackWatch(v, c.id); // só vira visualização se a pessoa assistir de verdade (server/clipstats.js)
-    paintLike(c);
+    paintLike(c); coms.show(c);
     title.textContent = c.title; title.title = c.title; pen.hidden = !canEdit(c);
     meta.textContent = `${c.streamer ? 'de ' + who(c.streamer) + ' · ' : ''}clipado por ${who(c.author)} · ${ago(c.created_at)} · ${c.secs}s${c.has_audio ? '' : ' · sem áudio'}`;
-    dl.href = clipVideoLink(c) + '?download=1'; dl.download = fileName(c);
+    dl._clip = c; dl.dataset.mp4 = c.id; paintDl(dl);
     prev.disabled = k === 0; next.disabled = k === list.length - 1; prev.hidden = next.hidden = list.length < 2;
   };
   // renomear no lugar: Enter salva, Esc ou clicar fora cancela/salva
@@ -203,7 +283,7 @@ function player(i, list = st.clips, opts = {}) {
       const t = inp.value.trim();
       if (save && t && t !== c.title) {
         const r = await tryApi('PATCH', `/clips/${c.id}`, { title: t });
-        if (r) { Object.assign(c, { title: r.title }); upsert({ ...r, fav: c.fav }); if (list[cur]?.id === c.id) { title.textContent = title.title = r.title; dl.href = clipVideoLink(c) + '?download=1'; dl.download = fileName(c); } }
+        if (r) { Object.assign(c, { title: r.title }); upsert({ ...r, fav: c.fav }); if (list[cur]?.id === c.id) { title.textContent = title.title = r.title; } }
       }
       if (inp.isConnected) trow.replaceChildren(title, pen);
     };
@@ -214,11 +294,12 @@ function player(i, list = st.clips, opts = {}) {
   const keys = (e) => { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return; if (e.key === 'ArrowLeft') show(cur - 1); if (e.key === 'ArrowRight') show(cur + 1); };
   addEventListener('keydown', keys); queueMicrotask(() => whenGone(box, () => { removeEventListener('keydown', keys); stopWatch?.(); players.delete(live); }));
   const dlg = modal('Clipe', null, box);
+  box.querySelector('.pcin')?.blur(); // o modal foca o 1º campo: a caixa de comentário prenderia as setas (anterior/próximo) e abriria o teclado no celular
   const md = dlg.el.querySelector('.modal');
   md.classList.add('clipmodal');
   md.querySelector('.mf')?.remove(); // sem rodapé: fechar fica no X do topo (e clicando fora)
   md.querySelector('.mh')?.append(h('button.inv-x', { title: 'Fechar', onclick: dlg.close }, icon('x', 20)));
-  show(cur); fitVideoModal(md, box.querySelector('.pstage'), v); // janela do tamanho do clipe (util.js)
+  show(cur); refit = fitVideoModal(md, box.querySelector('.pstage'), v); // janela do tamanho do clipe (util.js); os comentários entram no cálculo
 }
 
 // abre um clipe pelo id, em popup, de qualquer lugar (ex.: destaque "salvou um clipe" no painel "Ativo agora")

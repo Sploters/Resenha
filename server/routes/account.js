@@ -29,7 +29,7 @@ export function mountAccount(app, d) {
       theme_accent: b.theme_accent !== undefined ? hex(b.theme_accent) : u.theme_accent,
       name_style: b.name_style !== undefined ? JSON.stringify(cleanNameStyle(b.name_style)) : u.name_style,
       // clipe fixado no perfil: só um clipe que a própria pessoa fez (quem vê o cartão precisa ter acesso ao clipe para ele tocar)
-      pinned_clip: b.pinned_clip !== undefined ? (b.pinned_clip && get('SELECT 1 x FROM clips WHERE id=? AND author_id=?', String(b.pinned_clip), req.uid) ? String(b.pinned_clip) : null) : u.pinned_clip,
+      pinned_clip: null, // "Fixar no meu perfil" saiu (14/12): ninguém fixa mais clipe no perfil
     };
     if (!f.theme_primary || !f.theme_accent) f.theme_primary = f.theme_accent = null; // tema só com as duas cores
     if (f.avatar && !isFileUrl(f.avatar) && !DEFAULT_AVATARS.includes(f.avatar)) f.avatar = u.avatar;
