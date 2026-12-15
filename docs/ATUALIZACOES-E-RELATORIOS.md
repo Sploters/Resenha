@@ -60,12 +60,13 @@ O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/r
 | só `public/` | copia para dentro do container do app e manda `SIGHUP`; nada reinicia | nada |
 | `server/` | copia para dentro do container do app e o reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
 | `Dockerfile`, `package*.json`, túnel, domínio, chaves | troca só o container do app (~3 s), igual à linha de cima para quem está em chamada | nada |
-| arquivos do `Dockerfile.voz`, `voz/package*.json` ou `~/resenha-voz.env` (ou a primeira vez com dois containers) | troca o container da voz: com o app de pé, cada um refaz só a mídia (~1–2 s); na primeira vez (o container antigo tinha voz e app juntos) as chamadas caem ~6 s | chamada **ativa** ou `sessoes` |
+| arquivos do `Dockerfile.voz`, `voz/package*.json` ou `~/resenha-voz.env` (ou a primeira vez com dois containers) | troca o container da voz: com o app de pé, cada um refaz só a mídia (~1–2 s); na primeira vez (o container antigo tinha voz e app juntos) as chamadas caem ~6 s | **qualquer pessoa em chamada** (inclusive transmissão aberta) ou `sessoes` |
 
 Enquanto a troca da voz espera, o resto (app, imagem do app, interface) entra na hora.
 
 Com espera, ela fica em segundo plano no servidor (`~/.resenha-deploy/espera.log`; um deploy novo substitui a anterior)
-e aplica quando liberar, ou de madrugada (`FUSO`, padrão America/Sao_Paulo) depois de `ESPERA_HORAS` (24) pendente.
+e aplica quando liberar. Regra do dono: enquanto a troca da voz não for "monta a nova antes de desmontar a antiga", ela
+espera não haver ninguém em chamada, sem exceção (a antiga entrada de madrugada depois de 24 h saiu).
 `FORCAR=1` troca o container na hora (regra do dono: não usar; a troca espera no servidor). **A primeira vez com este deploy
 sempre troca o container.**
 

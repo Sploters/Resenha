@@ -7,8 +7,8 @@
 # O deploy faz o menor reinício possível (detalhes em deploy/servidor.sh e docs/ATUALIZACOES-E-RELATORIOS.md):
 # - só a interface mudou: nada reinicia;
 # - o servidor ou a imagem do app mudaram: só o app reinicia, as chamadas, o bot de música e o assistir junto continuam;
-# - a voz mudou: troca o container da voz sem conversa acontecendo (sozinho ou em silêncio não conta);
-#   senão espera em segundo plano no servidor (pode fechar o terminal) e, pendente há mais de 24 h, entra de madrugada.
+# - a voz mudou: troca o container da voz sem ninguém em chamada; senão espera em segundo plano no servidor (pode fechar
+#   o terminal) e entra quando a última chamada acabar.
 #   FORCAR=1 sh deploy/umbrel.sh   troca na hora mesmo com chamada ativa (todos voltam sozinhos em segundos)
 #   TUNEL=0 sh deploy/umbrel.sh    não mexe no Cloudflare Tunnel (contêiner resenha-tunnel) nem na porta interna
 #   TUNEL=criar sh deploy/umbrel.sh  cria o túnel rápido se não houver (o padrão só ajusta um túnel rápido existente)

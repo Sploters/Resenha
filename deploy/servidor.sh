@@ -17,11 +17,11 @@
 # 3. A imagem do app mudou (Dockerfile, package.json, túnel, domínio, chaves): troca só o container do app (~3 s), igual
 #    ao nível 2 para quem está em chamada. Não espera nada.
 # 4. A voz mudou (arquivos do Dockerfile.voz, voz/package*.json, ~/resenha-voz.env) ou primeira vez com dois containers:
-#    troca o container da voz (as chamadas caem ~6 s e voltam sozinhas; com o app de pé, cada um refaz só a mídia).
-#    Espera não haver chamada ATIVA (2+ pessoas conversando ou transmitindo; ver callActive em server/index.js) nem
-#    sessões. Sozinho ou em silêncio na call não segura.
-# Com espera: fica em segundo plano no servidor (pode fechar o terminal). Pendente há mais de ESPERA_HORAS (24), troca de
-# madrugada (3 h às 6 h, fuso FUSO) mesmo assim. FORCAR=1 troca o container na hora, sempre.
+#    troca o container da voz (as chamadas caem ~6 s e voltam sozinhas; com o app de pé, cada um refaz só a mídia em
+#    ~1-2 s). Regra do dono: enquanto a troca não for "monta a nova antes de desmontar a antiga", ela espera não haver
+#    NINGUÉM em chamada (nem transmissão aberta) nem bot de música / assistir junto, sem a exceção da madrugada.
+# Com espera: fica em segundo plano no servidor (pode fechar o terminal). FORCAR=1 troca o container na hora, sempre
+# (regra do dono: não usar).
 # Estado em ~/.resenha-deploy: rodando-voz, rodando-imagem e rodando-app (hash do que está no ar), pendente (desde quando espera),
 # espera.pid (o processo que espera) e espera.log.
 set -e
@@ -90,7 +90,7 @@ campo() {
 segura() {
   [ "$1" = voz ] || return 0
   S=$(campo sessoes)
-  N=$(campo emAtivas); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada com conversa acontecendo"; return; }
+  N=$(campo inCalls); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada"; return; }
   [ "$S" -gt 0 ] && echo "$S sala(s) com bot de música ou assistindo junto"
   return 0
 }
@@ -359,6 +359,8 @@ instalar)
   fi
 
   MOTIVO=$(segura $TIPO)
+  # troca da voz: confere de novo 15 s depois (logo depois de o app reiniciar o em-chamada.json some por alguns segundos)
+  if [ "$TIPO" = voz ] && [ -z "$MOTIVO" ] && [ "$ATIVO" = true ] && [ "$FORCAR" != 1 ]; then sleep 15; MOTIVO=$(segura voz); fi
   if [ "$FORCAR" = 1 ] || [ "$ATIVO" != true ] || [ -z "$MOTIVO" ]; then
     [ "$FORCAR" = 1 ] && [ -n "$MOTIVO" ] && echo "FORCAR=1: trocando com $MOTIVO (as chamadas voltam sozinhas em segundos)."
     case "$TIPO" in
@@ -378,20 +380,18 @@ instalar)
   setsid nohup sh "$EST/servidor.sh" esperar "$IP" "$TIPO" "$HV" "$HA" "$HI" >> "$EST/espera.log" 2>&1 < /dev/null &
   echo $! > "$EST/espera.pid"
   echo "A troca da voz espera: $MOTIVO. Ela troca o container da voz, o que derruba as chamadas por segundos."
-  echo "A imagem nova da voz está pronta e entra sozinha quando isso acabar. Pendente há mais de ${ESPERA_HORAS} h: entra de madrugada mesmo assim."
+  echo "A imagem nova da voz está pronta e entra sozinha quando não houver ninguém em chamada."
   echo "Pode fechar o terminal. Acompanhar: ssh no servidor e tail -f ~/.resenha-deploy/espera.log  |  Trocar já: FORCAR=1"
   ;;
 esperar)
   TIPO=$3; HV=$4; HA=$5; HI=$6
   echo "$(date '+%F %T') esperando para atualizar ($TIPO; voz $HV, app $HA)"
-  AVISO=0
+  AVISO=0; LIVRE=0
   while :; do
-    MOTIVO=$(segura "$TIPO"); DESDE=$(cat "$EST/pendente" 2>/dev/null || date +%s)
-    if [ -z "$MOTIVO" ]; then echo "$(date '+%F %T') liberado: atualizando"; aplicar "$TIPO" "$HV" "$HA" "$HI"; break; fi
-    if [ $(( $(date +%s) - DESDE )) -ge $(( ESPERA_HORAS * 3600 )) ] && madrugada; then
-      echo "$(date '+%F %T') pendente há mais de ${ESPERA_HORAS} h: atualizando de madrugada mesmo com $MOTIVO"
-      aplicar "$TIPO" "$HV" "$HA" "$HI"; break
-    fi
+    MOTIVO=$(segura "$TIPO")
+    # duas leituras seguidas sem ninguém (15 s): logo depois de o app reiniciar o em-chamada.json some por alguns segundos
+    if [ -z "$MOTIVO" ]; then LIVRE=$((LIVRE + 1)); else LIVRE=0; fi
+    if [ $LIVRE -ge 2 ]; then echo "$(date '+%F %T') liberado: atualizando"; aplicar "$TIPO" "$HV" "$HA" "$HI"; break; fi
     [ $(( $(date +%s) - AVISO )) -ge 1800 ] && { echo "$(date '+%F %T') $MOTIVO; esperando"; AVISO=$(date +%s); }
     sleep 15
   done
