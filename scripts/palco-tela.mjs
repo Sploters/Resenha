@@ -20,3 +20,11 @@ export const tela = (P, aid, op) => P.evaluate(([aid, op]) => {
   if (op === 'reset') W.reset();
   return { gap: Math.round(W.gap), miss: W.miss, dark: W.dark, els: W.els, n: W.n, base: Math.round(W.base || 0) };
 }, [aid, op]);
+// Maior travada da página (a thread principal sem rodar) desde o último reset: nela as contas de mídia lidas pela página
+// (getStats) ficam sem amostra, embora o som toque e o vídeo ande (rodam fora dela). Máquina do CI sobrecarregada.
+export const travou = (P, op) => P.evaluate((op) => {
+  let H = window.__hb;
+  if (!H) { H = window.__hb = { last: performance.now(), max: 0 }; setInterval(() => { const t = performance.now(); H.max = Math.max(H.max, t - H.last); H.last = t; }, 20); }
+  if (op === 'reset') { H.max = 0; H.last = performance.now(); }
+  return Math.round(H.max);
+}, op);

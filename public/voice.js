@@ -103,12 +103,16 @@ const TUNNEL_WAIT = 5000;
 // troca da voz (onSfuMigrate): quanto espera cada voz/vídeo da nova começar a chegar antes de pôr no lugar do da velha
 // mesmo assim, e o prazo para a nova assumir (o servidor espera 20 s pelo aviso de todos)
 export const MIG_FLOW_MS = 4000, MIG_LOCAL_MS = 12000;
-// a trilha remota já recebe pacotes (o WebRTC tira o muted no primeiro RTP); ms: no máximo isso
-export const trackFlowing = (t, ms) => new Promise((res) => {
-  if (!t || !t.muted || t.readyState === 'ended') return res(true);
-  const done = (ok) => { clearTimeout(timer); t.removeEventListener('unmute', on); res(ok); }, on = () => done(true), timer = setTimeout(() => done(false), ms);
-  t.addEventListener('unmute', on);
-});
+// o consumer já está recebendo de verdade: áudio com pacotes, vídeo com quadro decodificado (pelo getStats, que conta o
+// que chegou; não depende do evento unmute da trilha); ms: no máximo isso
+export const mediaFlowing = async (c, ms) => {
+  for (const end = Date.now() + ms; Date.now() < end && !c.closed;) {
+    let n = 0; try { (await c.getStats()).forEach(x => { if (x.type === 'inbound-rtp') n += (c.kind === 'video' ? x.framesDecoded : x.packetsReceived) || 0; }); } catch { }
+    if (n > 0) return true;
+    await new Promise(r => setTimeout(r, 40));
+  }
+  return false;
+};
 // Muda os parâmetros de um envio de vídeo: edit(prm) altera o que getParameters devolveu. Com H.264 o Chromium devolve um
 // scalabilityMode que o próprio setParameters recusa ("unsupported value for the current codecs"), e a mudança INTEIRA se
 // perdia calada: teto de FPS, troca de qualidade e o controle da transmissão não faziam nada. Recusou por isso: de novo sem ele
@@ -1617,7 +1621,7 @@ export class Voice {
       if (!wait) this.sfuShow(e, s.shadow);
       if (source === 'cam') await this.sfuReq('layers', { consumer_id: c.id, spatial: p.camLayer ?? 1, v: s.v }).catch(() => { }); // antes do 1º quadro: sem isso chegava a camada cheia
       if (!held) await this.sfuReq('resume', { consumer_id: c.id, v: s.v });
-      if (wait) { await trackFlowing(c.track, MIG_FLOW_MS); if (this.sfuLive(s) && s.consumers.get(c.id) === e) this.sfuShow(e, s.shadow); }
+      if (wait) { await mediaFlowing(c, MIG_FLOW_MS); if (this.sfuLive(s) && s.consumers.get(c.id) === e) this.sfuShow(e, s.shadow); }
       if (this._mig?.sfu === s && e.shown) this.migReplace(e);
       this.onUpdate();
     } catch (e) { console.warn('consume', e); s.seen.delete(producer_id); }

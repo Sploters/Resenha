@@ -12,7 +12,7 @@
 //      só a mídia (SFU_RESET -> SFU_REJOIN), sem sair da sala; a transmissão e a câmera voltam sozinhas.
 // Uso: BROWSER=/caminho/do/chrome node scripts/voz-container-test.mjs
 import puppeteer from 'puppeteer-core';
-import { tela as telaDe } from './palco-tela.mjs';
+import { tela as telaDe, travou } from './palco-tela.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -116,15 +116,18 @@ try {
   { const q0 = await quadros(); ok(await until(async () => await quadros() > q0 + 10, 15000), 'antes: a imagem da transmissão chega ao Bruno', await quadros()); }
   async function measure(label, action, settle) {
     const prog = {}, gone = { B: 0, C: 0 }; let stopS = false;
-    await Promise.all([B, C].map(P => tela(P, 'reset')));
+    await Promise.all([B, C].map(P => tela(P, 'reset'))); await Promise.all(VIEWS.map(({ P }) => travou(P, 'reset')));
     const take = async ({ P, tag, want }) => { const c = await counters(P, want).catch(() => null); if (!c) return; const t = Date.now(); for (const [k0, v] of Object.entries(c)) { const k = tag + '|' + k0, p = prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } } };
     const sampler = (async () => { while (!stopS) { await Promise.all([...VIEWS.map(take), ...[['B', B], ['C', C]].map(async ([k, P]) => { if (!await hasScreen(P).catch(() => true)) gone[k]++; })]); await sleep(100); } })();
     await sleep(1000); await action(); await settle(); await sleep(3000);
     stopS = true; await sampler;
     const vis = Object.fromEntries(await Promise.all([['B', B], ['C', C]].map(async ([k, P]) => [k, await tela(P)])));
-    const t = Date.now(), res = {};
-    for (const k of Object.keys(NAME)) { const p = prog[k]; res[NAME[k]] = p ? Math.max(p.gap, t - p.at) : null; }
+    // página travada (thread principal parada >= 300 ms): o intervalo dela sai da conta (a mídia não depende dela)
+    const trav = Object.fromEntries(await Promise.all(VIEWS.map(async ({ P, tag }) => [tag, await travou(P)])));
+    const t = Date.now(), res = {}, bruto = {};
+    for (const k of Object.keys(NAME)) { const p = prog[k], g = p ? Math.max(p.gap, t - p.at) : null, st = trav[k.split('|')[0]] || 0; bruto[NAME[k]] = g; res[NAME[k]] = g === null ? null : st >= 300 ? Math.max(0, g - st) : g; }
     console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res), 'amostras sem a transmissão:', JSON.stringify(gone));
+    if (Object.values(trav).some(x => x >= 300)) console.log(`  medida (${label}), página travada (descontada acima), ms:`, JSON.stringify(trav), 'sem descontar:', JSON.stringify(bruto));
     console.log(`  medida na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
     return { ...res, gone, vis };
   }
