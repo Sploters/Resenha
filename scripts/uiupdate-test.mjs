@@ -92,7 +92,8 @@ try {
   ok((await B.evaluate((uid) => window.__left.filter(x => x.user_id === uid).length, a.id)) === 0, 'o Bruno não viu a Alice sair');
   await A.evaluate(() => window.__lc.voice.leave());
   ok(await until(() => A.evaluate((v) => document.querySelector('meta[name="lc-ui"]')?.content === v, v1).catch(() => false), 20000), 'saiu da chamada: a Alice recarregou para a versão nova');
-  ok(!await A.evaluate(() => window.__lc.voice?.channelId), 'e não voltou para a chamada (saiu por vontade própria)');
+  await until(() => A.evaluate(() => !!window.__lc?.voice).catch(() => false), 20000); await sleep(2000); // página nova carregada (e tempo de uma volta indevida)
+  ok(!await A.evaluate(() => window.__lc?.voice?.channelId), 'e não voltou para a chamada (saiu por vontade própria)');
   ok(!await A.evaluate(() => !!document.querySelector('.appupd.uiupd')), 'na versão nova não sobra cartão');
 } catch (e) { console.log('  EXCEÇÃO', e.message); fails++; }
 finally { await bA.close(); await bB.close(); srv.kill(); }
