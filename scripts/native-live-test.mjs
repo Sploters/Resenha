@@ -206,7 +206,10 @@ try {
   await A.evaluate(() => { window.__natBadPort = true; return window.__lc.voice.toggleScreen({ res: 720, fps: 60, audio: true, hint: 'motion' }); });
   await A.waitForFunction(() => window.__lc.voice.screen && !window.__lc.voice.native && window.__lc.voice.sfu.producers.screen, { timeout: 40000 }).catch(() => { });
   const su = await A.evaluate(() => ({ native: !!window.__lc.voice.native, prod: Object.keys(window.__lc.voice.sfu.producers), toast: document.getElementById('toast')?.textContent || '' }));
-  ok(helpers.length === nh + 2 && !su.native && su.prod.includes('screen') && /portas UDP/.test(su.toast), 'programa mandando e nada chegando: tenta outra porta e só então volta ao Chromium com aviso das portas UDP', { ...su, tried: helpers.length - nh });
+  ok(helpers.length === nh + 2 && !su.native && su.prod.includes('screen') && /portas UDP/.test(su.toast), 'programa mandando e nada chegando: tenta outra porta e só então volta ao Chromium com aviso das portas UDP', { ...su, tried: helpers.length - nh,
+    // diagnóstico (instável no CI): cada programa iniciado aqui e o que o app anotou
+    progs: helpers.slice(nh).map(h => ({ port: h.cfg?.port, ev: h.events.map(e => e.t).join(','), code: h.proc.exitCode, sig: h.proc.signalCode, stopped: !!h.stopped })),
+    hist: await A.evaluate(() => (window.__lc.voice.capHist || []).slice(-8).map(e => e.msg || e.t)) });
   await A.evaluate(() => window.__lc.voice.changeScreenQuality({ fps: 120 })); await sleep(1500);
   ok(helpers.length === nh + 2 && await A.evaluate(() => !window.__lc.voice.native), 'e não tenta o programa de novo logo em seguida', helpers.length - nh);
   ok(await A.evaluate(() => window.__lc.voice._natNoUdpMs === 2 * 60e3), 'o nativo já tinha funcionado nesta sessão: a pausa é curta (2 min, não 10)');
