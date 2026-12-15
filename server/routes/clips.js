@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createClipStats, weeklyRanking, minViewsFor } from '../clipstats.js';
+import { pruneHits } from '../limits.js';
 import { trimWebm, keyframeTimes } from '../../public/webm.js';
 
 export function mountClips(app, d) {
@@ -31,7 +32,7 @@ export function mountClips(app, d) {
   // stats: passe o resultado de clipStats.statsFor quando montar vários de uma vez (a galeria); sozinho, calcula o do clipe
   const clipObj = (c, uid, st = clipStats.statsFor([c.id], uid).get(c.id)) => ({ id: c.id, guild_id: c.guild_id, channel_id: c.channel_id, message_id: c.message_id, title: c.title, url: c.url, size: c.size, secs: c.secs, has_audio: !!c.has_audio, created_at: c.created_at,
     author: userPub(c.author_id), streamer: c.streamer_id ? userPub(c.streamer_id) : null, fav: !!get('SELECT 1 x FROM clip_favs WHERE user_id=? AND clip_id=?', uid, c.id),
-    stats: st?.stats || null, liked: !!st?.liked });
+    stats: st?.stats || null, liked: !!st?.liked, comments: clipAccess(uid, c) ? commentCount(c.id) : null }); // contador só para quem vê o clipe
   const canEditClip = (c, uid) => c.author_id === uid || (c.guild_id && can(c.guild_id, uid, P.MANAGE_MESSAGES));
   const clipAudience = (c) => { const ch = get('SELECT * FROM channels WHERE id=?', c.channel_id); return ch ? channelAudience(ch) : []; };
   const clipShareAudience = (c) => [...new Set([...clipAudience(c), ...all('SELECT DISTINCT channel_id FROM clip_shares WHERE clip_id=?', c.id).flatMap(r => { const ch = get('SELECT * FROM channels WHERE id=?', r.channel_id); return ch ? channelAudience(ch) : []; })])];
@@ -163,6 +164,48 @@ export function mountClips(app, d) {
   app.delete('/api/clips/:id/like', auth, likeRoute(false));
   app.put('/api/clips/:id/fav', auth, wrap((req, res) => { const c = clipFor(req, res); if (!c) return; run('INSERT OR IGNORE INTO clip_favs VALUES(?,?)', req.uid, c.id); res.json(clipObj(c, req.uid)); }));
   app.delete('/api/clips/:id/fav', auth, wrap((req, res) => { const c = clipFor(req, res); if (!c) return; run('DELETE FROM clip_favs WHERE user_id=? AND clip_id=?', req.uid, c.id); res.json(clipObj(c, req.uid)); }));
+  // ---------- Comentários ----------
+  // Tudo passa pelo clipFor (clipAccess: vê o canal de origem ou uma mensagem onde o clipe foi compartilhado): quem não vê o
+  // clipe não lista, não comenta, não apaga, não vê o contador (clipObj) e não recebe CLIP_COMMENT_CREATE/DELETE.
+  // Apagar: o autor apaga o seu; dono do servidor ou quem gerencia mensagens apaga o de qualquer um.
+  const COM_MAX = 500, COM_PER_CLIP = 1000, COM_PAGE = 50, COM_WIN_MS = 30e3, COM_PER_WIN = +process.env.CLIP_COMMENTS_PER_30S || 6;
+  const comHits = new Map(); pruneHits(comHits, COM_WIN_MS); // uid -> [instantes] (limite de frequência)
+  const commentCount = (id) => get('SELECT COUNT(*) n FROM clip_comments WHERE clip_id=?', id).n;
+  const commentObj = (r) => ({ id: r.id, clip_id: r.clip_id, author: userPub(r.author_id), content: r.content, created_at: r.created_at });
+  const canDropComment = (c, r, uid) => r.author_id === uid || (!!c.guild_id && can(c.guild_id, uid, P.MANAGE_MESSAGES));
+  const commentAudience = (c) => clipShareAudience(c).filter(u => clipAccess(u, c));
+  app.get('/api/clips/:id/comments', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const before = req.query.before ? String(req.query.before) : null;
+    const rows = all(`SELECT * FROM clip_comments WHERE clip_id=?${before ? ' AND id<?' : ''} ORDER BY id DESC LIMIT ?`, ...(before ? [c.id, before] : [c.id]), COM_PAGE + 1);
+    const more = rows.length > COM_PAGE;
+    res.json({ comments: rows.slice(0, COM_PAGE).reverse().map(commentObj), more, count: commentCount(c.id) });
+  }));
+  app.post('/api/clips/:id/comments', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const raw = String(req.body?.content ?? '').trim();
+    if (!raw) return bad(res, 'Escreva o comentário');
+    if (raw.length > COM_MAX) return bad(res, `Comentário longo demais (máximo ${COM_MAX} caracteres)`);
+    const now = Date.now(), hits = (comHits.get(req.uid) || []).filter(t => t > now - COM_WIN_MS);
+    if (hits.length >= COM_PER_WIN) return bad(res, 'Calma: muitos comentários seguidos. Espere alguns segundos.', 429);
+    if (commentCount(c.id) >= COM_PER_CLIP) return bad(res, 'Este clipe já tem comentários demais', 409);
+    hits.push(now); comHits.set(req.uid, hits);
+    const id = newId();
+    run('INSERT INTO clip_comments(id,clip_id,author_id,content,created_at) VALUES(?,?,?,?,?)', id, c.id, req.uid, raw, now);
+    const com = commentObj(get('SELECT * FROM clip_comments WHERE id=?', id)), count = commentCount(c.id);
+    dispatch(commentAudience(c), 'CLIP_COMMENT_CREATE', { clip_id: c.id, guild_id: c.guild_id, comment: com, count });
+    res.json({ comment: com, count });
+  }));
+  app.delete('/api/clips/:id/comments/:cid', auth, wrap((req, res) => {
+    const c = clipFor(req, res); if (!c) return;
+    const r = get('SELECT * FROM clip_comments WHERE id=? AND clip_id=?', req.params.cid, c.id); if (!r) return bad(res, 'Comentário não encontrado', 404);
+    if (!canDropComment(c, r, req.uid)) return bad(res, 'Sem permissão', 403);
+    run('DELETE FROM clip_comments WHERE id=?', r.id);
+    if (r.author_id !== req.uid) audit(c.guild_id, req.uid, 'message_delete', r.author_id, `comentário no clipe "${c.title}"`);
+    const count = commentCount(c.id);
+    dispatch(commentAudience(c), 'CLIP_COMMENT_DELETE', { clip_id: c.id, guild_id: c.guild_id, id: r.id, count });
+    res.json({ count });
+  }));
   // apagar o clipe: some da galeria, a mensagem sai do chat e o arquivo é removido se nada mais usa
   app.delete('/api/clips/:id', auth, wrap((req, res) => {
     const c = clipFor(req, res); if (!c) return;

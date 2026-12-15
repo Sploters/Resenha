@@ -902,6 +902,32 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 .clipplayer .pstats { margin-top: 4px; } .clipplayer .pstats:empty { display: none; }
 .clipcard .cbtns .ibtn.clike.on, .clipplayer .plike.on { color: #f0478f; }
 .clipplayer .plike.on .icon { fill: #f0478f; }
+/* comentários do clipe (public/clipsgallery.js commentsBox): paleta Pop, cabe no celular */
+/* com os comentários embaixo o vídeo fica mais baixo e a janela (que segue a largura do vídeo) estreitava: largura mínima,
+   e a barra quebra a linha (botões embaixo do nome) em vez de espremer o nome e os números */
+.modal.vfit.clipmodal { min-width: min(680px, 94vw); }
+.clipplayer .pbar { flex-wrap: wrap; row-gap: 8px; height: auto; } /* .pbar de ux.css (barra do usuário) tem 60 px fixos */ .clipplayer .pbar .ptxt { flex: 1 1 240px; } .clipplayer .pbar .pbtns { flex: 0 1 auto; min-width: 0; }
+.clipplayer .pcoms { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--divider); }
+.clipplayer .pchead { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.clipplayer .pchead .icon { fill: var(--pop-line); }
+.clipplayer .pccount { min-width: 22px; padding: 1px 8px; border-radius: 999px; background: var(--pop-y); color: var(--pop-ink); font-size: 12px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.clipplayer .pclist { display: flex; flex-direction: column; gap: 6px; max-height: 160px; overflow-y: auto; overscroll-behavior: contain; }
+.clipplayer .pcom { padding: 6px 10px; border-radius: 8px; background: var(--bg-sec); border-left: 3px solid var(--pop-blue); }
+.clipplayer .pcmeta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.clipplayer .pcmeta b { color: var(--header, inherit); font-size: 13px; }
+.clipplayer .pcdel { margin-left: auto; width: 26px; height: 26px; opacity: 0; transition: opacity .15s; }
+.clipplayer .pcom:hover .pcdel, .clipplayer .pcdel:focus-visible { opacity: 1; }
+.clipplayer .pcdel:hover { color: var(--pop-pink); } .clipplayer .pcdel:hover .icon { fill: var(--pop-pink); }
+.clipplayer .pctxt { margin-top: 2px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.clipplayer .pcempty { padding: 6px 2px; color: var(--text-muted); font-size: 13px; }
+.clipplayer .pcmore { align-self: flex-start; padding: 4px 10px; font-size: 12px; }
+.clipplayer .pcform { display: flex; gap: 8px; align-items: flex-end; }
+.clipplayer .pcin { flex: 1; min-height: 38px; max-height: 96px; padding: 9px 12px; resize: vertical; border: 1px solid var(--divider); border-radius: 8px; background: var(--bg-input, var(--bg-tert)); color: inherit; font: inherit; font-size: 14px; }
+.clipplayer .pcin:focus { outline: none; border-color: var(--pop-blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pop-blue) 35%, transparent); }
+.clipplayer .pcsend { flex: none; background: var(--pop-y); color: var(--pop-ink); font-weight: 800; }
+.clipplayer .pcsend .icon { fill: var(--pop-ink); } .clipplayer .pcsend:disabled { opacity: .6; }
+@media (hover: none) { .clipplayer .pcdel { opacity: 1; } } /* toque: o lixo fica sempre à vista */
+@media (max-width: 600px) { .clipplayer .pcoms { padding: 8px 10px 12px; } .clipplayer .pclist { max-height: 32vh; } .clipplayer .pcsend { padding: 0 12px; } }
 /* Aviso do seu microfone em cima do botão de mutar (public/voicenote.js): falando mutado, religando, voltou, sem som */
 .vnote { position: fixed; z-index: 205; display: flex; align-items: flex-start; gap: 10px; width: max-content; max-width: min(400px, calc(100vw - 16px));
   background: var(--bg-float); color: var(--text-normal); padding: 10px 8px 10px 12px; border-radius: 8px; border-left: 4px solid var(--brand); box-shadow: 0 6px 20px rgba(0,0,0,.45); animation: vnote-in .18s ease-out; }

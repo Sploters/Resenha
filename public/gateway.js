@@ -582,6 +582,7 @@ export function onEvent(t, d) {
     case 'ADMIN_ALERT': toast('⚠️ ' + d.text, true); notify('Resenha: servidor lento', d.text); break; // só o administrador recebe (server/perf.js)
     case 'LFG_POST': case 'LFG_REQUEST': case 'LFG_ANSWER': case 'LFG_MESSAGE': case 'LFG_JOINED': case 'LFG_LEFT': onLfgEvent(t, d); break;
     case 'CLIP_STATS': clipsMod.ifLoaded('onClipStats', d); onFeedClipStats(d); break; // visualizações, curtidas, compartilhamentos e retenção mudaram
+    case 'CLIP_COMMENT_CREATE': case 'CLIP_COMMENT_DELETE': clipsMod.ifLoaded('onClipComment', t, d); break; // só chega a quem vê o clipe
     case 'CLIP_CREATE': case 'CLIP_UPDATE': case 'CLIP_DELETE': clipsMod.ifLoaded('onClipEvent', t, d);
       if (t === 'CLIP_CREATE' && d.streamer?.id === S.me.id && d.author?.id && d.author.id !== S.me.id) clipOfMe(d); if (t !== 'CLIP_CREATE') { updateClipEmbeds(t, d); filesMod.ifLoaded('onFilesClip', t, d); } break;
     case 'REMOTE_REQUEST': case 'REMOTE_STATE': case 'REMOTE_INPUT': case 'REMOTE_ERROR': case 'REMOTE_PING': case 'REMOTE_PONG': case 'REMOTE_DC': case 'PERF_HOST_ASK': case 'PERF_HOST': onRemoteEvent(t, d); break;
