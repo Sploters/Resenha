@@ -210,7 +210,7 @@ html.lc-desk:not(.lc-fs) #lightbox.viewer.real .vwrap { margin-top: 98px; }
 .tpick:hover { border-color: var(--brand); } .tpick.cur { border-color: var(--green, #23a55a); }
 .tpick i { height: 54px; border-radius: 5px; } .tpick span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tpick small { color: var(--green, #23a55a); font-size: 11px; margin-top: -4px; }
 .tpempty { color: var(--text-muted); font-size: 13px; margin: 0; }
-.msg .toolbar .tdel:hover { color: var(--red-txt); }
+.msg .toolbar .tdel:hover { background: var(--red); color: var(--pop-ink); } /* Excluir: cinza parado; com o mouse, fundo rosa e ícone preto */
 
 /* ---------- quadros da chamada: cabem no palco e usam as cores do perfil ---------- */
 #stage .grid.fit { align-content: center; overflow: hidden; }

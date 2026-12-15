@@ -24,10 +24,7 @@ export function renderMembers() {
   const tops = new Map(), topRole = (m) => { let r = tops.get(m); if (r === undefined) { r = null; for (const x of g.roles) if (m.roles.includes(x.id) && (!r || x.position > r.position)) r = x; tops.set(m, r); } return r || undefined; };
   const nm = (x) => (x.nk ??= x.m.nickname || x.u.display_name);
   const by = (a, b) => collator.compare(nm(a), nm(b));
-  // hierarquia: dono primeiro, depois pelo cargo mais alto, depois por nome
-  const rank = (x) => (g.owner_id === x.u.id ? 1e9 : (topRole(x.m)?.position ?? -1));
-  const hier = [...ms].sort((a, b) => rank(b) - rank(a) || by(a, b));
-  const meX = ms.find(x => x.u.id === S.me.id), myPos = hier.findIndex(x => x.u.id === S.me.id) + 1;
+  const meX = ms.find(x => x.u.id === S.me.id);
   const q = memQ.q.trim().toLowerCase();
   const shown = q ? ms.filter(x => (nm(x) + ' ' + x.u.username + ' ' + (x.u.display_name || '')).toLowerCase().includes(q)) : ms;
   const off = shown.filter(x => x.u.status === 'offline'), on = shown.filter(x => x.u.status !== 'offline');
@@ -76,10 +73,7 @@ export function renderMembers() {
     avatar(meX.u, 28, { ring: 'var(--bg-tert, var(--bg-sec))' }),
     h('div.mm-txt', h('div.mm-name', { style: { color: roleColor(g.id, S.me.id) || '' } }, nm(meX)),
       // sem cargo (e sem ser o dono): nada embaixo do nome, sem caixa vazia
-      (g.owner_id === S.me.id || r) && h('div.mm-role', g.owner_id === S.me.id ? [icon('crown', 12), 'Dono'] : [h('i.mg-dot', { style: { background: r.color || 'var(--text-muted)' } }), r.name])),
-    // por extenso ("1º de 6" sozinho não dizia o quê) e sem a borda azul, para não parecer o painel do usuário repetido (radar V8)
-    // só quando há cargos de verdade: num servidor recém-criado "Posição 1 de 1 nos cargos" era jargão sem sentido
-    ms.length > 1 && ms.some(x => topRole(x.m)) && h('div.mm-pos', { title: 'Sua posição na hierarquia de cargos do servidor' }, `Posição ${myPos} de ${ms.length}`, h('small', 'nos cargos')));
+      (g.owner_id === S.me.id || r) && h('div.mm-role', g.owner_id === S.me.id ? [icon('crown', 12), 'Dono'] : [h('i.mg-dot', { style: { background: r.color || 'var(--text-muted)' } }), r.name])));
   if (!box._q) {
     box._q = h('input.mem-q', { type: 'search', placeholder: 'Buscar membros', 'aria-label': 'Buscar membros', oninput: debounce(() => { memQ.q = box._q.value; renderMembers(); }, 100), onkeydown: (e) => { if (e.key === 'Escape' && box._q.value) { e.stopPropagation(); box._q.value = ''; memQ.q = ''; renderMembers(); } } });
   }
