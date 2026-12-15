@@ -8,8 +8,8 @@
 # 1. Só a interface mudou (public/): troca os arquivos dentro do container e manda SIGHUP. Nada reinicia; as páginas
 #    recebem a versão nova e recarregam quando não atrapalha (public/uiupdate.js).
 # 2. O app mudou (server/, menos a voz): troca o código dentro do container e manda SIGUSR2. Só o app reinicia (~2 s); as
-#    chamadas continuam no processo da voz e cada app retoma a sessão. Espera só por bot de música e "assistir junto",
-#    que vivem no app e acabariam ("sessoes" em em-chamada.json).
+#    chamadas continuam no processo da voz e cada app retoma a sessão. Não espera nada: bot de música e "assistir junto"
+#    passam para o app novo e continuam do mesmo ponto (sessoes-retomar.json, server/music.js e server/watch.js).
 # 3. A voz mudou (server/voz.js, server/sfu.js, dependências, Dockerfile) ou primeira vez: troca o container (as chamadas
 #    caem ~6 s e voltam sozinhas). Espera não haver chamada ATIVA (2+ pessoas conversando ou transmitindo; ver
 #    callActive em server/index.js) nem sessões. Sozinho ou em silêncio na call não segura.
@@ -71,10 +71,11 @@ campo() {
   [ -z "$N" ] && [ "$1" = emAtivas ] && N=$(sed -n 's/.*"inCalls":\([0-9]*\).*/\1/p' "$F")
   echo "${N:-0}"
 }
-# o que segura cada tipo de troca (vazio = pode trocar)
+# o que segura cada tipo de troca (vazio = pode trocar). Reinício só do app: nada (tudo continua no app novo)
 segura() {
+  [ "$1" = voz ] || return 0
   S=$(campo sessoes)
-  if [ "$1" = voz ]; then N=$(campo emAtivas); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada com conversa acontecendo"; return; }; fi
+  N=$(campo emAtivas); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada com conversa acontecendo"; return; }
   [ "$S" -gt 0 ] && echo "$S sala(s) com bot de música ou assistindo junto"
   return 0
 }

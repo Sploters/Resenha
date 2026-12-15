@@ -355,5 +355,25 @@ export function createWatch({
   }
   const summary = (cid) => { const s = sessions.get(cid); return s && { id: s.id, host: s.host, title: s.current?.title || null, service: s.current?.service || s.service, members: online(s).map(([id]) => id) }; };
   const stopAll = () => { for (const s of [...sessions.values()]) end(s, 'shutdown'); };
-  return { handle, onVoiceJoin, onVoiceLeave, summary, stopAll, _sessions: sessions };
+  // reinício só do app (deploy de server/): a sessão passa para o app novo sem WATCH_END. A reprodução (pb) está na
+  // hora do servidor, então o vídeo segue do ponto certo; cada um volta pelo VOICE_RESUME (onVoiceJoin) e quem não
+  // voltar sai como numa queda (anfitrião passa adiante, sessão vazia acaba)
+  const saveAll = () => [...sessions.values()].map((s) => {
+    clearTimeout(s.endTimer); clearTimeout(s.hostTimer); clearTimeout(s.emptyTimer); clearTimeout(s.fatalTimer);
+    sessions.delete(s.cid);
+    return { id: s.id, cid: s.cid, gid: s.gid, host: s.host, startedBy: s.startedBy, created: s.created, mode: s.mode, controllers: [...s.controllers], service: s.service,
+      members: [...s.members].map(([id, m]) => [id, { joinedAt: m.joinedAt, report: m.report || null, last: m.last || 0 }]), queue: s.queue, current: s.current, history: s.history, pb: s.pb };
+  });
+  function resumeAll(list = []) {
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!x?.cid || sessions.has(x.cid)) continue;
+      const s = { ...x, controllers: new Set(x.controllers || []), members: new Map((x.members || []).map(([id, m]) => [id, { ...m, online: false, leftAt: now() }])),
+        queue: x.queue || [], history: x.history || [], adds: new Map(), endTimer: null, hostTimer: null, emptyTimer: null, fatalTimer: null };
+      sessions.set(s.cid, s);
+      const host = s.host;
+      s.hostTimer = setTimeout(() => { s.hostTimer = null; if (sessions.get(s.cid) === s && s.host === host && !s.members.get(host)?.online) transferHost(s, pickHost(s, host), 'left'); }, hostGraceMs);
+      armEmpty(s); armEnd(s); changed(s.cid);
+    }
+  }
+  return { handle, onVoiceJoin, onVoiceLeave, summary, stopAll, saveAll, resumeAll, _sessions: sessions };
 }

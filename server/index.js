@@ -16,7 +16,7 @@ import { offsiteJob } from './offsite.js';
 import { sendAlert } from './alerts.js';
 import './parentwatch.js'; // testes: encerra junto com quem abriu (EXIT_WITH_PARENT)
 // SFU no processo da voz (server/voz.js, quando o app roda como filho dele) ou neste mesmo processo: server/sfuapi.js
-import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuLastVoice, sfuSplit, sfuRestore, sfuAdopt, sfuSnapshot } from './sfuapi.js';
+import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuLastVoice, sfuSplit, sfuRestore, sfuAdopt, sfuSnapshot, sfuRtpAdopt, sfuRtpDrop } from './sfuapi.js';
 import { mountHealth } from './health.js';
 import { getAdapter, listAdapters } from './integrations/index.js';
 import { createActivityService } from './activity.js';
@@ -81,7 +81,7 @@ import { createVoiceRooms } from './voicerooms.js';
 import { createLimits, LIMITS } from './limits.js';
 import { createWatch } from './watch.js';
 import { searchTracks as musicSearch, musicAvailable, listPlaylist as musicPlaylist } from './music.js';
-import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll } from './music.js';
+import { initMusic, handle as musicHandle, onVoiceJoin as musicOnJoin, onVoiceLeave as musicOnLeave, stopAll as musicStopAll, saveAll as musicSaveAll, resumeAll as musicResumeAll } from './music.js';
 import { mountAuth } from './routes/auth.js';
 import { mountRecovery } from './recovery.js';
 import { createSignup, mountSignup } from './signup.js';
@@ -1111,7 +1111,9 @@ async function joinBot(cid, botId, bot, onReset) {
   dispatch(channelAudience(ch), 'VOICE_STATE', { ...vsObj(cid, botId, st), guild_id: ch.guild_id });
   await sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); });
 }
-initMusic({ db, all, get, run, newId, canManage: (gid, uid) => can(gid, uid, P.MANAGE_CHANNELS) || can(gid, uid, P.MANAGE_GUILD), voice, send, dispatch, guildMemberIds, memberObj, userPub, joinBot, rejoinBotSfu: (cid, botId, onReset) => sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }), leaveBot: (cid, botId) => leaveVoice(botId, cid), attachRtp: sfuAttachRtp, sfuEnabled });
+initMusic({ db, all, get, run, newId, canManage: (gid, uid) => can(gid, uid, P.MANAGE_CHANNELS) || can(gid, uid, P.MANAGE_GUILD), voice, send, dispatch, guildMemberIds, memberObj, userPub, joinBot, rejoinBotSfu: (cid, botId, onReset) => sfuJoin(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }), leaveBot: (cid, botId) => leaveVoice(botId, cid), attachRtp: sfuAttachRtp, sfuEnabled,
+  // reinício só do app: o envio RTP do bot ficou aberto no processo da voz (server/music.js resumeAll)
+  adoptRtp: async (cid, botId, r, onReset) => { sfuAdopt(cid, botId, (t) => { if (t === 'SFU_RESET') onReset?.(); }); return sfuRtpAdopt(r); }, dropRtp: sfuRtpDrop });
 // Watch Together (server/watch.js): sessão por sala de voz; eventos só para quem está na sala
 const watchDb = () => db.exec(`CREATE TABLE IF NOT EXISTS watch_history(guild_id TEXT NOT NULL, service TEXT NOT NULL, ref TEXT NOT NULL, url TEXT, title TEXT, channel TEXT, thumb TEXT, duration INTEGER, by_id TEXT, at INTEGER, PRIMARY KEY(guild_id, service, ref));
   CREATE INDEX IF NOT EXISTS idx_watch_hist ON watch_history(guild_id, at);`);
@@ -1566,6 +1568,8 @@ wss.on('connection', (ws) => {
           if (!st || c !== want || (st.ws !== ws && st.ws.readyState === 1)) { send(ws, 'VOICE_RESUMED', { channel_id: want, ok: false }); break; }
           clearTimeout(st.dropT); st.dropT = null; st.ws = ws;
           send(ws, 'VOICE_RESUMED', { channel_id: c, ok: true });
+          // bot de música e "assistir junto" (podem ter vindo do app anterior, reiniciado pelo deploy): estado atual para quem voltou
+          musicOnJoin(c, ws); watch.onVoiceJoin(uid, c);
           remote.resync(uid); // jogar junto / controle: o app perdeu o estado das sessões na queda
           send(ws, 'READY_CHECK', ready.state(c, READY_RESULT_MS) || { channel_id: c, none: true }); // "Todo mundo pronto?": o fim pode ter chegado na queda
           break;
@@ -1725,8 +1729,16 @@ if (sfuSplit) {
   let snapAt = 0;
   setInterval(() => { const s = voiceSnapshot(), k = JSON.stringify(s); if (k === lastSnap && Date.now() - snapAt < 20e3) return; lastSnap = k; snapAt = Date.now(); sfuSnapshot(s).catch(() => { lastSnap = ''; }); }, 3000).unref();
 }
+// Bot de música e "assistir junto" vivem no app: no reinício só do app (deploy de server/) eles vão para este arquivo no
+// encerramento e o app novo continua do mesmo ponto (posição da música e do vídeo). Só vale se for recente (< 2 min) e a
+// sala ainda tiver gente (depois da troca do container as salas começam vazias e ele é ignorado).
+const RESUME_FILE = path.join(DATA_DIR, 'sessoes-retomar.json');
+function readResume() {
+  try { const j = JSON.parse(fs.readFileSync(RESUME_FILE, 'utf8')); fs.rmSync(RESUME_FILE, { force: true }); return Date.now() - (j.t || 0) < 120e3 ? j : null; } catch { return null; }
+}
 async function restoreVoice() {
   if (!sfuSplit) return;
+  const resume = readResume(), keepBot = new Set((resume?.music || []).map(x => x.channelId + '|' + x.botId));
   const s = await sfuRestore().catch((e) => { console.log('  Voz: não consegui pegar o estado das salas:', e.message); return null; });
   if (!s) return;
   let n = 0;
@@ -1735,6 +1747,11 @@ async function restoreVoice() {
     for (const uid of peers) {
       const meta = saved?.peers?.[uid];
       // bot de música (para junto com o app), sala apagada ou conta que não existe: sai da sala lá também
+      // bot de música que vai continuar (resume): volta para a sala como estava; quem cuida dele é o server/music.js
+      if (ch && meta?.bot && keepBot.has(cid + '|' + uid)) {
+        if (!voice.has(cid)) { voice.set(cid, new Map()); roomStart.set(cid, saved?.start || Date.now()); }
+        voice.get(cid).set(uid, { mute: false, deaf: false, video: false, screen: false, ...meta, ws: DEAD_WS }); continue;
+      }
       if (!ch || meta?.bot || String(uid).startsWith('bot_') || !get('SELECT id FROM users WHERE id=?', uid)) { sfuLeave(cid, uid); continue; }
       if (!voice.has(cid)) { voice.set(cid, new Map()); roomStart.set(cid, saved?.start || Date.now()); }
       const st = { mute: false, deaf: false, video: false, screen: false, ...meta, ...voicePermsOf(ch, uid), ws: DEAD_WS, at: meta?.at || Date.now() };
@@ -1745,6 +1762,10 @@ async function restoreVoice() {
   }
   for (const nh of s.natives || []) { if (voice.get(nh.cid)?.has(nh.uid)) adoptNative(nh.uid, nh); else nh.close(); }
   if (n) console.log(`  Voz: ${n} pessoa(s) continuam nas chamadas depois do reinício do app; cada app retoma a própria sessão`);
+  if (resume) {
+    try { watch.resumeAll((resume.watch || []).filter(x => voice.get(x.cid)?.size)); } catch (e) { console.log('  assistir junto: não voltou', e.message); }
+    await musicResumeAll(resume.music).catch((e) => console.log('  música: não voltou', e.message));
+  }
 }
 
 await startSfu();
@@ -1786,6 +1807,8 @@ function shutdown(sig) {
   if (stopping) return; stopping = true;
   console.log(`  ${sig} recebido: encerrando`);
   setTimeout(() => process.exit(0), 3000).unref(); // não espera conexões presas
+  // voz num processo próprio: bot de música e "assistir junto" continuam no app novo (readResume); sem ele, acabam
+  if (sfuSplit) { try { const music = musicSaveAll(), w = watch.saveAll(); if (music.length || w.length) fs.writeFileSync(RESUME_FILE, JSON.stringify({ t: Date.now(), music, watch: w })); } catch (e) { console.log('  sessões para continuar:', e.message); } }
   try { musicStopAll(); } catch { }
   try { watch.stopAll(); } catch { }
   try { activity.stop(); } catch { }

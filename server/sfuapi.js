@@ -9,3 +9,5 @@ export const { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVide
 export const sfuRestore = impl.sfuRestore || (async () => null);
 export const sfuAdopt = impl.sfuAdopt || none;
 export const sfuSnapshot = impl.sfuSnapshot || (async () => null);
+export const sfuRtpAdopt = impl.sfuRtpAdopt || (async () => null);
+export const sfuRtpDrop = impl.sfuRtpDrop || none;
