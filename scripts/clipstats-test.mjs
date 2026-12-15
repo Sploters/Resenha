@@ -185,7 +185,7 @@ try {
   const gal = await page(U.f5); await gal.evaluate((gid) => window.__lc.go(gid, 'clips'), g.id); await sleep(2500);
   const G = await gal.evaluate(() => [...document.querySelectorAll('.clipcard')].map(c => ({ t: c.querySelector('.ctitle')?.textContent, s: c.querySelector('.cstats')?.innerText.replace(/\s+/g, ' '), like: !!c.querySelector('.clike') })));
   const gj = G.find(x => x.t === 'Clutch 1v4 absurdo');
-  ok(gj && /^4 4 2$/.test(gj.s) && gj.like, 'galeria: métricas e botão de curtir em cada clipe', G);
+  ok(gj && /^4 4 2 0$/.test(gj.s) && gj.like, 'galeria: métricas e botão de curtir em cada clipe', G);
   await gal.evaluate(() => [...document.querySelectorAll('.clipcard')].find(c => /Quase ninguém/.test(c.textContent)).querySelector('.cthumb').click()); await sleep(800);
   await gal.evaluate(() => document.querySelector('.modal.clipmodal .inv-x').click()); await sleep(800);
   ok((await stats(U.ana, C.tiny.id)).views === 2, 'abrir e fechar o player na hora não conta', await stats(U.ana, C.tiny.id));
@@ -199,24 +199,24 @@ try {
   const rt = await page(U.f4); await rt.evaluate((gid) => window.__lc.go(gid, 'clips'), g.id); await sleep(2500);
   const card = (P, t) => P.evaluate((t) => [...document.querySelectorAll('.clipcard')].find(c => c.querySelector('.ctitle')?.textContent === t)?.querySelector('.cstats')?.innerText.replace(/\s+/g, ' '), t);
   const panelOf = (id) => me.evaluate((id) => document.querySelector(`#active-now .wk-clips [data-clip="${id}"] .wk-met`)?.innerText.replace(/\s+/g, ' '), id);
-  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 4 2' && /^4 4 2/.test(await panelOf(C.joia.id) || ''), 'antes: 4 views, 4 curtidas, 2 compartilhamentos', [await card(rt, 'Clutch 1v4 absurdo'), await panelOf(C.joia.id)]);
+  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 4 2 0' && /^4 4 2/.test(await panelOf(C.joia.id) || ''), 'antes: 4 views, 4 curtidas, 2 compartilhamentos', [await card(rt, 'Clutch 1v4 absurdo'), await panelOf(C.joia.id)]);
   await rt.evaluate(() => { window.__rtVid = document.querySelector('.clipcard video'); }); // a grade não pode ser redesenhada
   await call(U.f3.tok, 'PUT', `/clips/${C.joia.id}/like`); await sleep(1800);
-  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 5 2', 'curtida de outra pessoa aparece na galeria aberta', await card(rt, 'Clutch 1v4 absurdo'));
+  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 5 2 0', 'curtida de outra pessoa aparece na galeria aberta', await card(rt, 'Clutch 1v4 absurdo'));
   ok(await rt.evaluate(() => window.__rtVid === document.querySelector('.clipcard video')), 'só a linha de números muda (a grade não é redesenhada)');
   ok(/^4 5 2/.test(await panelOf(C.joia.id) || ''), '…e no painel "Ativo agora"', await panelOf(C.joia.id));
   await call(U.f3.tok, 'DELETE', `/clips/${C.joia.id}/like`); await sleep(1800);
-  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 4 2', 'descurtir também atualiza', await card(rt, 'Clutch 1v4 absurdo'));
+  ok(await card(rt, 'Clutch 1v4 absurdo') === '4 4 2 0', 'descurtir também atualiza', await card(rt, 'Clutch 1v4 absurdo'));
   // visualização qualificada nova chega em tempo real; abrir e fechar não gera aviso
   await call(U.f5.tok, 'POST', `/clips/${C.quatro.id}/view`); await sleep(1500);
-  ok(await card(rt, 'Quarto lugar') === '3 0 0', 'só abrir não muda os números', await card(rt, 'Quarto lugar'));
+  ok(await card(rt, 'Quarto lugar') === '3 0 0 0', 'só abrir não muda os números', await card(rt, 'Quarto lugar'));
   await watch(U.duda, C.quatro.id, 1); await sleep(1800);
-  ok(await card(rt, 'Quarto lugar') === '4 0 0', 'visualização qualificada de outra pessoa aparece na hora', await card(rt, 'Quarto lugar'));
+  ok(await card(rt, 'Quarto lugar') === '4 0 0 0', 'visualização qualificada de outra pessoa aparece na hora', await card(rt, 'Quarto lugar'));
   // compartilhamento novo e apagar a mensagem que compartilhou
   const sh = await call(U.duda.tok, 'POST', `/channels/${ch2.id}/messages`, { content: link(C.quatro) }); await sleep(1800);
-  ok(await card(rt, 'Quarto lugar') === '4 0 1', 'compartilhamento aparece na hora', await card(rt, 'Quarto lugar'));
+  ok(await card(rt, 'Quarto lugar') === '4 0 1 0', 'compartilhamento aparece na hora', await card(rt, 'Quarto lugar'));
   await call(U.duda.tok, 'DELETE', `/channels/${ch2.id}/messages/${sh.id}`); await sleep(1800);
-  ok(await card(rt, 'Quarto lugar') === '4 0 0', 'apagou a mensagem com o link: o compartilhamento sai', await card(rt, 'Quarto lugar'));
+  ok(await card(rt, 'Quarto lugar') === '4 0 0 0', 'apagou a mensagem com o link: o compartilhamento sai', await card(rt, 'Quarto lugar'));
   // player aberto tocando: os números mudam sem reiniciar o vídeo
   await rt.evaluate(() => [...document.querySelectorAll('.clipcard')].find(c => /Round normal/.test(c.textContent)).querySelector('.cthumb').click()); await sleep(1500);
   const t0 = await rt.evaluate(() => { const v = document.querySelector('.modal.clipmodal video'); v.play(); return v.currentTime; });
