@@ -624,6 +624,8 @@ export function onEvent(t, d) {
     case 'UI_VERSION': onUiVersion(d.v); break; // interface atualizada no servidor sem reiniciar
     case 'VOICE_RESUMED': voice?._resumeWait?.(d); break;
     case 'SFU_NEW_PRODUCER': voice.onSfuProducer(d); break;
+    case 'SFU_MIGRATE': voice?.onSfuMigrate(d); break; // troca da voz sem cair (public/voice.js)
+    case 'SFU_MIGRATE_DONE': voice?.onSfuMigrateDone(d); break;
     case 'SFU_CODEC_FALLBACK': voice.onCodecFallback(d); break;
     case 'SFU_CONSUMER_CLOSED': voice.onSfuConsumerClosed(d); break;
     case 'SFU_SPEAKING': if (voice.channelId === d.channel_id) voice.onSfuSpeaking(d); break;

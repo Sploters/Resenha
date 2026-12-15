@@ -3,7 +3,7 @@
 import { sfuEnabled, sfuAttachNative } from '../sfuapi.js';
 
 export function mountNativeScreen(app, d) {
-  const { auth, bad, dispatch, currentVoice } = d;
+  const { auth, bad, dispatch, currentVoice, migratingTo } = d;
   // ---- transmissão nativa (teste de 120 FPS): gera um código com IP, porta UDP e ssrc; o programa de captura no PC
   // manda o H.264 para lá. O app de quem gerou assiste a própria transmissão pelo servidor e mede os FPS. ----
   const natives = new Map(); // uid -> sessão
@@ -14,10 +14,16 @@ export function mountNativeScreen(app, d) {
   }
   // live: transmissão de verdade (o programa repete o último quadro com a tela parada, então 6 s sem pacotes = parou)
   // test: o pacote de teste (código colado à mão): até 10 min para começar e no máximo 30 min
-  async function startNative(uid, cid, live, layers = 1) {
-    endNative(uid, 'replaced');
-    return watchNative(uid, await sfuAttachNative(cid, uid, layers), live);
+  // troca da voz (server/index.js migrateRoom): a sessão na voz velha continua aberta (quem ainda assiste por ela não
+  // perde a imagem) e fecha quando a sala terminar de mudar (dropOldNatives)
+  const old = new Map(); // cid -> [sessões na voz velha]
+  async function startNative(uid, cid, live, layers = 1, v) {
+    const n = natives.get(uid), to = migratingTo?.(cid);
+    if (n && to != null && n.v !== to) { natives.delete(uid); clearInterval(n.timer); (old.get(cid) || old.set(cid, []).get(cid)).push(n); }
+    else endNative(uid, 'replaced');
+    return watchNative(uid, await sfuAttachNative(cid, uid, layers, v), live);
   }
+  function dropOldNatives(cid) { for (const n of old.get(cid) || []) n.close(); old.delete(cid); }
   // vigia a sessão: termina sozinha quando o programa para de mandar (ou nunca começou)
   function watchNative(uid, n, live, started = 0) {
     n.host = process.env.RTC_ANNOUNCED_IP ? process.env.RTC_ANNOUNCED_IP.split(',')[0].trim() : (n.ip && n.ip !== '0.0.0.0' ? n.ip : null);
@@ -49,5 +55,5 @@ export function mountNativeScreen(app, d) {
     res.json({ ...o, code: `LC120 ${o.host} ${o.port} ${o.ssrc} ${o.pt} ${o.key} ${o.serverKey}` });
   })().catch(e => { console.error('native-screen', e); if (!res.headersSent) bad(res, 'Não consegui preparar a transmissão: ' + e.message, 500); }));
   app.post('/api/native-screen/stop', auth, (req, res) => { endNative(req.uid, 'stopped'); res.json({ ok: true }); });
-  return { natives, endNative, startNative, nativeOut, adoptNative };
+  return { natives, endNative, startNative, nativeOut, adoptNative, dropOldNatives };
 }

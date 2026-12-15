@@ -35,7 +35,7 @@ try {
       *Env*resenha) echo TUNNEL_PORT=3001 ;;
       *Networks*resenha) echo "bridge resenha-tunel " ;;
       *Networks*resenha-tunnel) echo "bridge " ;;
-      *Running*resenha-voz) ;; # servidor antigo: voz e app num container só (o deploy separa)
+      *Running*resenha-voz*) ;; # servidor antigo: voz e app num container só (o deploy separa)
       *Running*) echo true ;;
     esac ;;
 esac

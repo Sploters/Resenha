@@ -30,6 +30,8 @@ No app, o ícone de sinal do painel de voz mostra o caminho em "Conexão" (UDP/T
   operadora troca o prefixo.
 - O roteador precisa deixar entrar IPv6 **UDP e TCP na porta 40030** para o IPv6 do servidor (no ZTE F670L:
   Internet → Segurança → Filtro IPv6, regra de permitir na direção WAN → LAN).
+- Na troca azul-verde da voz (`resenha-voz-b`, portas +100) a porta IPv6 é a **40130**: o roteador precisa da mesma
+  regra para ela. Sem a regra, quem usa só IPv6 passa pelo furo ou pelo túnel enquanto a cor b estiver no ar.
 
 ## Pelo túnel
 
