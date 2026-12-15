@@ -85,7 +85,7 @@ export function favSide() {
       oncontextmenu: (e) => menu(e, [{ label: 'Abrir post', fn: () => { S.favMode = true; go(g.id, f.c); } }, { label: 'Remover dos favoritos', fn: () => toggleFavPost({ id: f.c }) }, favGroupMenuItem(f.c)]),
       ondragstart: (e) => { dragId = f.c; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.c); el.classList.add('dragging'); },
       ondragend: () => { dragId = null; el.classList.remove('dragging'); } },
-      h('span.fav-g', g.icon ? h('img', { src: imgUrl(g.icon, 32), alt: '' }) : initialsOf(g.name)), icon('forum', 20),
+      h('span.fav-g', g.icon ? h('img', { src: imgUrl(g.icon, 32), alt: '' }) : initialsOf(g.name)), icon('forumfill', 20),
       h('span.name', h('span.fn', title), h('small', `${chName(forum)} · ${g.name}`)));
     return h('div', drop(el, f.g || '', f.c));
   };

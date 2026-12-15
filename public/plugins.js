@@ -18,7 +18,7 @@ function parts(t) {
   if (t.cid === 'clips') return ['clip', 'Clipes']; // galeria de clipes do servidor
   if (t.cid === 'files') return ['file', 'Arquivos']; // aba Arquivos (servidor ou DM)
   if (t.cid === 'wishlist') return ['gift', 'Wishlist']; // wishlist do servidor (games.js)
-  if (t.cid === 'events') return ['calendar', 'Eventos']; // eventos do servidor (events.js)
+  if (t.cid === 'events') return ['eventfill', 'Eventos']; // eventos do servidor (events.js)
   if (t.cid === 'welcome') return ['home', 'Boas-vindas']; // central de boas-vindas do servidor (onboarding.js)
   if (t.cid === 'lfg') return ['gamepad', 'Procurar jogadores'];
   if (t.cid === 'discover') return ['compass', 'Descobrir'];
@@ -28,7 +28,7 @@ function parts(t) {
   const ch = D.channelById(t.cid);
   if (!ch) return [null, 'Canal removido'];
   if (ch.type === 1) return [null, '@' + D.user(D.dmPeer(ch).id).display_name];
-  return [ch.type === 2 ? 'voice' : ch.type === 15 || ch.type === 11 ? 'forum' : 'hash', ch.type === 11 ? ch.name : chName(ch)];
+  return [ch.type === 2 ? 'voice' : ch.type === 15 || ch.type === 11 ? 'forumfill' : 'hash', ch.type === 11 ? ch.name : chName(ch)];
 }
 const label = (t) => parts(t)[1];
 const labelEl = (t) => { const [ic, txt] = parts(t); return [ic && h('span.ct-ico', icon(ic, 14)), h('span.ct-txt', txt)]; };

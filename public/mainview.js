@@ -96,7 +96,7 @@ export function renderMain() {
   const top = h('div#topbar',
       h('button.ibtn.menu-btn', { 'aria-label': 'Menu', title: 'Menu', onclick: () => $('#app').classList.toggle('nav-open') }, icon('more')),
       dm ? [h('span.hash', '@'), h('span.dm-name', { title: myNick(peer.id) ? user(peer.id).display_name : undefined }, shownName(peer.id)), h('div.status.s-' + user(peer.id).status, { style: { position: 'static', borderColor: 'transparent', width: '10px', height: '10px', minWidth: 0, minHeight: 0 } })]
-        : post ? [h('button.ibtn.fo-back', { title: 'Voltar ao fórum', 'aria-label': 'Voltar ao fórum', onclick: () => go(ch.guild_id, ch.parent_id) }, icon('arrowr', 20)), h('span.hash', icon('forum', 22)),
+        : post ? [h('button.ibtn.fo-back', { title: 'Voltar ao fórum', 'aria-label': 'Voltar ao fórum', onclick: () => go(ch.guild_id, ch.parent_id) }, icon('arrowr', 20)), h('span.hash', icon('forumfill', 22)),
           h('button.fo-crumb', { onclick: () => go(ch.guild_id, ch.parent_id) }, forumOfPost(ch) ? chName(forumOfPost(ch)) : 'Fórum'), h('span.fo-crumbsep', '›'), h('span.fo-crumbt', { title: ch.name }, ch.name)]
         : [h('span.hash', chIcon(ch, 24)), h('span', { title: ch.name }, chName(ch)),
           vc && voice.channelId !== ch.id && h('button.btn.green.join.sm.vc-join-top.hidden', { title: chCan(ch, CH.CONNECT) ? 'Entrar na sala de voz' : 'Você não tem permissão para entrar nesta sala', disabled: !chCan(ch, CH.CONNECT), onclick: () => joinVoice(ch.id) }, icon('voice', 14), 'Entrar'),

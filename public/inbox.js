@@ -109,7 +109,7 @@ export async function showInbox(e) {
     const scroll = (k = 0) => { const el = document.querySelector('#settings .bora-push'); if (el) el.scrollIntoView({ block: 'start' }); else if (k < 40) setTimeout(() => scroll(k + 1), 50); };
     setTimeout(open, 0);
   } }, icon('bell', 18), 'Receber avisos com o app fechado');
-  const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inbox', 36)), h('b', t), h('p', p), pushCta());
+  const empty = (t, p) => h('div.ib-empty', h('div.ib-art', icon('inboxfill', 36)), h('b', t), h('p', p), pushCta());
   const chBox = ({ ch, u }) => {
     const g = ch.guild_id ? guild(ch.guild_id) : null, dm = ch.type === 1, peer = dm && dmPeer(ch), cat = ch.parent_id && channelById(ch.parent_id);
     const list = h('div.ib-list', skeleton('rows', 4));
@@ -164,7 +164,7 @@ export async function showInbox(e) {
     load();
   };
   const pop = popout(btn, h('div.ib',
-    h('div.ib-top', icon('inbox', 22), h('b', 'Caixa de entrada'),
+    h('div.ib-top', icon('inboxfill', 22), h('b', 'Caixa de entrada'),
       h('button.ib-btn', { title: 'Marcar tudo como lido', onclick: () => { [...Object.keys(S.unread), ...Object.keys(S.mentions)].forEach(c => ack(c, true)); draw(); } }, icon('check', 16)),
       h('button.ib-btn', { title: `Pedidos de amizade (${pending})`, onclick: () => { inboxTab = 'requests'; drawTabs(); draw(); } }, icon('users', 16), pending > 0 && h('span.ibadge', pending))),
     tabs, body));

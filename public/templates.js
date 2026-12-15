@@ -50,7 +50,7 @@ export function templatePage(gid) {
 // ---------- prévia e criar ----------
 function preview(t) {
   const cats = t.channels.filter(c => c.type === 4), loose = t.channels.filter(c => c.type !== 4 && !c.parent);
-  const ic = (c) => icon({ 0: 'hash', 2: 'voice', 5: 'megaphone', 15: 'forum', 16: 'image', 17: 'doc' }[c.type] || 'hash', 14);
+  const ic = (c) => icon({ 0: 'hash', 2: 'voice', 5: 'announcefill', 15: 'forumfill', 16: 'galleryfill', 17: 'doc' }[c.type] || 'hash', 14);
   const chRow = (c) => h('div.tpl-ch', ic(c), h('span', c.name));
   return h('div.tpl-prev',
     t.description && h('p.tpl-desc', t.description),

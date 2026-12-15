@@ -85,7 +85,7 @@ export function renderForum(main, f) {
   main.replaceChildren(
     h('div#topbar',
       h('button.ibtn.menu-btn', { 'aria-label': 'Menu', title: 'Menu', onclick: () => document.getElementById('app').classList.toggle('nav-open') }, icon('more')),
-      h('span.hash', icon('forum', 24)), h('span', { title: f.name }, ctx.chName(f)), f.topic && h('span.topic', f.topic),
+      h('span.hash', icon('forumfill', 24)), h('span', { title: f.name }, ctx.chName(f)), f.topic && h('span.topic', f.topic),
       h('div.spacer'), h('div.fo-search', icon('search', 16), q)),
     h('div#content.fo-page', h('div.fo-wrap', h('div.fo-main', h('div.fo-head', h('button.btn.fo-new', { onclick: () => newPostModal(f) }, icon('plus', 16), 'Criar post'), toolsEl), feedEl), sideEl)));
   drawTools(f, cfg); drawSide(f, g, cfg); drawFeed();
@@ -106,7 +106,7 @@ function drawSide(f, g, cfg) {
   if (!sideEl) return;
   const mod = can(f.guild_id, PERM.MANAGE_CHANNELS);
   sideEl.replaceChildren(h('div.fo-card.fo-about',
-    h('div.fo-about-h', h('span.fo-ficon', icon('forum', 22)), h('div', h('b', ctx.chName(f)), h('small', g?.name || ''))),
+    h('div.fo-about-h', h('span.fo-ficon', icon('forumfill', 22)), h('div', h('b', ctx.chName(f)), h('small', g?.name || ''))),
     f.topic && h('p.fo-desc', f.topic),
     h('button.btn.fo-new.wide', { onclick: () => newPostModal(f) }, icon('plus', 16), 'Criar post'),
     cfg.guidelines && h('div.fo-rules', h('h4', 'Regras do fórum'), (() => { const d = h('div.fo-md'); d.innerHTML = md(cfg.guidelines, ctx.mdCtx(f.guild_id)); return d; })()),
@@ -141,7 +141,7 @@ function drawFeed() {
   if (view.err) return feedEl.replaceChildren(h('div.fo-empty', h('b', 'Não deu para carregar os posts'), h('p', view.err), h('button.btn.sm', { onclick: () => load(true) }, 'Tentar de novo')));
   if (!view.posts.length) return feedEl.replaceChildren(oldBar || '', view.loading ? h('div.fo-skel', ...[0, 1, 2].map(() => h('div.fo-card.fo-skelcard', h('i'), h('i'), h('i'))))
     : view.old ? h('div.fo-empty', icon('clock', 40), h('b', 'Nenhum post antigo'), h('p', 'Todos os posts tiveram atividade recente.'))
-      : h('div.fo-empty', icon('forum', 40), h('b', view.q || view.tag ? 'Nada encontrado' : view.oldCount ? 'Nenhum post com atividade recente' : 'Nenhum post ainda'),
+      : h('div.fo-empty', icon('forumfill', 40), h('b', view.q || view.tag ? 'Nada encontrado' : view.oldCount ? 'Nenhum post com atividade recente' : 'Nenhum post ainda'),
         h('p', view.q || view.tag ? 'Tente outra busca ou tag.' : view.oldCount ? 'Os posts parados estão em Posts antigos.' : 'Comece a conversa: o primeiro post fica no topo.'),
         !view.q && !view.tag && h('button.btn', { onclick: () => newPostModal(f) }, icon('plus', 16), view.oldCount ? 'Criar post' : 'Criar o primeiro post'), oldBtn));
   feedEl.replaceChildren(oldBar || '', ...view.posts.map(p => (gallery ? galleryCard(p, cfg) : postCard(p, cfg))),

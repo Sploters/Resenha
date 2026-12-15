@@ -94,7 +94,7 @@ export function renderRail() {
     // os seus clipes (guardados neste aparelho): página em tela cheia (myclips.js)
     wrap('.rail-clips', 'Seus clipes', h('div.rail-item.rail-tool.clips-btn', { role: 'button', 'aria-label': 'Seus clipes', onclick: () => myClipsMod.call('openMyClips'), style: { fontSize: '0' } }, icon('clip', 24))),
     // caixa de entrada: no pé da barra, logo acima do seu perfil
-    wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inbox', 24), inboxBadge())));
+    wrap('.rail-inbox', 'Caixa de entrada', h('div.rail-item.rail-tool.inbox-btn', { onclick: (e) => showInbox(e), style: { fontSize: '0' } }, icon('inboxfill', 24), inboxBadge())));
   document.dispatchEvent(new Event('lc-rail')); // celular: avatares na aba Amigos (mobile.js)
 }
 // ordem dos servidores na barra: a que você arrastou (fica na conta); servidores novos vão para o fim. Pastas (gfolders.js)
