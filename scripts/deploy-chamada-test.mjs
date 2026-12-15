@@ -8,6 +8,7 @@
 // Falha se alguém sair da sala, se a transmissão ou a câmera cair, ou se a imagem ficar parada / o som sumir demais.
 // Só Linux (sinais SIGUSR2/SIGHUP e pgrep). Uso: BROWSER=/caminho/do/chrome node scripts/deploy-chamada-test.mjs
 import puppeteer from 'puppeteer-core';
+import { tela as telaDe } from './palco-tela.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -90,10 +91,13 @@ try {
   const WANT_B = [[a.id, 'mic'], [a.id, 'screen'], [a.id, 'screenaudio'], [bot, 'mic']], WANT_A = [[b.id, 'cam']];
   const quadros = async () => +String((await counters(B, [[a.id, 'screen']]))[a.id + ':screen'] || '/0').split('/')[1];
   { const q0 = await quadros(); ok(await until(async () => await quadros() > q0 + 10, 15000), 'antes: a imagem da transmissão chega ao Bruno', await quadros()); }
+  // o que o Bruno VÊ no palco: a transmissão com imagem (nem preta, nem "conectando") e a imagem parada de verdade
+  const tela = (op) => telaDe(B, a.id, op);
+  await tela(); ok(await until(async () => { await tela('reset'); await sleep(600); const x = await tela(); return !x.miss && x.base > 0; }, 15000), 'antes: a transmissão aparece no palco do Bruno', await tela());
   const NAME = { [a.id + ':mic']: 'voz', [a.id + ':screen']: 'imagem da tela', [a.id + ':screenaudio']: 'som da tela', [bot + ':mic']: 'música', [b.id + ':cam']: 'imagem da câmera' };
   // durante a ação: amostra a cada 100 ms e devolve, por mídia, o maior intervalo sem nada novo chegar
   async function measure(label, action, settle) {
-    const prog = {}; let stop = false;
+    const prog = {}; let stop = false; await tela('reset');
     const take = async (P, want) => { const c = await counters(P, want).catch(() => null); if (!c) return; const t = Date.now(); for (const [k, v] of Object.entries(c)) { const p = prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } } };
     const sampler = (async () => { while (!stop) { await Promise.all([take(B, WANT_B), take(A, WANT_A)]); await sleep(100); } })();
     await sleep(1000); await action(); await settle(); await sleep(3000);
@@ -101,6 +105,9 @@ try {
     const t = Date.now(), res = {};
     for (const k of Object.keys(NAME)) { const p = prog[k]; res[NAME[k]] = p ? Math.max(p.gap, t - p.at) : null; }
     console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res)); medidas.push([label, res]);
+    const vis = await tela();
+    console.log(`  medida na tela (${label}): imagem parada máx. ${vis.gap} ms; amostras sem imagem/pretas: ${vis.miss}/${vis.dark}; <video> trocados: ${vis.els}`);
+    Object.defineProperty(res, 'vis', { value: vis }); // fora do Object.values das contas acima
     return res;
   }
   const still = async (label) => {
@@ -117,6 +124,7 @@ try {
   const m1 = await measure('só interface', async () => { for (const P of [A, B]) await P.evaluate(() => window.__lc.onEvent('UI_VERSION', { v: 'versao-nova-teste' })); }, () => sleep(4000));
   ok((await Promise.all([A, B].map(P => P.evaluate(() => window.__marca)))).every((x, i) => x === marks[i]), 'só interface: nenhuma página recarregou no meio da chamada');
   ok(Object.values(m1).every(v => v !== null && v < 1500), 'só interface: nada parou (imagem e som)', m1);
+  ok(!m1.vis.miss && !m1.vis.dark && m1.vis.gap < 1500, 'só interface: no palco, a transmissão nunca sumiu nem ficou preta', m1.vis);
   await still('só interface');
 
   // 2) reinício só do app pelo deploy (SIGUSR2)
@@ -128,6 +136,7 @@ try {
   });
   ok(m2['voz'] < 1500 && m2['som da tela'] < 1500, 'reinício do app: a voz e o som da transmissão não pararam (< 1,5 s)', m2);
   ok(m2['imagem da tela'] < 1500 && m2['imagem da câmera'] < 1500, 'reinício do app: imagem da tela e da câmera parada < 1,5 s', m2);
+  ok(!m2.vis.miss && !m2.vis.dark && m2.vis.gap < 1500, 'reinício do app: no palco, a transmissão nunca sumiu nem ficou preta (imagem parada < 1,5 s)', m2.vis);
   ok(m2['música'] !== null && m2['música'] < 10000, 'reinício do app: a música volta sozinha (< 10 s sem som)', m2['música']);
   const after = await mstate(B);
   ok(after?.bot_id === bot && after?.current?.title === before?.current?.title, 'reinício do app: o mesmo bot continua a mesma faixa', { antes: before?.current?.title, depois: after?.current?.title });

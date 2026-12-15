@@ -1,0 +1,22 @@
+// O que quem assiste VÊ no palco (scripts/voz-container-test.mjs e deploy-chamada-test.mjs): o <video> da transmissão
+// de aid com imagem (nem preto, nem "conectando") e o maior intervalo entre quadros desenhados na tela
+// (requestVideoFrameCallback) = imagem parada de verdade. op 'reset' zera as contas. Devolve { gap, miss, dark, els, n, base }:
+// miss = amostras (a cada 50 ms) sem <video> com imagem; dark = amostras bem mais escuras que a 1ª (tela preta);
+// els = quantos <video> diferentes apareceram.
+export const tela = (P, aid, op) => P.evaluate(([aid, op]) => {
+  let W = window.__vw;
+  if (!W) {
+    W = window.__vw = { el: null, last: 0 }; const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const g = cv.getContext('2d', { willReadFrequently: true });
+    const lum = (el) => { g.drawImage(el, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let x = 0; for (let i = 0; i < d.length; i += 4) x += d[i] + d[i + 1] + d[i + 2]; return x / (d.length / 4) / 3; };
+    const frames = (el) => { const f = () => { if (W.el !== el) return; const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); };
+    W.reset = () => Object.assign(W, { gap: 0, last: performance.now(), miss: 0, dark: 0, els: 0, n: 0 }); W.reset();
+    setInterval(() => {
+      const el = document.querySelector('#stage .tile[data-key="s:' + aid + '"] video'); W.n++;
+      if (el !== W.el) { W.el = el; if (el) { W.els++; frames(el); } }
+      if (!el || !el.isConnected || el.classList.contains('nofr') || el.readyState < 2 || !el.videoWidth) { W.miss++; return; }
+      const l = lum(el); if (!W.base) W.base = l; else if (W.base > 8 && l < W.base * 0.35) W.dark++;
+    }, 50);
+  }
+  if (op === 'reset') W.reset();
+  return { gap: Math.round(W.gap), miss: W.miss, dark: W.dark, els: W.els, n: W.n, base: Math.round(W.base || 0) };
+}, [aid, op]);
