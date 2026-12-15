@@ -434,7 +434,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
       fs.mkdirSync(BIN); fs.mkdirSync(path.join(HOME, 'resenha', 'server'), { recursive: true }); fs.mkdirSync(path.join(HOME, 'resenha-data'));
       for (const f of ['server/voz.js', 'server/sfu.js', 'server/index.js', 'package.json', 'Dockerfile']) fs.writeFileSync(path.join(HOME, 'resenha', f), f + '\n');
       const fake = (name, body) => fs.writeFileSync(path.join(BIN, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
-      fake('docker', 'case "$1" in run) echo "$*" >>"$LOGF" ;; inspect) case "$*" in *Running*) echo true ;; esac ;; esac\nexit 0');
+      fake('docker', 'case "$1" in run) echo "$*" >>"$LOGF" ;; inspect) case "$*" in *Running*resenha-voz) ;; *Running*) echo true ;; esac ;; esac\nexit 0');
       fake('sleep', 'exit 0'); fake('ip', 'exit 0');
       const sh = (p) => p.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, dd) => '/' + dd.toLowerCase());
       const deploy = (cfgYml) => {
@@ -442,7 +442,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
         if (cfgYml !== null) { fs.mkdirSync(path.join(HOME, 'resenha-tunnel')); fs.writeFileSync(path.join(HOME, 'resenha-tunnel', 'config.yml'), cfgYml); }
         const r = spawnSync(BASH, ['-c', 'PATH="$FAKEBIN:$PATH"; export PATH; exec sh "$@"', 'sh', 'deploy/servidor.sh', 'instalar', '192.0.2.1', '1'], { windowsHide: true, cwd: ROOT, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME: sh(HOME), FAKEBIN: sh(BIN), LOGF: sh(path.join(TMP, 'docker.log')), TUNEL: '0' } });
         let log = ''; try { log = fs.readFileSync(path.join(TMP, 'docker.log'), 'utf8'); } catch { }
-        let voz = ''; try { voz = fs.readFileSync(path.join(HOME, '.resenha-deploy', 'rodando-voz'), 'utf8').trim(); } catch { }
+        let voz = ''; try { voz = fs.readFileSync(path.join(HOME, '.resenha-deploy', 'rodando-imagem'), 'utf8').trim(); } catch { }
         return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), main: log.split('\n').find((l) => / --name resenha /.test(l)) || '', voz };
       };
       const yml = (h) => `tunnel: 0000\ncredentials-file: /cf/.cloudflared/x.json\ningress:\n  - hostname: ${h}\n    service: http://resenha:3001\n  - service: http_status:404\n`;

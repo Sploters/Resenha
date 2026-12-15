@@ -28,7 +28,6 @@ set -e
 MODO=$1; IP=$2
 EST=$HOME/.resenha-deploy; mkdir -p "$EST"
 F=$HOME/resenha-data/em-chamada.json
-ESPERA_HORAS=${ESPERA_HORAS:-24}; FUSO=${FUSO:-America/Sao_Paulo}
 # Cloudflare Tunnel (cloudflared, contêiner resenha-tunnel) numa rede Docker só dele com o Resenha (resenha-tunel): chega
 # pela porta interna TUNEL_PORTA, que não é publicada no servidor nem alcançável pela VPN, e só nela o servidor aceita o
 # IP de quem acessa mandado pelo Cloudflare (server/clientip.js). Antes o túnel entrava pela porta 3000 publicada, do
@@ -94,7 +93,6 @@ segura() {
   [ "$S" -gt 0 ] && echo "$S sala(s) com bot de música ou assistindo junto"
   return 0
 }
-madrugada() { H=$(TZ=$FUSO date +%H); [ "$H" = 03 ] || [ "$H" = 04 ] || [ "$H" = 05 ]; }
 # a espera roda com setsid (líder do próprio grupo): mata o grupo inteiro, senão o sleep em andamento a deixaria viva
 parar_espera() {
   if [ -f "$EST/espera.pid" ]; then P=$(cat "$EST/espera.pid"); kill -- "-$P" 2>/dev/null || kill "$P" 2>/dev/null || true; fi

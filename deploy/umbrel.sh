@@ -43,5 +43,5 @@ tar czf - Dockerfile Dockerfile.voz voz/package.json voz/package-lock.json READM
   # limpa o código antigo para não sobrar arquivo removido/renomeado (os dados ficam em ~/resenha-data)
   cd ~/resenha && rm -rf deploy public server scripts voz && tar xzf -
   # o resto (montar a imagem, trocar só a interface ou o servidor inteiro, esperar chamada ativa) fica em deploy/servidor.sh
-  TUNEL=${TUNEL:-1} VPN_IP=${VPN_IP:-1} ESPERA_HORAS=${ESPERA_HORAS:-24} FUSO=${FUSO:-America/Sao_Paulo} sh deploy/servidor.sh instalar $IP $FORCAR
+  TUNEL=${TUNEL:-1} VPN_IP=${VPN_IP:-1} sh deploy/servidor.sh instalar $IP $FORCAR
 "

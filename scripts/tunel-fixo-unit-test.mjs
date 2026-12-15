@@ -113,7 +113,7 @@ case "$u" in *resenha.io*) [ "$FIXO_FORA" = 1 ] && { printf 000; exit 7; }; prin
   ok(/AVISO: o link fixo .* está parado: https:\/\/resenha\.io/.test(r.out) && /tunel-fixo\.sh subir/.test(r.out), 'servidor.sh: avisa quando o link fixo está parado', r.out);
   r = run([sh(path.join(TMP, 'fixo.sh'))], { FORA_DA_REDE: '1' });
   ok(/AVISO: o container do Resenha não está na rede resenha-tunel .*https:\/\/resenha\.io.*TUNEL=1/.test(r.out), 'servidor.sh: avisa quando o container trocado saiu da rede (TUNEL=0) e o link fixo não chega', r.out);
-  ok(/aviso_3000\n {2}if \[ "\$1" = voz \]; then tunel_fixo; fi/.test(src), 'servidor.sh: confere o link fixo de novo depois da troca do container');
+  ok(/aviso_3000\n {2}if \[ "\$1" != app \]; then tunel_fixo; fi/.test(src), 'servidor.sh: confere o link fixo de novo depois da troca do container');
   fs.rmSync(path.join(TMP, 'docker.log.fixo'), { force: true });
   r = run([sh(path.join(TMP, 'fixo.sh'))]);
   ok(r.code === 0 && r.out === '', 'servidor.sh sem link fixo: não diz nada', r);
