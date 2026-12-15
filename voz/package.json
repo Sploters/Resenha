@@ -1,0 +1,10 @@
+{
+  "name": "resenha-voz",
+  "private": true,
+  "description": "Imagem só da voz (Dockerfile.voz): o SFU (mediasoup) e o túnel da voz. Mesmas versões do package.json da raiz.",
+  "type": "module",
+  "dependencies": {
+    "mediasoup": "3.34.0",
+    "ws": "8.23.1"
+  }
+}

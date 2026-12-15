@@ -34,17 +34,39 @@ vira um pedido; as consultas síncronas leem o estado que a voz manda a cada 2 s
   mede o maior intervalo sem som e de imagem parada na versão nova da interface e no reinício do app, e confere que a
   música continua a mesma faixa do mesmo ponto).
 
-### Os três níveis do deploy
-O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/rodando-voz` e `rodando-app`):
+### Voz e app em containers separados (servidor com Docker)
+No servidor, cada um tem o próprio container e a própria imagem:
+- **`resenha-voz`** (`Dockerfile.voz`, dependências só em `voz/package.json`: mediasoup e ws, nas versões da raiz, conferidas
+  por `scripts/voz-imagem-unit-test.mjs`): `node server/voz.js` com `VOZ_SOCK=/data/voz/voz.sock`. Não abre o app; espera
+  a conexão dele no socket. Tem as portas da mídia (40000, 40001-40010, 40030, 40050).
+- **`resenha`** (`Dockerfile`): `node server/index.js` com `LC_VOZ_SOCK=/data/voz/voz.sock`. Fala com a voz pelo socket
+  (`server/vozcanal.js`, as mesmas mensagens do IPC do fork, em JSON por linha) e manda o RTP do bot de música e o túnel
+  da voz para `resenha-voz` pela rede interna `resenha-int` (`VOZ_HOST`, `RTC_PLAIN_IP=0.0.0.0` na voz).
+- Trocar o container do app (código, dependências, `Dockerfile`) não toca nas chamadas: o app novo conecta, pega o estado
+  das salas e cada página retoma a sessão, como no reinício do app.
+- Se a voz cair ou for trocada, o app **não** cai: tenta de novo e, ao achar uma voz nova (outro `boot`, salas vazias),
+  manda `SFU_RESET` a quem estava nas salas. Cada página refaz só a mídia (`SFU_REJOIN`) sem sair da sala: microfone,
+  câmera e transmissão voltam sozinhos; o bot de música entra de novo. Medido no teste: ~1–1,7 s sem som/imagem.
+- Teste: `node scripts/voz-container-test.mjs` (voz e app como processos separados ligados pelo socket; troca do app e
+  troca da voz com transmissão com som, câmera e música abertas; mede o som e a imagem parada).
+- `node server/voz.js` sem `VOZ_SOCK` continua como antes (abre o app como filho): é o que o `deploy/resenha.service`
+  (sem Docker) usa.
+
+### Os níveis do deploy
+O deploy compara o hash do que mudou com o que está no ar (`~/.resenha-deploy/rodando-voz`, `rodando-imagem` e `rodando-app`):
 
 | Mudou | O que acontece | Espera por |
 |---|---|---|
-| só `public/` | copia para dentro do container e manda `SIGHUP`; nada reinicia | nada |
-| `server/` (menos a voz) | copia para dentro do container e manda `SIGUSR2`: só o app reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
-| `server/voz.js`, `server/sfu.js`, dependências ou `Dockerfile` (ou primeira vez) | troca o container: as chamadas caem por ~6 s e voltam sozinhas | chamada **ativa** ou `sessoes` |
+| só `public/` | copia para dentro do container do app e manda `SIGHUP`; nada reinicia | nada |
+| `server/` | copia para dentro do container do app e o reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
+| `Dockerfile`, `package*.json`, túnel, domínio, chaves | troca só o container do app (~3 s), igual à linha de cima para quem está em chamada | nada |
+| arquivos do `Dockerfile.voz`, `voz/package*.json` ou `~/resenha-voz.env` (ou a primeira vez com dois containers) | troca o container da voz: com o app de pé, cada um refaz só a mídia (~1–2 s); na primeira vez (o container antigo tinha voz e app juntos) as chamadas caem ~6 s | **qualquer pessoa em chamada** (inclusive transmissão aberta) ou `sessoes` |
+
+Enquanto a troca da voz espera, o resto (app, imagem do app, interface) entra na hora.
 
 Com espera, ela fica em segundo plano no servidor (`~/.resenha-deploy/espera.log`; um deploy novo substitui a anterior)
-e aplica quando liberar, ou de madrugada (`FUSO`, padrão America/Sao_Paulo) depois de `ESPERA_HORAS` (24) pendente.
+e aplica quando liberar. Regra do dono: enquanto a troca da voz não for "monta a nova antes de desmontar a antiga", ela
+espera não haver ninguém em chamada, sem exceção (a antiga entrada de madrugada depois de 24 h saiu).
 `FORCAR=1` troca o container na hora (regra do dono: não usar; a troca espera no servidor). **A primeira vez com este deploy
 sempre troca o container.**
 

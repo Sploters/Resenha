@@ -3,25 +3,31 @@
 # Uso: sh servidor.sh instalar <ip> <forcar 0|1>                (monta a imagem e atualiza)
 #      sh servidor.sh esperar  <ip> <tipo> <hash-voz> <hash-app>  (espera em segundo plano; quem chama é o "instalar")
 #
-# Como o Discord: ninguém precisa sair da chamada para atualizar. No container rodam dois processos: o da voz
-# (server/voz.js, mediasoup: as chamadas) e, como filho dele, o app (server/index.js: site, chat, banco). Três níveis:
-# 1. Só a interface mudou (public/): troca os arquivos dentro do container e manda SIGHUP. Nada reinicia; as páginas
-#    recebem a versão nova e recarregam quando não atrapalha (public/uiupdate.js).
-# 2. O app mudou (server/, menos a voz): troca o código dentro do container e manda SIGUSR2. Só o app reinicia (~2 s); as
-#    chamadas continuam no processo da voz e cada app retoma a sessão. Não espera nada: bot de música e "assistir junto"
-#    passam para o app novo e continuam do mesmo ponto (sessoes-retomar.json, server/music.js e server/watch.js).
-# 3. A voz mudou (server/voz.js, server/sfu.js, dependências, Dockerfile) ou primeira vez: troca o container (as chamadas
-#    caem ~6 s e voltam sozinhas). Espera não haver chamada ATIVA (2+ pessoas conversando ou transmitindo; ver
-#    callActive em server/index.js) nem sessões. Sozinho ou em silêncio na call não segura.
-# Com espera: fica em segundo plano no servidor (pode fechar o terminal). Pendente há mais de ESPERA_HORAS (24), troca de
-# madrugada (3 h às 6 h, fuso FUSO) mesmo assim. FORCAR=1 troca o container na hora, sempre.
-# Estado em ~/.resenha-deploy: rodando-voz e rodando-app (hash do que está no ar), pendente (desde quando espera),
+# Como o Discord: ninguém precisa sair da chamada para atualizar. Dois containers, cada um com a própria imagem:
+# - resenha-voz (Dockerfile.voz): o processo da voz (server/voz.js, mediasoup: as chamadas, as portas 40000-40050);
+# - resenha (Dockerfile): o app (server/index.js: site, chat, banco), que conecta à voz por um socket Unix no volume de
+#   dados (~/resenha-data/voz/voz.sock, server/vozcanal.js) e manda o RTP do bot de música e o túnel da voz pela rede
+#   interna resenha-int.
+# Quatro níveis:
+# 1. Só a interface mudou (public/): troca os arquivos dentro do container do app e manda SIGHUP. Nada reinicia; as
+#    páginas recebem a versão nova e recarregam quando não atrapalha (public/uiupdate.js).
+# 2. O app mudou (server/): troca o código dentro do container do app e o reinicia (~2 s). As chamadas continuam no
+#    container da voz e cada app retoma a sessão; bot de música e "assistir junto" passam para o app novo e continuam do
+#    mesmo ponto (sessoes-retomar.json, server/music.js e server/watch.js). Não espera nada.
+# 3. A imagem do app mudou (Dockerfile, package.json, túnel, domínio, chaves): troca só o container do app (~3 s), igual
+#    ao nível 2 para quem está em chamada. Não espera nada.
+# 4. A voz mudou (arquivos do Dockerfile.voz, voz/package*.json, ~/resenha-voz.env) ou primeira vez com dois containers:
+#    troca o container da voz (as chamadas caem ~6 s e voltam sozinhas; com o app de pé, cada um refaz só a mídia em
+#    ~1-2 s). Regra do dono: enquanto a troca não for "monta a nova antes de desmontar a antiga", ela espera não haver
+#    NINGUÉM em chamada (nem transmissão aberta) nem bot de música / assistir junto, sem a exceção da madrugada.
+# Com espera: fica em segundo plano no servidor (pode fechar o terminal). FORCAR=1 troca o container na hora, sempre
+# (regra do dono: não usar).
+# Estado em ~/.resenha-deploy: rodando-voz, rodando-imagem e rodando-app (hash do que está no ar), pendente (desde quando espera),
 # espera.pid (o processo que espera) e espera.log.
 set -e
 MODO=$1; IP=$2
 EST=$HOME/.resenha-deploy; mkdir -p "$EST"
 F=$HOME/resenha-data/em-chamada.json
-ESPERA_HORAS=${ESPERA_HORAS:-24}; FUSO=${FUSO:-America/Sao_Paulo}
 # Cloudflare Tunnel (cloudflared, contêiner resenha-tunnel) numa rede Docker só dele com o Resenha (resenha-tunel): chega
 # pela porta interna TUNEL_PORTA, que não é publicada no servidor nem alcançável pela VPN, e só nela o servidor aceita o
 # IP de quem acessa mandado pelo Cloudflare (server/clientip.js). Antes o túnel entrava pela porta 3000 publicada, do
@@ -41,11 +47,17 @@ hash_de() { (cd "$HOME/resenha" && find "$@" -type f 2>/dev/null | LC_ALL=C sort
 # Com ele, convites e links saem com https://<domínio> e quem abre um endereço antigo é convidado a ir para ele
 # (public/official.js). Sem link fixo: vazio (os links usam o endereço da página, como antes). Só nome de domínio válido.
 dominio_oficial() { sed -n 's/^ *- hostname: *//p' "$HOME/resenha-tunnel/config.yml" 2>/dev/null | head -n 1 | tr -d '\r' | grep -Ex '[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?' || true; }
-# o que só muda com o container novo: o processo da voz, o SFU, as dependências e a imagem
+# o container da voz: a imagem dela (Dockerfile.voz e o que ela copia) e as variáveis dela
 # ~/resenha-voz.env (opcional, fora do repositório): variáveis da voz, como TURN_URL e TURN_SECRET (docs/TURN.md). Só valem
 # com o container novo, então mudar o arquivo também conta como "a voz mudou" (sem o arquivo o hash fica igual ao de antes)
 hash_voz() {
-  H=$(hash_de server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/ipv6watch.js server/vpnproxy.js package.json package-lock.json Dockerfile)
+  H=$(hash_de Dockerfile.voz voz/package.json voz/package-lock.json server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/vozcanal.js server/parentwatch.js)
+  H=$(echo "$H separado=1" | sha1sum | cut -c1-40)
+  if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
+}
+# o container do app: a imagem (dependências, Dockerfile) e as variáveis e portas dele
+hash_imagem() {
+  H=$(hash_de server/ipv6watch.js server/vpnproxy.js package.json package-lock.json Dockerfile)
   # a 3443 pelo encaminhador (VPN_IP) muda as portas do container e o resenha-vpn: ligar ou desligar troca o container
   [ "$VPN_IP" != 0 ] && H=$(echo "$H vpn=$VPN_PORTA" | sha1sum | cut -c1-40)
   # a porta do túnel é variável do container: mudar (ou o 1º deploy com ela) também troca o container
@@ -58,6 +70,8 @@ hash_voz() {
   [ -f "$HOME/resenha-igdb.env" ] && H=$(echo "$H igdb=$(sha1sum < "$HOME/resenha-igdb.env")" | sha1sum | cut -c1-40)
   if [ -f "$HOME/resenha-voz.env" ]; then echo "$H $(sha1sum < "$HOME/resenha-voz.env")" | sha1sum | cut -c1-40; else echo "$H"; fi
 }
+# a voz já roda no container dela? (antes era um container só, com a voz e o app juntos)
+voz_separada() { [ "$(docker inspect -f '{{.State.Running}}' resenha-voz 2>/dev/null)" = true ]; }
 # o resto do servidor (o app reinicia sozinho dentro do container)
 hash_app() { hash_de server PRIVACIDADE.md SECURITY.md scripts/reset-password.mjs; }
 
@@ -75,11 +89,10 @@ campo() {
 segura() {
   [ "$1" = voz ] || return 0
   S=$(campo sessoes)
-  N=$(campo emAtivas); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada com conversa acontecendo"; return; }
+  N=$(campo inCalls); [ "$N" -gt 0 ] && { echo "$N pessoa(s) em chamada"; return; }
   [ "$S" -gt 0 ] && echo "$S sala(s) com bot de música ou assistindo junto"
   return 0
 }
-madrugada() { H=$(TZ=$FUSO date +%H); [ "$H" = 03 ] || [ "$H" = 04 ] || [ "$H" = 05 ]; }
 # a espera roda com setsid (líder do próprio grupo): mata o grupo inteiro, senão o sleep em andamento a deixaria viva
 parar_espera() {
   if [ -f "$EST/espera.pid" ]; then P=$(cat "$EST/espera.pid"); kill -- "-$P" 2>/dev/null || kill "$P" 2>/dev/null || true; fi
@@ -111,7 +124,8 @@ podar_backups() {
     find "$BK" -maxdepth 1 -name "$PADRAO" -mmin +$(( ${BACKUPS_DIAS:-7} * 1440 )) 2>/dev/null | while read -r F; do [ "$F" = "$NOVA" ] || rm -f "$F"; done
   done
 }
-trocar_container() { # $1 = hash da voz, $2 = hash do app
+# variáveis e portas do container do app (usadas ao criar o container do app)
+preparar_app() {
   # cookies do YouTube (opcional): ~/resenha-data/cookies.txt. Chave da Steam (opcional): ~/resenha-steam.env com a
   # linha STEAM_API_KEY=suachave (fora do repositório e da pasta de dados; crie em steamcommunity.com/dev/apikey).
   # O mesmo arquivo serve para OPENCRITIC_KEY=suachave (nota da crítica no popup do jogo)
@@ -124,13 +138,38 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
   # porta interna do túnel: só na rede resenha-tunel (sem -p, não fica aberta no servidor nem na VPN)
   TUN=; if [ "$TUNEL" != 0 ]; then TUN="-e TUNNEL_PORT=$TUNEL_PORTA"; docker network inspect resenha-tunel >/dev/null 2>&1 || docker network create resenha-tunel >/dev/null; fi
   PUB=; D=$(dominio_oficial); [ -n "$D" ] && PUB="-e PUBLIC_URL=https://$D" && echo "Endereço oficial dos links: https://$D"
-  # docker stop (não rm -f, que mata na hora): o servidor avisa os apps que está atualizando antes de fechar
-  docker stop -t 10 resenha >/dev/null 2>&1 || true
-  # cópia do banco com o servidor JÁ parado (fechou o banco com checkpoint: resenha.db inteiro, -wal vazio). Antes era
-  # feita com ele no ar, e o tar de resenha.db + -wal enquanto alguém escreve pode sair inconsistente. Guarda as
-  # BACKUPS_MANTER (20) mais novas; as automáticas diárias ficam em ~/resenha-data/backups (server/backup.js)
-  backup_parado
-  docker rm -f resenha >/dev/null 2>&1 || true
+  # a 3000 (HTTP, sem criptografia) não é publicada em nenhuma interface: só o healthcheck a usa, dentro do container.
+  # Quem entra pela VPN ou pela rede de casa usa a 3443 (HTTPS); o túnel usa a porta interna
+  # 3443: com VPN_IP, quem a abre no servidor é o resenha-vpn (abaixo); o Resenha recebe pela porta interna, só de
+  # 127.0.0.1 do servidor, e só aceita a linha com o IP vinda da entrada do Docker (VPN_PROXY_FROM, server/clientip.js)
+  if [ "$VPN_IP" != 0 ]; then
+    GW=$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null)
+    P3443="-p 127.0.0.1:$VPN_PORTA:$VPN_PORTA -e VPN_PROXY_PORT=$VPN_PORTA -e VPN_PROXY_FROM=${GW:-172.17.0.1}"
+  else P3443="-p 3443:3443"; fi
+  docker network inspect resenha-int >/dev/null 2>&1 || docker network create resenha-int >/dev/null
+}
+# o container do app: na rede padrão (as portas publicadas e o IP da entrada do Docker continuam os de antes), mais a
+# rede interna com a voz e a do túnel. --init: o app abre ffmpeg/yt-dlp e não é bom pai de processo órfão
+iniciar_app() {
+  docker run -d --name resenha --init --restart=always $P3443 \
+    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP \
+    -e LC_VOZ_SOCK=/data/voz/voz.sock $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha node server/index.js >/dev/null
+  docker network connect resenha-int resenha
+  [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
+  return 0
+}
+# o container da voz: as portas da mídia e as variáveis da voz; o socket do app em ~/resenha-data/voz
+iniciar_voz() {
+  LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  echo "IP na rede de casa: ${LAN:-nenhum}"
+  docker run -d --name resenha-voz --init --restart=always --no-healthcheck \
+    -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
+    -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp -p 40030:40030/udp -p 40030:40030/tcp \
+    -v "$HOME/resenha-data:/data" -e RTC_ANNOUNCED_IP=$IP -e VOZ_SOCK=/data/voz/voz.sock -e VOZ_HOST=resenha-voz $VOZ resenha-voz >/dev/null
+  docker network connect resenha-int resenha-voz
+}
+# os ajudantes na rede do servidor, com a imagem do app: IPv6 público e a entrada da 3443 com o IP de quem acessa
+ajudantes() {
   # IPv6 público (a internet de casa tem CGNAT no IPv4): o container do Resenha não enxerga o IPv6 do host, então um
   # container pequeno na rede do host grava o endereço em ~/resenha-data/ipv6 a cada minuto (server/ipv6watch.js) e a voz
   # o anuncia na porta 40030 (server/sfu.js). Sobe antes, para o arquivo já existir quando a voz abrir
@@ -139,33 +178,48 @@ trocar_container() { # $1 = hash da voz, $2 = hash do app
     -v "$HOME/resenha-data:/data" resenha node server/ipv6watch.js >/dev/null
   sleep 2
   echo "IPv6 público: $(cat "$HOME/resenha-data/ipv6" 2>/dev/null || echo 'nenhum')"
-  # IP do servidor na rede de casa: quem está na mesma rede liga a voz direto, sem VPN (server/sfu.js, porta 40050)
-  LAN=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
-  echo "IP na rede de casa: ${LAN:-nenhum}"
-  # a 3000 (HTTP, sem criptografia) não é publicada em nenhuma interface: só o healthcheck a usa, dentro do container.
-  # Quem entra pela VPN ou pela rede de casa usa a 3443 (HTTPS); o túnel usa a porta interna
-  # 3443: com VPN_IP, quem a abre no servidor é o resenha-vpn (abaixo); o Resenha recebe pela porta interna, só de
-  # 127.0.0.1 do servidor, e só aceita a linha com o IP vinda da entrada do Docker (VPN_PROXY_FROM, server/clientip.js)
   docker rm -f resenha-vpn >/dev/null 2>&1 || true # solta a 3443 (VPN_IP=0 a publica de novo no Resenha)
-  if [ "$VPN_IP" != 0 ]; then
-    GW=$(docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' 2>/dev/null)
-    P3443="-p 127.0.0.1:$VPN_PORTA:$VPN_PORTA -e VPN_PROXY_PORT=$VPN_PORTA -e VPN_PROXY_FROM=${GW:-172.17.0.1}"
-  else P3443="-p 3443:3443"; fi
-  docker run -d --name resenha --restart=always \
-    -p 40050:40050/udp -p 40050:40050/tcp -e RTC_LAN_IP="$LAN" \
-    $P3443 -p 40000:40000/udp -p 40000:40000/tcp -p 40001-40010:40001-40010/udp \
-    -p 40030:40030/udp -p 40030:40030/tcp \
-    -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha >/dev/null
-  [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
+}
+ajudante_vpn() {
   if [ "$VPN_IP" != 0 ]; then
     docker run -d --name resenha-vpn --restart=always --network host --no-healthcheck \
       -e VPN_LISTEN_PORT=3443 -e VPN_PROXY_PORT=$VPN_PORTA resenha node server/vpnproxy.js >/dev/null
     echo "3443 (VPN e rede de casa) pelo resenha-vpn, com o IP de quem acessa"
   fi
-  echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
-  sleep 4
-  docker logs resenha 2>&1 | head -3
   return 0
+}
+# docker stop (não rm -f, que mata na hora): o app avisa as páginas que está atualizando e guarda o que continua no app
+# novo. Depois, a cópia do banco com o app JÁ parado (fechou o banco com checkpoint: resenha.db inteiro, -wal vazio).
+# Guarda as BACKUPS_MANTER (20) mais novas; as automáticas diárias ficam em ~/resenha-data/backups (server/backup.js)
+parar_app() { docker stop -t 10 resenha >/dev/null 2>&1 || true; backup_parado; docker rm -f resenha >/dev/null 2>&1 || true; }
+# o app subiu e conectou à voz? (as linhas do log sobre a voz desde a troca)
+conferir_app() {
+  for _ in $(seq 1 20); do docker logs --since 25s resenha 2>&1 | grep -q 'Resenha rodando' && break; sleep 1; done
+  docker logs --since 25s resenha 2>&1 | grep -E 'Voz:|SFU|Resenha rodando' | head -5 || true
+}
+# nível 4 (ou a primeira vez com dois containers): troca o container da voz. Na primeira vez o container antigo (voz e
+# app juntos) sai e entram os dois; depois, o app fica de pé e reconecta sozinho à voz nova
+trocar_voz() { # $1 = hash da voz, $2 = hash do app, $3 = hash da imagem do app
+  preparar_app
+  if ! voz_separada; then
+    parar_app
+    docker rm -f resenha-voz >/dev/null 2>&1 || true
+    ajudantes; iniciar_voz; iniciar_app; ajudante_vpn
+    echo "$3" > "$EST/rodando-imagem"
+  else
+    docker stop -t 10 resenha-voz >/dev/null 2>&1 || true; docker rm -f resenha-voz >/dev/null 2>&1 || true
+    iniciar_voz
+  fi
+  echo "$1" > "$EST/rodando-voz"; echo "$2" > "$EST/rodando-app"; rm -f "$EST/rodando" "$EST/pendente"
+  sleep 5
+  docker logs resenha-voz 2>&1 | head -4
+  docker logs --since 20s resenha 2>&1 | grep -E 'Voz:|SFU|Resenha rodando' | head -5 || true
+}
+# nível 3: troca só o container do app (a voz e as chamadas ficam como estão)
+trocar_imagem() { # $1 = hash da imagem do app, $2 = hash do app
+  preparar_app; parar_app; ajudantes; iniciar_app; ajudante_vpn
+  echo "$1" > "$EST/rodando-imagem"; echo "$2" > "$EST/rodando-app"
+  conferir_app
 }
 # o contêiner do túnel (resenha-tunnel). Roda em todo deploy: se uma tentativa anterior falhou, tenta de novo.
 # - o Resenha ainda não tem a porta interna (a troca do container pode estar esperando): não mexe;
@@ -257,16 +311,23 @@ reiniciar_app() { # $1 = hash do app
   docker cp "$HOME/resenha/PRIVACIDADE.md" resenha:/app/PRIVACIDADE.md
   docker cp "$HOME/resenha/SECURITY.md" resenha:/app/SECURITY.md
   docker cp "$HOME/resenha/scripts/reset-password.mjs" resenha:/app/scripts/reset-password.mjs
-  docker kill -s USR2 resenha >/dev/null
-  echo "$1" > "$EST/rodando-app"; rm -f "$EST/pendente"
-  sleep 4
-  docker logs --since 10s resenha 2>&1 | grep -E '\[voz\]|Voz:|Resenha rodando' || true
+  # voz no container dela: o app é o processo principal do container, reinicia o container (o código copiado acima fica
+  # na camada dele). Container antigo (voz e app juntos, até a primeira troca): SIGUSR2 para o server/voz.js
+  if voz_separada; then docker restart -t 10 resenha >/dev/null; else docker kill -s USR2 resenha >/dev/null; fi
+  echo "$1" > "$EST/rodando-app"
+  conferir_app
 }
-aplicar() { # $1 = tipo (voz|app), $2 = hash da voz, $3 = hash do app
-  if [ "$1" = voz ]; then trocar_container "$2" "$3"; else reiniciar_app "$3"; fi
+interface() {
+  copiar_para_container public
+  docker kill -s HUP resenha >/dev/null
+  sleep 2
+  docker logs --since 15s resenha 2>&1 | grep -E 'Interface|SIGHUP' || true
+}
+aplicar() { # $1 = tipo (voz|imagem|app), $2 = hash da voz, $3 = hash do app, $4 = hash da imagem do app
+  case "$1" in voz) trocar_voz "$2" "$3" "$4" ;; imagem) trocar_imagem "$4" "$3" ;; *) reiniciar_app "$3" ;; esac
   tunel || true # depois da troca: o túnel passa para a porta interna
   aviso_3000
-  if [ "$1" = voz ]; then tunel_fixo; fi # o container foi trocado: confere de novo se o link fixo ainda chega a ele
+  if [ "$1" != app ]; then tunel_fixo; fi # o container do app foi trocado: confere de novo se o link fixo ainda chega a ele
 }
 
 case "$MODO" in
@@ -274,60 +335,65 @@ instalar)
   FORCAR=${3:-0}
   cd "$HOME/resenha"
   docker build -q --build-arg YTDLP_BUST=$(date +%Y%m%d) -t resenha . >/dev/null # yt-dlp novo a cada dia de deploy (o YouTube muda)
-  HV=$(hash_voz); HA=$(hash_app)
-  RV=$(cat "$EST/rodando-voz" 2>/dev/null || true); RA=$(cat "$EST/rodando-app" 2>/dev/null || true)
+  docker build -q -f Dockerfile.voz -t resenha-voz . >/dev/null
+  HV=$(hash_voz); HA=$(hash_app); HI=$(hash_imagem)
+  RV=$(cat "$EST/rodando-voz" 2>/dev/null || true); RA=$(cat "$EST/rodando-app" 2>/dev/null || true); RI=$(cat "$EST/rodando-imagem" 2>/dev/null || true)
   ATIVO=$(docker inspect -f '{{.State.Running}}' resenha 2>/dev/null || echo false)
   parar_espera # deploy novo substitui qualquer espera anterior
   podar_backups # prazo das cópias com dados (fica sempre a mais nova de cada tipo)
   tunel || true # o container já tem a porta interna (deploys seguintes): confere o túnel e tenta de novo se falhou antes
   tunel_fixo
 
-  if [ "$FORCAR" = 1 ] || [ "$ATIVO" != true ] || [ -z "$RV" ] || [ "$HV" != "$RV" ]; then TIPO=voz
+  if [ "$FORCAR" = 1 ] || ! voz_separada || [ -z "$RV" ] || [ "$HV" != "$RV" ]; then TIPO=voz
+  elif [ "$ATIVO" != true ] || [ "$HI" != "$RI" ]; then TIPO=imagem
   elif [ "$HA" != "$RA" ]; then TIPO=app
   else TIPO=interface; fi
 
   if [ "$TIPO" = interface ]; then
     rm -f "$EST/pendente"
-    copiar_para_container public
-    docker kill -s HUP resenha >/dev/null
-    sleep 2
-    docker logs --since 15s resenha 2>&1 | grep -E 'Interface|SIGHUP' || true
+    interface
     echo "Só a interface mudou: atualizada sem reiniciar nada. Cada página recarrega quando não atrapalhar."
     exit 0
   fi
 
   MOTIVO=$(segura $TIPO)
+  # troca da voz: confere de novo 15 s depois (logo depois de o app reiniciar o em-chamada.json some por alguns segundos)
+  if [ "$TIPO" = voz ] && [ -z "$MOTIVO" ] && [ "$ATIVO" = true ] && [ "$FORCAR" != 1 ]; then sleep 15; MOTIVO=$(segura voz); fi
   if [ "$FORCAR" = 1 ] || [ "$ATIVO" != true ] || [ -z "$MOTIVO" ]; then
     [ "$FORCAR" = 1 ] && [ -n "$MOTIVO" ] && echo "FORCAR=1: trocando com $MOTIVO (as chamadas voltam sozinhas em segundos)."
-    if [ "$TIPO" = app ]; then echo "O servidor mudou (a voz não): reiniciando só o app. As chamadas continuam."
-    else echo "A voz/as dependências mudaram (ou é a primeira vez com este deploy): trocando o container."; fi
-    aplicar $TIPO "$HV" "$HA"
+    case "$TIPO" in
+      app) echo "O servidor mudou (a voz não): reiniciando só o app. As chamadas continuam." ;;
+      imagem) echo "A imagem do app mudou (a voz não): trocando só o container do app. As chamadas continuam." ;;
+      *) echo "A voz mudou (ou é a primeira vez com a voz no container dela): trocando o container da voz." ;;
+    esac
+    aplicar $TIPO "$HV" "$HA" "$HI"
     exit 0
   fi
+  # a troca da voz espera; o resto (app, imagem do app, interface) entra agora, sem esperar ninguém
+  if voz_separada && [ "$HI" != "$RI" ]; then echo "Agora: trocando só o container do app (a imagem dele mudou). As chamadas continuam."; aplicar imagem "$HV" "$HA" "$HI"
+  elif [ "$HA" != "$RA" ]; then echo "Agora: reiniciando só o app (o servidor mudou). As chamadas continuam."; aplicar app "$HV" "$HA" "$HI"
+  else interface; fi
   [ -f "$EST/pendente" ] || date +%s > "$EST/pendente"
   cp "$HOME/resenha/deploy/servidor.sh" "$EST/servidor.sh" # cópia: um deploy novo pode trocar o arquivo original
-  setsid nohup sh "$EST/servidor.sh" esperar "$IP" "$TIPO" "$HV" "$HA" >> "$EST/espera.log" 2>&1 < /dev/null &
+  setsid nohup sh "$EST/servidor.sh" esperar "$IP" "$TIPO" "$HV" "$HA" "$HI" >> "$EST/espera.log" 2>&1 < /dev/null &
   echo $! > "$EST/espera.pid"
-  if [ "$TIPO" = app ]; then echo "Agora: $MOTIVO (reiniciar o app encerraria isso). As chamadas em si não seriam afetadas."
-  else echo "Agora: $MOTIVO. Esta atualização troca o container (a voz mudou), o que derruba as chamadas por segundos."; fi
-  echo "A imagem nova está pronta e entra sozinha quando isso acabar. Pendente há mais de ${ESPERA_HORAS} h: entra de madrugada mesmo assim."
+  echo "A troca da voz espera: $MOTIVO. Ela troca o container da voz, o que derruba as chamadas por segundos."
+  echo "A imagem nova da voz está pronta e entra sozinha quando não houver ninguém em chamada."
   echo "Pode fechar o terminal. Acompanhar: ssh no servidor e tail -f ~/.resenha-deploy/espera.log  |  Trocar já: FORCAR=1"
   ;;
 esperar)
-  TIPO=$3; HV=$4; HA=$5
+  TIPO=$3; HV=$4; HA=$5; HI=$6
   echo "$(date '+%F %T') esperando para atualizar ($TIPO; voz $HV, app $HA)"
-  AVISO=0
+  AVISO=0; LIVRE=0
   while :; do
-    MOTIVO=$(segura "$TIPO"); DESDE=$(cat "$EST/pendente" 2>/dev/null || date +%s)
-    if [ -z "$MOTIVO" ]; then echo "$(date '+%F %T') liberado: atualizando"; aplicar "$TIPO" "$HV" "$HA"; break; fi
-    if [ $(( $(date +%s) - DESDE )) -ge $(( ESPERA_HORAS * 3600 )) ] && madrugada; then
-      echo "$(date '+%F %T') pendente há mais de ${ESPERA_HORAS} h: atualizando de madrugada mesmo com $MOTIVO"
-      aplicar "$TIPO" "$HV" "$HA"; break
-    fi
+    MOTIVO=$(segura "$TIPO")
+    # duas leituras seguidas sem ninguém (15 s): logo depois de o app reiniciar o em-chamada.json some por alguns segundos
+    if [ -z "$MOTIVO" ]; then LIVRE=$((LIVRE + 1)); else LIVRE=0; fi
+    if [ $LIVRE -ge 2 ]; then echo "$(date '+%F %T') liberado: atualizando"; aplicar "$TIPO" "$HV" "$HA" "$HI"; break; fi
     [ $(( $(date +%s) - AVISO )) -ge 1800 ] && { echo "$(date '+%F %T') $MOTIVO; esperando"; AVISO=$(date +%s); }
     sleep 15
   done
   rm -f "$EST/espera.pid"
   ;;
-*) echo "uso: $0 instalar <ip> [forcar] | esperar <ip> <tipo> <hash-voz> <hash-app>"; exit 1 ;;
+*) echo "uso: $0 instalar <ip> [forcar] | esperar <ip> <tipo> <hash-voz> <hash-app> <hash-imagem>"; exit 1 ;;
 esac

@@ -36,7 +36,8 @@ export const tunnelSig = (key, uid) => crypto.createHmac('sha256', key).update('
 // antigo: o próprio quadro-chave saía picado e a imagem ficava parada até um que coubesse)
 const SLOW = 768 * 1024, SLOW_V = 512 * 1024;
 
-export function startTunnelServer() {
+// host: 127.0.0.1 (app no mesmo container) ou 0.0.0.0 (voz no próprio container: o app chega pela rede interna do Docker)
+export function startTunnelServer({ host = '127.0.0.1' } = {}) {
   const key = crypto.randomBytes(32).toString('hex');
   const srv = http.createServer((req, res) => { res.writeHead(404); res.end(); });
   const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 256 * 1024 });
@@ -47,7 +48,7 @@ export function startTunnelServer() {
     const noVideo = String(req.headers['x-lc-novideo'] || '') === '1';
     wss.handleUpgrade(req, socket, head, (ws) => onConn(ws, uid, noVideo));
   });
-  return new Promise((res, rej) => { srv.once('error', rej); srv.listen(0, '127.0.0.1', () => res({ port: srv.address().port, key, close: () => srv.close() })); });
+  return new Promise((res, rej) => { srv.once('error', rej); srv.listen(+process.env.VOZ_TUNNEL_PORT || 0, host, () => res({ port: srv.address().port, key, close: () => srv.close() })); });
 }
 
 const SRC = { 1: 'cam', 2: 'screen' };

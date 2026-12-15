@@ -65,20 +65,18 @@ Como o Discord: ninguém precisa sair da chamada. No container rodam o processo 
 como filho dele, o app (site, chat, banco). `sh deploy/umbrel.sh` monta a imagem nova e faz o menor reinício possível
 (`deploy/servidor.sh`, detalhes em [ATUALIZACOES-E-RELATORIOS.md](ATUALIZACOES-E-RELATORIOS.md#os-três-níveis-do-deploy)):
 - **Só a interface mudou** (`public/`): entra sem reiniciar nada. Cada página recarrega quando não atrapalha.
-- **O servidor mudou:** só o app reinicia (~2 s). As chamadas continuam no processo da voz; ninguém sai da sala. Espera
-  apenas se houver bot de música ou "assistir junto" tocando (eles vivem no app).
-- **A voz ou as dependências mudaram** (ou é a primeira vez com este deploy): troca o container quando não houver chamada
-  **ativa** (2+ pessoas conversando ou transmitindo; sozinho ou em silêncio há 15 min não conta). As chamadas caem por
-  segundos e voltam sozinhas.
+- **O servidor mudou:** só o app reinicia (~2 s). As chamadas continuam no container da voz; ninguém sai da sala, e o
+  bot de música e o "assistir junto" continuam do mesmo ponto.
+- **As dependências do app mudaram:** troca só o container do app. As chamadas continuam.
+- **A voz mudou** (ou é a primeira vez com a voz no container dela): troca o container da voz quando não houver ninguém
+  em chamada. As chamadas cairiam por segundos.
 - Com espera, ela fica em segundo plano no servidor (pode fechar o terminal; `tail -f ~/.resenha-deploy/espera.log`
-  acompanha). Pendente há mais de 24 h, entra de madrugada (3 h às 6 h) mesmo assim.
+  acompanha).
 
 O servidor grava a contagem em `~/resenha-data/em-chamada.json` (só números, sem nomes). Na troca, os apps mostram
 "Servidor atualizando. Volta em alguns segundos…" em vez de "Conexão perdida".
 
-    FORCAR=1 sh deploy/umbrel.sh         # troca na hora mesmo com chamada ativa
-    ESPERA_HORAS=12 sh deploy/umbrel.sh  # limite para trocar de madrugada (padrão 24 h)
-    FUSO=America/Manaus sh deploy/umbrel.sh # fuso da "madrugada" (padrão America/Sao_Paulo)
+    FORCAR=1 sh deploy/umbrel.sh         # troca a voz na hora mesmo com chamada (derruba as chamadas por segundos)
 
 ## Acesso pela VPN
 Exponha o servidor só pela VPN (Tailscale, Hamachi, Radmin). Os amigos entram pelo IP da VPN do servidor.

@@ -111,6 +111,9 @@ for (const f of files) {
   // no GitHub: aviso (anotação) com o nome do teste e as linhas FAIL, no topo da página da execução e nos checks do PR
   if (GH && !r.ok) console.log(`::error title=${ghProp('Teste falhou: ' + r.f.replace(/\.mjs$/, ''))}::${ghMsg(why(r.out))}`);
   else if (GH && r.flaky) console.log(`::warning title=${ghProp('Teste instável (passou na 2ª): ' + r.f.replace(/\.mjs$/, ''))}::${ghMsg(why(r.first.out))}`);
+  // medidas que o teste imprime (linhas "  medida …", ex.: som e imagem parada no deploy): ficam numa anotação mesmo quando passa
+  const med = r.ok ? (r.out.match(/^ *medida .*$/gm) || []).map(x => x.trim()) : [];
+  if (GH && med.length) console.log(`::notice title=${ghProp('Medidas: ' + r.f.replace(/\.mjs$/, ''))}::${ghMsg(med.join('\n'))}`);
   if (!r.ok) console.log(failView(r.out).replace(/^/gm, '    '));
   // instável: mostra por que a 1ª tentativa falhou (sem isso o motivo some e não dá para consertar pelo log do GitHub)
   else if (r.flaky) console.log(('--- 1ª tentativa (falhou) ---\n' + failView(r.first.out, 15)).replace(/^/gm, '    '));

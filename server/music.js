@@ -277,7 +277,8 @@ function rtpOut(rtp, lport = 0) {
   const sock = dgram.createSocket('udp4');
   const ready = new Promise((res) => { sock.once('listening', () => res(true)); sock.once('error', () => res(false)); });
   sock.on('error', () => { });
-  sock.bind({ port: lport, address: '127.0.0.1', exclusive: true });
+  const host = rtp.host || '127.0.0.1'; // a voz no mesmo container (127.0.0.1) ou no dela (IP na rede interna do Docker)
+  sock.bind({ port: lport, address: host === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0', exclusive: true });
   let seq = crypto.randomInt(0, 65536), ts = crypto.randomInt(0, 2 ** 31), lastAt = 0, mark = true;
   return {
     ready,
@@ -287,7 +288,7 @@ function rtpOut(rtp, lport = 0) {
       const hd = Buffer.allocUnsafe(12);
       hd[0] = 0x80; hd[1] = (mark ? 0x80 : 0) | rtp.payloadType;
       hd.writeUInt16BE(seq, 2); hd.writeUInt32BE(ts, 4); hd.writeUInt32BE(rtp.ssrc >>> 0, 8);
-      try { sock.send([hd, payload], rtp.port, '127.0.0.1'); } catch { }
+      try { sock.send([hd, payload], rtp.port, host); } catch { }
       seq = (seq + 1) & 0xffff; ts = (ts + FRAME_TS) >>> 0; lastAt = now; mark = false;
     },
     close() { try { sock.close(); } catch { } },
@@ -367,7 +368,7 @@ export function saveAll() {
       paused: s.paused, at, loop: s.loop, autoplay: s.autoplay, stay: s.stay,
       // endereço direto do áudio já descoberto (atual e próxima): o app novo não precisa perguntar ao yt-dlp de novo
       cache: [s.current, s.queue[0]].map(t => t && [t.url || t.search, urlCache.get(t.url || t.search)]).filter(e => e && e[1]?.st && e[1].exp > Date.now()),
-      rtp: s.rtp?.h ? { h: s.rtp.h, port: s.rtp.port, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
+      rtp: s.rtp?.h ? { h: s.rtp.h, port: s.rtp.port, host: s.rtp.host, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
   }
   return out;
 }
