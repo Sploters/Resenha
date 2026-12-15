@@ -1,0 +1,15 @@
+# Imagem só da voz (container resenha-voz, deploy/servidor.sh): o SFU (mediasoup) e o túnel da voz, sem o app.
+# O app roda no container dele (Dockerfile) e conecta por um socket Unix no volume de dados (VOZ_SOCK / LC_VOZ_SOCK,
+# server/vozcanal.js). Assim trocar o código, as dependências ou a imagem do app não toca nas chamadas.
+# Dependências: só voz/package.json (mediasoup e ws, nas mesmas versões da raiz: scripts/voz-imagem-unit-test.mjs).
+FROM node:24-slim
+WORKDIR /app
+COPY voz/package*.json ./
+RUN npm ci --omit=dev
+COPY server/voz.js server/sfu.js server/punch.js server/voztunnel.js server/vozcanal.js server/parentwatch.js ./server/
+ENV DATA_DIR=/data
+VOLUME /data
+# 40000 = mídia do SFU (UDP e TCP; com SFU_WORKERS=N, também 40011..40010+N-1); 40001-40010 = transmissão nativa (UDP);
+# 40030 = voz por IPv6 público; 40050 = rede de casa. RTC_ANNOUNCED_IP=<ip da VPN do host>
+EXPOSE 40000/udp 40000/tcp 40001-40010/udp 40030/udp 40030/tcp 40050/udp 40050/tcp
+CMD ["node", "server/voz.js"]

@@ -22,6 +22,6 @@ VOLUME /data
 EXPOSE 3000 3443 40000/udp 40000/tcp 40001-40010/udp 40030/udp 40030/tcp 40050/udp 40050/tcp
 # "unhealthy" no docker ps / painel da VPS quando o servidor para de responder ou a voz (SFU) está fora (server/health.js)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-# server/voz.js: processo da voz (mediasoup), que roda o app (server/index.js) como filho. Reiniciar o app (deploy:
-# SIGUSR2) não derruba as chamadas; SIGHUP troca só a interface. Ver deploy/servidor.sh
+# O deploy (deploy/servidor.sh) roda o app sozinho (node server/index.js, LC_VOZ_SOCK) e a voz no container dela
+# (Dockerfile.voz). Sem argumento, este container roda os dois juntos como antes: server/voz.js abre o app como filho.
 CMD ["node", "server/voz.js"]

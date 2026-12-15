@@ -10,8 +10,9 @@ let target = null;
 async function tunnelTarget() {
   if (target) return target;
   if (sfuSplit) {
+    // lido a cada conexão: com a voz no próprio container, uma voz nova (reiniciada) traz outra porta e outra chave
     if (!process.env.LC_TUNNEL_PORT || !process.env.LC_TUNNEL_KEY) return null;
-    return (target = { port: +process.env.LC_TUNNEL_PORT, key: process.env.LC_TUNNEL_KEY });
+    return { port: +process.env.LC_TUNNEL_PORT, key: process.env.LC_TUNNEL_KEY, host: process.env.LC_TUNNEL_HOST || '127.0.0.1' };
   }
   const { startTunnelServer } = await import('./voztunnel.js');
   return (target = startTunnelServer().catch(() => { target = null; return null; }));
@@ -21,7 +22,7 @@ export async function pipeTunnel(req, socket, head, uid, { noVideo = false } = {
   const tg = await tunnelTarget();
   if (!tg || socket.destroyed) { socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n'); return socket.destroy(); }
   const { tunnelSig } = await import('./voztunnel.js');
-  const up = net.connect(tg.port, '127.0.0.1');
+  const up = net.connect(tg.port, tg.host || '127.0.0.1');
   up.setNoDelay(true); socket.setNoDelay(true);
   // sem a query: o bilhete (ou, na transição, a chave da sessão: server/wsticket.js) não passa para o processo do túnel,
   // que confere a pessoa pelos cabeçalhos x-lc-* abaixo

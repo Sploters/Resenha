@@ -4,20 +4,29 @@
 // continuam abertas enquanto o filho reinicia. Quando o filho volta, ele pega daqui quem estava em cada sala (state) e
 // cada app retoma a própria sessão (VOICE_RESUME): para ninguém a pessoa saiu da sala.
 //
-// Uso: node server/voz.js (é o que o Docker e o deploy/resenha.service rodam). `node server/index.js` sozinho continua
-// funcionando com o SFU no mesmo processo (desenvolvimento e testes).
+// Uso: node server/voz.js (é o que o deploy/resenha.service roda). `node server/index.js` sozinho continua funcionando
+// com o SFU no mesmo processo (desenvolvimento e testes).
+// Container próprio (deploy/servidor.sh): com VOZ_SOCK=<caminho> a voz NÃO abre o app; o app roda no container dele e
+// conecta por um socket Unix nesse caminho (server/vozcanal.js, as mesmas mensagens do IPC). Trocar o container do app
+// (código, dependências, Dockerfile) não toca nas chamadas. VOZ_HOST: o nome deste container na rede interna do Docker
+// (o app manda o RTP do bot de música e o túnel da voz para ele).
 // Sinais: SIGUSR2 = reiniciar só o app (deploy/servidor.sh, código novo do servidor já no disco); SIGHUP = repassa ao
 // app (interface nova sem reiniciar); SIGTERM/SIGINT = encerra tudo. O app que cair sozinho volta em 1 s, 2 s, 5 s…
 //
 // Conversa com o filho (IPC, server/sfuproxy.js): pedidos { id, call, args } -> { re: id, data | error }; avisos daqui
 // para lá: notify (eventos do SFU para uma pessoa), info (estado para as consultas síncronas), sfu_event, native_closed.
 import { fork } from 'node:child_process';
+import crypto from 'node:crypto';
+import { serveVoz } from './vozcanal.js';
 import './parentwatch.js'; // testes: encerra junto com quem abriu (EXIT_WITH_PARENT)
 import { fileURLToPath } from 'node:url';
 import { startTunnelServer } from './voztunnel.js';
 import { startSfu, sfuEnabled, sfuJoin, sfuLeave, sfuModerate, sfuDropVideo, sfuSetTeams, sfuRequest, sfuAttachRtp, sfuAttachNative, sfuLoad, sfuWorkers, sfuEvents, onSfuEvent, sfuRooms, sfuLastVoices } from './sfu.js';
 
 const APP = fileURLToPath(new URL('./index.js', import.meta.url));
+const SOCK = process.env.VOZ_SOCK || '', HOST = SOCK ? process.env.VOZ_HOST || '127.0.0.1' : '127.0.0.1';
+if (SOCK && !process.env.RTC_PLAIN_IP) process.env.RTC_PLAIN_IP = '0.0.0.0'; // RTP do bot de música vem de outro container
+const BOOT = crypto.randomBytes(6).toString('hex'); // esta voz: o app sabe se reconectou à mesma ou a uma nova (salas vazias)
 const log = (...a) => console.log('  [voz]', ...a);
 let child = null, stopping = false, restartAsked = false, crashes = 0, startedAt = 0, lastMsgAt = 0;
 let snap = null, snapAt = 0; // o último retrato que o app mandou (estado de cada pessoa nas salas: mudo, tela, cargo…)
@@ -38,7 +47,7 @@ function track(kind, cid, uid, res, out) {
 }
 
 const calls = {
-  hello: async () => ({ info: info() }),
+  hello: async () => ({ info: info(), boot: BOOT, tunnel: SOCK && tun ? { host: HOST, port: tun.port, key: tun.key } : null }),
   join: (cid, uid) => sfuJoin(cid, uid, notifyFor(cid, uid)),
   leave: (cid, uid) => { sfuLeave(cid, uid); return {}; },
   moderate: (cid, uid, o) => { sfuModerate(cid, uid, o); return {}; },
@@ -49,7 +58,7 @@ const calls = {
   attachRtp: async (cid, uid) => {
     // a transmissão do bot usa o transporte que o próprio attach abre; guardo o transporte para saber quando fecha
     const r = await sfuAttachRtp(cid, uid);
-    return track('rtp', cid, uid, r, { port: r.port, ssrc: r.ssrc, payloadType: r.payloadType });
+    return track('rtp', cid, uid, r, { port: r.port, host: HOST, ssrc: r.ssrc, payloadType: r.payloadType });
   },
   attachNative: async (cid, uid, layers) => {
     const r = await sfuAttachNative(cid, uid, layers);
@@ -96,11 +105,12 @@ function startApp() {
 const APP_HANG_MS = Number(process.env.VOZ_APP_HANG_MS || 120e3);
 setInterval(() => {
   const c = child;
-  if (!c || stopping || restartAsked || !c.connected || lastMsgAt < startedAt || Date.now() - lastMsgAt < APP_HANG_MS) return;
+  if (SOCK || !c || stopping || restartAsked || !c.connected || lastMsgAt < startedAt || Date.now() - lastMsgAt < APP_HANG_MS) return;
   log(`o app não responde há ${Math.round((Date.now() - lastMsgAt) / 1000)} s: encerrando para reabrir`);
   try { c.kill('SIGKILL'); } catch { }
 }, Math.min(15e3, APP_HANG_MS / 2)).unref();
 function restartApp() {
+  if (SOCK) return log('SIGUSR2 ignorado: o app roda no container dele (reinicie aquele container)');
   if (!child) return startApp();
   restartAsked = true;
   const c = child; c.kill('SIGTERM');
@@ -125,13 +135,14 @@ setInterval(() => {
 
 function finish() {
   // o app não saiu no prazo (travado): não fica órfão segurando a porta HTTP e o banco
-  if (child && child.exitCode === null && child.signalCode === null) { log('o app não saiu: SIGKILL'); try { child.kill('SIGKILL'); } catch { } }
+  if (!SOCK && child && child.exitCode === null && child.signalCode === null) { log('o app não saiu: SIGKILL'); try { child.kill('SIGKILL'); } catch { } }
   log('encerrado'); process.exit(); // código 0, ou o process.exitCode (erros em laço)
 }
 function stop(sig) {
   if (stopping) return; stopping = true;
   log(`${sig} recebido: encerrando o app e a voz`);
   if (!child) return finish();
+  if (SOCK) { child.close(); return finish(); } // o app é de outro container: só solta a conexão
   child.kill('SIGTERM');
   setTimeout(finish, 6000).unref(); // o app tem até 6 s para avisar os apps e salvar
 }
@@ -148,10 +159,21 @@ process.on('unhandledRejection', oops('promessa rejeitada'));
 process.on('SIGTERM', () => stop('SIGTERM'));
 process.on('SIGINT', () => stop('SIGINT'));
 process.on('SIGUSR2', () => { log('SIGUSR2: reiniciando só o app'); restartApp(); });
-process.on('SIGHUP', () => { if (child) child.kill('SIGHUP'); });
+process.on('SIGHUP', () => { if (child && !SOCK) child.kill('SIGHUP'); });
 
 const ok = await startSfu();
 // voz pelo túnel (server/voztunnel.js): servidor local; o app recebe a porta e a chave e encaminha /voz-tunel para cá
-const tun = ok ? await startTunnelServer().catch((e) => { log('túnel da voz não abriu:', e.message); return null; }) : null;
+const tun = ok ? await startTunnelServer({ host: SOCK ? '0.0.0.0' : '127.0.0.1' }).catch((e) => { log('túnel da voz não abriu:', e.message); return null; }) : null;
 if (!ok) log('SFU indisponível: o app usa a voz em malha P2P (reiniciar o app derruba essas chamadas)');
-startApp();
+if (SOCK) {
+  // um app por vez: o que conectar agora é o atual (o anterior, se ainda estiver ligado, é de um container que está saindo)
+  await serveVoz(SOCK, (c) => {
+    const old = child; child = c; startedAt = Date.now(); lastMsgAt = 0;
+    if (old && old !== c) old.close();
+    c.on('message', (m) => onMessage(c, m));
+    c.on('close', () => { if (child === c) { child = null; log('o app desconectou (as chamadas continuam aqui)'); } });
+    log('app conectado pelo socket');
+    toChild({ ev: 'info', info: info() });
+  });
+  log(`esperando o app em ${SOCK}`);
+} else startApp();

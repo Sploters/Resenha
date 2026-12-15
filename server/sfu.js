@@ -521,7 +521,8 @@ export async function sfuTunnelAttach(cid, uid, out, opts = {}) {
 export async function sfuAttachRtp(cid, uid) {
   const r = rooms.get(cid), peer = r?.peers.get(uid);
   if (!peer) throw new Error('fora da sala');
-  const t = await r.router.createPlainTransport({ listenInfo: { protocol: 'udp', ip: '127.0.0.1' }, rtcpMux: true, comedia: true });
+  // RTC_PLAIN_IP: 127.0.0.1 (o app no mesmo container) ou 0.0.0.0 (voz no próprio container: o app manda pela rede interna)
+  const t = await r.router.createPlainTransport({ listenInfo: { protocol: 'udp', ip: process.env.RTC_PLAIN_IP || '127.0.0.1' }, rtcpMux: true, comedia: true });
   const ssrc = 1000000 + Math.floor(Math.random() * 1e8);
   let p;
   try {
