@@ -686,6 +686,16 @@ export async function sfuRequest(cid, uid, op, d) {
     // perda de verdade da voz que esta pessoa envia, vista pelo servidor. O relatório RTCP que o navegador recebe não serve:
     // com a correção de erros do Opus ligada, o mediasoup põe nele a PIOR perda entre quem ouve (para o Opus mandar mais
     // correção), então a internet ruim de um ouvinte aparecia como "perda saindo" de quem fala (public/callqual.js)
+    // vigia do envio de áudio (public/audiowatch.js): os produtores de áudio abertos desta pessoa e os pacotes recebidos
+    case 'myaudio': {
+      const out = {};
+      for (const [source, p] of peer.producers) {
+        if (p.kind !== 'audio' || p.closed) continue;
+        let n = 0; for (const st of await p.getStats().catch(() => [])) if (st.type === 'inbound-rtp') n += st.packetCount || 0;
+        out[source] = { packets: n, paused: !!p.paused };
+      }
+      return out;
+    }
     case 'upstats': {
       let count = 0, lost = 0, seen = false;
       for (const p of peer.producers.values()) {
