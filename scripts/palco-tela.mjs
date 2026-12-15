@@ -28,3 +28,33 @@ export const travou = (P, op) => P.evaluate((op) => {
   if (op === 'reset') { H.max = 0; H.last = performance.now(); }
   return Math.round(H.max);
 }, op);
+// Medidor DENTRO da página: a cada 100 ms lê o getStats de cada consumer de want ([uid, fonte]) e guarda, por mídia, o
+// maior intervalo sem nada novo chegar (áudio = bytes, vídeo = quadros decodificados). Medido de fora (puppeteer), uma
+// rodada lenta de outro navegador atrasava a amostra de todos e virava "corte" no CI. op 'start' começa; 'stop' devolve
+// { 'uid:fonte': ms }.
+export const medidor = (P, op, want) => P.evaluate(async ([op, want]) => {
+  let M = window.__med;
+  if (op === 'start') {
+    if (M) M.stop = true;
+    const m = M = window.__med = { prog: {}, stop: false };
+    (async () => {
+      while (!m.stop) {
+        const v0 = window.__lc.voice, out = {};
+        for (const e of new Set([v0.sfu, v0._mig?.sfu].filter(Boolean).flatMap(s => [...s.consumers.values()]))) {
+          if (!e.shown || e.c.closed) continue;
+          const k = want.find(([uid, src]) => uid === e.uid && src === e.source); if (!k) continue;
+          let v = 0; try { (await e.c.getStats()).forEach(x => { if (x.type === 'inbound-rtp') v += (x.kind === 'video' ? x.framesDecoded : x.bytesReceived) || 0; }); } catch { }
+          out[k.join(':')] = (out[k.join(':')] || '') + e.c.id + '/' + v + ' ';
+        }
+        const t = performance.now();
+        for (const [k, v] of Object.entries(out)) { const p = m.prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } }
+        await new Promise(r => setTimeout(r, 100));
+      }
+    })();
+    return null;
+  }
+  if (!M) return {};
+  M.stop = true; const t = performance.now(), r = {};
+  for (const [k, p] of Object.entries(M.prog)) r[k] = Math.round(Math.max(p.gap, t - p.at));
+  return r;
+}, [op, want]);
