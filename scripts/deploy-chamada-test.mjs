@@ -75,6 +75,7 @@ try {
   const sees = (P, uid) => P.evaluate((uid) => [...(window.__lc.voice.sfu?.consumers.values() || [])].filter(e => e.uid === uid).map(e => e.source).sort().join(','), uid);
   ok(await until(async () => /mic/.test(await sees(B, a.id)) && /screen,/.test(await sees(B, a.id) + ',') && /screenaudio/.test(await sees(B, a.id)) && /mic/.test(await sees(B, bot)), 30000), 'antes: o Bruno recebe a voz, a tela com som da Alice e a música', { alice: await sees(B, a.id), bot: await sees(B, bot) });
   ok(await until(async () => /cam/.test(await sees(A, b.id))), 'antes: a Alice vê a câmera do Bruno', await sees(A, b.id));
+  await B.evaluate((aid) => window.__lc.voice.openStream(aid), a.id); // o Bruno clica para assistir a transmissão
 
   // contadores de cada mídia recebida (por consumidor): áudio = bytes, vídeo = quadros decodificados
   const counters = (P, want) => P.evaluate(async (want) => {
@@ -87,6 +88,8 @@ try {
     return out;
   }, want);
   const WANT_B = [[a.id, 'mic'], [a.id, 'screen'], [a.id, 'screenaudio'], [bot, 'mic']], WANT_A = [[b.id, 'cam']];
+  const quadros = async () => +String((await counters(B, [[a.id, 'screen']]))[a.id + ':screen'] || '/0').split('/')[1];
+  { const q0 = await quadros(); ok(await until(async () => await quadros() > q0 + 10, 15000), 'antes: a imagem da transmissão chega ao Bruno', await quadros()); }
   const NAME = { [a.id + ':mic']: 'voz', [a.id + ':screen']: 'imagem da tela', [a.id + ':screenaudio']: 'som da tela', [bot + ':mic']: 'música', [b.id + ':cam']: 'imagem da câmera' };
   // durante a ação: amostra a cada 100 ms e devolve, por mídia, o maior intervalo sem nada novo chegar
   async function measure(label, action, settle) {
