@@ -12,6 +12,7 @@
 //      só a mídia (SFU_RESET -> SFU_REJOIN), sem sair da sala; a transmissão e a câmera voltam sozinhas.
 // Uso: BROWSER=/caminho/do/chrome node scripts/voz-container-test.mjs
 import puppeteer from 'puppeteer-core';
+import { tela as telaDe, travou, medidor } from './palco-tela.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -106,25 +107,7 @@ try {
   }, want);
   // a transmissão some da tela de quem assiste? (sem vídeo vivo = tela preta / "transmissão encerrada")
   const hasScreen = (P) => P.evaluate((aid) => { const t = window.__lc.voice.peers.get(aid)?.streams?.screen?.getVideoTracks()[0]; return !!t && t.readyState === 'live'; }, a.id);
-  // o que quem assiste VÊ no palco: o <video> da transmissão com imagem (nem preto, nem "conectando") e o maior intervalo
-  // entre quadros desenhados na tela (requestVideoFrameCallback) = imagem parada de verdade
-  const tela = (P, op) => P.evaluate(([aid, op]) => {
-    let W = window.__vw;
-    if (!W) {
-      W = window.__vw = { el: null, last: 0 }; const cv = document.createElement('canvas'); cv.width = 32; cv.height = 18; const g = cv.getContext('2d', { willReadFrequently: true });
-      const lum = (el) => { g.drawImage(el, 0, 0, 32, 18); const d = g.getImageData(0, 0, 32, 18).data; let x = 0; for (let i = 0; i < d.length; i += 4) x += d[i] + d[i + 1] + d[i + 2]; return x / (d.length / 4) / 3; };
-      const frames = (el) => { const f = () => { if (W.el !== el) return; const t = performance.now(); if (W.last) W.gap = Math.max(W.gap, t - W.last); W.last = t; el.requestVideoFrameCallback(f); }; el.requestVideoFrameCallback(f); };
-      W.reset = () => Object.assign(W, { gap: 0, last: performance.now(), miss: 0, dark: 0, els: 0, n: 0 }); W.reset();
-      setInterval(() => {
-        const el = document.querySelector('#stage .tile[data-key="s:' + aid + '"] video'); W.n++;
-        if (el !== W.el) { W.el = el; if (el) { W.els++; frames(el); } }
-        if (!el || !el.isConnected || el.classList.contains('nofr') || el.readyState < 2 || !el.videoWidth) { W.miss++; return; }
-        const l = lum(el); if (!W.base) W.base = l; else if (W.base > 8 && l < W.base * 0.35) W.dark++;
-      }, 50);
-    }
-    if (op === 'reset') W.reset();
-    return { gap: Math.round(W.gap), miss: W.miss, dark: W.dark, els: W.els, n: W.n, base: Math.round(W.base || 0) };
-  }, [a.id, op]);
+  const tela = (P, op) => telaDe(P, a.id, op); // o que quem assiste vê no palco (scripts/palco-tela.mjs)
   for (const P of [B, C]) await tela(P);
   ok(await until(async () => { const r = await Promise.all([B, C].map(P => tela(P, 'reset'))); await sleep(600); return (await Promise.all([B, C].map(P => tela(P)))).every(x => !x.miss && x.base > 0); }, 15000), 'antes: a transmissão aparece no palco do Bruno e da Carla', await Promise.all([B, C].map(P => tela(P))));
   const VIEWS = [{ P: B, tag: 'B', want: [[a.id, 'mic'], [a.id, 'screen'], [a.id, 'screenaudio'], ...(bot ? [[bot, 'mic']] : [])] }, { P: A, tag: 'A', want: [[b.id, 'cam']] }, { P: C, tag: 'C', want: [[a.id, 'screen'], [a.id, 'screenaudio']] }];
@@ -132,18 +115,21 @@ try {
   const quadros = async (P = B) => +String((await counters(P, [[a.id, 'screen']]))[a.id + ':screen'] || '/0').trim().split(' ').pop().split('/')[1];
   { const q0 = await quadros(); ok(await until(async () => await quadros() > q0 + 10, 15000), 'antes: a imagem da transmissão chega ao Bruno', await quadros()); }
   async function measure(label, action, settle) {
-    const prog = {}, gone = { B: 0, C: 0 }; let stopS = false;
-    await Promise.all([B, C].map(P => tela(P, 'reset')));
-    const take = async ({ P, tag, want }) => { const c = await counters(P, want).catch(() => null); if (!c) return; const t = Date.now(); for (const [k0, v] of Object.entries(c)) { const k = tag + '|' + k0, p = prog[k] ||= { last: v, at: t, gap: 0 }; if (v !== p.last) { p.gap = Math.max(p.gap, t - p.at); p.last = v; p.at = t; } } };
-    const sampler = (async () => { while (!stopS) { await Promise.all([...VIEWS.map(take), ...[['B', B], ['C', C]].map(async ([k, P]) => { if (!await hasScreen(P).catch(() => true)) gone[k]++; })]); await sleep(100); } })();
+    const gone = { B: 0, C: 0 }; let stopS = false;
+    await Promise.all([B, C].map(P => tela(P, 'reset'))); await Promise.all(VIEWS.map(({ P }) => travou(P, 'reset')));
+    await Promise.all(VIEWS.map(({ P, want }) => medidor(P, 'start', want)));
+    const sampler = (async () => { while (!stopS) { await Promise.all([...[['B', B], ['C', C]].map(async ([k, P]) => { if (!await hasScreen(P).catch(() => true)) gone[k]++; })]); await sleep(100); } })();
     await sleep(1000); await action(); await settle(); await sleep(3000);
     stopS = true; await sampler;
+    const prog = {}; for (const { P, tag, want } of VIEWS) for (const [k, g] of Object.entries(await medidor(P, 'stop', want))) prog[tag + '|' + k] = g;
     const vis = Object.fromEntries(await Promise.all([['B', B], ['C', C]].map(async ([k, P]) => [k, await tela(P)])));
-    const t = Date.now(), res = {};
-    for (const k of Object.keys(NAME)) { const p = prog[k]; res[NAME[k]] = p ? Math.max(p.gap, t - p.at) : null; }
+    // página travada (thread principal parada >= 300 ms): o intervalo dela sai da conta (a mídia não depende dela)
+    const trav = Object.fromEntries(await Promise.all(VIEWS.map(async ({ P, tag }) => [tag, await travou(P)])));
+    const res = {}, bruto = {};
+    for (const k of Object.keys(NAME)) { const g = prog[k] ?? null, st = trav[k.split('|')[0]] || 0; bruto[NAME[k]] = g; res[NAME[k]] = g === null ? null : st >= 300 ? Math.max(0, g - st) : g; }
     console.log(`  medida (${label}), maior intervalo sem chegar nada, ms:`, JSON.stringify(res), 'amostras sem a transmissão:', JSON.stringify(gone));
-    console.log(`  na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
-    console.log(`::notice title=Medidas voz-container (${label})::voz ${res.voz} ms, som da tela ${res['som da tela']} ms, câmera ${res['imagem da câmera']} ms, imagem parada na tela ${Math.max(vis.B.gap, vis.C.gap)} ms, tela preta/sumida ${vis.B.miss + vis.B.dark + vis.C.miss + vis.C.dark} amostras`);
+    if (Object.values(trav).some(x => x >= 300)) console.log(`  medida (${label}), página travada (descontada acima), ms:`, JSON.stringify(trav), 'sem descontar:', JSON.stringify(bruto));
+    console.log(`  medida na tela (${label}): imagem parada máx. Bruno ${vis.B.gap} ms, Carla ${vis.C.gap} ms; amostras sem imagem/pretas: Bruno ${vis.B.miss}/${vis.B.dark}, Carla ${vis.C.miss}/${vis.C.dark}; <video> trocados: ${vis.B.els}/${vis.C.els}`);
     return { ...res, gone, vis };
   }
   const still = async (label) => {
