@@ -72,6 +72,11 @@ offFeatures.add('WebRtcAllowInputVolumeAdjustment');
 const winBuild = process.platform === 'win32' ? +require('node:os').release().split('.')[2] || 0 : 0;
 const wgcBorder = process.platform === 'win32' && winBuild < 20348;
 if (wgcBorder) offFeatures.add('AllowWgcScreenCapturer');
+// Janela também (Windows 10): a captura moderna (WGC) da janela de um jogo some com o cursor e atrasa o mouse de QUEM
+// JOGA enquanto está aberta (Valorant). A página evita capturar a janela do jogo, mas ainda capturava quando o app não
+// sabe em qual monitor o jogo está (dois monitores), quando o jogo está em janela sem o nativo, ou quando o nativo cai.
+// Sem a WGC, o Chromium recorta a janela da tela (DXGI) enquanto ela está na frente, sem tocar no cursor do jogo.
+if (wgcBorder) offFeatures.add('AllowWgcWindowCapturer');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // teto do cache de disco (imagens, vídeos, miniaturas): o Chromium apaga os mais antigos sozinho ao passar disso.
 // Configurações → Armazenamento (0 = sem teto, o padrão do Chromium)
