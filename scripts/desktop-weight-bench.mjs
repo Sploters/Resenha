@@ -6,6 +6,7 @@
 // PROF=1: também diz onde a página gasta, nos mesmos 25 s: tempo da thread principal (script, estilo, layout) e as
 // funções com mais tempo próprio (perfil de CPU). O que a página gasta fora da thread principal (áudio, rede) é a diferença.
 import { rmRetry } from './rmretry.mjs';
+import { watchSetups } from './tmpsetup.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import puppeteer from 'puppeteer-core';
@@ -14,7 +15,7 @@ const require = createRequire(import.meta.url);
 const electronPath = require('../desktop/node_modules/electron');
 const PORT = 3402, BASE = `http://localhost:${PORT}`, DATA = './.testdata-dpeso', APPD = process.cwd() + '/.testdata-dpeso-app', LABEL = process.argv[2] || 'atual';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-rmRetry(DATA); rmRetry(APPD);
+rmRetry(DATA); rmRetry(APPD); const dropSetups = watchSetups();
 const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41402', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -72,6 +73,6 @@ try {
   console.log(JSON.stringify(res, null, 1));
   b.disconnect(); await bob?.close();
 } catch (e) { console.log('erro: ' + e.message); await bob?.close().catch(() => { }); }
-finally { try { console.log(fs.readFileSync(APPD + '/Resenha/main.log', 'utf8').slice(-600)); } catch { } try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { } srv.kill(); await sleep(1500); rmRetry(DATA); try { rmRetry(APPD); } catch { } }
+finally { try { console.log(fs.readFileSync(APPD + '/Resenha/main.log', 'utf8').slice(-600)); } catch { } try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { } srv.kill(); await sleep(1500); rmRetry(DATA); try { rmRetry(APPD); } catch { } dropSetups(); }
 if (res) { fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync(`.testshots/peso-desktop-${LABEL}.json`, JSON.stringify(res, null, 1)); }
 process.exit(0);
