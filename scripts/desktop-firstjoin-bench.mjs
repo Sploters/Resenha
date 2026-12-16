@@ -24,7 +24,7 @@ const rows = [];
 try {
   for (const wait of WAITS) for (let run = 1; run <= RUNS; run++) {
     rmRetry(APPD);
-    const t0 = Date.now(), app = spawn(electronPath, ['desktop', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
+    const t0 = Date.now(), app = spawn(electronPath, ['desktop', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_NO_UPDATE: "1", LC_TEST_SERVER: BASE } });
     let b = null;
     try {
       for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9335', defaultViewport: null }); } catch { } }

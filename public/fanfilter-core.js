@@ -28,22 +28,30 @@
 
 export const N = 512, HOP = 128, BINS = N / 2 + 1;
 
-// FFT complexa in-place, raiz 2 (N potência de 2); re/im: Float64Array
+// FFT complexa in-place, raiz 2 (N potência de 2); re/im: Float64Array. Mesmas contas, na mesma ordem, da versão
+// anterior (saída idêntica bit a bit), só mais barata: só as trocas de lugar que existem, os fatores de cada etapa em
+// sequência (sem k * step nem o "inverse ?" a cada borboleta) e a divisão por n como multiplicação por 1/n (exata:
+// n é potência de 2). Era 41% do tempo do filtro (scripts/filtros-voz-bench.mjs).
 function makeFft(n) {
-  const lg = Math.log2(n), rev = new Uint32Array(n), cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
-  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lg; b++) r |= ((i >> b) & 1) << (lg - 1 - b); rev[i] = r; }
+  const lg = Math.log2(n), swaps = [];
+  for (let i = 0; i < n; i++) { let r = 0; for (let b = 0; b < lg; b++) r |= ((i >> b) & 1) << (lg - 1 - b); if (r > i) swaps.push(i, r); }
+  const sw = Uint32Array.from(swaps), cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
   for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(-2 * Math.PI * i / n); sin[i] = Math.sin(-2 * Math.PI * i / n); }
+  // fatores de cada etapa em sequência: etapa de tamanho "size" usa cos/sin[k * n / size], k = 0..size/2-1
+  const tw = (neg) => { const c = new Float64Array(n - 1), s = new Float64Array(n - 1); let o = 0; for (let size = 2; size <= n; size <<= 1) { const step = n / size; for (let k = 0; k < size >> 1; k++, o++) { c[o] = cos[k * step]; s[o] = neg ? -sin[k * step] : sin[k * step]; } } return [c, s]; };
+  const [cf, sf] = tw(false), [ci, si] = tw(true), inv = 1 / n;
   return (re, im, inverse = false) => {
-    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
-    for (let size = 2; size <= n; size <<= 1) {
-      const half = size >> 1, step = n / size;
+    for (let q = 0; q < sw.length; q += 2) { const i = sw[q], j = sw[q + 1]; let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    const C = inverse ? ci : cf, S = inverse ? si : sf;
+    for (let size = 2, o = 0; size <= n; o += size >> 1, size <<= 1) {
+      const half = size >> 1;
       for (let s = 0; s < n; s += size) for (let k = 0; k < half; k++) {
-        const wr = cos[k * step], wi = inverse ? -sin[k * step] : sin[k * step];
+        const wr = C[o + k], wi = S[o + k];
         const a = s + k, b = a + half, xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
         re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
       }
     }
-    if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+    if (inverse) for (let i = 0; i < n; i++) { re[i] *= inv; im[i] *= inv; }
   };
 }
 
@@ -90,13 +98,16 @@ export function createFanFilter(sampleRate = 48000, params = fanParams()) {
   const fps = sampleRate / HOP; // quadros por segundo (375 a 48 kHz)
   // estatística de mínimo: U janelas parciais de D quadros; o ruído é o menor mínimo entre elas
   const U = 6;
-  let D, aS, aA, aR, subMin, curMin, sub = 0, cnt = 0, frames = 0;
+  // allSub: o menor dos U mínimos parciais, refeito só quando uma janela parcial fecha (antes era refeito a cada quadro)
+  let D, aS, aA, aR, subMin, curMin, allSub, sub = 0, cnt = 0, frames = 0;
   const setup = () => {
     D = Math.max(4, Math.round(p.minWinMs / 1000 * fps / U));
     aS = Math.exp(-1 / (p.smoothMs / 1000 * fps)); aA = Math.exp(-1 / (p.attackMs / 1000 * fps)); aR = Math.exp(-1 / (p.releaseMs / 1000 * fps));
     subMin = Array.from({ length: U }, () => new Float64Array(BINS).fill(Infinity)); curMin = new Float64Array(BINS).fill(Infinity);
+    allSub = new Float64Array(BINS).fill(Infinity);
     sub = 0; cnt = 0;
   };
+  const hz = new Float64Array(BINS); for (let k = 0; k < BINS; k++) hz[k] = k * sampleRate / N; // frequência de cada faixa
   setup();
   const fl = () => 10 ** (p.floorDb / 20);
   let gMin = fl(), gMin2 = gMin * gMin;
@@ -118,9 +129,10 @@ export function createFanFilter(sampleRate = 48000, params = fanParams()) {
       // fim de uma janela parcial: guarda o mínimo dela e recalcula o ruído (menor mínimo das últimas U)
       if (++cnt >= D) {
         subMin[sub].set(curMin); sub = (sub + 1) % U; curMin.fill(Infinity); cnt = 0;
+        allSub.fill(Infinity); for (let u = 0; u < U; u++) { const su = subMin[u]; for (let k = 0; k < BINS; k++) if (su[k] < allSub[k]) allSub[k] = su[k]; }
       }
       for (let k = 0; k < BINS; k++) {
-        let m = curMin[k]; for (let u = 0; u < U; u++) if (subMin[u][k] < m) m = subMin[u][k];
+        const m = allSub[k] < curMin[k] ? allSub[k] : curMin[k];
         // no começo (antes de completar a janela) o mínimo é o de até agora: vale do mesmo jeito
         noise[k] = Number.isFinite(m) ? Math.max(m * p.bias, 1e-12) : 1e-12;
       }
@@ -130,7 +142,7 @@ export function createFanFilter(sampleRate = 48000, params = fanParams()) {
       g.heavy = heavy;
       const to = (a, b) => a + (b - a) * heavy;
       const mixFrom = to(p.hissFromHz, p.heavyFromHz), mixTo = to(p.hissToHz, p.heavyToHz);
-      const hMin = 10 ** (to(p.hissFloorDb, p.heavyFloorDb) / 20), hXi = 10 ** (to(p.hissXiMinDb, p.heavyXiMinDb) / 10);
+      const hMin = 10 ** (to(p.hissFloorDb, p.heavyFloorDb) / 20), hXi = 10 ** (to(p.hissXiMinDb, p.heavyXiMinDb) / 10), mixDen = Math.max(1, mixTo - mixFrom);
       // ganho: subtração de potência sobre a potência suavizada com ataque rápido e soltura lenta (gp). Ataque rápido:
       // o começo das palavras passa inteiro; soltura lenta: o ruído que sobra não "pisca" (sem ruído musical). Antes era
       // Wiener com SNR por decisão dirigida, que a 375 quadros/s esmagava a fala fraca (-18 dB com SNR de 5 dB).
@@ -140,7 +152,7 @@ export function createFanFilter(sampleRate = 48000, params = fanParams()) {
         const r = 1 - p.overSub * noise[k] / Math.max(gp[k], 1e-15);
         gain[k] = r <= gMin2 ? gMin : Math.sqrt(r);
         // agudos: ganho MMSE log-espectral (xi = voz/ruído "a priori" por decisão dirigida, gam = a do quadro atual)
-        const mix = Math.max(0, Math.min(1, (k * sampleRate / N - mixFrom) / Math.max(1, mixTo - mixFrom)));
+        const mix = Math.max(0, Math.min(1, (hz[k] - mixFrom) / mixDen));
         if (mix > 0) {
           const N0 = p.hissOverSub * noise[k], gam = Math.min(1000, P / N0);
           const xi = Math.max(hXi, p.dd * prev[k] / N0 + (1 - p.dd) * Math.max(gam - 1, 0)), w = xi / (1 + xi);

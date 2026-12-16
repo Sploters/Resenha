@@ -111,3 +111,31 @@ Uma travada é a página parada mais de 1 s.
 5. **Assistir pelo túnel:** 9,4% de CPU, contra 2% direto.
 
 Números de produção vindos de quem usa: o RUM (`/api/perf`) fica na memória do servidor e só o administrador vê. Não foi lido aqui.
+
+## Etapa 2, passo 1: filtros do microfone (16/12)
+
+Onde a página gasta em chamada (`desktop-weight-bench.mjs` com `CALL=1 PROF=1`): a thread principal fica em 0,6%. O resto
+é áudio, fora dela. Desligando um filtro por vez (`PREFS=`, 1 medição cada, variação de ±3 pontos):
+
+| Voz | Página (% de um núcleo) |
+|---|---|
+| padrão (RNNoise + porta + ventoinha) | 20,9 |
+| sem o filtro de ventoinha | 14,6 |
+| sem a porta guiada por voz | 16,1 |
+| modo "Padrão (navegador)", sem IA | 11,1 |
+
+Mudança, com o som idêntico bit a bit (`scripts/filtros-voz-bench.mjs`):
+- **Filtro de ventoinha:** FFT com fatores por etapa e só as trocas necessárias; mínimo das janelas refeito só quando uma
+  janela fecha. De 20,9 para 16,1 ms por segundo de áudio.
+- **Altura da voz (porta):** a janela anda uma vez por quadro, não a cada amostra. De 3,6 para 2,9 ms por segundo.
+
+No app inteiro, alternando 3 medições de cada (página): antes 16,4 / 16,1 / 16,3; depois 14,1 / 15,3 / 16,7. A diferença
+fica dentro da variação: o que mais pesa é o RNNoise e a soma dos nós de áudio, não a conta em JS.
+
+Também: as medições do app de PC não baixam mais o instalador (102 MB) para a pasta temporária (`LC_TEST_NO_UPDATE`).
+
+Itens da etapa 2 que não têm conserto do nosso lado:
+- **Entrar na chamada logo ao abrir o app de PC:** criar a conexão de voz já espera a placa de vídeo. O app pergunta à
+  placa na abertura. Pular a espera pediria desligar a codificação por hardware da transmissão.
+- **Prévia do canal (`peek`, ~1 s):** espera o aparelho de quem transmite mandar a imagem, de propósito.
+- **Sugestões (1,9 s):** só a 1ª consulta à Steam; depois fica guardada.

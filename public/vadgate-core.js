@@ -214,8 +214,11 @@ export function createPitch(rate = RATE) {
   const lp = (x) => { for (const s of st) { const y = b0 * x + b1 * s[0] + b0 * s[1] - a1 * s[2] - a2 * s[3]; s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y; x = y; } return x; };
   const buf = new Float32Array(W); let phase = 0;
   const r = new Float32Array(lmax + 2);
+  let nb = new Float32Array(64); // amostras reduzidas do quadro: entram na janela de uma vez (antes, uma cópia da janela por amostra)
   return (frame) => {
-    for (let i = 0; i < frame.length; i++) { const y = lp(frame[i]); if (++phase >= dec) { phase = 0; buf.copyWithin(0, 1); buf[W - 1] = y; } }
+    let m = 0;
+    for (let i = 0; i < frame.length; i++) { const y = lp(frame[i]); if (++phase >= dec) { phase = 0; if (m === nb.length) { const t = new Float32Array(m * 2); t.set(nb); nb = t; } nb[m++] = y; } }
+    if (m >= W) buf.set(nb.subarray(m - W, m)); else if (m) { buf.copyWithin(0, m); buf.set(nb.subarray(0, m), W - m); }
     for (const s of st) for (let k = 0; k < 4; k++) if (Math.abs(s[k]) < 1e-20) s[k] = 0;
     let e0 = 0; for (let n = 0; n < N; n++) e0 += buf[n] * buf[n];
     if (e0 < 1e-10) return { st: null, harm: 0 };
