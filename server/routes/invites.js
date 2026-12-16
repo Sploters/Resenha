@@ -88,7 +88,7 @@ export function mountInvites(app, d) {
         const mine = get("SELECT * FROM applications WHERE guild_id=? AND user_id=? AND state='pending'", g.id, req.uid);
         return res.json({ apply: { code: i.code, guild: { id: g.id, name: g.name, icon: g.icon, banner: g.banner, accent: g.accent }, questions: questionsOf(g), pending: mine ? appPub(mine, { answers: true }) : null } });
       }
-      { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
+      { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); } { const why = d.automod?.joinCheck(i.guild_id, req.uid); if (why) return bad(res, why, 403); } // AutoMod: anti-invasão e idade da conta
       // o uso é contado antes de entrar, numa instrução só que confere validade e limite: com várias pessoas entrando ao
       // mesmo tempo, o último uso vai para uma só (as outras recebem "já foi usado")
       // uso e entrada numa transação só: se a entrada falhar, o uso volta junto (antes era desfeito à mão)
@@ -285,7 +285,7 @@ export function mountInvites(app, d) {
     if (now - (get('SELECT created_at FROM users WHERE id=?', req.uid)?.created_at || 0) < PUB_AGE) return res.status(403).json({ error: 'Sua conta tem menos de 3 dias, então ainda não entra direto em servidores públicos. Dá para entrar por um convite de alguém do servidor.', code: 'young' });
     if (get('SELECT COUNT(*) n FROM public_joins WHERE user_id=? AND at>?', req.uid, now - 3600e3).n >= PUB_U_HOUR) return bad(res, `Você entrou em ${PUB_U_HOUR} servidores públicos na última hora. Tente de novo mais tarde.`, 429);
     if (get('SELECT COUNT(*) n FROM public_joins WHERE guild_id=? AND at>?', gid, now - 3600e3).n >= PUB_G_HOUR) return bad(res, 'Muita gente entrou neste servidor na última hora. Tente de novo daqui a pouco.', 429);
-    { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); }
+    { const why = lim.guildJoin(req.uid); if (why) return bad(res, why, 409); } { const why = d.automod?.joinCheck(gid, req.uid); if (why) return bad(res, why, 403); } // AutoMod: anti-invasão e idade da conta
     run('INSERT INTO public_joins(guild_id,user_id,at) VALUES(?,?,?)', gid, req.uid, now);
     joinGuild(gid, req.uid); // as regras obrigatórias da Boas-vindas continuam valendo
     res.json({ id: gid });

@@ -99,6 +99,7 @@ import { mountMessages, mountMessageActions } from './routes/messages.js';
 import { mountPolls } from './routes/polls.js';
 import { mountClips } from './routes/clips.js';
 import { createSlowMode } from './slowmode.js';
+import { createAutoMod } from './automod.js';
 import { mountDms } from './routes/dms.js';
 import { mountUsers } from './routes/users.js';
 import { mountTranslate } from './routes/translate.js';
@@ -608,6 +609,7 @@ function removeMember(gid, uid, kicked) {
 // entra no servidor: membro novo, avisa os membros, manda o servidor para quem entrou e a mensagem de boas-vindas
 function joinGuild(gid, uid) {
   run('INSERT INTO members(guild_id,user_id,joined_at) VALUES(?,?,?)', gid, uid, Date.now());
+  automod.onJoin(gid); // anti-invasão: muitas entradas em pouco tempo pausam as próximas (server/automod.js)
   dispatch(guildMemberIds(gid).filter(x => x !== uid), 'MEMBER_ADD', { guild_id: gid, member: memberObj(gid, uid), user: userPub(uid) });
   dispatch([uid], 'GUILD_CREATE', guildFull(gid));
   const gen = get("SELECT id FROM channels WHERE guild_id=? AND type=0 ORDER BY position LIMIT 1", gid);
@@ -678,8 +680,10 @@ const movePass = new Map();
 const allowMove = (uid, cid) => { movePass.set(uid, { cid, until: Date.now() + 30e3 }); setTimeout(() => { if (movePass.get(uid)?.cid === cid && movePass.get(uid).until <= Date.now()) movePass.delete(uid); }, 31e3).unref(); };
 // modo lento por canal (server/slowmode.js): quem modera não tem limite
 const slow = createSlowMode({ get, exempt: (gid, uid) => can(gid, uid, P.ADMIN | P.MANAGE_CHANNELS | P.MANAGE_MESSAGES | P.MODERATE) });
+// AutoMod nativo por servidor (server/automod.js): palavras, links, spam, anti-invasão e advertências
+const automod = createAutoMod({ db, all, get, run, newId, can, P, dispatch, guildMemberIds, memberObj, audit, currentVoice, leaveVoice, siteHost: () => { try { return new URL(site.publicUrl()).host; } catch { return ''; } } });
 const core = {
-  slow, rulesBlock, dmRules,
+  slow, rulesBlock, dmRules, automod,
   allowMove,
   msglog, vrooms,
   auth, wrap, wrapA, bad, clean, lim, db, all, get, run, newId, tx, P, CH, chp, can, memberPerms, rankOf, outranks, ABOVE, ROLE_ABOVE,
@@ -761,6 +765,7 @@ mountUploads(app, { auth, wrap, bad, clean, uploadDir: UPLOAD_DIR, maxUpload: MA
 mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 // reputação (server/reputation.js): marcações de spam/ofensa de várias pessoas viram um soft-mute até a moderação analisar
 reputation.mount(app, { auth, wrap, bad, channelFor });
+automod.mount(app, { auth, wrap, bad, outranks, ABOVE, clean }); // configuração do AutoMod e advertências
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs
 eventsSvc = mountEvents(app, { onReminder: (ids, ev, kind, by) => pushAlerts.onEvent(ids, ev, kind, by), rulesBlock, slow, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds: viewerIds, can, P, userPub, clean, messageObj, timedOut, canView, onChange: (e) => e.channel_id && pushRpg(e.channel_id), roomPeople: (cid) => (voice.has(cid) ? [...voice.get(cid)].filter(([, st]) => !st.bot).map(([id]) => id) : []), uploadDir: UPLOAD_DIR, artPrivate: process.env.EVENT_ART_PRIVATE === '1' }); // eventos do servidor com Vou/Talvez/Não vou e lembretes
