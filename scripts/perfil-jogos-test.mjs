@@ -43,18 +43,23 @@ try {
   await p.setViewport({ width: 1280, height: 900 });
   await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, bia.tok); await p.goto(BASE); await p.waitForSelector('#rail .rail-wrap');
   await p.evaluate(async (uid) => (await window.__lc.import('usermenu.js')).openUserProfile(uid), ana.id);
-  await p.waitForSelector('.upmodal .upplayed .uprow', { timeout: 8000 }).catch(() => null);
-  const r = await p.evaluate(() => ({ tabs: [...document.querySelectorAll('.upmodal .uptabs button')].map(b => b.textContent), h4: document.querySelector('.upplayed h4')?.textContent,
-    rows: [...document.querySelectorAll('.upplayed .uprow')].map(x => [x.querySelector('b')?.textContent, x.querySelector('small')?.textContent]) }));
+  await p.waitForSelector('.upmodal .uprot-list li', { timeout: 8000 }).catch(() => null);
+  const r = await p.evaluate(() => ({ tabs: [...document.querySelectorAll('.upmodal .uptabs button')].map(b => b.textContent), h3: document.querySelector('.uprot-head h3')?.textContent,
+    menu: document.querySelector('.uprot-menu')?.getAttribute('aria-label'), rows: [...document.querySelectorAll('.uprot-list > li')].map(x => [x.querySelector('.uprot-name')?.textContent, x.querySelector('.uprot-cover')?.title, x.querySelector('.uprot-cover')?.getAttribute('role'), !!x.querySelector('.uprot-cover img, .uprot-ph')]),
+    lines: document.querySelectorAll('.uprot small:not(.uprot-credit), .uprot .uprow').length }));
   ok(!r.tabs.some(t => /Conquistas|Rivalidades/.test(t)) && r.tabs[0] === 'Atividade', 'perfil sem Conquistas e Rivalidades', r.tabs);
-  ok(r.h4 === 'Jogos que costuma jogar' && r.rows.length === 4 && r.rows[0][0] === 'Deadlock', 'aba Atividade lista os jogos', r.rows);
-  ok(/^2 h jogadas · última vez há 3 dias$/.test(r.rows[0][1] || ''), 'tempo e última vez na linha', r.rows[0][1]);
+  ok(r.h3 === 'Jogos em rotação' && r.menu === 'Ações do bloco' && r.rows.length === 4 && r.rows[0][0] === 'Deadlock' && r.rows.every(x => x[2] === 'button' && x[3]), 'aba Atividade: "Jogos em rotação" com "..." e capas clicáveis', r.rows);
+  ok(r.rows[0][1] === 'Deadlock — 2 h jogadas · última vez há 3 dias' && r.lines === 0, 'tempo e última vez só na dica (fora da grade)', r.rows[0][1]);
+  await p.click('.uprot-menu'); await sleep(300);
+  const items = await p.evaluate(() => [...document.querySelectorAll('.menu .it')].map(x => x.textContent));
+  ok(items.length === 4 && /Deadlock.*2 h jogadas · última vez há 3 dias/.test(items[0]), 'o "..." lista os jogos com tempo e última vez', items);
+  await p.keyboard.press('Escape'); await sleep(200);
   // modo do perfil: sem tema segue o app (escuro/claro); com tema, as cores da pessoa
   const mode = async (light) => { await p.keyboard.press('Escape'); await sleep(300); await p.evaluate((l) => l ? document.documentElement.setAttribute('data-theme', 'light') : document.documentElement.removeAttribute('data-theme'), light);
-    await p.evaluate(async (uid) => (await window.__lc.import('usermenu.js')).openUserProfile(uid), ana.id); await p.waitForSelector('.upmodal'); return p.evaluate(() => document.querySelector('.upmodal').className); };
+    await p.evaluate(async (uid) => (await window.__lc.import('usermenu.js')).openUserProfile(uid), ana.id); await p.waitForSelector('.upmodal'); return p.evaluate(() => [...document.querySelectorAll('.upmodal')].map(x => x.className).join(' | ')); };
   ok(/\btdark\b/.test(r.cls = await mode(false)) && !/pcard/.test(r.cls), 'sem tema, app escuro: modo escuro', r.cls);
   ok(/\btlight\b/.test(r.cls = await mode(true)) && getComputedStyleOk(await p.evaluate(() => getComputedStyle(document.querySelector('.upmodal')).getPropertyValue('--up-tile'))), 'sem tema, app claro: modo claro com as variáveis do perfil', r.cls);
-  await call(ana.tok, 'PATCH', '/me', { theme_primary: '#f5e6ff', theme_accent: '#ffe9c7' }); await sleep(500);
+  await call(ana.tok, 'PATCH', '/me', { theme_primary: '#f5e6ff', theme_accent: '#ffe9c7' }); await sleep(10500); // o cliente guarda GET /users/:id por 10 s (state.js)
   ok(/pcard themed tlight/.test(r.cls = await mode(false)), 'tema de cores claras: modo claro mesmo com o app escuro', r.cls);
 } finally { await browser.close(); }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nPERFIL JOGOS OK'); process.exit(fails ? 1 : 0);

@@ -563,10 +563,27 @@ html.ct-top #chtabs #lc-upd { margin: 0 0 0 6px; flex: none; }
 .uprow small { display: block; font-size: 12px; line-height: 1.33; color: var(--text-muted); }
 .uprow .avatar .status { display: none; }
 .upgi { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--up-tile, rgba(127,127,127,.2)); color: var(--header); font-size: 14px; font-weight: 600; }
-/* jogos que costuma jogar (aba Atividade): um bloco com título, como os blocos de jogos do perfil do Discord */
-.upgame { overflow: hidden; width: 48px; height: 48px; } .upgame .gicon { border-radius: 12px; }
-.upplayed:not(:empty) { margin-top: 16px; padding: 12px 8px 8px; border-radius: 8px; background: var(--up-card, transparent); }
-.upplayed h4 { padding: 0 8px; margin-bottom: 4px; }
+/* "Jogos em rotação" (aba Atividade): cabeçalho (título + "..." de 18px) e grade de capas em retrato com o nome embaixo */
+.upplayed:not(:empty) { margin-top: 16px; }
+.uprot { padding: 12px; border-radius: 8px; background: var(--up-card, transparent); }
+.uprot-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.uprot-title { flex: 1; min-width: 0; } .uprot-title h3 { margin: 0; font-size: 14px; line-height: 1.29; font-weight: 600; color: var(--text); }
+.uprot-actions { flex: none; display: flex; }
+.uprot-menu { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; color: var(--text-muted); cursor: pointer; }
+.uprot-menu .icon { width: 18px; height: 18px; fill: currentColor; }
+.uprot-menu:hover { color: var(--header); background: var(--up-row-hover, rgba(127,127,127,.14)); } .uprot-menu:focus-visible { outline: 2px solid var(--brand); }
+.uprot-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 12px; }
+.uprot-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.uprot-cover { position: relative; aspect-ratio: 3 / 4; border-radius: 8px; overflow: hidden; background: var(--up-tile, rgba(127,127,127,.2)); cursor: pointer; transition: transform .15s, box-shadow .15s, filter .15s; }
+.uprot-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.uprot-cover:hover { transform: translateY(-2px); box-shadow: 0 6px 16px var(--up-shadow, rgba(0,0,0,.45)); }
+.uprot-cover:active { transform: translateY(0) scale(.98); filter: brightness(.92); }
+.uprot-cover:focus-visible, .uprot-name:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.uprot-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; font-weight: 700; color: var(--text-muted); }
+.uprot-details h4 { margin: 0; font-size: 13px; line-height: 1.3; font-weight: 600; color: var(--header); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.uprot-name { cursor: pointer; } .uprot-name:hover { text-decoration: underline; }
+.uprot-credit { display: block; margin-top: 10px; font-size: 11px; color: var(--text-muted); } .uprot-credit a { color: inherit; text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { .uprot-cover { transition: none; } .uprot-cover:hover { transform: none; } }
 .upempty { padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 14px; }
 .pcard .pa .avatar.clickable, .pcard .banner.clickable { cursor: pointer; }
 .pcard .pa .avatar.clickable:hover { filter: brightness(.85); } .pcard .banner.clickable:hover { filter: brightness(.9); }
