@@ -45,6 +45,7 @@
       "updatekey.js",
       "updready.js",
       "watchwin.js",
+      "testhide.js",
       "watchbridge.js",
       "thumbar.js",
       "servidor.js",

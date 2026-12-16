@@ -10,6 +10,8 @@ const srv = require('./servidor'); // servidor oficial (resenha.io), migração 
 const queda = require('./queda'); // servidor salvo fora do ar: conferência e tela própria (desktop/queda.html)
 const ghUpd = require('./ghupdate'); // atualização pelo GitHub: API e, sem ela (limite 403), o download direto
 const { app, BrowserWindow, Tray, Menu, ipcMain, desktopCapturer, session, shell, globalShortcut, nativeImage, screen, dialog, net } = require('electron');
+// testes e medições no Windows: nenhuma janela do app na tela de quem usa o PC (desktop/testhide.js)
+const testHide = require('./testhide'); testHide.install(app);
 const path = require('node:path');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -341,7 +343,7 @@ function rememberServerIp() {
 }
 function createWindow(forceShow) {
   win = new BrowserWindow({
-    ...cfg.bounds, minWidth: 940, minHeight: 600, show: !isStartHidden() || !!forceShow, titleBarStyle: 'hidden', titleBarOverlay: OVERLAY, backgroundColor: '#1e1f22', title: 'Resenha', icon: icon(), autoHideMenuBar: true,
+    ...cfg.bounds, minWidth: 940, minHeight: 600, show: (!isStartHidden() || !!forceShow) && !testHide.on, titleBarStyle: 'hidden', titleBarOverlay: OVERLAY, backgroundColor: '#1e1f22', title: 'Resenha', icon: icon(), autoHideMenuBar: true,
     webPreferences: { devTools: false, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   win.removeMenu(); Menu.setApplicationMenu(null);
@@ -476,6 +478,7 @@ function refreshIconCache() {
 }
 
 function buildTray() {
+  if (testHide.on) return; // testes no Windows: sem ícone na bandeja
   // bandeja: no Windows o .ico (16 a 64 px, ele escolhe pela escala da tela); no Linux o PNG de 24 px (o @2x entra sozinho)
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'build', process.platform === 'win32' ? 'tray.ico' : 'tray-24.png')));
   tray.setToolTip('Resenha');
@@ -560,7 +563,7 @@ function setupSession() {
     try { const h = new URL(url).hostname; if (trustedHosts.has(h) && pinOk(h, fpOfPem(cert.data))) { e.preventDefault(); return cb(true); } } catch { }
     cb(false);
   });
-  const allowed = new Set(['media', 'display-capture', 'notifications', 'fullscreen', 'clipboard-sanitized-write', 'audioCapture', 'videoCapture']);
+  const allowed = new Set(['media', 'display-capture', ...(testHide.on ? [] : ['notifications']), 'fullscreen', 'clipboard-sanitized-write', 'audioCapture', 'videoCapture']); // testes no Windows: sem avisos na tela
   ses.setPermissionRequestHandler((wc, perm, cb) => cb(allowed.has(perm)));
   ses.setPermissionCheckHandler((wc, perm) => allowed.has(perm));
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
@@ -697,7 +700,7 @@ ipcMain.on('call-buttons', (_e, st) => thumbar.set(st)); // { muted, deafened } 
 // menção ou mensagem direta com a janela em segundo plano: o ícone pisca na barra de tarefas até a Resenha voltar para a frente
 ipcMain.on('flash-frame', () => { if (win && !win.isFocused()) win.flashFrame(true); });
 // painel "quem está falando" por cima do jogo (desktop/speakoverlay.js, native/lc-audio/src/overlay.rs): some com a Resenha na frente
-const speakOverlay = createSpeakOverlay({ helper: () => appAudio.getHelper(), focused: () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused(), log: (...a) => log('[painel]', ...a) });
+const speakOverlay = createSpeakOverlay({ helper: () => appAudio.getHelper(), focused: () => testHide.on || !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused(), log: (...a) => log('[painel]', ...a) });
 ipcMain.on('speak-overlay', (_e, s) => speakOverlay.set(s));
 ipcMain.on('speak-overlay-av', (_e, id, png) => speakOverlay.avatar(id, png));
 ipcMain.handle('speak-overlay-capable', () => speakOverlay.capable());

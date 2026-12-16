@@ -1,5 +1,6 @@
 // Controle: mede a captura de tela (getDisplayMedia) no Edge estável, sem Electron e sem WebRTC,
 // com a mesma animação em tela cheia. Compara o capturador do Chromium do Edge com o do Electron.
+import './comjanela.mjs'; // janela de verdade: no Windows só com TESTES_COM_JANELA=1
 import puppeteer from 'puppeteer-core';
 import path from 'node:path';
 import { animToFront } from './fps-diag-front.mjs';

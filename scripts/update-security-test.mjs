@@ -49,7 +49,7 @@ const plain = http.createServer(handler).listen(3299);
 const appData = dir + '/appdata', cfgDir = appData + '/Resenha';
 fs.mkdirSync(cfgDir, { recursive: true });
 fs.writeFileSync(cfgDir + '/config.json', JSON.stringify({ server: 'https://localhost:3298' }));
-const env = { ...process.env, XDG_CONFIG_HOME: process.cwd() + '/' + appData, APPDATA: process.cwd() + '/' + appData };
+const env = { ...process.env, XDG_CONFIG_HOME: process.cwd() + '/' + appData, APPDATA: process.cwd() + '/' + appData, LC_TEST_APPDATA: process.cwd() + '/' + appData };
 const start = () => spawn(electronPath, ['desktop', '--no-sandbox', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/' + dir + '/ud'], { windowsHide: true, stdio: 'ignore', env });
 const connect = async () => { for (let i = 0; i < 40; i++) { await sleep(500); try { return await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } } return null; };
 const findPage = async (b, f) => { for (let i = 0; i < 30; i++) { const p = (await b.pages()).find(x => f(x.url())); if (p) return p; await sleep(300); } return null; };
