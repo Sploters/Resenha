@@ -105,7 +105,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
       const when = (d) => { const n = Math.round((today - Date.parse(d)) / 864e5); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 30 ? `há ${n} dias` : 'em ' + new Date(d + 'T12:00:00').toLocaleDateString('pt-BR'); };
       const hrs = (s) => { const x = s / 3600; return x >= 10 ? Math.round(x) + ' h jogadas' : x >= 1 ? String(Math.round(x * 10) / 10).replace('.', ',') + ' h jogadas' : Math.max(1, Math.round(s / 60)) + ' min jogados'; };
       box.replaceChildren(h('h4', 'Jogos que costuma jogar'), ...list.map(g => { const a = { platform: g.platform, game: g.game };
-        return row(h('div.upgi.upgame', mod.gameIcon(a, 40)), mod.gameTitle(a), [g.secs ? hrs(g.secs) : '', 'última vez ' + when(g.last)].filter(Boolean).join(' · ')); }));
+        return row(h('div.upgi.upgame', mod.gameIcon(a, 48)), mod.gameTitle(a), [g.secs ? hrs(g.secs) : '', 'última vez ' + when(g.last)].filter(Boolean).join(' · ')); }));
     });
     return box;
   };

@@ -517,52 +517,56 @@ html.ct-top #chtabs #lc-upd { margin: 0 0 0 6px; flex: none; }
    sem tema, do tema do app (usermenu.js). As cores próprias do perfil ficam nestas variáveis; os dois modos começam com os
    mesmos valores de antes (o visual no estilo do Discord, parte D, muda só aqui) */
 .upmodal.tdark { --up-shadow: rgba(0,0,0,.45); --up-close-bg: rgba(0,0,0,.4); --up-close-hover: rgba(0,0,0,.6); --up-close-ink: #fff;
-  --up-field: rgba(127,127,127,.12); --up-field-focus: rgba(127,127,127,.2); --up-row-hover: rgba(127,127,127,.14); --up-tile: rgba(127,127,127,.2); }
-.upmodal.tlight { --up-shadow: rgba(0,0,0,.45); --up-close-bg: rgba(0,0,0,.4); --up-close-hover: rgba(0,0,0,.6); --up-close-ink: #fff;
-  --up-field: rgba(127,127,127,.12); --up-field-focus: rgba(127,127,127,.2); --up-row-hover: rgba(127,127,127,.14); --up-tile: rgba(127,127,127,.2); }
+  --up-field: rgba(0,0,0,.22); --up-field-focus: rgba(0,0,0,.32); --up-row-hover: rgba(255,255,255,.06); --up-tile: rgba(255,255,255,.08); --up-card: rgba(0,0,0,.2); }
+.upmodal.tlight { --up-shadow: rgba(0,0,0,.22); --up-close-bg: rgba(0,0,0,.06); --up-close-hover: rgba(0,0,0,.12); --up-close-ink: var(--header);
+  --up-field: rgba(0,0,0,.05); --up-field-focus: rgba(0,0,0,.09); --up-row-hover: rgba(0,0,0,.05); --up-tile: rgba(0,0,0,.06); --up-card: rgba(0,0,0,.04); }
 .upmodal { position: relative; display: flex; width: min(1040px, calc(100vw - 32px)); height: min(740px, calc(100vh - 48px)); background: var(--bg-float, var(--bg-sec)); border-radius: 12px; overflow: hidden; box-shadow: 0 8px 32px var(--up-shadow, rgba(0,0,0,.45)); color: var(--text); }
 .upmodal.pcard.themed { padding-bottom: 0; border-radius: 12px; }
 .upclose { position: absolute; top: 12px; right: 12px; z-index: 3; width: 32px; height: 32px; border-radius: 8px; border: 0; display: flex; align-items: center; justify-content: center; background: var(--up-close-bg, rgba(0,0,0,.4)); color: var(--up-close-ink, #fff); cursor: pointer; }
 .upclose:hover { background: var(--up-close-hover, rgba(0,0,0,.6)); }
 .upleft { flex: 0 0 360px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--divider); }
-.uphead { position: relative; flex: none; height: 200px; }
+/* parte D: medidas no estilo do perfil completo do Discord (só layout; cores do Resenha nas variáveis --up-* acima).
+   Banner de 140px; avatar de 120px com anel de 8px, centro a 92px da esquerda e na borda de baixo do banner; corpo com
+   24px nas laterais; nome 24px; botões de 32px (Mensagem e ícones); seções com título de 12px e texto de 14px */
+.uphead { position: relative; flex: none; height: 208px; }
 .upbanner { position: relative; height: 140px; overflow: hidden; }
 .upbanner img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .upmodal.themed .upbanner:not(:has(img)) { background: transparent !important; }
-.upav { position: absolute; left: 20px; top: 76px; border-radius: 50%; padding: 6px; background: var(--bg-float, var(--bg-sec)); }
+.upav { position: absolute; left: 24px; top: 72px; border-radius: 50%; padding: 8px; background: var(--bg-float, var(--bg-sec)); }
 .upmodal.themed .upav { background: var(--ring); }
 .upav .avatar .status { width: 24px; height: 24px; border-width: 5px; right: 2px; bottom: 2px; }
 .upav .avatar.zoomable:hover { filter: brightness(.85); }
-.upbody { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 20px 20px; }
-.upbody h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--header); word-break: break-word; }
-.upbody .un { margin-top: 2px; font-size: 14px; color: var(--text); }
-.upbody .cstat { margin: 8px 0 0; font-size: 14px; }
-.upbtns { display: flex; gap: 8px; margin: 16px 0 4px; }
-.upbtns .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; padding: 0 14px; }
-.upbtns > .btn:first-child { flex: 1; }
-.upbtns .upico { padding: 0; width: 38px; flex: none; }
-.upsec { margin-top: 16px; }
-.upsec h4, .uppanel h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
-.upsec p { margin: 0; font-size: 14px; }
-.upnote { width: 100%; resize: none; overflow: hidden; border: 0; outline: none; border-radius: 6px; padding: 8px 10px; background: var(--up-field, rgba(127,127,127,.12)); color: var(--text); font: inherit; font-size: 13px; min-height: 34px; }
+.upbody { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 24px 24px; }
+.upbody h2 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; color: var(--header); word-break: break-word; }
+.upbody .un { margin-top: 2px; font-size: 14px; line-height: 1.43; color: var(--text); }
+.upbody .cstat { margin: 8px 0 0; font-size: 14px; line-height: 1.43; }
+.upbtns { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.upbtns .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; }
+.upbtns .upico { padding: 0; width: 32px; flex: none; }
+.upsec { margin-top: 20px; }
+.upsec h4, .uppanel h4 { margin: 0 0 4px; font-size: 12px; line-height: 1.33; font-weight: 500; color: var(--text-muted); }
+.upsec p { margin: 0; font-size: 14px; line-height: 1.43; }
+.upnote { width: 100%; resize: none; overflow: hidden; border: 0; outline: none; border-radius: 8px; padding: 8px 10px; background: var(--up-field, rgba(127,127,127,.12)); color: var(--text); font: inherit; font-size: 14px; min-height: 36px; }
 .upnote:focus { background: var(--up-field-focus, rgba(127,127,127,.2)); }
-.upnick { width: 100%; border: 0; outline: none; border-radius: 6px; padding: 8px 10px; background: var(--up-field, rgba(127,127,127,.12)); color: var(--text); font: inherit; font-size: 13px; }
+.upnick { width: 100%; border: 0; outline: none; border-radius: 8px; padding: 8px 10px; background: var(--up-field, rgba(127,127,127,.12)); color: var(--text); font: inherit; font-size: 14px; }
 .upnick:focus { background: var(--up-field-focus, rgba(127,127,127,.2)); }
 .pnick-real { display: block; color: var(--text-muted); font-size: 12px; margin-top: 2px; }
 .upright { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.uptabs { flex: none; display: flex; gap: 24px; padding: 18px 60px 0 20px; border-bottom: 1px solid var(--divider); overflow: hidden; }
-.uptabs button { flex: none; background: none; border: 0; padding: 0 0 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.uptabs { flex: none; display: flex; gap: 24px; padding: 20px 64px 0 24px; border-bottom: 1px solid var(--divider); overflow-x: auto; scrollbar-width: none; }
+.uptabs button { flex: none; background: none; border: 0; padding: 0 0 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
 .uptabs button:hover { color: var(--text); }
 .uptabs button.on { color: var(--header); border-bottom-color: var(--header); }
-.uppanel { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; }
+.uppanel { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px 24px; }
 .uprow { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 8px; }
 .uprow.click { cursor: pointer; } .uprow.click:hover { background: var(--up-row-hover, rgba(127,127,127,.14)); }
-.uprow b { display: block; font-size: 15px; font-weight: 600; color: var(--header); }
-.uprow small { display: block; font-size: 13px; color: var(--text-muted); }
+.uprow b { display: block; font-size: 14px; line-height: 1.43; font-weight: 600; color: var(--header); }
+.uprow small { display: block; font-size: 12px; line-height: 1.33; color: var(--text-muted); }
 .uprow .avatar .status { display: none; }
 .upgi { flex: none; width: 40px; height: 40px; border-radius: 12px; object-fit: cover; display: flex; align-items: center; justify-content: center; background: var(--up-tile, rgba(127,127,127,.2)); color: var(--header); font-size: 14px; font-weight: 600; }
-.upgame { overflow: hidden; } .upgame .gicon { border-radius: 12px; } /* jogos que costuma jogar (aba Atividade do perfil) */
-.upplayed:not(:empty) { margin-top: 16px; }
+/* jogos que costuma jogar (aba Atividade): um bloco com título, como os blocos de jogos do perfil do Discord */
+.upgame { overflow: hidden; width: 48px; height: 48px; } .upgame .gicon { border-radius: 12px; }
+.upplayed:not(:empty) { margin-top: 16px; padding: 12px 8px 8px; border-radius: 8px; background: var(--up-card, transparent); }
+.upplayed h4 { padding: 0 8px; margin-bottom: 4px; }
 .upempty { padding: 40px 20px; text-align: center; color: var(--text-muted); font-size: 14px; }
 .pcard .pa .avatar.clickable, .pcard .banner.clickable { cursor: pointer; }
 .pcard .pa .avatar.clickable:hover { filter: brightness(.85); } .pcard .banner.clickable:hover { filter: brightness(.9); }
