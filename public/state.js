@@ -333,6 +333,7 @@ async function sendWithRetry(path, body) {
 }
 // modo demonstração (public/demo.js): as chamadas à API são respondidas lá, sem servidor
 export const hooks = { api: null };
+export const NET_ERR = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
 async function request(method, path, body) {
   if (hooks.api) return hooks.api(method, path, body);
   // conversa direta protegida: o texto sai daqui já cifrado (public/e2ee.js); o que volta cifrado é aberto antes de usar
@@ -342,7 +343,9 @@ async function request(method, path, body) {
   if (body instanceof Blob) { opt.body = body; opt.headers['Content-Type'] = body.type || 'application/octet-stream'; }
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['Content-Type'] = 'application/json'; }
   const t0 = performance.now();
-  const r = await fetch('/api' + path, opt).catch((e) => { e.network = true; throw e; }); // sem rede: o envio tenta de novo (sendWithRetry)
+  // sem rede: o envio tenta de novo (sendWithRetry). A mensagem do navegador ("Failed to fetch", "NetworkError when
+  // attempting to fetch resource.", "Load failed") ia crua para o aviso: era o 2º e o 3º erro mais visto (etapa 3, item 5)
+  const r = await fetch('/api' + path, opt).catch((e) => { const n = new Error(NET_ERR); n.network = true; n.cause = e; throw n; });
   const txt = await r.text().catch(() => '');
   let data; try { data = txt ? JSON.parse(txt) : {}; } catch { data = {}; }
   if (r.ok && txt.includes('"e2ee:1:')) await decryptDeep(data).catch(() => { });
@@ -494,7 +497,12 @@ export function notifPolicy(ch) {
 // ---------- UI utilitários ----------
 const layer = () => document.getElementById('layer');
 export const toastHooks = []; // telemetria (public/ux.js): conta os avisos de erro mostrados
+// mensagem crua do navegador que chegava ao aviso por outros caminhos (envio de arquivo, fetch direto): em português e com
+// o que fazer (etapa 3, item 5)
+const RAW_ERR = [[/^(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|Network request failed)$/i, NET_ERR],
+  [/^Permission (denied|dismissed)\.?$/i, 'O navegador não deu a permissão. Libere no cadeado ao lado do endereço (no app de PC, nas configurações de privacidade do sistema) e tente de novo.']];
 export function toast(msg, err, ms = 3500) {
+  if (typeof msg === 'string') for (const [re, txt] of RAW_ERR) if (re.test(msg.trim())) { msg = txt; ms = Math.max(ms, 6000); break; }
   for (const f of toastHooks) { try { f(msg, err); } catch { } }
   document.getElementById('toast')?.remove();
   const t = h('div#toast' + (err ? '.err' : ''), msg); document.body.append(t);

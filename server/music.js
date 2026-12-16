@@ -71,8 +71,10 @@ const hostOk = (u) => {
   return HOSTS.some(d => h === d || h.endsWith('.' + d));
 };
 const ytdlpArgs = (extra) => ['--ignore-config', '--no-warnings', '--js-runtimes', 'node', ...(REMOTE_EJS ? ['--remote-components', 'ejs:github'] : []), ...(COOKIES ? ['--cookies', COOKIES] : []), ...extra];
-const ytErr = (err) => (/Sign in|confirm you.re not a bot|cookies/i.test(err) ? 'o YouTube pediu login (configure YTDLP_COOKIES, veja o README)'
-  : /HTTP Error 403|Requested format is not available|n challenge|Signature solving/i.test(err) ? 'o YouTube bloqueou o download (atualize o yt-dlp: refaça o deploy)'
+// o aviso vai para quem pediu a música e diz o que fazer na conversa; a dica para quem cuida do servidor (cookies, atualizar
+// o yt-dlp) fica no registro (etapa 3, item 5: "configure YTDLP_COOKIES, veja o README" aparecia para as pessoas)
+const ytErr = (err) => (/Sign in|confirm you.re not a bot|cookies/i.test(err) ? (console.warn('[música] o YouTube pediu login: configure YTDLP_COOKIES (README)'), 'o YouTube não deixou o robô abrir esse vídeo agora. Tente outro link')
+  : /HTTP Error 403|Requested format is not available|n challenge|Signature solving/i.test(err) ? (console.warn('[música] o YouTube bloqueou o download: atualize o yt-dlp (refaça o deploy)'), 'o YouTube bloqueou o download agora. Tente de novo mais tarde ou outro link')
   : (err.split('\n').filter(l => /ERROR/.test(l)).pop() || err.split('\n').filter(Boolean).pop() || 'não foi possível abrir esse link').replace(/^ERROR:\s*(\[[^\]]+\]\s*)?/, '').slice(0, 160));
 
 function runJson(args, timeout = 45_000) {
@@ -86,7 +88,7 @@ function runJson(args, timeout = 45_000) {
     p.on('close', (code) => {
       clearTimeout(t);
       if (code !== 0) return reject(new Error(ytErr(err)));
-      try { resolve(JSON.parse(out)); } catch { try { resolve(JSON.parse(out.trim().split('\n')[0])); } catch { reject(new Error('Resposta inválida do yt-dlp')); } }
+      try { resolve(JSON.parse(out)); } catch { try { resolve(JSON.parse(out.trim().split('\n')[0])); } catch { console.warn('[música] resposta inválida do yt-dlp'); reject(new Error('o link não respondeu como esperado. Tente outro link')); } }
     });
   });
 }

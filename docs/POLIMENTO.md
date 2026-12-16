@@ -225,3 +225,24 @@ O que mudou:
   - Abrindo sem endereço, volta para a tela e para a mensagem guardadas. No F5, volta para a mensagem.
   - Com mensagens não lidas, quem manda é o "Retomar de onde parou" de antes.
   - No celular não muda nada (lá o `mobile.js` cuida da pilha de telas).
+
+## Etapa 3, item 5: erros reais (16/12)
+
+Fonte: a telemetria de produção dos últimos 14 dias, de 2 a 16/12 (`ux_daily`, só leitura). São 388 avisos de erro mostrados às pessoas (`error_shown`) e 36 erros de JavaScript (`js_error`). O registro de erros do servidor (`errors.log`) não tem nada desde 10/12.
+
+| # | Erro | Vezes | O que mudou |
+|---|---|---|---|
+| 1 | "Soundboard em espera: volta em N s." | 237 | Sai uma vez a cada 4 s, não a cada clique na mesma espera |
+| 2 | "Permission denied" / "Permission dismissed" (microfone ao entrar na sala) | 29 | Diz que a pessoa entrou só ouvindo, por quê e onde liberar (`micErrText`). Outras mensagens cruas de permissão também saem traduzidas |
+| 3 | "Failed to fetch" / "NetworkError when attempting to fetch resource." | 22 | "Sem conexão com o servidor. Confira a internet e tente de novo." (no `api()` e em qualquer aviso) |
+| 4 | "ResizeObserver loop completed…" (`js_error`) | 27 | É aviso do navegador, não falha; não conta mais como erro |
+| 5 | "Sua transmissão está saindo preta…" | 16 | Nada: é o aviso certo, com o que fazer |
+| 6 | "Calma aí! Muitos sons seguidos…" | 14 | Nada: é o limite anti-spam |
+| 7 | Robô de música: "configure YTDLP_COOKIES, veja o README" e "Resposta inválida do yt-dlp" | 11 | Texto para a pessoa ("tente outro link"); a dica técnica vai para o registro do servidor |
+| 8 | Avisos "⚠️ … respondeu em N s" | 16 | Nada: são avisos de lentidão para quem administra |
+| 9 | `addTrack` de `undefined` (voz voltando do SFU para a malha) | 3 | `p2pAdd` pula quem não tem conexão própria |
+| 10 | "AudioWorklet does not have a valid AudioWorkletGlobalScope" (áudio do jogo no app de PC) | 3 | O módulo carrega de novo quando o contexto de áudio muda (sair e voltar da sala) |
+
+Também apareceram, uma vez cada: "Não autenticado" (8 avisos num dia só, sessão encerrada), um "reading voice" e um "reading #" sem lugar no código atual, e uma falha de rede ao baixar uma tela.
+
+O `scripts/erros-comuns-test.mjs` confere cada conserto. O efeito na contagem só aparece na telemetria dos próximos dias.
