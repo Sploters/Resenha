@@ -91,6 +91,7 @@ import { mountAccount } from './routes/account.js';
 import { mountGuilds } from './routes/guilds.js';
 import { mountChannels } from './routes/channels.js';
 import { mountDiscordImport } from './discordimport.js';
+import { mountDiscordBot } from './discordbot.js';
 import { mountTemplates } from './templates.js';
 import { mountHighlights } from './highlights.js';
 import { mountInvites } from './routes/invites.js';
@@ -383,6 +384,8 @@ function voiceStatesFor(gid) {
 function guildFull(gid, { users = true } = {}) {
   const g = get('SELECT * FROM guilds WHERE id=?', gid);
   if (!g) return null;
+  delete g.automod; // regras do AutoMod (lista de palavras): só a moderação vê, por GET /guilds/:id/automod
+  try { g.discord = !!get('SELECT 1 x FROM discord_links WHERE guild_id=?', gid); } catch { /* tabela criada em server/discordbot.js */ } // veio do Discord pelo robô: "Trazer meus cargos do Discord"
   const rolesOf = new Map();
   for (const r of all('SELECT user_id, role_id FROM member_roles WHERE guild_id=?', gid)) { let l = rolesOf.get(r.user_id); if (!l) rolesOf.set(r.user_id, l = []); l.push(r.role_id); }
   const now = Date.now();
@@ -711,6 +714,8 @@ const { deleteAccount } = mountAccount(app, { ...core, cleanPos, cleanNameStyle,
 mountGuilds(app, { ...core, renumberRoles, guildFull, memberObj, vsObj, auditSince, AUDIT_DAYS, dropViewers, modStopStream, get activity() { return activity; } }); // servidores, membros e cargos (server/routes/guilds.js)
 mountChannels(app, { ...core, get forum() { return forum; }, get intents() { return intents; } }); // canais e permissões (server/routes/channels.js)
 mountDiscordImport(app, core); // estrutura de um servidor do Discord por link de modelo (server/discordimport.js)
+// emojis, figurinhas, ícone, banner e cargos de quem chega, pelo robô oficial que o dono adiciona (server/discordbot.js)
+mountDiscordBot(app, { ...core, memberObj, publicUrl: () => site.publicUrl(), uploadDir: UPLOAD_DIR, dataDir: DATA_DIR });
 mountTemplates(app, { ...core, guildFull }); // modelos do Resenha: link com a estrutura do servidor (server/templates.js)
 mountHighlights(app, { ...core, guildMemberIds: viewerIds }); // destaques na Boas-vindas (server/highlights.js)
 // aviso no celular (ntfy) para quem configurou: "Bora?" e convite direto para a chamada (server/push.js)

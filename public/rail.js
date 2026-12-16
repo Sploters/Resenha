@@ -207,6 +207,7 @@ export async function joinInvite(code, room, o = {}) {
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
     for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
+    api('GET', `/guilds/${r.id}/discord-roles`).then(x => { if (x?.on) setTimeout(() => discordImpMod.call('welcomeFromDiscord', { id: r.id, name: info.guild.name }, x.name), 900); }).catch(() => { }); // veio do Discord: boas-vindas e os cargos
   } catch (e) {
     if (e?.status === 429) {
       const s = Math.max(1, Math.ceil(+e.data?.retry_after || 60)), w = s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`, again = o.auto && (o.tries || 0) < 3;
@@ -258,7 +259,7 @@ export function guildMenu(e, g, opts = {}) {
     can(g.id, PERM.MANAGE_CHANNELS) && { icon: 'grid4', label: 'Criar categoria', fn: () => channelModal(g, 4) },
     isRepMod(g.id) && { icon: 'shield', label: 'Reputação (casos da comunidade)', fn: () => openRep(g.id) },
     (can(g.id, PERM.MANAGE_GUILD) || can(g.id, PERM.VIEW_MSGLOG)) && { icon: 'clock', label: 'Registro de auditoria', fn: () => auditModal(g.id) },
-    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar estrutura do Discord', fn: () => discordImpMod.call('discordStructureModal', g) },
+    can(g.id, PERM.ADMIN) && { icon: 'upload', label: 'Importar do Discord', fn: () => discordImpMod.call('discordStructureModal', g) },
   ].filter(Boolean);
   return menu(e, [
     canInvite(g) && { icon: 'invite', brand: true, label: 'Convidar pessoas', fn: () => inviteModal(g) },
@@ -266,6 +267,7 @@ export function guildMenu(e, g, opts = {}) {
     { icon: 'users', label: fr.length ? `Amigos neste servidor (${fr.length})` : 'Amigos neste servidor', hint: fr.length ? friendNames(fr) : 'Nenhum ainda', fn: () => friendsInServer(g) },
     { icon: 'radar', label: 'Procurar jogadores', fn: () => { setLfgGuild(g.id); S.favMode = false; go('@me', 'lfg'); } },
     { icon: 'check', label: 'Marcar tudo como lido', fn: () => g.channels.forEach(c => ack(c.id, true)) },
+    g.discord && { icon: 'upload', label: 'Trazer meus cargos do Discord', fn: () => discordImpMod.call('bringRoles', g) }, // servidor que veio do Discord pelo robô (server/discordbot.js)
     { icon: 'folder', label: 'Mover para pasta', sub: moveMenuItems('g:' + g.id) },
     '-',
     { icon: 'bell', label: 'Notificações', fn: () => notifCard({ currentTarget: $('#side-head') || document.body }, { g }) },
