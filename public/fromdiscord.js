@@ -3,7 +3,9 @@
 import { h, icon } from './util.js';
 
 const MOVE = [
-  ['Estrutura do servidor (canais, categorias, cargos, permissões)', 'Menu do servidor → Importar estrutura do Discord. No Discord: Configurações do servidor → Modelo de servidor → gere e copie o link.'],
+  ['Estrutura do servidor (canais, categorias, cargos, permissões)', 'Menu do servidor → Importar do Discord. No Discord: Configurações do servidor → Modelo de servidor → gere e copie o link.'],
+  ['Emojis, figurinhas, ícone e banner', 'Menu do servidor → Importar do Discord → Adicionar o robô e trazer. O robô oficial entra sem permissão nenhuma, copia e sai na hora; figurinhas viram emojis.'],
+  ['Membros e cargos', 'Importar do Discord → Gerar convite e texto, e poste no Discord. Quem entra toca em "Trazer meus cargos do Discord" (menu do servidor) e chega com os mesmos cargos (os de moderação o dono dá).'],
   ['Conversas antigas', 'Clique direito no canal (quem gerencia canais) ou + do campo de mensagem na DM → Importar conversa do Discord.'],
   ['Amigos', 'Amigos → Adicionar amigo, pelo nome de usuário de cada um aqui no Resenha.'],
 ];
