@@ -5,6 +5,7 @@
 // da thread principal do bruno, quantas vezes o laço de 100 ms da voz rodou, a voz chegando e saindo, mensagem do chat
 // chegando pelo gateway; e, ao voltar, o "falando" e a tela se atualizando. QUIET=1: todos mudos (a página não toca som).
 // Uso: xvfb-run -a node scripts/call-throttle-test.mjs   (precisa de janela de verdade: headless não esconde a aba)
+import './comjanela.mjs'; // janela de verdade: no Windows só com TESTES_COM_JANELA=1
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';

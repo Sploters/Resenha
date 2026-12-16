@@ -1,6 +1,7 @@
 // Aplicativo mínimo de teste para desktop/watchwin.js (usado por scripts/watch-desktop-test.mjs): abre as janelas de
 // serviço apontando para páginas simuladas (MOCK), executa o roteiro e imprime "RESULT <json>".
 const { app, session } = require('electron');
+require('../../desktop/testhide').install(app); // Windows: janelas fora da tela, sem foco nem barra de tarefas
 const path = require('node:path');
 const { createWatchWindows, hostOk } = require(path.join(__dirname, '..', '..', 'desktop', 'watchwin.js'));
 const MOCK = process.env.MOCK;

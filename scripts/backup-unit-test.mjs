@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let fails = 0;
 const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (!c && x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
-const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'resenha-backup-test-'));
+// só o processo principal cria a pasta (o filho também rodava esta linha e deixava uma pasta vazia no %TEMP% por rodada)
+const tmpRoot = process.argv[2] === 'filho' ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'resenha-backup-test-'));
 const node = (args, env = {}) => spawnSync(process.execPath, ['--no-warnings', ...args], { windowsHide: true, cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8' });
 // estraga páginas do fim do arquivo (dados das mensagens): o esquema, no começo, continua legível
 const corrupt = (f) => { const buf = fs.readFileSync(f), ps = buf.readUInt16BE(16) || 65536, fd = fs.openSync(f, 'r+'); for (let p = Math.floor(buf.length / ps * 0.6); p * ps < buf.length; p += 2) fs.writeSync(fd, Buffer.alloc(ps, 0x5a), 0, ps, p * ps); fs.closeSync(fd); };

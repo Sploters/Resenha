@@ -8,6 +8,7 @@
 //   recepção   → inbound-rtp.framesReceived / framesDecoded / framesDropped no espectador
 //   render     → <video> do espectador: getVideoPlaybackQuality + requestVideoFrameCallback
 // Uso: node scripts/fps-diag.mjs [cap] [pipe] [loop]   (sem argumentos roda tudo)  — saída em .testshots/fps-diag.json
+import './comjanela.mjs'; // janela de verdade: no Windows só com TESTES_COM_JANELA=1
 import puppeteer from 'puppeteer-core';
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';

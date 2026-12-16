@@ -31,6 +31,7 @@ function createWatchWindows({ sendToApp, parent = () => null, log = () => { } })
   const wins = new Map(); // serviço -> BrowserWindow
   const svcOf = (wc) => { for (const [s, w] of wins) if (!w.isDestroyed() && w.webContents === wc) return s; return null; };
 
+  const testHide = require('./testhide').on;
   function open({ service, url, show = true } = {}) {
     if (!HOSTS[service]) return { ok: false, error: 'serviço desconhecido' };
     if (!hostOk(service, url)) return { ok: false, error: 'endereço fora do serviço' };
@@ -42,11 +43,12 @@ function createWatchWindows({ sendToApp, parent = () => null, log = () => { } })
     const appTok = String(app.getName()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     ses.setUserAgent(ses.getUserAgent().replace(new RegExp(`\\s*(Electron|${appTok})\\/[\\d.]+`, 'gi'), ''));
     w = new BrowserWindow({
-      width: 1280, height: 760, minWidth: 640, minHeight: 400, title: `Resenha · ${TITLES[service]}`, backgroundColor: '#000000', autoHideMenuBar: true, show,
+      width: 1280, height: 760, minWidth: 640, minHeight: 400, title: `Resenha · ${TITLES[service]}`, backgroundColor: '#000000', autoHideMenuBar: true, show: show && !testHide,
       webPreferences: { partition: part, preload: path.join(__dirname, 'watchbridge.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false, additionalArguments: ['--resenha-watch=' + service] },
     });
     w.removeMenu?.();
     wins.set(service, w);
+    if (show && testHide) w.show(); // testes no Windows: nasce escondida e aparece fora da tela (desktop/testhide.js)
     w.webContents.setWindowOpenHandler(({ url: u }) => { if (hostOk(service, u)) { w.loadURL(u); } else if (/^https?:/i.test(u)) shell.openExternal(u); return { action: 'deny' }; });
     w.webContents.on('will-navigate', (e, u) => { if (!hostOk(service, u)) { e.preventDefault(); if (/^https?:/i.test(u)) shell.openExternal(u); } });
     w.webContents.on('did-fail-load', (_e, code, desc, u, main) => { if (main && code !== -3) sendToApp({ service, t: 'error', code: 'service_down', detail: desc }); });
