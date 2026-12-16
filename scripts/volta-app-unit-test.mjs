@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 const stubs = `const playSound = () => { }, createFx = () => null, loadFx = async () => { }, FX_IDS = [], track = () => { }, stopTimer = () => { }, cancelTimer = () => { }, timing = () => { };
 class CallQuality { drop() { } summary() { return null; } } class VoiceGov { } const SAMPLE_MS = 5000, recordCallQuality = () => { }, attachTap = () => null;`;
-const src = stubs + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^(import .*|export \* from .*)$/gm, '');
+const src = stubs + fs.readFileSync(new URL('../public/voicetela.js', import.meta.url), 'utf8') + '\n' + fs.readFileSync(new URL('../public/voice.js', import.meta.url), 'utf8').replace(/^(import .*|export \* from .*)$/gm, '');
 const docH = {}, winH = {};
 globalThis.document = { addEventListener: (t, f) => { (docH[t] ||= []).push(f); }, dispatchEvent() { }, hidden: false };
 const ua = (userAgent) => Object.defineProperty(globalThis, 'navigator', { value: { userAgent, maxTouchPoints: 0, platform: '' }, configurable: true });
