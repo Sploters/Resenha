@@ -96,16 +96,29 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const friends = u.mutual_friends || [], guilds = u.mutual_guilds || [];
   const empty = (t) => h('div.upempty', t);
   const row = (img, name, sub, fn) => h('div.uprow' + (fn ? '.click' : ''), { onclick: fn }, img, h('div', h('b', name), sub && h('small', sub)));
-  // jogos que costuma jogar (GET /users/:id/played, pelo histórico que o Resenha detecta): mais jogados e mais recentes
+  // "Jogos em rotação" (GET /users/:id/played, pelo histórico que o Resenha detecta; mais jogados com peso para o recente,
+  // até 10): bloco com título e "..." (ações do bloco) e uma grade de capas em retrato com o nome embaixo. Capas do Resenha
+  // (coverSrcs: escolhida à mão, Steam, IGDB, catálogo); sem capa, a inicial. Tempo jogado e última vez: na dica e no "...".
   const played = () => {
     const box = h('div.upplayed');
-    Promise.all([tryApi('GET', `/users/${uid}/played`), import('./activityjogo.js')]).then(([r, mod]) => {
+    Promise.all([tryApi('GET', `/users/${uid}/played`), import('./activityjogo.js'), import('./activity.js')]).then(([r, mod, act]) => {
       const list = r?.games || []; if (!list.length || !box.isConnected) return;
       const today = Date.parse(new Date().toLocaleDateString('en-CA'));
       const when = (d) => { const n = Math.round((today - Date.parse(d)) / 864e5); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 30 ? `há ${n} dias` : 'em ' + new Date(d + 'T12:00:00').toLocaleDateString('pt-BR'); };
       const hrs = (s) => { const x = s / 3600; return x >= 10 ? Math.round(x) + ' h jogadas' : x >= 1 ? String(Math.round(x * 10) / 10).replace('.', ',') + ' h jogadas' : Math.max(1, Math.round(s / 60)) + ' min jogados'; };
-      box.replaceChildren(h('h4', 'Jogos que costuma jogar'), ...list.map(g => { const a = { platform: g.platform, game: g.game };
-        return row(h('div.upgi.upgame', mod.gameIcon(a, 48)), mod.gameTitle(a), [g.secs ? hrs(g.secs) : '', 'última vez ' + when(g.last)].filter(Boolean).join(' · ')); }));
+      const games = list.map(g => { const a = { platform: g.platform, game: g.game }; return { a, name: mod.gameTitle(a), info: [g.secs ? hrs(g.secs) : '', 'última vez ' + when(g.last)].filter(Boolean).join(' · ') }; });
+      const credit = h('small.uprot-credit', { hidden: true }, 'Capas: ', h('a', { href: 'https://www.igdb.com', target: '_blank', rel: 'noopener noreferrer' }, 'IGDB.com'));
+      const press = (fn) => ({ role: 'button', tabIndex: 0, onclick: fn, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } } });
+      const card = ({ a, name, info }) => {
+        const open = mod.openGame(a), ph = () => h('span.uprot-ph', { 'aria-hidden': 'true' }, (name || '?').trim().charAt(0).toUpperCase() || '?');
+        const cover = h('div.uprot-cover', { ...press(open), title: `${name} — ${info}`, 'aria-label': `${name}, ${info}. Ver o jogo` }, ph());
+        act.coverSrcs(a).then(s => { if (s.length) cover.replaceChildren(act.chainImg(s, { alt: '', loading: 'lazy', decoding: 'async', referrerPolicy: 'no-referrer', onload: (e) => { if (act.isIgdb(e.currentTarget.currentSrc || e.currentTarget.src)) credit.hidden = false; } }, () => cover.replaceChildren(ph()))); }).catch(() => { });
+        return h('li', h('div.uprot-card', cover, h('div.uprot-details', h('h4', h('span.uprot-name', { ...press(open), title: info }, name)))));
+      };
+      const more = h('div.uprot-menu', { ...press(() => { const r = more.getBoundingClientRect(); menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4, target: more, currentTarget: more }, games.map(x => ({ icon: 'gamepad', label: x.name, hint: x.info, fn: () => mod.gameModal(x.a) }))); }), 'aria-label': 'Ações do bloco', title: 'Tempo jogado e última vez' }, icon('more', 18));
+      box.replaceChildren(h('section.uprot',
+        h('div.uprot-head', h('div.uprot-title', h('h3', 'Jogos em rotação')), h('div.uprot-actions', more)),
+        h('ul.uprot-list', games.map(card)), credit));
     });
     return box;
   };
