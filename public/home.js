@@ -115,7 +115,7 @@ export function renderHome(main) {
       join && h('button.btn.green.join.sm.f-join', { title: `Entrar em ${chName(room.ch)} (${room.g.name})`, onclick: (e) => { e.stopPropagation(); enterRoom(room); } }, icon('voice', 14), h('span.f-join-t', 'Entrar')),
       inv && h('button.btn.green.join.sm.f-join', { title: 'Entrar na chamada', onclick: (e) => { e.stopPropagation(); return acceptInvite(inv.id); } }, icon('voice', 14), h('span.f-join-t', 'Entrar')),
       inv && btn('x', 'Recusar convite', () => declineInvite(inv.id), '.no'),
-      r.type === 1 && btn('dm', 'Mensagem', () => openDM(u.id)),
+      r.type === 1 && btn('circlebalao', 'Mensagem', () => openDM(u.id)),
       r.type === 3 && btn('check', 'Aceitar', () => tryApi('PUT', `/relationships/${u.id}`, {}), '.ok'),
       (r.type === 3 || r.type === 4 || r.type === 2 || (r.type === 1 && !inv)) && btn('x', r.type === 1 ? 'Remover' : r.type === 2 ? 'Desbloquear' : 'Ignorar', () => tryApi('DELETE', `/relationships/${u.id}`), '.no')));
   };
