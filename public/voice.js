@@ -20,20 +20,26 @@ const NS = '/vendor/ns';
 const loadedModules = new WeakMap();
 let nsLib;
 const wasmCache = {}; // modo de ruído -> Promise<ArrayBuffer> do modelo
-// pré-carrega, com o app ocioso, o que a 1ª entrada na voz precisaria baixar: a biblioteca do SFU e, se a pessoa usa a IA
-// de ruído, a biblioteca e o modelo dela (antes tudo isso entrava no tempo de "entrar na voz")
+// o que a 1ª entrada na voz precisaria baixar: a biblioteca do SFU (~33 KB pela rede) e, se a pessoa usa a IA de ruído, a
+// biblioteca e o modelo dela (~108 KB). Antes tudo isso entrava no tempo de "entrar na voz"
+function fetchVoiceLibs(prefs) {
+  import('/vendor/msc/mediasoup-client.js').catch(() => { });
+  const mode = prefs?.noiseMode;
+  if (mode === 'rnnoise' || mode === 'gtcrn') import(`${NS}/index.js`).then((lib) => {
+    nsLib ||= lib;
+    loadWasm(mode).catch(() => { });
+    if (mode === 'gtcrn' && prefs.vadGate !== false) loadWasm('rnnoise').catch(() => { }); // detector de voz da porta
+  }).catch(() => { });
+}
+// quem entrou na voz nos últimos 30 dias (neste aparelho) tem as bibliotecas pré-carregadas na abertura; os outros só
+// baixam quando passam o mouse (ou o dedo) numa sala de voz (Voice.prewarm) ou ao entrar. Antes todo mundo baixava ~141 KB
+// 4 s depois de abrir, até quem nunca entra na voz
+const VOICE_USED = 'lc_voz_usada', VOICE_DAYS = 30;
+const usedVoiceLately = () => { try { return Date.now() - (+localStorage.getItem(VOICE_USED) || 0) < VOICE_DAYS * 864e5; } catch { return true; } };
+const markVoiceUsed = () => { try { localStorage.setItem(VOICE_USED, String(Date.now())); } catch { } };
 export function prewarmVoice(prefs) {
-  const go = () => {
-    import('/vendor/msc/mediasoup-client.js').catch(() => { });
-    const mode = prefs?.noiseMode;
-    if (mode === 'rnnoise' || mode === 'gtcrn') import(`${NS}/index.js`).then((lib) => {
-      nsLib ||= lib;
-      loadWasm(mode).catch(() => { });
-      if (mode === 'gtcrn' && prefs.vadGate !== false) loadWasm('rnnoise').catch(() => { }); // detector de voz da porta
-    }).catch(() => { });
-  };
   // 4 s depois da abertura: antes o "ocioso" chegava em ~1 s e os 41 KB disputavam a rede com as fotos da tela inicial
-  setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(go, { timeout: 8000 }), 4000);
+  if (usedVoiceLately()) setTimeout(() => (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => fetchVoiceLibs(prefs), { timeout: 8000 }), 4000);
   warmVideoEncoders(); // já na abertura: a placa pode levar mais de 10 s para responder (abaixo)
 }
 
@@ -427,7 +433,7 @@ export class Voice {
   // mouse em cima de uma sala de voz: deixa filtro de ruído e modelos prontos antes do clique (o contexto fica dormindo)
   prewarm() {
     if (this.channelId || this._joinTo || this._warmed) return;
-    this._warmed = true;
+    this._warmed = true; fetchVoiceLibs(this.prefs);
     const c = this.getCtx(); warmMic(this.prefs, c); this.sleepCtx();
   }
 
@@ -585,6 +591,7 @@ export class Voice {
     if (this._joinTo === channelId) return this._joinP; // mesma sala já entrando: o segundo clique não faz nada
     if (this.channelId === channelId && !this._joinTo) return Promise.resolve();
     if (this.channelId) this.leave();
+    markVoiceUsed(); // na próxima abertura, as bibliotecas da voz já vêm pré-carregadas (prewarmVoice)
     if (!VT && tunnelSupported()) loadTunnel().catch(() => { }); // o túnel fica pronto para quando a mídia direta não chegar
     const gen = this._joinGen = (this._joinGen || 0) + 1; this._joinTo = channelId;
     const done = () => { if (this._joinGen === gen) this._joinTo = this._joinP = null; };
