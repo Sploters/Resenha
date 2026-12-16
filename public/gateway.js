@@ -209,6 +209,8 @@ export async function logout() {
 // (tabId, o id desta aba/janela, vem de state.js: vai no gateway e no cabeçalho X-LC-Tab das chamadas à API)
 // conexão "travada" (a internet caiu sem o navegador perceber): 2 pings seguidos sem resposta = reconecta (e volta para a sala)
 let wsMiss = 0, closeWhy = ''; // por que a última conexão caiu (diagnóstico da captura)
+// faixa amarela de conexão caída: espera 3 s antes de aparecer (ws.onclose); some ao reconectar
+const banner = { t: 0, clear() { clearTimeout(this.t); this.t = 0; $('#reconnect')?.remove(); } };
 setInterval(async () => {
   if (!ready || ws?.readyState !== 1 || document.hidden && !voice?.active) { wsMiss = 0; return; }
   const cur = ws, ms = await wsPing();
@@ -260,7 +262,7 @@ export async function connect() {
     closeWhy = '';
     if (offlineSince) { track('ws_reconnect', restarting ? 'restart' : '', { bg: true }); timing('ws_offline', Date.now() - offlineSince, { bg: true }); offlineSince = 0; }
     restarting = false;
-    retry = 0; $('#reconnect')?.remove();
+    retry = 0; banner.clear();
     // versão do app desktop desta conexão: a sala mostra quem está desatualizado e o servidor pode exigir uma mínima
     const sent = myDesktopVersion(); gwSend('CLIENT_INFO', { desktop: sent, kind: devKind() });
     lastActive = null; reportActive(); // conta para os outros aparelhos se este está em uso
@@ -272,13 +274,15 @@ export async function connect() {
     if (e?.code) closeWhy = `fechada com código ${e.code}${e.reason ? ' (' + e.reason + ')' : ''}`;
     if (e?.code === 1012) restarting = true; // 1012 = o servidor está reiniciando
     if (ready && !offlineSince) offlineSince = Date.now();
-    if (ready && !$('#reconnect')) document.body.append(h('div#reconnect', { style: { position: 'fixed', top: 0, left: 0, right: 0, background: '#f0b232', color: '#000', textAlign: 'center', padding: '4px', zIndex: 300, fontWeight: 600 } }, restarting ? 'Servidor atualizando. Volta em alguns segundos…' : 'Conexão perdida. Reconectando…'));
+    // a faixa só aparece se a volta passar de 3 s: queda curta (troca de Wi-Fi/4G, servidor atualizando rápido) fica invisível
+    if (ready && !$('#reconnect') && !banner.t) banner.t = setTimeout(() => { banner.t = 0; if ($('#reconnect') || ws?.readyState === 1 || !S.token) return;
+      document.body.append(h('div#reconnect', { style: { position: 'fixed', top: 0, left: 0, right: 0, background: '#f0b232', color: '#000', textAlign: 'center', padding: '4px', zIndex: 300, fontWeight: 600 } }, restarting ? 'Servidor atualizando. Volta em alguns segundos…' : 'Conexão perdida. Reconectando…')); }, 3000);
     // com sorteio: num reinício, não voltam todos juntos. Em chamada, no máximo ~2 s entre tentativas (o servidor segura a
     // sala por 20 s, VOICE_GRACE_MS: com 10 s entre tentativas, a rede voltava aos 14 s e a próxima tentativa vinha aos ~25 s, tarde demais)
     clearTimeout(connect.t); connect.t = setTimeout(connect, reconnectDelay(retry++, voice?.channelId ? 2000 : 10000));
     // sessão encerrada (senha trocada, saiu em outro aparelho): volta ao login. Em paralelo e sem esperar: numa queda de
     // rede este pedido pode ficar pendurado por minutos, e antes a reconexão só era agendada depois dele
-    api('GET', '/auth/check').catch((e) => { if (e.status === 401 && S.token) { clearTimeout(connect.t); clearTimeout(connect.open); $('#reconnect')?.remove(); localStorage.removeItem('lc_token'); S.token = null; showAuth(); } });
+    api('GET', '/auth/check').catch((e) => { if (e.status === 401 && S.token) { clearTimeout(connect.t); clearTimeout(connect.open); banner.clear(); localStorage.removeItem('lc_token'); S.token = null; showAuth(); } });
   };
 }
 

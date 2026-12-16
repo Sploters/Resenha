@@ -20,6 +20,8 @@ import { clearPending, addFile } from './composer.js';
 import { syncWatching, applyCamFlow } from './stage.js';
 import { pipCtx } from './share.js';
 import { onbAutoOpen } from './onboarding.js';
+import { firstOpen, saveRoute } from './lastspot.js';
+import { isPhone } from './phone.js';
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
 // telas abertas sob demanda: o código só é baixado na primeira vez que a pessoa abre (a abertura do app fica mais leve)
 const lazySettings = () => import('./settings.js');
@@ -59,6 +61,9 @@ document.addEventListener('click', (e) => {
 // telemetria: nome do tipo de tela (nunca o nome do canal ou da pessoa) e a chave para reconhecer "voltou para a mesma"
 const SCREEN = { home: 'Amigos', dm: 'Conversa direta', guild: 'Canal', lfg: 'Jogos', discover: 'Jogos (Descobrir)', radar: 'Jogos (Radar)', files: 'Arquivos', clips: 'Clipes', wishlist: 'Wishlist', events: 'Eventos' };
 export function applyRoute(first) {
+  // abrir sem endereço: volta para a última tela de chat (lastspot.js); toda tela de chat aberta fica guardada
+  if (first) { const r = firstOpen(location.hash, isPhone()); if (r) history.replaceState(history.state, '', r); }
+  saveRoute(location.hash);
   const prevCid = S.view?.cid;
   const dropNav = () => { if (!mobile?.ownsNav()) $('#app').classList.remove('nav-open'); }; // celular: quem abre e fecha a lista é o mobile.js
   queueMicrotask(applyCamFlow); // saiu da sala (ou voltou): as câmeras pausam/voltam
