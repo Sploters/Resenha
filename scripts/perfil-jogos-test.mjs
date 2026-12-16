@@ -1,12 +1,13 @@
 // Jogos que a pessoa costuma jogar (aba Atividade do perfil completo): GET /users/:id/played pelo resumo diário
 // (activity_daily), ordem por tempo pesado pela distância, regra do histórico (amigo vê, estranho não), o tempo aberto de uma
-// partida de verdade (ACTIVITY_LOCAL) e a aba no perfil, sem Conquistas e Rivalidades.
+// partida de verdade (ACTIVITY_LOCAL), a aba no perfil, sem Conquistas e Rivalidades, e o modo claro/escuro do perfil.
 // Uso: BROWSER=... node scripts/perfil-jogos-test.mjs
 import puppeteer from 'puppeteer-core';
 import { DatabaseSync } from 'node:sqlite';
 import { ownServer } from './test-server.mjs';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const getComputedStyleOk = (v) => /rgba?\(/.test(String(v || ''));
 const BASE = await ownServer('perfiljogos', 3398, 41398, { DISCOVER_OFF: '1' });
 const call = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(async r => ({ _status: r.status, ...(await r.json().catch(() => ({}))) }));
 const reg = async (n) => { const r = await call('', 'POST', '/register', { username: n, password: 'Teste.senha-123' }); const me = await call(r.token, 'PATCH', '/me', {}); return { tok: r.token, id: me.id }; };
@@ -48,5 +49,12 @@ try {
   ok(!r.tabs.some(t => /Conquistas|Rivalidades/.test(t)) && r.tabs[0] === 'Atividade', 'perfil sem Conquistas e Rivalidades', r.tabs);
   ok(r.h4 === 'Jogos que costuma jogar' && r.rows.length === 4 && r.rows[0][0] === 'Deadlock', 'aba Atividade lista os jogos', r.rows);
   ok(/^2 h jogadas · última vez há 3 dias$/.test(r.rows[0][1] || ''), 'tempo e última vez na linha', r.rows[0][1]);
+  // modo do perfil: sem tema segue o app (escuro/claro); com tema, as cores da pessoa
+  const mode = async (light) => { await p.keyboard.press('Escape'); await sleep(300); await p.evaluate((l) => l ? document.documentElement.setAttribute('data-theme', 'light') : document.documentElement.removeAttribute('data-theme'), light);
+    await p.evaluate(async (uid) => (await window.__lc.import('usermenu.js')).openUserProfile(uid), ana.id); await p.waitForSelector('.upmodal'); return p.evaluate(() => document.querySelector('.upmodal').className); };
+  ok(/\btdark\b/.test(r.cls = await mode(false)) && !/pcard/.test(r.cls), 'sem tema, app escuro: modo escuro', r.cls);
+  ok(/\btlight\b/.test(r.cls = await mode(true)) && getComputedStyleOk(await p.evaluate(() => getComputedStyle(document.querySelector('.upmodal')).getPropertyValue('--up-tile'))), 'sem tema, app claro: modo claro com as variáveis do perfil', r.cls);
+  await call(ana.tok, 'PATCH', '/me', { theme_primary: '#f5e6ff', theme_accent: '#ffe9c7' }); await sleep(500);
+  ok(/pcard themed tlight/.test(r.cls = await mode(false)), 'tema de cores claras: modo claro mesmo com o app escuro', r.cls);
 } finally { await browser.close(); }
 console.log(fails ? `\n${fails} FALHA(S)` : '\nPERFIL JOGOS OK'); process.exit(fails ? 1 : 0);
