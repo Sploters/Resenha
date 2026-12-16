@@ -5,7 +5,7 @@
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import { ownServer } from './test-server.mjs';
-const EXE = '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
+const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 const CPU = +(process.env.CPU || 4), N = +(process.env.N || 12), PROFILE = !!process.env.PROFILE;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const BASE = await ownServer('perfswitch', 3367, 41370);

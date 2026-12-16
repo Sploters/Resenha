@@ -1,6 +1,8 @@
 // Memória e CPU do APP DESKTOP (Electron) por processo (benchmark, não é teste da suíte; só Windows). Abre o app desta
 // pasta (desktop/) contra um servidor de teste local, com uma conta logada num canal com 300 mensagens, e mede cada
 // processo (principal, GPU, página, utilitários) depois de 25 s parado. Uso: node scripts/desktop-weight-bench.mjs [rótulo]
+// CALL=1: mede em chamada (sala de voz com mais uma pessoa falando, por um navegador headless). Microfone e câmera de
+// mentira nos dois lados: o teste nunca abre o microfone do PC. O app fica fora da tela (desktop/testhide.js).
 import { rmRetry } from './rmretry.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -24,8 +26,9 @@ function tree(root) {
   const me = rows.find(r => r.ProcessId === root); if (me) out.push(me); walk(root);
   return out.map(r => ({ pid: r.ProcessId, tipo: /--type=(\S+)/.exec(r.CommandLine || '')?.[1] || 'principal', util: /--utility-sub-type=(\S+)/.exec(r.CommandLine || '')?.[1]?.split('.')[0] || '', mb: Math.round(r.WorkingSetSize / 2 ** 20), cpu: (+r.KernelModeTime + +r.UserModeTime) / 1e7 }));
 }
-const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
-let res = null;
+const CALL = process.env.CALL === '1', FAKE = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'];
+const app = spawn(electronPath, ['desktop', ...FAKE, '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE } });
+let res = null, bob = null;
 try {
   let b = null; for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } }
   if (!b) throw new Error('o app não abriu a porta de depuração');
@@ -40,6 +43,13 @@ try {
   const cid = await page.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 0).id, g.id);
   for (let i = 0; i < 300; i++) await api(ra.token, 'POST', `/channels/${cid}/messages`, { content: `mensagem ${i} — ` + 'texto de exemplo '.repeat(1 + i % 6) });
   await page.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, cid);
+  if (CALL) { // a ana (no app) e o bruno (navegador headless) na sala de voz, o bruno falando (áudio de mentira)
+    const vid = await page.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 2).id, g.id);
+    const rb = await api('', 'POST', '/register', { username: 'bruno', password: 'Teste.senha-123' }), inv = await api(ra.token, 'POST', `/guilds/${g.id}/invites`, {}); await api(rb.token, 'POST', `/invites/${inv.code}`);
+    bob = await puppeteer.launch({ executablePath: process.env.BROWSER, headless: true, args: ['--no-sandbox', ...FAKE] });
+    const pb = await bob.newPage(); await pb.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, rb.token); await pb.goto(BASE); await pb.waitForFunction(() => window.__lc?.S?.synced, { timeout: 60000 });
+    for (const p of [page, pb]) { await p.evaluate((gid, vid) => { window.__lc.go(gid, vid); return window.__lc.joinVoice(vid); }, g.id, vid); await p.waitForFunction(() => window.__lc.voice?.sfu?.ready, { timeout: 60000 }); }
+  }
   await sleep(+(process.env.SETTLE || 35) * 1000); // a atualização automática baixa e confere nos primeiros segundos
   if (process.env.WHO) console.log((await page.evaluate(() => window.__who)).join(String.fromCharCode(10)));
   const t0 = tree(app.pid); await sleep(25000); const t1 = tree(app.pid);
@@ -47,8 +57,8 @@ try {
   const procs = t1.map(x => ({ ...x, cpu_pct: +(((x.cpu - (cpu0.get(x.pid) ?? x.cpu)) / 25) * 100).toFixed(1) }));
   res = { rotulo: LABEL, total_mb: procs.reduce((a, x) => a + x.mb, 0), cpu_pct: +procs.reduce((a, x) => a + x.cpu_pct, 0).toFixed(1), processos: procs.map(({ tipo, util, mb, cpu_pct }) => ({ tipo: tipo + (util ? ':' + util : ''), mb, cpu_pct })) };
   console.log(JSON.stringify(res, null, 1));
-  b.disconnect();
-} catch (e) { console.log('erro: ' + e.message); }
+  b.disconnect(); await bob?.close();
+} catch (e) { console.log('erro: ' + e.message); await bob?.close().catch(() => { }); }
 finally { try { console.log(fs.readFileSync(APPD + '/Resenha/main.log', 'utf8').slice(-600)); } catch { } try { execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { } srv.kill(); await sleep(1500); rmRetry(DATA); try { rmRetry(APPD); } catch { } }
 if (res) { fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync(`.testshots/peso-desktop-${LABEL}.json`, JSON.stringify(res, null, 1)); }
 process.exit(0);
