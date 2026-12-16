@@ -282,6 +282,17 @@ export const echoConstraint = (prefs) => (prefs.echo === false ? false : prefs.e
 // Cria o microfone processado. Retorna { raw, stream, analyser, dispose, setLoopback }
 // opts.resolve: reencontra o microfone salvo pelo nome (id mudou). Só é chamado se o id salvo não abriu: antes listava os
 // dispositivos ANTES de toda entrada (enumerateDevices, lento no Windows com muitos aparelhos)
+// microfone que não abriu ao entrar na sala: a pessoa entra só ouvindo e o aviso diz o porquê e o que fazer. Antes ia a
+// mensagem crua do navegador ("Permission denied", "Permission dismissed": 29 avisos em 14 dias, etapa 3, item 5)
+export function micErrText(e) {
+  const app = !!window.lcDesktop, phone = /Android|iPhone|iPad/.test(navigator.userAgent);
+  const where = app ? 'nas configurações de privacidade do sistema (Microfone)' : phone ? 'nas permissões do site (cadeado ao lado do endereço) e nas do celular' : 'no cadeado ao lado do endereço';
+  if (e?.name === 'NotAllowedError' && /dismiss/i.test(e.message || '')) return 'Você fechou o pedido do microfone e entrou só ouvindo. Para falar, entre de novo e escolha Permitir.';
+  if (e?.name === 'NotAllowedError' || e?.name === 'SecurityError') return `O microfone está bloqueado para o Resenha e você entrou só ouvindo. Para falar, libere o microfone ${where} e entre de novo.`;
+  if (e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError') return 'Nenhum microfone encontrado: você entrou só ouvindo. Conecte um microfone e entre de novo.';
+  if (e?.name === 'NotReadableError' || e?.name === 'AbortError') return 'O microfone não abriu (outro programa pode estar usando): você entrou só ouvindo. Feche o outro programa e entre de novo.';
+  return e?.message || 'Não foi possível acessar o microfone (entrando como ouvinte).';
+}
 export async function createMic(prefs, ctx, opts = {}) {
   const mode = prefs.noiseMode || 'standard';
   const warm = warmMic(prefs, ctx); // em paralelo com abrir o microfone
@@ -621,7 +632,7 @@ export class Voice {
           ? `Microfone indisponível: abra https://${location.hostname}:3443 (aceite o aviso do certificado) ou use o aplicativo desktop.`
           : 'Microfone indisponível neste navegador.');
         await this.buildMic();
-      } catch (e) { this.mic = null; micErr = e.message || 'Não foi possível acessar o microfone (entrando como ouvinte).'; }
+      } catch (e) { this.mic = null; micErr = micErrText(e); }
     })();
     this.channelId = channelId; this.joinedAt = Date.now();
     clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 100);
@@ -1152,6 +1163,9 @@ export class Voice {
   }
   // malha P2P: o receptor da mesma linha também precisa da cifra ANTES da negociação (o Chromium ignora a que entra depois)
   p2pAdd(pc, track, stream) {
+    // quem veio pelo SFU também está em this.peers, mas sem conexão própria (pc): na volta para a malha, o microfone novo
+    // passava por todos e quebrava em "addTrack de undefined" (etapa 3, item 5). Sem pc, a conexão nova liga o microfone
+    if (!pc) return null;
     const snd = this.e2eeAttach(pc.addTrack(track, stream), 'enc');
     if (this.e2ee) this.e2eeAttach(pc.getTransceivers().find(t => t.sender === snd)?.receiver, 'dec');
     return snd;

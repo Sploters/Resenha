@@ -70,6 +70,9 @@ export const normErr = (t) => String(t || '').replace(/https?:\/\/\S+/g, '<url>'
 const fileOf = (u) => String(u || '').split('/').pop().split('?')[0];
 // arquivos saem minificados (server/static.js): a linha sozinha não acha o lugar (players.js:1), a coluna sim
 function onError(msg, file, line, col) {
+  // "ResizeObserver loop …": aviso do navegador de que um ResizeObserver ficou para o quadro seguinte, não é falha (nada
+  // quebra nem se perde). Era 26 dos 36 "erros" de 14 dias e escondia os de verdade (etapa 3, item 5)
+  if (/^ResizeObserver loop/.test(String(msg || ''))) return;
   const where = file ? ` @ ${fileOf(file)}:${line || '?'}${col ? ':' + col : ''}` : '';
   track('js_error', (normErr(msg).slice(0, 110) || 'erro sem mensagem') + where, { once: true, bg: true });
 }

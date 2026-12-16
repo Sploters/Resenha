@@ -207,7 +207,7 @@ const dmFull = new Map(); // uid -> perfil completo da última abertura do paine
 async function videoCall(cid) {
   if (!live) await whenLive(); // tela aberta com a cópia guardada: espera a conexão (public/bootcache.js)
   if (voice.channelId === cid) return voiceAct(() => voice.toggleCam());
-  voice.join(cid).then(() => { if (voice.error) { toast(voice.error, true); voice.error = null; return; } if (!voice.cam) voiceAct(() => voice.toggleCam()); });
+  voice.join(cid).then(() => { if (voice.error) { toast(voice.error, true, 7000); voice.error = null; return; } if (!voice.cam) voiceAct(() => voice.toggleCam()); });
 }
 // chat da sala de voz: aberto/fechado fica salvo; ao abrir marca como lido
 // No celular o padrão é fechado (aberto, ele comia 40% da tela e espremia os vídeos; radar V1) e a escolha fica à parte

@@ -601,13 +601,16 @@ export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, 
     const d = window.lcDesktop; let node = null;
     try {
       const ctx = this.getCtx();
+      // o módulo vale só para o contexto de áudio em que foi carregado: saindo e voltando da sala o contexto é outro, e o
+      // nó novo quebrava ("AudioWorklet does not have a valid AudioWorkletGlobalScope", etapa 3, item 5)
+      if (this._pcmCtx !== ctx) { this._pcmCtx = ctx; this._pcmMod = null; }
       this._pcmMod ||= ctx.audioWorklet.addModule('/appaudio-worklet.js').catch((e) => { this._pcmMod = null; throw e; });
       await this._pcmMod;
-      const mk = () => { const n = new AudioWorkletNode(ctx, 'lc-pcm', { numberOfInputs: 0, outputChannelCount: [2] }); n.connect(dest); return n; };
-      const dest = ctx.createMediaStreamDestination(); node = mk();
+      const mk = () => { try { const n = new AudioWorkletNode(ctx, 'lc-pcm', { numberOfInputs: 0, outputChannelCount: [2] }); n.connect(dest); return n; } catch (e) { console.warn('áudio do jogo', e); return null; } };
+      const dest = ctx.createMediaStreamDestination(); node = mk(); if (!node) throw new Error('o áudio do jogo não abriu');
       // "só desta tela": um programa por slot, cada um com a sua fila; o destino soma as trilhas
       const extra = []; node.extra = extra;
-      d.onAppAudio((b, slot) => { if (!slot) return node.port.postMessage(b); if (slot < 8) (extra[slot] ||= mk()).port.postMessage(b); });
+      d.onAppAudio((b, slot) => { if (!slot) return node.port.postMessage(b); if (slot < 8) (extra[slot] ||= mk())?.port.postMessage(b); });
       // vigia do app desktop: o jogo reiniciou com outro processo (religado) ou fechou (esperando voltar)
       d.onAppAudioEvent?.((ev) => { if (!this.appAudio) return; this.appAudio.state = ev.t === 'waiting' ? 'waiting' : 'ok'; this.onAppAudioEvent?.(ev); this.onUpdate(); });
       const r = await d.appAudioStart(a.mode === 'screen' ? { mode: 'screen', source: a.source } : { pid: a.pid, mode: a.mode });

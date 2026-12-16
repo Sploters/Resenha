@@ -62,16 +62,18 @@ export function onIncoming(msg, voice) {
 }
 // anti-spam (servidor: server/sblimit.js): até 12 sons em 10 s à vontade; passou disso, espera de 10 s, que cresce
 // (20, 40, 60 s) para quem continua. O servidor avisa (SOUNDBOARD_LIMIT) e aqui o app segura os cliques até liberar.
-let sbUntil = 0;
+let sbUntil = 0, sbToldAt = 0;
 const sbWait = () => Math.ceil((sbUntil - Date.now()) / 1000);
 export function sbLimited(d) {
-  sbUntil = Date.now() + (+d.secs || 10) * 1000;
+  sbUntil = Date.now() + (+d.secs || 10) * 1000; sbToldAt = Date.now();
   toast(d.strikes > 1 ? `Calma aí! Soundboard bloqueado por ${d.secs} s (continuou no spam, a espera aumentou).` : `Calma aí! Muitos sons seguidos: o soundboard volta em ${d.secs} s.`, true);
 }
 export function trigger(sound, voice, { preview = false } = {}) {
   if (!sound) return;
   if (!preview && voice?.deafened) return toast('Soundboard indisponível enquanto você está ensurdecido.', true);
-  if (!preview && voice?.active && sbWait() > 0) return toast(`Soundboard em espera: volta em ${sbWait()} s.`, true);
+  // em espera: o aviso sai uma vez a cada 4 s, não a cada clique (era o aviso de erro mais visto: 237 em 14 dias, quase
+  // todos cliques seguidos na mesma espera; etapa 3, item 5)
+  if (!preview && voice?.active && sbWait() > 0) { if (Date.now() - sbToldAt > 4000) { sbToldAt = Date.now(); toast(`Soundboard em espera: volta em ${sbWait()} s.`, true); } return; }
   if (!preview && sound.id) { const u = (S.prefs.sbUse ||= {}); u[sound.id] = (u[sound.id] || 0) + 1; savePrefs(); } // alimenta "Usados com frequência"
   if (!preview && voice?.active) voice.send('SOUNDBOARD', { url: sound.url, volume: vol(sound), name: sound.name, emoji: sound.emoji });
   else { if (!preview && !voice?.active) toast('Entre em uma sala de voz para tocar para os outros. Tocando prévia.'); const k = S.me?.id || 'eu'; stopPrev(k); track(k, playLocal(sound.url, vol(sound)), null); } // prévia: também um som por vez
