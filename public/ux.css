@@ -2,7 +2,7 @@
 
 /* ---------- lista de membros ---------- */
 #members { display: flex; flex-direction: column; padding: 0; overflow: hidden; width: 300px; }
-.mem-top { flex: none; padding: 10px 8px 8px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--divider, rgba(255,255,255,.06)); }
+.mem-top { flex: none; padding: 10px 8px 8px; display: flex; flex-direction: column; gap: 8px; }
 .mem-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 16px; }
 .mem-mecard { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
 .mem-mecard:hover { background: var(--bg-mod-hover); }
@@ -98,7 +98,7 @@ button.mgroup .mg-n::before { content: '— '; }
 .mp.compact .mp-lines u { flex: 1; }
 
 /* ---------- navegação: Amigos / Mensagens / fixadas na barra ---------- */
-.raildm .rd-st { width: 10px; height: 10px; min-width: 0; min-height: 0; right: auto; left: 48px; bottom: -1px; border-color: var(--bg-tert); }
+.raildm .rd-st { border-color: var(--bg-tert); }
 .raildm .badge { right: 6px; bottom: auto; top: -4px; }
 .raildm .rail-item { font-size: 15px; }
 /* quem mandou mensagem (rail.js): conversas novas abaixo do botão de mensagens (+N abre as outras) e quem mencionou, preso
@@ -171,7 +171,7 @@ button.mgroup .mg-n::before { content: '— '; }
 #rail .rail-inbox .ibadge { top: 2px; right: 2px; }
 #rail .rail-inbox .rail-item { overflow: visible; }
 /* conversa fixada: bolinha de status grande, de borda escura, embaixo à direita */
-.raildm .rd-st { width: 14px; height: 14px; min-width: 0; min-height: 0; left: auto; right: 10px; bottom: -2px; border: 4px solid var(--bg-tert); }
+.raildm .rd-st { min-width: 0; min-height: 0; left: auto; border: 4px solid var(--bg-tert); }
 
 /* ---------- Mensagens e Amigos (uma tela só) ---------- */
 #home .pane button.mgroup.fgroup { padding: 16px 4px 6px; }
@@ -273,7 +273,7 @@ button.mgroup .mg-n::before { content: '— '; }
 /* ---------- data em pílula, fixa no topo enquanto rola ---------- */
 #msgs .daysep { position: sticky; top: 8px; z-index: 3; justify-content: center; margin: 14px 0 6px; pointer-events: none; }
 #msgs .daysep::before, #msgs .daysep::after { display: none; }
-#msgs .daysep span { padding: 4px 10px; border-radius: 8px; background: var(--bg-mod-sel); color: var(--text); font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+#msgs .daysep span { padding: 4px 10px; font-size: 12px; font-weight: 600; }
 /* grudada no topo e parada: some (antes ficava sempre por cima da 1ª mensagem visível, cobrindo o texto). Volta ao rolar
    (chat.js threadWatch → .rolando). Navegador sem scroll-state: fica como antes */
 #msgs .daysep { container-type: scroll-state; }
@@ -390,7 +390,7 @@ html.anim #dmpanel .pcard, html.anim #dmpanel .pcard > * { animation: none; }
 .pgrid > .col:last-child > .preview > .popout.static > .pcard { flex: 1 0 auto; display: flex; flex-direction: column; }
 .pgrid > .col:last-child > .preview > .popout.static > .pcard > .pb { flex: 1 0 auto; }
 .pgrid > .col:last-child > .preview > .popout.static > .pcard .banner { height: 140px; }
-@media (max-width: 1100px) { .pgrid > .col:last-child { position: static; } .pgrid > .col:last-child > .preview > .popout.static { min-height: 0; } }
+@media (max-width: 1100px) {   }
 .dmp-acts .btn { white-space: nowrap; font-size: 13px; padding: 0 10px; min-height: 34px; }
 
 /* ---------- liga/desliga com prévia ---------- */
@@ -430,15 +430,7 @@ html.anim #dmpanel .pcard, html.anim #dmpanel .pcard > * { animation: none; }
 .vp-fx .fx-w { width: 14px; height: 14px; border: 2px solid var(--brand); border-left-color: transparent; border-bottom-color: transparent; border-radius: 50%; transform: rotate(45deg); }
 .vp-fx .w2 { width: 22px; height: 22px; opacity: .5; margin-left: -12px; }
 /* transmissão: otimizar para */
-.opt-motion { position: relative; width: 90px; height: 40px; }
-.opt-motion .om-ball { position: absolute; right: 8px; top: 10px; width: 20px; height: 20px; border-radius: 50%; background: var(--brand); }
-.opt-motion .om-trail { position: absolute; right: 32px; top: 14px; width: 30px; height: 4px; border-radius: 2px; background: var(--brand); opacity: .5; }
-.opt-motion .t2 { top: 22px; right: 36px; width: 22px; opacity: .35; } .opt-motion .t3 { top: 30px; right: 34px; width: 14px; opacity: .2; }
-.opt-detail { display: flex; align-items: center; gap: 10px; }
-.opt-detail b { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
-.od-lines { display: flex; flex-direction: column; gap: 4px; }
-.od-lines i { display: block; width: 40px; height: 3px; border-radius: 2px; background: var(--header); }
-.od-lines i:nth-child(2) { width: 30px; } .od-lines i:nth-child(3) { width: 36px; }
+
 /* acessibilidade */
 .ac-motion { display: flex; align-items: center; gap: 8px; }
 .ac-motion .am-box { width: 18px; height: 18px; border-radius: 5px; background: var(--brand); opacity: .4; }
@@ -660,7 +652,6 @@ body:has(> #layer > .gf-popout:not(.leaving)) .rail-wrap:has([data-fly="g"])[dat
 /* painel de perfil da DM: título "Na Resenha desde" (e os demais títulos do cartão) menor */
 #dmpanel .pcard .pb h4 { font-size: 9px; letter-spacing: .04em; margin-bottom: 2px; color: var(--text-muted); }
 #dmpanel .pcard .pb h4 + p { font-size: 12px; color: var(--text-muted); }
-
 
 /* ---------- compartilhar clipe ---------- */
 .share-box { display: flex; flex-direction: column; gap: 10px; }
@@ -1260,9 +1251,9 @@ body:has(.menu.callopts) #vcall #stage > .bar.bar { opacity: 1; transform: none;
 .lk-pill.ok { color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--bg-tert)); }
 .lk-pill.warn { color: var(--yellow, var(--c-yellow)); background: color-mix(in srgb, var(--yellow, var(--c-yellow)) 14%, var(--bg-tert)); }
 .lk-pill.info { color: var(--brand); background: color-mix(in srgb, var(--brand) 16%, var(--bg-tert)); }
-.lk-feats { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.lk-feats li { display: flex; align-items: flex-start; gap: 10px; color: var(--text); font-size: 14px; line-height: 1.35; }
-.lk-feats .icon { flex: none; margin-top: 1px; padding: 3px; width: 22px !important; height: 22px !important; border-radius: 6px; background: var(--bg-tert); fill: var(--interactive); }
+.lk-feats { flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.lk-feats li { display: flex; align-items: flex-start; color: var(--text); line-height: 1.35; }
+.lk-feats .icon { flex: none; margin-top: 1px; }
 .lk-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg-tert); color: var(--text-muted); font-size: 13px; line-height: 1.4; }
 .lk-note .icon { flex: none; margin-top: 1px; fill: currentColor; }
 .lk-note.warn { color: var(--text); background: color-mix(in srgb, var(--yellow, var(--c-yellow)) 12%, var(--bg-tert)); } .lk-note.warn .icon { fill: var(--yellow, var(--c-yellow)); }
@@ -1507,7 +1498,7 @@ html.rtips .st-btn::after { display: none; }
 .rtip.above .rtip-in::after { top: auto; bottom: -4px; }
 .rtip-h { display: flex; align-items: center; gap: 8px; }
 .rtip-h b { font-size: 13.5px; font-weight: 650; color: var(--header); }
-.rtip-h kbd { margin-left: auto; padding: 1px 6px; border-radius: 4px; font: 600 11px var(--font-code, ui-monospace, monospace); color: var(--text-muted); background: color-mix(in srgb, var(--header) 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--header) 12%, transparent); white-space: nowrap; }
+.rtip-h kbd { margin-left: auto; padding: 1px 6px; border-radius: 4px; font: 600 11px var(--font-code, ui-monospace, monospace); background: color-mix(in srgb, var(--header) 9%, transparent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--header) 12%, transparent); white-space: nowrap; }
 .rtip-d { white-space: pre-line; margin-top: 2px; font-size: 12.5px; line-height: 1.35; color: var(--text-muted); }
 .rtip-c { margin-top: 6px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--header) 8%, transparent); font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 .rtip-c span { margin-right: 5px; font-weight: 600; color: var(--text); }

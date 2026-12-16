@@ -28,14 +28,14 @@
 .qinfo { font-size: 13px; color: var(--text-muted); margin: 6px 0 14px; } .qpanel { margin-bottom: 4px; }
 
 /* ======== Barra do usuário / painéis rápidos ======== */
-#side { width: 264px; }
-#userbar { gap: 2px; padding: 0 6px; } #userbar .me { min-width: 0; flex: 1; padding: 4px 6px; }
-#userbar .ubtn { display: flex; align-items: center; flex: none; } #userbar .ubtn .ibtn:first-child { width: 28px; } #userbar .ibtn.caret { width: 16px; height: 32px; opacity: .8; } #userbar .ibtn { width: 30px; }
+
+ #userbar .me { min-width: 0; flex: 1; }
+#userbar .ubtn { display: flex; align-items: center; flex: none; }  #userbar .ibtn.caret { opacity: .8; } 
 .popout.quick, .popout.sb-pop { width: 320px; max-height: 80vh; overflow-y: auto; padding: 4px; z-index: 96; }
 .qpop { padding: 12px 14px 14px; } .qpop h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; color: var(--text-muted); letter-spacing: .03em; } .qpop h4:first-child { margin-top: 2px; }
 .qpop .seg { display: flex; flex-wrap: wrap; width: 100%; } .qpop .seg button { flex: 1 1 45%; font-size: 13px; padding: 6px 8px; }
 .qrow { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 14px; }
-.qhead { margin-bottom: 8px; display: flex; flex-direction: column; } .qhead b { color: var(--header); font-size: 16px; } .qhead small { color: var(--text-muted); }
+  
 .stat { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; color: var(--interactive); } .stat:hover { background: var(--bg-mod-hover); color: var(--header); } .stat.on { background: var(--bg-mod-sel); color: #fff; } .stat small { display: block; color: var(--text-muted); font-size: 12px; }
 .sdot { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; }
 .qpop > input { width: 100%; background: var(--bg-tert); border: 0; border-radius: 4px; padding: 9px; outline: none; color: var(--text); }
@@ -102,7 +102,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 #side { width: 300px; }
 #home #homebody { flex: 1; display: flex; min-height: 0; }
 #home #homebody .pane { flex: 1; min-width: 0; }
-#active-now { width: 300px; flex: none; border-left: 1px solid var(--divider); padding: 16px 12px calc(var(--ua-h, 52px) + 16px); overflow-y: auto; }
+#active-now { width: 300px; flex: none; border-left: 1px solid var(--divider); padding: 16px 12px calc(var(--ua-h, 52px) + 16px); }
 #active-now h3 { margin: 0 4px 12px; font-size: 20px; color: var(--header); }
 #active-now .an-cap { margin: 14px 4px 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
 #active-now .an-card { background: var(--bg-sec); border-radius: 8px; padding: 12px; margin-bottom: 8px; cursor: pointer; }
@@ -175,13 +175,13 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 /* ======== Fase 1: atividade social ======== */
 .act-body { padding: 4px 4px 24px; }
 .act-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin: 8px 0 16px; }
-.act-card { background: var(--bg-sec, var(--c-bg-sec)); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.act-card { background: var(--bg-sec, var(--c-bg-sec)); flex-direction: column; }
 .act-top { display: flex; align-items: center; gap: 10px; }
 .act-who { display: flex; flex-direction: column; min-width: 0; } .act-who small { color: var(--text-muted, var(--c-text-muted)); }
 .act-game { display: flex; align-items: center; gap: 6px; color: var(--green, #3ba55d); font-weight: 600; }
 .act-link { font-size: 12px; color: var(--link, var(--c-link)); text-decoration: none; } .act-link:hover { text-decoration: underline; }
 .act-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.btn.sm { padding: 4px 10px; font-size: 12px; min-height: 28px; display: inline-flex; align-items: center; gap: 4px; }
+
 .act-online { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
 .act-online .an-row { align-items: center; }
 .act-events { display: flex; flex-direction: column; gap: 4px; }
@@ -203,7 +203,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #topbar .menu-btn { display: flex; }
   /* barra do canal no celular: o nome encolhe com reticências e a busca fica menor, em vez de empurrar os botões para fora da tela */
-  #topbar { padding: 0 8px; gap: 4px; min-width: 0; }
+  #topbar { padding: 0 8px; min-width: 0; }
   #topbar > span:not(.hash) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #topbar .topic { display: none; }
   #topbar .search { width: 72px; max-width: 72px; margin-right: 0; flex: 0 1 auto; min-width: 0; }
@@ -265,7 +265,7 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 #home #homebody { position: relative; }
 /* largura como a do Discord: 360 px, crescendo com a janela até 440 px */
 #active-now { width: clamp(360px, 25vw, 440px); padding-left: 16px; padding-right: 16px; box-sizing: border-box; display: flex; flex-direction: column; overflow-y: auto; }
-#active-now .an-body { display: flex; flex-direction: column; gap: 6px; }
+#active-now .an-body { display: flex; flex-direction: column; }
 #active-now .an-now { display: flex; flex-direction: column; }
 /* "Ativo agora": bloco mais compacto, num fundo mais claro de cantos arredondados que o separa dos destaques */
 #active-now .an-now { padding: 8px; border-radius: 8px; background: var(--bg-tert); }
@@ -417,7 +417,7 @@ html.anim #home .tab .tab-badge { animation: lc-pop .25s cubic-bezier(.2, .9, .3
 /* o fundo azul com pontos de HQ, o painel da apresentação e a moldura do cartão ficam no public/index.html (valem também
    para a casca, antes do JavaScript); aqui, o que vai dentro do cartão */
 #auth .auth-card { position: relative; z-index: 1; }
-html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1); }
+
 @keyframes authIn { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 #auth .auth-form { flex: 1; min-width: 0; }
 #auth .auth-f { margin-bottom: 20px; }
@@ -459,7 +459,7 @@ html.anim #auth .auth-card { animation: authIn .35s cubic-bezier(.2, .9, .3, 1.1
 #auth .auth-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--bg-mod-hover); border-top-color: var(--brand, var(--c-blurple)); animation: busySpin .8s linear infinite; }
 #auth .auth-qrnew { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--interactive); font-size: 13px; font-weight: 600; padding: 12px; border-radius: 8px; }
 #auth .auth-qrnew:hover { color: var(--header); background: var(--bg-mod-hover); } #auth .auth-qrnew .icon { fill: currentColor; }
-html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier(.2, .9, .3, 1.3); }
+
 /* celular aprovando o login de outro aparelho */
 .qr-approve .qra-who, .qr-approve .qra-dev { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 8px; background: var(--bg-sec); }
 .qr-approve .qra-who b, .qr-approve .qra-dev b { display: block; color: var(--header); } .qr-approve small { color: var(--text-muted); }
@@ -685,7 +685,7 @@ html.anim #auth .auth-qrbox.scanned .avatar { animation: lc-pop .3s cubic-bezier
 /* "Nos últimos dias": o que os amigos jogaram, uma linha por pessoa e jogo */
 #active-now .an-now .an-pastcap { margin-top: 12px; }
 #active-now .an-now .an-pastcap:first-child { margin-top: 0; }
-#active-now .an-past .an-who { flex: 1; }
+
 /* janela estreita: ponto no botão do "Ativo agora" quando a gaveta tem "Desde a última vez" */
 /* entre 640 e 1100 px as abas não encolhiam e empurravam esse botão para fora da tela: elas rolam, o botão fica à vista */
 @media (max-width: 1100px) {
