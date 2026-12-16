@@ -43,6 +43,8 @@ export async function enableWebPush() {
   if (p?.receive !== 'granted') throw new Error(p?.receive === 'denied' ? 'Os avisos estão bloqueados. Libere em Configurações do Android → Apps → Resenha → Notificações e tente de novo.' : 'Permissão não dada.');
   await channel();
   await save(await register());
+  // uma vez por aparelho: pede para o Android não segurar o Resenha na economia de bateria (AvisosAppPlugin.java; APK antigo não tem)
+  try { cap().nativePromise('AvisosApp', 'bateria', {}).catch(() => { }); } catch { /* APK sem o método */ }
 }
 export async function disableWebPush() {
   const t = saved(); keep('');

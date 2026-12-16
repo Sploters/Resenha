@@ -39,7 +39,8 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
   return {
     // a pessoa recebe aviso no celular por algum caminho (tópico do ntfy, aparelho com Web Push ou app com o Firebase)?
     has: (uid, p = prefsOf(uid) || {}) => hasTopic(p) || !!web?.has(uid) || !!fcm?.has(uid),
-    // kind: 'bora' | 'invite' | 'watch' | 'reminder' | 'mention' | 'dm' | 'call' | 'voice'. Devolve true se mandou.
+    // kind: 'bora' | 'invite' | 'watch' | 'reminder' | 'mention' | 'dm' | 'call' | 'voice' | 'event'. tag do aviso: tipo + conversa (um aviso
+    // de outra conversa não some no lugar deste; o mesmo da mesma conversa é trocado pelo mais novo). Devolve true se mandou.
     send(uid, kind, msg) {
       const p = prefsOf(uid) || {}, topic = hasTopic(p) && p.pushTopic, devs = [['web', web], ['app', fcm]].filter(([, d]) => d?.has(uid));
       if (!topic && !devs.length) return false;
@@ -51,16 +52,17 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       if (kind === 'voice' && p.pushVoice === false) return false; // alguém entrou numa call de um servidor seu
       if (kind === 'dm' && p.pushDms === false) return false; // mensagem direta (DM e grupo)
       if (kind === 'call' && p.pushCalls === false) return false; // ligação numa conversa direta
-      const anyOpen = kind === 'mention' || kind === 'voice' || kind === 'dm' || kind === 'call';
+      if (kind === 'event' && p.pushEvents === false) return false; // evento de servidor em que ela respondeu Vou/Talvez (server/events.js)
+      const anyOpen = kind === 'mention' || kind === 'voice' || kind === 'dm' || kind === 'call' || kind === 'event'; // o app Android em segundo plano segue conectado: estes vão mesmo assim
       if ((!anyOpen && isOnline(uid)) || statusOf(uid) === 'dnd') return false;
       if ((kind === 'bora' || kind === 'invite' || anyOpen) && quietNow(p)) return false; // horário de silêncio (public/quiet.js); lembrete e sino foram pedidos pela pessoa
-      const free = kind === 'invite' || kind === 'reminder' || kind === 'mention' || kind === 'dm' || kind === 'call'; // pedidos da própria pessoa: não gastam o limite do dia
+      const free = kind === 'invite' || kind === 'reminder' || kind === 'mention' || kind === 'dm' || kind === 'call' || kind === 'event'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;
       if (!free) sent.get(uid).push(now());
       if (topic) { const payload = { ...msg, click: msg.click || clickUrl(msg.path) }; post(topic, payload).catch(e => { log(`[celular] aviso não enviado: ${e.message}`); queue.failed({ via: 'ntfy', kind, topic, payload }, e); }); }
       // call e convite perdem o sentido em pouco tempo: o serviço de push não entrega depois de 15 min (Bora: 2 h)
       if (devs.length) {
-        const payload = { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: kind }, opts = { ttl: kind === 'call' ? 120 : kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' ? 7200 : 86400, ...(kind === 'call' ? { channel: 'chamadas' } : {}) };
+        const payload = { title: String(msg.title || 'Resenha').slice(0, 120), body: String(msg.body || '').slice(0, 400), url: webUrl(msg.path), tag: (kind + ':' + String(msg.path || '')).slice(0, 120) }, opts = { ttl: kind === 'call' ? 120 : kind === 'voice' || kind === 'invite' ? 900 : kind === 'bora' || kind === 'event' ? 7200 : 86400, ...(kind === 'call' ? { channel: 'chamadas' } : {}) };
         for (const [via, d] of devs) d.send(uid, payload, opts, (endpoint, e) => queue.failed({ via, kind, endpoint, payload, opts }, e)).catch(e => log(`[celular] aviso ${via} não enviado: ${e.message}`));
       }
       return true;

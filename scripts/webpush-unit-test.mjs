@@ -84,7 +84,7 @@ const prefs = { u1: {} }, webCalls = [];
 const fakeWeb = { has: (uid) => uid === 'u1', send: async (uid, msg, o) => { webCalls.push({ uid, msg, o }); return 1; } };
 const push = createPush({ prefsOf: (u) => prefs[u], isOnline: () => false, web: fakeWeb, log: () => { }, fetchFn: async () => { throw new Error('ntfy não devia ser chamado'); } });
 ok(push.has('u1') && !push.has('u2'), 'has(): aparelho com Web Push conta como aviso no celular');
-ok(push.send('u1', 'mention', { title: 'm', body: 'b', path: '/channels/g1/c1' }) && webCalls[0]?.msg.url === '/#/g1/c1' && webCalls[0]?.msg.tag === 'mention', 'menção vai pelo Web Push, com o link da conversa', webCalls[0]);
+ok(push.send('u1', 'mention', { title: 'm', body: 'b', path: '/channels/g1/c1' }) && webCalls[0]?.msg.url === '/#/g1/c1' && webCalls[0]?.msg.tag === 'mention:/channels/g1/c1', 'menção vai pelo Web Push, com o link e a tag da conversa', webCalls[0]);
 ok(push.send('u1', 'voice', { title: 'v', path: '/#/g/c' }) && webCalls[1]?.o.ttl === 900, 'call: some depois de 15 min se não entregar');
 prefs.u1 = { pushMentions: false, pushVoice: false };
 ok(!push.send('u1', 'mention', { title: 'm' }) && !push.send('u1', 'voice', { title: 'v' }) && webCalls.length === 2, 'interruptores desligados: nada');

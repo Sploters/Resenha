@@ -79,5 +79,21 @@ export function createPushAlerts({ push, prefsOf, all, get, userPub, looking, lo
       push.send(to, 'call', { title: `${nameOf(uid)} está ligando`, body: ch.name ? `Call no grupo ${ch.name} · toque para entrar` : 'Toque para atender', tags: 'telephone_receiver', priority: 5, path: `/#/@me/${ch.id}` });
     }
   }
-  return { onMention, onDm, onVoiceJoin };
+  // evento de servidor (server/events.js, EVENT_REMINDER): para quem respondeu Vou/Talvez (ou subiu da espera). kind:
+  // 'soon' (começa em 30 min), 'start', 'call' (alguém chamou quem ainda não está na sala), 'promoted' (abriu vaga),
+  // 'cancelled'. O toque abre a sala do evento (ou o canal do anúncio, ou o servidor). Foi pedido pela pessoa: o servidor
+  // silenciado não segura (o Não perturbe e o horário de silêncio do push.js valem)
+  function onEvent(uids, ev, kind, by) {
+    const g = ev.guild_id ? get('SELECT name FROM guilds WHERE id=?', ev.guild_id) : null, t = String(ev.title || 'Evento').slice(0, 80);
+    const title = { soon: `Começa em 30 min: ${t}`, start: `Começou: ${t}`, call: `${by?.display_name || 'Alguém'} está chamando: ${t}`, promoted: `Abriu vaga: você está em ${t}`, cancelled: `Cancelado: ${t}` }[kind];
+    if (!title) return;
+    const cid = ev.channel_id || ev.announce_id, path = ev.guild_id ? `/#/${ev.guild_id}${cid ? '/' + cid : ''}` : '/';
+    const body = [g?.name, kind === 'call' || kind === 'start' ? 'toque para entrar na sala' : ''].filter(Boolean).join(' · ') || 'Evento';
+    for (const to of new Set(uids || [])) {
+      const p = prefsOf(to) || {};
+      if (!push.has(to, p) || p.pushEvents === false) continue;
+      push.send(to, 'event', { title, body, tags: 'calendar', priority: kind === 'call' || kind === 'start' ? 5 : 4, path });
+    }
+  }
+  return { onMention, onDm, onVoiceJoin, onEvent };
 }
