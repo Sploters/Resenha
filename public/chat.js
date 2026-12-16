@@ -28,6 +28,7 @@ import { renderHomeIfHome, postTop, renderMain } from './mainview.js';
 import { impColor, deleteMenu, inviteCard, oldJoinCard, themeCard, reactionFace, appendAttachments, clipEmbed } from './msgcards.js';
 import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { msgMenu, spoiled, spoilShown, coverSpoiler, refreshMsg, react, saveEdit, setReply, msgDblClick, jumpTo, detachedBar, mentionAvatar } from './msgactions.js';
+import { trackSpot, restoreSpot } from './lastspot.js';
 import { renderPending, renderTyping } from './composer.js';
 import { TONES, toneCls } from './tone.js';
 import { loadSeen, paintSeen, seenSent } from './seen.js';
@@ -134,11 +135,11 @@ export async function loadChannel(cid) {
   }
   if (S.view.cid !== cid || !channelById(cid)) return; // o canal sumiu enquanto a lista vinha (ex.: perdeu o cargo no servidor privado)
   const tr = performance.now(); renderMessages(false); ack(cid); renderTyping(); const drawMs = performance.now() - tr;
-  if (un) resumeBar(cid, un);
+  if (un) resumeBar(cid, un); else restoreSpot(box, cid, jumpTo); // reabriu o app: volta para onde estava lendo (lastspot.js)
   requestAnimationFrame(() => { const ms = stopTimer('channel_switch', cid); if (ms > 1000) slowSwitch(ms, netMs, drawMs, cid); }); // telemetria: do clique até as mensagens na tela
   const msgs = $('#msgs');
   msgs.onscroll = async () => {
-    farBar(cid, msgs);
+    farBar(cid, msgs); trackSpot(msgs, cid);
     if (!S.messages.get(cid)) return; // "Ir para o presente" recarregando o canal: a lista ainda não voltou
     if (detached.has(cid) && !msgs.dataset.loading && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80) {
       msgs.dataset.loading = 1; const cur = S.messages.get(cid), newer = await tryApi('GET', `/channels/${cid}/messages?limit=50&after=${cur[cur.length - 1]?.id}`); delete msgs.dataset.loading;

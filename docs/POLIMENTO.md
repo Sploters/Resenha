@@ -207,3 +207,21 @@ Agora só pré-carrega para quem entrou na voz nos últimos 30 dias, neste apare
 | Bibliotecas da voz baixadas | 3 arquivos, ~141 KB | nenhuma |
 
 Com o mouse numa sala de voz, as três baixam. A entrada na voz funcionou (158 ms no servidor local) e o app marcou o uso. Na abertura seguinte, o pré-carregamento volta.
+
+## Etapa 3, item 4: velocidade percebida (16/12)
+
+Medido com `scripts/velocidade-percebida-bench.mjs` no servidor local.
+
+| | Antes | Depois |
+|---|---|---|
+| Mensagem enviada, do Enter até aparecer (rede com 300 ms de ida e volta) | 5 a 10 ms | igual (já era otimista) |
+| Queda curta da conexão: tempo até voltar | 0,8 a 1,3 s | 0,6 a 1,5 s |
+| Queda curta: tempo com a faixa amarela "Conexão perdida" na tela | 0,7 a 1,2 s (quase a queda toda) | nenhum |
+| Reabrir o app sem endereço depois de ler um canal | abria nos Amigos, no fim | abre no mesmo canal, com a mesma mensagem no alto |
+
+O que mudou:
+- **Faixa de conexão (`gateway.js`):** só aparece se a volta passar de 3 s. A voz já tinha a retomada dela (o servidor segura a sala e a rede reinicia sozinha).
+- **Reabrir onde parou (`lastspot.js`, novo):** guarda a última tela de chat (`lc_rota`) e, quando a pessoa rola para cima, a mensagem do alto (`lc_pos`).
+  - Abrindo sem endereço, volta para a tela e para a mensagem guardadas. No F5, volta para a mensagem.
+  - Com mensagens não lidas, quem manda é o "Retomar de onde parou" de antes.
+  - No celular não muda nada (lá o `mobile.js` cuida da pilha de telas).
