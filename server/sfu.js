@@ -648,7 +648,15 @@ export async function sfuRequest(cid, uid, op, d) {
     // vídeo da transmissão pausado por quem transmite (o jogo saiu do monitor capturado, ver voice.js applyOver): os
     // consumidores ficam pausados de verdade (sem cair a nota da conexão de quem assiste) e, ao voltar, o mediasoup pede um
     // quadro-chave. Só o vídeo: o áudio do jogo continua
-    case 'pause_producer': { const p = peer.producers.get('screen'); if (d.source !== 'screen' || !p || p.closed) return {}; await (d.paused ? p.pause() : p.resume()); return {}; }
+    // Ao voltar, o vídeo retomado ganha o piso de subida de quem assiste (rampFloor), como no 'resume' de um consumidor: em
+    // segundos de pausa a estimativa de banda dessas pessoas caía e o mediasoup não escolhia camada nenhuma até ela subir
+    // de novo. Quem assiste ficava com a imagem parada por até ~5 s (scripts/screen-over-test.mjs falhava 3 vezes em 5)
+    case 'pause_producer': {
+      const p = peer.producers.get('screen'); if (d.source !== 'screen' || !p || p.closed) return {};
+      await (d.paused ? p.pause() : p.resume());
+      if (!d.paused) for (const x of r.peers.values()) for (const c of x.consumers.values()) if (c.producerId === p.id && !c.closed && !c.paused) rampFloor(c.appData.recvT);
+      return {};
+    }
     case 'producers': { // o que já está sendo transmitido na sala
       const out = [];
       for (const o of r.peers.values()) if (o !== peer) for (const p of o.producers.values()) out.push(producerInfo(p, o.uid));

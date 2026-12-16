@@ -281,3 +281,80 @@ Os dois "Antes" da 1ª linha são de duas sessões no mesmo dia; a variação en
 Scripts:
 - `scripts/app-pc-abrir-bench.mjs`: abertura do app de PC;
 - `scripts/abrir-ultimo-canal-test.mjs`: teste das duas mudanças, com a conexão atrasada.
+
+## Etapa 3, item 7: passada tela a tela e estabilidade (16/12)
+
+**`screen-over-test` no Windows.** O teste falhava em 3 de 5 rodadas no passo "jogo de volta: a transmissão volta para quem assiste". Era um defeito de verdade, não do teste.
+- Quando o jogo volta para a frente, o servidor retoma a transmissão (`pause_producer`). Nos segundos de pausa, a estimativa de banda de quem assiste tinha caído.
+- O vídeo retomado não ganhava o piso de subida (`rampFloor`), que o `resume` de um consumidor já dava. Por isso o mediasoup não escolhia camada nenhuma até a banda subir, e quem assistia via a imagem parada por até ~5 s.
+- O que mudou: a retomada dá o piso a cada consumidor dessa transmissão (`server/sfu.js`).
+- Resultado: o `screen-over-test` passou 8 de 8. O `borderless-test` testa o mesmo caso com uma janela menor (1,5 s); na main ele falhou 2 de 2, e com a mudança falhou 2 de 6. Uma tentativa de pedir quadros-chave depois da retomada não mudou isso e saiu.
+- Uma vez, a câmera de mentira do Chrome não abriu ("Could not start video source"). Isso aconteceu só na 1ª rodada do dia.
+
+**Passada tela a tela** (`scripts/passada-telas.mjs`). Cobre 49 telas:
+- 13 telas abertas pelo endereço (rotas);
+- as 21 seções das configurações da conta;
+- as 15 seções das configurações do servidor.
+
+Cada tela foi aberta no computador e no celular, nos temas escuro e claro. Resultado: nenhum erro de JS, nenhuma resposta de erro da API, nada cortado na borda direita, nenhuma rolagem lateral e nenhuma tarefa acima de 200 ms.
+
+**Estabilidade.** São 4 voltas pelas 49 telas no computador, medindo depois de limpar a memória:
+- a memória do JS ficou em 6,2 a 6,8 MB;
+- os nós do DOM crescem cerca de 550 por volta (1.348 → 3.010);
+- os ouvintes de eventos crescem cerca de 80 por volta (370 → 610).
+
+Isso é um vazamento pequeno, ainda não consertado. Telas que deixam nós a cada visita, medindo da tela inicial de volta à tela inicial:
+
+| Tela | Nós | Ouvintes |
+|---|---|---|
+| Configurações: contas vinculadas | 326 | 52 |
+| Canal de texto | 324 | 136 |
+| Conversa direta | 187 | 73 |
+| Conquistas | 128 | 20 |
+| Sala de voz | 122 | 48 |
+| Jogos | 103 | 13 |
+| Eventos | 99 | 17 |
+| Wishlist | 73 | 18 |
+| As outras rotas | 24 | 9 |
+
+Parte disso é cache que se renova, já que a soma passa dos 550 por volta.
+
+**Produção.** O `freeze.log` registra 32 travadas em 7 dias, as mesmas da etapa 1. A última foi em 16/12 às 00:25 UTC.
+
+## Onde parou (16/12, fim do dia) e pendências
+
+A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi **pausada pelo dono**. Nenhum item foi começado.
+
+Feito e publicado nesta rodada (main e servidor):
+
+| PR | O quê |
+|---|---|
+| #343, #344 | etapa 2, passo 1: filtros do microfone |
+| #345 | etapa 2, passo 2: a tela de entrar baixa só o CSS dela |
+| #346 | etapa 3, item 1: imagens e pôsteres só perto da tela |
+| #347 | itens 2 e 3: rolagem de 5 mil mensagens medida; bibliotecas da voz só para quem usa voz |
+| #348 | item 4: aviso de reconexão só depois de 3 s; reabrir no último canal e na mesma posição |
+| #349 | item 5: os erros mais vistos |
+| #350 | item 6: abrir no último canal; sem busca de mensagens antigas ao abrir |
+| (este) | item 7: transmissão volta logo depois do jogo voltar para a frente; passada tela a tela |
+
+Pendências:
+1. **Vazamento pequeno de nós e ouvintes do DOM** ao passar pelas telas. Os números estão acima; para reproduzir, rode `scripts/passada-telas.mjs`.
+2. **`borderless-test` ainda instável no Windows** no passo "jogo de volta" (2 de 6).
+3. **Android, abrir e bateria parado:** precisa de um celular de verdade.
+4. **Contagem dos erros depois do item 5:** precisa de alguns dias de telemetria (`ux_daily`, eventos `error_shown` e `js_error`).
+5. **Sem rodar aqui:**
+   - os testes de música, porque falta o ffmpeg neste PC (rodam no CI);
+   - o Firefox real;
+   - o app de PC instalado contra o servidor real.
+
+Como publicar (o que foi usado em cada PR):
+1. `npm run test:fast`.
+2. Backup no servidor:
+   - a imagem em uso com uma etiqueta própria (`docker tag <imagem> resenha:antes-<nome>`);
+   - o código (`~/resenha` e `~/.resenha-deploy` num `.tgz` em `~/resenha-backups`);
+   - o banco (`docker exec resenha node server/backup.js copiar /data`).
+3. `sh deploy/umbrel.sh umbrel@<servidor>`, **nunca** com `FORCAR=1`.
+4. Conferir `https://resenha.io/healthz` e o estado do container.
+
+Medições e testes sem janela na tela: o navegador é headless e o app de PC usa `LC_TEST_APPDATA`, fora da tela.
