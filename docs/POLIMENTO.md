@@ -1,0 +1,113 @@
+# Polimento: números de partida (etapa 1)
+
+Medido em 16/12/2026, antes de mexer em qualquer coisa. Cada etapa seguinte compara com esta tabela.
+O PC usado tem uma placa AMD com driver de 2022. Tudo roda sem janela na tela: o navegador é headless e o app de PC fica fora da tela (`desktop/testhide.js`).
+"CPU 4x" quer dizer a página desacelerada 4 vezes, simulando um PC fraco.
+
+## Abrir
+
+| O quê | Número | Como |
+|---|---|---|
+| Site em produção, 1ª visita (tela de entrar) | 1ª resposta 85 ms, 1ª pintura 128 ms, pronta 224 ms | `scripts/medir-abertura-producao.mjs` |
+| App logado (servidor de teste local) | pronto em 313 ms; com CPU 4x, 1261 ms | `scripts/perf-open.mjs` |
+| App de PC, processo novo até a tela de entrar | 540 ms (a 1ª abertura do PC: 1,6 s) | `scripts/desktop-firstjoin-bench.mjs` |
+| App de PC já logado, recarregar até os servidores na tela | 244 ms | idem |
+
+## Tamanho baixado na 1ª visita
+
+| O quê | Número |
+|---|---|
+| Tela de entrar (produção) | 303 KB em 16 arquivos |
+| App logado | 0,7 a 0,8 MB em 55 a 57 arquivos |
+| Código JS carregado na abertura | 1,4 a 1,6 MB (descomprimido); só 21% é usado na 1ª tela |
+| CSS carregado na abertura | 728 KB (descomprimido); só 3 a 4% é usado na 1ª tela |
+
+## Trocar de canal e de servidor
+
+Tempo do clique até as mensagens na tela (igual à telemetria `channel_switch`).
+Script: `scripts/medir-etapa1.mjs`; a linha "em chamada" sai de `scripts/perf-switch.mjs`.
+
+| O quê | CPU normal | CPU 4x |
+|---|---|---|
+| Trocar de canal, sem chamada | 33 ms | 163 ms |
+| Trocar de servidor, sem chamada | 34 ms | 158 ms |
+| 1ª visita a um canal (busca no servidor) | 384 ms | — |
+| Trocar de canal em chamada, assistindo uma transmissão | — | 341 ms (palco: 368 ms) |
+| Entrar na voz | — | 1ª vez 1175 ms; 2ª vez 423 ms |
+
+**Entrar na chamada no app de PC.** Logo ao abrir, leva 12,7 s neste PC. Esperando 20 s depois de abrir, leva 276 ms.
+- A demora vem da placa de vídeo: ela leva cerca de 14 s para dizer ao Chromium quais codificadores de vídeo tem, e a entrada espera essa resposta.
+- A tela não trava enquanto isso (maior trava: 169 ms).
+
+## Memória e CPU
+
+CPU em % de um núcleo.
+
+| O quê | Memória | CPU |
+|---|---|---|
+| App de PC parado, canal com 300 mensagens | 460 MB | 0,2% |
+| App de PC em chamada de 2 pessoas, uma falando | 758 MB | 22,3% |
+| Navegador parado | heap 6,1 MB | 0,1% |
+| Navegador em chamada | — | 1% |
+| Navegador assistindo 1080p60, direto | — | 2% |
+| Navegador assistindo 1080p60, pelo túnel | — | 9,4% |
+| Navegador transmitindo 1080p60 | — | 16% |
+
+Na chamada do app de PC, a CPU vai quase toda para a página: 17,4%. Também abre um processo de captura de vídeo de 102 MB, mesmo sem câmera ligada.
+
+Scripts: `desktop-weight-bench.mjs` (`CALL=1` para medir em chamada) e `weight-bench.mjs`.
+
+**Não medido: app de PC em chamada com um jogo aberto.**
+- Neste PC não há jogo que rode sem janela.
+- Abrir um jogo poria uma janela na tela de quem usa o PC, e isso não pode.
+- Esse número tem de vir de uso real.
+
+## Atraso da voz
+
+Chamada de 2 pessoas pelo SFU, em rede local, medida em `scripts/medir-etapa1.mjs`:
+- espera no buffer de quem ouve: 22 a 31 ms;
+- variação (jitter): 2 ms;
+- pacotes perdidos: 0;
+- atraso estimado da boca ao ouvido: 62 a 71 ms, mais metade do ping de cada pessoa até o servidor.
+
+A estimativa soma buffer, quadro Opus de 20 ms, cerca de 20 ms de captura e saída do som, e o caminho de rede.
+
+## Travadas registradas (produção, `freeze.log`, últimos 7 dias)
+
+Uma travada é a página parada mais de 1 s.
+
+- **Total:** 32 travadas em 6 pessoas; 3 nas últimas 24 h.
+- **Duração:** mediana 1,29 s; p95 2,72 s.
+- **Aparelho:** app de PC 21, celular 10, navegador de PC 1.
+- **Tela:**
+  - canal com o palco: 21, todas em chamada;
+  - servidor: 9;
+  - início: 2.
+- **Origem:**
+  - desconhecida: 11;
+  - mensagem do gateway (WebSocket): 6;
+  - timers: 6.
+
+## Respostas lentas do servidor (produção, `slow.log`, últimos 7 dias)
+
+694 respostas passaram de 500 ms.
+
+| Rota | Vezes | Média | Observação |
+|---|---|---|---|
+| `/api/desktop/update` | 529 | 1,2 s | download do instalador, vem do GitHub |
+| `/api/steam-art` | 44 | 0,6 s | serviço de fora |
+| `/api/uploads/:code` | 20 | 0,8 s | |
+| `/api/channels/:id/peek/:id` | 19 | 1,0 s | |
+| `/api/guilds/:id/suggestions` | 6 | 1,9 s | |
+
+## Piores números: o que a etapa 2 ataca
+
+1. **App de PC em chamada:** a página usa 17% de CPU e abre a captura de vídeo (102 MB) sem câmera.
+   - É também onde estão as travadas: 21 de 32 foram em chamada, com o palco aberto.
+2. **Código e CSS da abertura:** só 21% do JS e 3 a 4% do CSS são usados na 1ª tela. A ideia é carregar só o que a tela usa.
+3. **Entrar na chamada logo ao abrir o app de PC:** 12,7 s em placas que demoram a responder.
+   - A voz não precisa da resposta sobre vídeo: o som pode entrar primeiro.
+4. **Servidor:** a prévia do canal (`peek`, cerca de 1 s) e as sugestões do servidor (1,9 s).
+5. **Assistir pelo túnel:** 9,4% de CPU, contra 2% direto.
+
+Números de produção vindos de quem usa: o RUM (`/api/perf`) fica na memória do servidor e só o administrador vê. Não foi lido aqui.
