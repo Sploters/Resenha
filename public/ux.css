@@ -151,7 +151,7 @@ button.mgroup .mg-n::before { content: '— '; }
 .pb-av .pb-off { position: absolute; right: 0; top: 2px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--red); color: var(--pop-ink); border: 3px solid var(--bg-tert); box-sizing: content-box; cursor: pointer; }
 .pb-av .pb-off .icon, .pb-av .pb-off svg { width: 13px; height: 13px; fill: currentColor; color: #fff; }
 .pb-av .pb-off:hover { filter: brightness(1.15); } .pb-av .pb-off:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-#userbar.pb-body { display: none !important; flex: 1 1 auto; min-width: 0; height: auto !important; position: relative; margin-left: 8px; padding: 0 6px 0 8px !important; gap: 2px !important; align-items: center; border-radius: 18px; background: var(--bg-user); box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+#userbar.pb-body { display: none !important; flex: 1 1 auto; min-width: 0; height: auto !important; position: relative; margin-left: 8px; padding: 0 6px 0 8px; gap: 2px; align-items: center; border-radius: 18px; background: var(--bg-user); box-shadow: 0 4px 12px rgba(0,0,0,.25); }
 /* ponte entre o avatar e a barra (o "pescoço" do design) */
 .pb-body::before { content: ''; position: absolute; left: -9px; top: 16px; bottom: 16px; width: 10px; background: var(--bg-user); }
 .pbar.pinned .pb-av, .pbar:hover .pb-av, .pbar.hov .pb-av, .pbar.open .pb-av, .pbar:focus-within .pb-av { background: var(--bg-user); box-shadow: 0 4px 12px rgba(0,0,0,.25); }

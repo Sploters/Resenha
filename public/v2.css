@@ -112,7 +112,7 @@
   :root:not(.classic):not(.grad) #app #side-head { border-radius: var(--isl-r) var(--isl-r) 0 0; }
   :root:not(.classic):not(.grad) #side-head .srv-banner { border-radius: var(--isl-r) var(--isl-r) 0 0; }
   /* servidor sem banner: a cor dele desce do topo da lista no lugar da faixa de 3 px */
-  :root:not(.classic):not(.grad) #side-head.srv-head:not(.has-banner) { border-top: 0 !important; background: linear-gradient(180deg, color-mix(in srgb, var(--srv, transparent) 28%, transparent), transparent); }
+  :root:not(.classic):not(.grad) #side-head.srv-head:not(.has-banner) { border-top: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--srv, transparent) 28%, transparent), transparent); }
 
   /* área principal: o painel é desenhado por trás (::before) e o conteúdo entra 8 px; as abas continuam soltas no topo */
   :root:not(.classic):not(.grad) #main { position: relative; isolation: isolate; background: transparent; }
@@ -258,7 +258,7 @@
    capa (ou o banner); embaixo do nome, o botão azul de largura total. No Visual clássico tudo volta como era. */
 #side-head .srv-cover { display: none; }
 #side-head .srv-cbtns { display: none; }
-:root:not(.classic) #side-head.srv-head.has-cover { border-top: 0 !important; background: none; }
+:root:not(.classic) #side-head.srv-head.has-cover { border-top: 0; background: none; }
 :root:not(.classic) #side-head .srv-cover { display: block; height: 96px; background:
   radial-gradient(circle at 14% 135%, var(--cv2) 0 34%, transparent 34.5%),
   radial-gradient(circle at 92% -20%, var(--cv3) 0 36%, transparent 36.5%),
