@@ -648,6 +648,8 @@ export function onEvent(t, d) {
     case 'SETTINGS_UPDATE': onSettingsSync(d); break;
     case 'DEVICES': S.devices = (d.active || []).filter(x => x.tab !== tabId); break;
     case 'REP_CASE': onRepCase(d); break;
+    case 'MOD_WARNING': { const g = guild(d.guild_id); toast((d.auto ? 'AutoMod' : 'Moderação') + ' de ' + (g?.name || 'um servidor') + ': você recebeu uma advertência' + (d.reason ? ' (' + d.reason + ')' : '') + (d.limit ? '. ' + d.count + ' de ' + d.limit + ' em 30 dias' : '') + '.'); break; } // server/automod.js
+    case 'AUTOMOD_RAID': { const g = guild(d.guild_id); if (g) toast('Anti-invasão em ' + g.name + ': ' + d.joins + ' entradas em pouco tempo. Entradas novas pausadas até ' + new Date(d.until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' (Configurações do servidor → AutoMod libera antes).'); break; }
     case 'MESSAGE_UPDATE': {
       const list = S.messages.get(d.channel_id); const i = list?.findIndex(m => m.id === d.id);
       if (i >= 0) { list[i] = d; if (S.view.cid === d.channel_id) { const el = $(`[data-mid="${d.id}"]`); if (el) { const prev = list[i - 1]; el.replaceWith(msgEl(d, prev)); } } }

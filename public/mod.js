@@ -18,6 +18,27 @@ export function timeoutDialog(gid, uid) {
 }
 export const removeTimeout = (gid, uid) => tryApi('PATCH', `/guilds/${gid}/members/${uid}`, { timeout_until: null }).then(r => r && toast('Castigo removido'));
 
+// advertência (server/automod.js): fica no histórico da pessoa neste servidor; no limite do AutoMod em 30 dias, castigo automático
+export function warnDialog(gid, uid) {
+  const reason = h('input', { maxLength: 300, placeholder: 'Ex.: ofensa no #geral' });
+  modal(`Advertir ${nameOf(uid, gid)}`, 'A pessoa vê o aviso com o motivo. As advertências contam por 30 dias para o castigo automático (Configurações do servidor → AutoMod).',
+    h('div', h('label.f', 'Motivo', reason)),
+    [{ label: 'Cancelar', cls: 'link' }, { label: 'Advertir', cls: 'red', fn: async () => {
+      if (!reason.value.trim()) { toast('Escreva o motivo da advertência'); return false; }
+      const r = await tryApi('POST', `/guilds/${gid}/members/${uid}/warnings`, { reason: reason.value });
+      if (r) toast(`${nameOf(uid, gid)} foi advertido(a) (${r.count}ª em 30 dias)`);
+    } }]);
+}
+export async function warningsDialog(gid, uid) {
+  const r = await tryApi('GET', `/guilds/${gid}/members/${uid}/warnings`); if (!r) return;
+  const box = h('div'), draw = (list) => box.replaceChildren(...(list.length ? list.map(w => h('div.frow', { style: { cursor: 'default', opacity: w.created_at < r.since ? .55 : 1 } },
+    h('div.fn', h('b', w.reason || '(sem motivo)'), h('small', `${w.by_id ? 'por ' + nameOf(w.by_id, gid) : 'AutoMod'} · ${stamp(w.created_at)}${w.created_at < r.since ? ' · já não conta' : ''}`)),
+    h('button.btn.grey.sm', { onclick: async () => { if (await tryApi('DELETE', `/guilds/${gid}/warnings/${w.id}`)) { list = list.filter(x => x.id !== w.id); draw(list); toast('Advertência retirada'); } } }, 'Retirar')))
+    : [hint('Nenhuma advertência.')]));
+  draw(r.warnings);
+  modal(`Advertências de ${nameOf(uid, gid)}`, r.limit ? `Com ${r.limit} em 30 dias, castigo automático.` : 'Sem castigo automático por advertências neste servidor.', box, [{ label: 'Fechar', cls: 'grey' }]);
+}
+
 export function banDialog(gid, uid, after) {
   const reason = h('input', { maxLength: 300, placeholder: 'Opcional' }), del = h('input', { type: 'checkbox' });
   modal(`Banir ${nameOf(uid, gid)}`, 'A pessoa sai do servidor e não consegue voltar por convite até ser desbanida.',
@@ -80,10 +101,11 @@ export function bansPage(gid) {
 const ACTIONS = {
   voice_mute: 'mutou na voz', voice_unmute: 'desmutou na voz', voice_deaf: 'ensurdeceu na voz', voice_undeaf: 'tirou o ensurdecer de', voice_move: 'moveu de sala', voice_disconnect: 'desconectou da chamada', voice_stop_stream: 'encerrou a transmissão de',
   member_kick: 'expulsou', member_ban: 'baniu', member_unban: 'desbaniu', member_timeout: 'deu castigo a', member_timeout_remove: 'tirou o castigo de',
+  member_warn: 'advertiu', member_warn_remove: 'tirou uma advertência de', automod_words: 'barrou uma palavra bloqueada de', automod_links: 'barrou um link de', automod_invites: 'barrou um convite de outro servidor de', automod_flood: 'barrou flood de', automod_dupes: 'barrou mensagem repetida de', automod_mentions: 'barrou menções demais de', automod_raid: 'pausou as entradas novas:', automod_settings: 'mudou o AutoMod:', automod_unpause: 'liberou as entradas pausadas',
   member_roles: 'alterou os cargos de', message_delete: 'apagou uma mensagem de', msglog_settings: 'mudou a retenção do registro de mensagens para', message_spoiler: 'marcou como spoiler uma mensagem de', message_unspoiler: 'tirou o spoiler de uma mensagem de', role_create: 'criou o cargo', role_update: 'editou o cargo', guild_private: 'deixou o servidor privado:', message_highlight: 'destacou na Boas-vindas uma mensagem por', message_unhighlight: 'tirou o destaque de uma mensagem em', template_create: 'gerou o link de modelo', template_sync: 'sincronizou o modelo', template_delete: 'apagou o link de modelo', role_delete: 'excluiu o cargo',
   channel_create: 'criou o canal', channel_update: 'editou o canal', channel_delete: 'excluiu o canal', guild_update: 'editou o servidor', access_mode: 'mudou o acesso do servidor', rules_release: 'liberou sem aceite das regras', application_approve: 'aprovou o pedido para entrar de', application_reject: 'recusou o pedido para entrar de', guild_transfer: 'transferiu o servidor para', invite_delete: 'revogou o convite',
 };
-const USER_TARGET = /^(member_|voice_|message_delete|message_spoiler|message_unspoiler|guild_transfer)/;
+const USER_TARGET = /^(member_|voice_|message_delete|message_spoiler|message_unspoiler|guild_transfer|automod_(words|links|invites|flood|dupes|mentions))/;
 export function auditPage(gid) {
   const box = h('div'), more = h('button.btn.grey', { style: { marginTop: '12px' } }, 'Carregar mais');
   const names = new Map();
@@ -96,9 +118,9 @@ export function auditPage(gid) {
       const tgt = USER_TARGET.test(e.action) ? h('b', nm(e.target_id)) : null;
       let det = e.details || '';
       if (e.action === 'member_timeout' && /^\d{4}-/.test(det)) det = 'até ' + new Date(det.slice(0, 24)).toLocaleString('pt-BR') + det.slice(24);
-      const sys = !e.actor_id; // ação automática (reputação): sem pessoa
+      const sys = !e.actor_id; // ação automática (reputação ou AutoMod, server/automod.js): sem pessoa
       box.append(h('div.frow', { style: { cursor: 'default' } }, sys ? h('div.rep-sys', icon('shield', 20)) : avatar(names.get(e.actor_id) || user(e.actor_id), 32, { status: false }),
-        h('div.fn', h('span', h('b', sys ? 'Reputação (automático)' : nm(e.actor_id)), ' ', ACTIONS[e.action] || e.action, tgt && ' ', tgt, det && !tgt ? ' ' : '', det && !tgt ? h('b', det) : null),
+        h('div.fn', h('span', h('b', sys ? (e.action === 'member_softmute' ? 'Reputação (automático)' : 'AutoMod') : nm(e.actor_id)), ' ', ACTIONS[e.action] || e.action, tgt && ' ', tgt, det && !tgt ? ' ' : '', det && !tgt ? h('b', det) : null),
           h('small', stamp(e.created_at) + (det && tgt ? ' • ' + det : '')))));
     }
     more.style.display = r.entries.length === 100 ? '' : 'none';

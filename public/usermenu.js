@@ -10,7 +10,7 @@ import { canCallInvite, sendCallInvite } from './callinvite.js';
 import { userWatchItem } from './voicewatch.js';
 import { isLightPair, styleName } from './themes.js';
 import { profileCard, STATUS_TXT, topGames } from './card.js';
-import { timeoutDialog, removeTimeout, banDialog, timedOutUntil, voiceModItems } from './mod.js';
+import { timeoutDialog, removeTimeout, warnDialog, warningsDialog, banDialog, timedOutUntil, voiceModItems } from './mod.js';
 import { roomUserItems } from './voicerooms.js';
 import { voice, logout, mergeUser } from './gateway.js';
 import { openBot, botMenu } from './botmusic.js';
@@ -254,6 +254,8 @@ function callUserMenu(e, uid, gid) {
     ...(voiceModItems(gid, uid).length ? ['-', ...voiceModItems(gid, uid)] : []),
     g && outranks(gid, uid) && (can(gid, PERM.MODERATE) || can(gid, PERM.BAN) || can(gid, PERM.KICK)) && '-',
     g && can(gid, PERM.MODERATE) && outranks(gid, uid) && (timedOutUntil(gid, uid) ? { label: 'Remover castigo', fn: () => removeTimeout(gid, uid) } : { label: 'Castigo…', danger: true, fn: () => timeoutDialog(gid, uid) }),
+    g && can(gid, PERM.MODERATE) && outranks(gid, uid) && { label: 'Advertir…', fn: () => warnDialog(gid, uid) },
+    g && can(gid, PERM.MODERATE) && uid !== S.me?.id && { label: 'Advertências', fn: () => warningsDialog(gid, uid) },
     g && can(gid, PERM.MANAGE_GUILD) && g.onboarding?.require_rules && uid !== g.owner_id && uid !== S.me.id && { label: 'Liberar sem aceite', fn: async () => { if (await tryApi('POST', `/guilds/${gid}/members/${uid}/rules-release`)) toast(`${user(uid).display_name} pode participar sem aceitar as regras`); } }, // registrado na auditoria
     g && can(gid, PERM.BAN) && outranks(gid, uid) && { label: 'Banir…', danger: true, fn: () => banDialog(gid, uid) },
     g && can(gid, PERM.KICK) && outranks(gid, uid) && { label: 'Expulsar', danger: true, fn: async () => { if (await confirmBox('Expulsar membro', `Expulsar ${user(uid).display_name}?`, 'Expulsar')) tryApi('DELETE', `/guilds/${gid}/members/${uid}`); } },
@@ -288,6 +290,8 @@ export function userMenu(e, uid, gid) {
     ...voiceModItems(gid, uid), voiceModItems(gid, uid).length > 0 && '-',
     g && can(gid, PERM.MANAGE_ROLES) && outranks(gid, uid) && { label: 'Apelido no servidor…', fn: async () => { const n = await promptBox('Apelido no servidor', 'Apelido', member(gid, uid)?.nickname || ''); if (n != null) tryApi('PATCH', `/guilds/${gid}/members/${uid}`, { nickname: n }); } },
     g && can(gid, PERM.MODERATE) && outranks(gid, uid) && (timedOutUntil(gid, uid) ? { label: 'Remover castigo', fn: () => removeTimeout(gid, uid) } : { label: 'Castigo…', danger: true, fn: () => timeoutDialog(gid, uid) }),
+    g && can(gid, PERM.MODERATE) && outranks(gid, uid) && { label: 'Advertir…', fn: () => warnDialog(gid, uid) },
+    g && can(gid, PERM.MODERATE) && uid !== S.me?.id && { label: 'Advertências', fn: () => warningsDialog(gid, uid) },
     g && can(gid, PERM.MANAGE_GUILD) && g.onboarding?.require_rules && uid !== g.owner_id && uid !== S.me.id && { label: 'Liberar sem aceite', fn: async () => { if (await tryApi('POST', `/guilds/${gid}/members/${uid}/rules-release`)) toast(`${user(uid).display_name} pode participar sem aceitar as regras`); } }, // registrado na auditoria
     g && can(gid, PERM.BAN) && outranks(gid, uid) && { label: 'Banir…', danger: true, fn: () => banDialog(gid, uid) },
     g && can(gid, PERM.KICK) && outranks(gid, uid) && { label: 'Expulsar', danger: true, fn: async () => { if (await confirmBox('Expulsar membro', `Expulsar ${user(uid).display_name}?`, 'Expulsar')) tryApi('DELETE', `/guilds/${gid}/members/${uid}`); } },

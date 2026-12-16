@@ -192,6 +192,7 @@ export function mountMessages(app, d) {
     { const left = slow.wait(ch, req.uid); if (left) return slow.refuse(res, left); } // modo lento do canal (server/slowmode.js); recusada não reinicia o contador
     const mc = messageContent(req.body.content, ch); if (mc.error) return bad(res, mc.error);
     const content = mc.content; // protegida (e2ee:…): o servidor guarda e repassa sem conseguir ler (server/e2ee.js)
+    { const am = d.automod?.check(ch, req.uid, content, { e2ee: mc.e2ee }); if (am) return res.status(403).json({ error: am.error, code: 'automod', rule: am.rule }); } // AutoMod do servidor (server/automod.js)
     const atts = (Array.isArray(req.body.attachments) ? req.body.attachments : []).slice(0, 10)
       .filter(a => a && isFileUrl(a.url))
       .map(a => {
@@ -269,6 +270,7 @@ export function mountMessages(app, d) {
     const mc = messageContent(req.body.content, ch); if (mc.error) return bad(res, mc.error);
     const content = mc.content;
     if (!content.trim()) return bad(res, 'Mensagem vazia');
+    { const am = d.automod?.check(ch, req.uid, content, { edit: true, e2ee: mc.e2ee }); if (am) return res.status(403).json({ error: am.error, code: 'automod', rule: am.rule }); } // AutoMod: a edição não escapa das palavras e links
     if (get('SELECT 1 x FROM polls WHERE message_id=?', m.id)) return bad(res, 'Enquetes não podem ser editadas');
     if (get('SELECT 1 x FROM events WHERE message_id=?', m.id)) return bad(res, 'Anúncios de evento não podem ser editados (edite o evento)');
     run('UPDATE messages SET content=?,edited_at=? WHERE id=?', content, Date.now(), m.id);
