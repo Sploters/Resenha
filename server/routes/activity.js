@@ -81,6 +81,11 @@ export function mountActivity(app, d) {
   // Um app antigo que ainda peça recebe o aviso e uma lista vazia
   app.put('/api/activity/games/:platform/:gameId', auth, wrap((req, res) => bad(res, 'Não dá mais para esconder jogos: o que você joga aparece para os amigos e nos servidores.', 410)));
   app.get('/api/activity/hidden', auth, wrap((req, res) => res.json([])));
+  // jogos que a pessoa costuma jogar (aba Atividade do perfil completo): mais jogados e mais recentes, com a regra do histórico
+  app.get('/api/users/:id/played', auth, wrap((req, res) => {
+    const uid = String(req.params.id); if (!get('SELECT 1 x FROM users WHERE id=?', uid)) return bad(res, 'Usuário não encontrado', 404);
+    res.json({ games: activity.playedFor(req.uid, uid) });
+  }));
   // ícone do jogo (PNG pequeno mandado pelo app desktop): confere que é PNG de verdade, até 32 KB e 128x128; devolve o hash
   // nome e número na Steam do jogo aberto no PC (por executável + título + appid mandados pelo app desktop)
   const localNames = new Map();

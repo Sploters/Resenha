@@ -96,8 +96,21 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const friends = u.mutual_friends || [], guilds = u.mutual_guilds || [];
   const empty = (t) => h('div.upempty', t);
   const row = (img, name, sub, fn) => h('div.uprow' + (fn ? '.click' : ''), { onclick: fn }, img, h('div', h('b', name), sub && h('small', sub)));
+  // jogos que costuma jogar (GET /users/:id/played, pelo histórico que o Resenha detecta): mais jogados e mais recentes
+  const played = () => {
+    const box = h('div.upplayed');
+    Promise.all([tryApi('GET', `/users/${uid}/played`), import('./activityjogo.js')]).then(([r, mod]) => {
+      const list = r?.games || []; if (!list.length || !box.isConnected) return;
+      const today = Date.parse(new Date().toLocaleDateString('en-CA'));
+      const when = (d) => { const n = Math.round((today - Date.parse(d)) / 864e5); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : n < 30 ? `há ${n} dias` : 'em ' + new Date(d + 'T12:00:00').toLocaleDateString('pt-BR'); };
+      const hrs = (s) => { const x = s / 3600; return x >= 10 ? Math.round(x) + ' h jogadas' : x >= 1 ? String(Math.round(x * 10) / 10).replace('.', ',') + ' h jogadas' : Math.max(1, Math.round(s / 60)) + ' min jogados'; };
+      box.replaceChildren(h('h4', 'Jogos que costuma jogar'), ...list.map(g => { const a = { platform: g.platform, game: g.game };
+        return row(h('div.upgi.upgame', mod.gameIcon(a, 40)), mod.gameTitle(a), [g.secs ? hrs(g.secs) : '', 'última vez ' + when(g.last)].filter(Boolean).join(' · ')); }));
+    });
+    return box;
+  };
   const tabs = [
-    ['Atividade', () => vch ? [h('h4', 'Agora'), row(h('div.upgi', icon('voice', 22)), vg ? chName(vch) : 'Chamada', vg ? `Em uma sala de voz em ${vg.name}` : 'Em uma chamada', vg && (() => { close(); go(vg.id, vch.id); }))] : [empty(`${u.display_name} não está fazendo nada no momento.`)]],
+    ['Atividade', () => [...(vch ? [h('h4', 'Agora'), row(h('div.upgi', icon('voice', 22)), vg ? chName(vch) : 'Chamada', vg ? `Em uma sala de voz em ${vg.name}` : 'Em uma chamada', vg && (() => { close(); go(vg.id, vch.id); }))] : [empty(`${u.display_name} não está fazendo nada no momento.`)]), played()]],
     [`${friends.length} ${friends.length === 1 ? 'amigo' : 'amigos'} em comum`, () => friends.length ? friends.map(f => row(avatar(f, 40, { ring: 'var(--bg-float)' }), f.display_name, f.username, () => { close(); openUserProfile(f.id); })) : [empty('Nenhum amigo em comum.')]],
     [`${guilds.length} ${guilds.length === 1 ? 'servidor' : 'servidores'} em comum`, () => guilds.length ? guilds.map(x => row(x.icon ? h('img.upgi', { src: imgUrl(x.icon, 32), alt: '' }) : h('div.upgi', initials(x.name)), x.name, '', () => { close(); go(x.id); })) : [empty('Nenhum servidor em comum.')]]]; // Conquistas e Rivalidades saíram do perfil (pedido do dono)
   const panel = h('div.uppanel'), bar = h('div.uptabs');

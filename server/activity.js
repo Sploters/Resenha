@@ -119,11 +119,13 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   run(`CREATE TABLE IF NOT EXISTS activity_daily(day TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     platform TEXT NOT NULL, game_id TEXT NOT NULL, title TEXT, secs_call INTEGER NOT NULL DEFAULT 0, sessions INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(day, user_id, platform, game_id)) WITHOUT ROWID`);
-  const addDaily = (uid, platform, game, secs, t) => {
+  // secs_open: tempo total com o jogo aberto (em call ou não), para os "jogos que costuma jogar" do perfil
+  try { run('ALTER TABLE activity_daily ADD COLUMN secs_open INTEGER NOT NULL DEFAULT 0'); } catch { /* já existe */ }
+  const addDaily = (uid, platform, game, secs, t, open = 0) => {
     if (hiddenGame(uid, platform, game.id) || isLauncher(game)) return;
     try {
-      run(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions) VALUES(?,?,?,?,?,?,1)
-        ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call, sessions=sessions+1, title=excluded.title`, dayKey(t), uid, platform, String(game.id), game.title || null, Math.max(0, Math.round(secs) || 0));
+      run(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions,secs_open) VALUES(?,?,?,?,?,?,1,?)
+        ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call, sessions=sessions+1, title=excluded.title, secs_open=secs_open+excluded.secs_open`, dayKey(t), uid, platform, String(game.id), game.title || null, Math.max(0, Math.round(secs) || 0), Math.max(0, Math.round(open) || 0));
     } catch (e) { log('[atividade] resumo diário: ' + e.message); }
   };
 
@@ -149,7 +151,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   const resegment = (uid, platform) => {
     const e = current.get(uid + ':' + platform); if (!e || !!e.priv === isPriv(uid, platform)) return e;
     clear(uid, platform, { notify: false });
-    const n = newEntry(uid, platform, e.game, e.state); n.since = e.since; n.join = e.join; return n;
+    const n = newEntry(uid, platform, e.game, e.state); n.seg = n.since; n.since = e.since; n.join = e.join; return n; // seg: começo do trecho (tempo aberto sem contar duas vezes)
   };
   // encerra o que está publicado (jogo parou, conta desvinculada, privacidade desligada…)
   const clear = (uid, platform, { notify = true, why = 'stop', audienceOverride = null } = {}) => {
@@ -158,7 +160,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
     if (why === 'stop') {
       const secs = Math.max(0, Math.round(counted(cur) / 1000));
       record(uid, platform, 'game_stop', cur.game, { seconds: secs, open: Math.max(0, Math.round((now() - cur.since) / 1000)), ...artOf(cur.game, platform), ...(cur.priv ? { priv: 1 } : {}) });
-      if (!cur.priv) addDaily(uid, platform, cur.game, secs, now());
+      if (!cur.priv) addDaily(uid, platform, cur.game, secs, now(), (now() - (cur.seg || cur.since)) / 1000);
     }
     if (notify) dispatch(audienceOverride || audience(uid, platform), 'ACTIVITY_UPDATE', { user_id: uid, platform, activity: null });
   };
@@ -491,7 +493,29 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
       }
       run("INSERT INTO meta(k,v) VALUES('activity-daily-legacy-pc',?)", String(now()));
     }
+    // tempo aberto (secs_open) das partidas que ainda existem (até 30 dias), uma vez, nas linhas que os passos acima criaram
+    if (get("SELECT 1 x FROM sqlite_master WHERE name='meta'") && !get("SELECT 1 x FROM meta WHERE k='activity-daily-open-1'")) {
+      for (const ev of all("SELECT user_id, platform, game_id, data, created_at FROM activities WHERE kind='game_stop' ORDER BY created_at")) {
+        const d = parse(ev.data), open = Math.max(0, Math.round(+d.open || 0));
+        if (open && (!d.priv || legacyPc(ev, d))) run('UPDATE activity_daily SET secs_open=secs_open+? WHERE day=? AND user_id=? AND platform=? AND game_id=?', open, dayKey(ev.created_at), ev.user_id, ev.platform, String(ev.game_id));
+      }
+      run("INSERT INTO meta(k,v) VALUES('activity-daily-open-1',?)", String(now()));
+    }
   } catch (e) { log('[atividade] preenchendo o resumo diário: ' + e.message); }
+
+  // jogos que a pessoa costuma jogar (aba Atividade do perfil completo), pelo resumo diário permanente: só partidas às
+  // claras (activity_daily não guarda as privadas) e com a regra do histórico (seePast). Ordem: tempo jogado pesado pela
+  // distância (um jogo de muitas horas há um ano fica atrás do que ela joga agora): tempo / (1 + dias desde a última / 30).
+  // Tempo = aberto (secs_open, desde 16/12/2026 e as partidas dos 30 dias antes); no histórico mais velho, o tempo em call.
+  function playedFor(viewer, owner, { limit = 10 } = {}) {
+    const today = Date.parse(dayKey(now()));
+    const rows = all(`SELECT platform, game_id, title, MAX(day) last, SUM(secs_open) open, SUM(secs_call) call, SUM(sessions) sessions
+      FROM activity_daily WHERE user_id=? GROUP BY platform, game_id`, owner).filter(r => seePast(viewer, owner, r.platform));
+    return rows.map(r => {
+      const secs = Math.max(r.open || 0, r.call || 0), age = Math.max(0, Math.round((today - Date.parse(r.last)) / 864e5));
+      return { platform: r.platform, game: gameOf(r.game_id, r.title, null, r.platform), last: r.last, secs, sessions: r.sessions, score: (secs || r.sessions * 60) / (1 + age / 30) };
+    }).sort((a, b) => b.score - a.score || (a.last < b.last ? 1 : -1)).slice(0, limit).map(({ score, ...x }) => x);
+  }
 
   // jogos de uma sessão de voz (server/sessions.js), sem nomes: para cada jogo, por quanto tempo alguém da lista jogou
   // dentro de [from, to] (o maior trecho de uma pessoa, em minutos) e quantas pessoas. Mesmas regras do cartão do servidor
@@ -539,7 +563,7 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
   return {
     start() { stopped = false; setTimeout(() => tick().catch(() => { }), 3000).unref?.(); schedule(); },
     stop() { stopped = true; clearTimeout(timer); },
-    tick, poke, readyFor, feedFor, weekFor, guildGames, popularGames, guildScores, guildRanking, canSee, audience, clipGame, gamesDuring, dayKey,
+    tick, poke, readyFor, feedFor, weekFor, guildGames, popularGames, guildScores, guildRanking, canSee, audience, clipGame, gamesDuring, dayKey, playedFor,
     gameKeys: (g) => ggKeys(g.platform, g.game.id, g.game.title, g.game),
     _ggClear: () => ggForget(),
     onLinked() { poke(); },
