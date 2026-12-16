@@ -44,7 +44,7 @@ export async function profile(anchor, uid, gid) {
   popout(anchor, node, anchor.closest('#members') || anchor.closest('.msg') ? 'left' : 'right');
 }
 // perfil completo de outra pessoa (clicar na foto/banner do cartão): banner e dados à esquerda, atividade e itens em comum à direita
-export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 1 amigos em comum, 2 servidores em comum, 3 conquistas
+export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 1 amigos em comum, 2 servidores em comum
   const seq = ++profileSeq, u = await tryApi('GET', `/users/${uid}`); if (!u) return;
   if (seq !== profileSeq) { mergeUser(u); return; }
   mergeUser(u);
@@ -99,11 +99,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const tabs = [
     ['Atividade', () => vch ? [h('h4', 'Agora'), row(h('div.upgi', icon('voice', 22)), vg ? chName(vch) : 'Chamada', vg ? `Em uma sala de voz em ${vg.name}` : 'Em uma chamada', vg && (() => { close(); go(vg.id, vch.id); }))] : [empty(`${u.display_name} não está fazendo nada no momento.`)]],
     [`${friends.length} ${friends.length === 1 ? 'amigo' : 'amigos'} em comum`, () => friends.length ? friends.map(f => row(avatar(f, 40, { ring: 'var(--bg-float)' }), f.display_name, f.username, () => { close(); openUserProfile(f.id); })) : [empty('Nenhum amigo em comum.')]],
-    [`${guilds.length} ${guilds.length === 1 ? 'servidor' : 'servidores'} em comum`, () => guilds.length ? guilds.map(x => row(x.icon ? h('img.upgi', { src: imgUrl(x.icon, 32), alt: '' }) : h('div.upgi', initials(x.name)), x.name, '', () => { close(); go(x.id); })) : [empty('Nenhum servidor em comum.')]],
-    // platinas e conquistas (public/achievements.js, carregado só quando a aba abre)
-    ['Conquistas', () => { const box = h('div.upach', h('div.ach-loading', 'Carregando conquistas…')); import('./achievements.js').then(mod => box.replaceChildren(mod.achievementsView(uid, { compact: true }))); return [box]; }],
-    // você x essa pessoa nas partidas marcadas do Times e fila (public/rivalries.js, I9)
-    ...(uid !== S.me.id ? [['Rivalidades', () => { const box = h('div'); import('./rivalries.js').then(mod => box.replaceChildren(mod.vsView(uid))); return [box]; }]] : [])];
+    [`${guilds.length} ${guilds.length === 1 ? 'servidor' : 'servidores'} em comum`, () => guilds.length ? guilds.map(x => row(x.icon ? h('img.upgi', { src: imgUrl(x.icon, 32), alt: '' }) : h('div.upgi', initials(x.name)), x.name, '', () => { close(); go(x.id); })) : [empty('Nenhum servidor em comum.')]]]; // Conquistas e Rivalidades saíram do perfil (pedido do dono)
   const panel = h('div.uppanel'), bar = h('div.uptabs');
   const show = (i) => { [...bar.children].forEach((b, j) => b.classList.toggle('on', i === j)); panel.replaceChildren(...tabs[i][1]()); };
   bar.append(...tabs.map(([t], i) => h('button', { onclick: () => show(i) }, t)));
