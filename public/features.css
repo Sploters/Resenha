@@ -600,11 +600,11 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 #composer textarea { min-height: 62px; padding: 19px 4px; box-sizing: border-box; }
 #composer .ibtn { height: 62px; }
 
-/* ---------- composer um pouco mais baixo (56px), centralizado na vertical com a área do usuário (64px, base a 8px) ---------- */
-#composer-wrap { padding-bottom: 12px; }
-#composer { min-height: 56px; border-radius: 8px; }
-#composer textarea { min-height: 54px; padding: 15px 4px; }
-#composer .ibtn { height: 54px; }
+/* ---------- rodapé alinhado, como no Discord: composer (1 linha), #userbar e .mem-foot com 60px, topo e base na mesma linha (base a 8px do fim) ---------- */
+#composer-wrap { padding-bottom: 8px; }
+#composer { min-height: 60px; border-radius: 8px; }
+#composer textarea { min-height: 58px; padding: 17px 4px; }
+#composer .ibtn { height: 58px; }
 #reply-bar:not(.hidden) + #composer, #attach-prev:not(.hidden) + #composer { border-radius: 0 0 8px 8px; }
 #reply-bar:not(.hidden), #attach-prev:not(.hidden) { border-radius: 8px 8px 0 0; }
 
