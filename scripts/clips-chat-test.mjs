@@ -93,8 +93,14 @@ try {
   // galeria: miniaturas, sem baixar vídeo
   got.length = 0;
   await P.evaluate((gid) => window.__lc.go(gid, 'clips'), g.id); await sleep(3000);
-  const gal = await P.evaluate(() => ({ cards: document.querySelectorAll('#clipsview .clipcard').length, posters: [...document.querySelectorAll('#clipsview .clipcard video')].filter(v => v.poster).length, src: [...document.querySelectorAll('#clipsview .clipcard video')].filter(v => v.getAttribute('src')).length }));
-  ok(gal.cards === 12 && gal.posters === 12 && gal.src === 0 && !got.some(x => /\/files\/.*\.webm/.test(x.url)), 'galeria: 12 miniaturas e nenhum vídeo baixado até passar o mouse', gal);
+  // a capa (poster) só entra quando o cartão chega perto da tela (util.js whenNear): os visíveis têm, e rolando até o fim, todos
+  const galRead = () => P.evaluate(() => { const vs = [...document.querySelectorAll('#clipsview .clipcard video')], H = innerHeight, vis = vs.filter(v => { const r = v.getBoundingClientRect(); return r.bottom > 0 && r.top < H; });
+    return { cards: document.querySelectorAll('#clipsview .clipcard').length, posters: vs.filter(v => v.poster).length, visiveis: vis.length, visiveisSemCapa: vis.filter(v => !v.poster).length, src: vs.filter(v => v.getAttribute('src')).length }; });
+  const gal = await galRead();
+  ok(gal.cards === 12 && gal.visiveis > 0 && gal.visiveisSemCapa === 0 && gal.src === 0 && !got.some(x => /\/files\/.*\.webm/.test(x.url)), 'galeria: miniatura em todo cartão visível e nenhum vídeo baixado até passar o mouse', gal);
+  await P.evaluate(() => [...document.querySelectorAll('#clipsview .clipcard')].pop()?.scrollIntoView()); await sleep(800);
+  const gal2 = await galRead();
+  ok(gal2.posters === 12 && gal2.src === 0, 'galeria: rolando até o fim, os 12 com miniatura (e nenhum vídeo baixado)', gal2);
   if (process.env.SHOTS) await P.screenshot({ path: `${OUT}/07-galeria-miniaturas.png` });
 } catch (e) { console.log('ERRO', e); fails++; }
 finally { await browser?.close(); srv?.kill(); fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync('.testshots/clips-chat.json', JSON.stringify(R)); console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); setTimeout(() => process.exit(fails ? 1 : 0), 300); }

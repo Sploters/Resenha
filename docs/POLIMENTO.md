@@ -159,3 +159,24 @@ O `scripts/precss-test.mjs` confere que a tela sai igual à com o CSS inteiro: c
 O `scripts/medir-abertura-producao.mjs` agora também dá a cobertura (quanto do JS e do CSS baixado a tela usa).
 
 Fica para depois: o JS da tela de entrar (241 KB, 52% usado). A maior parte é o pacote de ícones do app inteiro (116 KB); separar por tela é uma mudança maior.
+
+## Etapa 3, item 1: imagens só quando aparecem (16/12)
+
+Quase toda imagem do app já nascia com `loading="lazy"`: o `h()` do `util.js` põe isso em todo `<img>`, e as capas de fundo usam o `lazyBg`. Ficavam de fora:
+- **Emojis do servidor nas mensagens:** o `markdown.js` monta o `<img>` em texto, sem passar pelo `h()`.
+- **Capas dos vídeos enviados no chat:** o navegador baixa o `poster` na hora, mesmo longe da tela, e o `prepVideo` ainda baixava a capa de novo para saber se o vídeo é em pé.
+- **Capas da galeria de clipes:** o mesmo caso do `poster`.
+- **Banner do servidor no cartão de convite.**
+
+Agora os emojis têm `loading="lazy"`. As capas entram quando o vídeo chega a 600 px da tela (`whenNear` no `util.js`), e o banner do convite usa o `lazyBg`.
+
+Medido com `scripts/imagens-visiveis-bench.mjs`: um canal com 150 mensagens, das quais o chat desenha as últimas 50. Ali há 10 emojis diferentes, 6 vídeos e 3 convites. Na tela cabem 2 emojis, 1 convite e nenhum vídeo.
+
+| Ao abrir o canal | Antes | Depois |
+|---|---|---|
+| Emojis baixados | 10 | 2 |
+| Capas de vídeo baixadas | 8 | 1 |
+| Banners de convite baixados | 2 | 1 |
+
+Rolando para cima, tudo o que passa pela tela carrega.
+O teste da galeria (`clips-chat-test`) agora confere a capa nos cartões visíveis e, rolando até o fim, nos 12.

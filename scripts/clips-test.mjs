@@ -86,6 +86,8 @@ try {
   const cards = await A.evaluate(() => [...document.querySelectorAll('#clipsview .clipcard .ctitle')].map(x => x.textContent));
   ok(JSON.stringify(cards) === JSON.stringify(['Clipe de alice', 'Clipe de bruno', 'Clipe de alice']), 'galeria mostra os clipes, mais novos primeiro', cards);
   ok(await A.evaluate(() => /3 clipes em Jogatina/.test(document.querySelector('#clipsview #topbar').textContent)), 'cabeçalho com a contagem');
+  // a capa entra quando o cartão chega perto da tela (util.js whenNear, no quadro seguinte)
+  await A.waitForFunction(() => [...document.querySelectorAll('#clipsview .cthumb video')].every(v => v.poster), { timeout: 3000 }).catch(() => { });
   ok(await A.evaluate(() => [...document.querySelectorAll('#clipsview .cthumb video')].every(v => v.poster && !v.getAttribute('src'))), 'galeria mostra miniaturas sem baixar os vídeos');
   if (process.env.SHOTS) { await sleep(800); await A.screenshot({ path: `${OUT}/01-galeria.png` }); }
   // ao vivo: bruno salva outro clipe e ele aparece na galeria aberta da alice

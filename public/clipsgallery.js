@@ -2,7 +2,7 @@
 // Abas Todos / Meus / Favoritos, busca, prévia que só carrega quando aparece na tela, player com anterior/próximo,
 // renomear, favoritar, baixar, ir para a mensagem e apagar. Atualiza em tempo real (CLIP_CREATE/UPDATE/DELETE).
 // Comentários no player (lista, caixa de escrever e apagar), com contador no cartão e no player (CLIP_COMMENT_CREATE/DELETE).
-import { h, icon, fsVideo, fitVideoModal, whenGone, thumbUrl, skeleton, clipLink, clipVideoLink } from './util.js';
+import { h, icon, fsVideo, fitVideoModal, whenGone, thumbUrl, skeleton, clipLink, clipVideoLink, whenNear } from './util.js';
 import { openTrimmer } from './cliptrim.js';
 import { trackWatch } from './clipwatch.js';
 import { postClip } from './clips.js';
@@ -98,7 +98,9 @@ function showFocus() {
 }
 
 function card(c, i) {
-  const v = h('video', { muted: true, playsInline: true, preload: 'none', disablePictureInPicture: true, poster: thumbUrl(c.url) || undefined });
+  // capa só quando o cartão chega perto da tela (o navegador baixa o poster na hora, até o dos clipes lá embaixo da galeria)
+  const v = h('video', { muted: true, playsInline: true, preload: 'none', disablePictureInPicture: true }), pu = thumbUrl(c.url);
+  if (pu) whenNear(v, () => { if (!v.getAttribute('poster')) v.poster = pu; });
   v.muted = true;
   const thumb = h('div.cthumb', { title: 'Assistir', onclick: () => player(i), onmouseenter: () => { if (!v.src) v.src = c.url; v.currentTime = 0; v.play().catch(() => { }); }, onmouseleave: () => { v.pause(); try { v.currentTime = 0; } catch { } } },
     v, h('span.cdur', `${c.secs}s`), !c.has_audio && h('span.cmute', { title: 'Sem áudio' }, icon('micoff', 14)), h('span.cplay', icon('play', 28)));

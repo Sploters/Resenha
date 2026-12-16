@@ -5,7 +5,7 @@ import { favStarFor } from './mediafavs.js';
 import { lazy } from './lazy.js';
 import { prepVideo } from './media.js';
 import { eventModal } from './events.js';
-import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, clipVideoLink, clipFileName, downloadUrl, imgUrl, imgSrcset } from './util.js';
+import { h, icon, avatar, fsVideo, thumbUrl, bytes, clipLink, clipVideoLink, clipFileName, downloadUrl, imgUrl, imgSrcset, lazyBg } from './util.js';
 import { timestampModal } from './timestamp.js';
 import { dlButton } from './clipdl.js';
 import { S, api, tryApi, user, channelById, nameOf, can, PERM, dmPeer, toast, modal, confirmBox, menu, popout, lightbox, emojiUrl, CH, chCan, isChatCh } from './state.js';
@@ -96,7 +96,7 @@ export function inviteCard(code) {
     };
     paint();
     const top = h('div.ivbanner'), ic = g.icon ? h('img.ivicon', { src: imgUrl(g.icon, 80), alt: '' }) : h('div.ivicon', initialsOf(g.name));
-    if (g.banner) top.style.backgroundImage = `url("${imgUrl(g.banner, 480).replace(/"/g, '%22')}")`;
+    if (g.banner) lazyBg(top, g.banner, 480); // banner só quando o convite aparece na tela
     else top.style.background = `linear-gradient(120deg, ${g.accent || '#5865f2'}, color-mix(in srgb, ${g.accent || '#5865f2'} 40%, #000))`;
     card.className = 'invcard'; card.dataset.code = code;
     card.replaceChildren(top, h('div.ivh', inside() ? 'Você já está neste servidor' : 'Você foi convidado para entrar em um servidor'),
@@ -286,9 +286,10 @@ export function attachEl(f) {
   const ext = (f.name.split('.').pop() || '').toLowerCase(), url = f.url, dl = url.startsWith('blob:') ? url : url + '?download=1';
   if (f.voice) return voiceEl(f);
   if (isImg(f)) return h('div.attach', h('img', { src: url, alt: f.name, 'data-size': f.size || '', loading: 'lazy', onclick: () => lightbox(url) }));
-  // o vídeo só baixa no play (antes cada vídeo do chat começava a baixar ao abrir o canal); a miniatura vem do servidor
+  // o vídeo só baixa no play (antes cada vídeo do chat começava a baixar ao abrir o canal); a miniatura vem do servidor e
+  // só quando chega perto da tela (media.js prepVideo)
   // "Baixar" na barra do vídeo, como na Galeria (o protegido já aberto, em blob:, tem o "Baixar" de antes de abrir)
-  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url, chatImgSize(1)), box = fsVideo({ src: url, preload: 'none', ...(poster ? { poster } : {}) }, '', url.startsWith('blob:') ? {} : { dl: { href: dl, name: f.name } }); prepVideo(box, poster);
+  if (/^(mp4|webm|mov|m4v)$/.test(ext)) { const poster = thumbUrl(url, chatImgSize(1)), box = fsVideo({ src: url, preload: 'none' }, '', url.startsWith('blob:') ? {} : { dl: { href: dl, name: f.name } }); prepVideo(box, poster);
     box.addEventListener('vc-result', (e) => track('video_play', e.detail + ':' + (f.vc || 'nd'))); // medição: tocou ou não, por codec (server/ux.js)
     // tamanho da capa vindo do servidor (pw/ph): o espaço fica reservado antes dela chegar (style.css .attach video.sized)
     const v = f.pw > 0 && f.ph > 0 && box.querySelector('video');
