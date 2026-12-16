@@ -1,9 +1,9 @@
 // Prepara um banco para o teste de carga: N pessoas já com sessão (token "load-<i>"), todas no mesmo servidor
-// (pior caso: cada mensagem e cada mudança de status vai para todo mundo), 20 canais com 1.000 mensagens cada.
+// (pior caso: cada mensagem e cada mudança de status vai para todo mundo), 20 canais com 1.000 mensagens cada (MSGS=5000 muda).
 // Uso: DATA_DIR=./.loaddata node scripts/load/seed.mjs 1000      (apaga e recria a pasta de dados)
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-const N = +(process.argv[2] || 1000), DIR = process.env.DATA_DIR || './.loaddata';
+const N = +(process.argv[2] || 1000), MSGS = +(process.env.MSGS || 1000), DIR = process.env.DATA_DIR || './.loaddata';
 fs.rmSync(DIR, { recursive: true, force: true });
 const { db } = await import('../../server/db.js');
 const salt = 'load', hash = crypto.scryptSync('Teste.senha-123', salt, 64).toString('hex'), now = Date.now();
@@ -23,7 +23,7 @@ const imsg = db.prepare('INSERT INTO messages(id,channel_id,author_id,content,cr
 const channels = [];
 for (let c = 0; c < 20; c++) {
   const cid = nid(); channels.push(cid); ic.run(cid, gid, 0, 'canal-' + c, c, now);
-  for (let m = 0; m < 1000; m++) imsg.run(nid(), cid, users[(m * 7 + c) % N], 'mensagem antiga ' + m + ' — ' + 'texto '.repeat(1 + (m % 12)), now - (1000 - m) * 60e3);
+  for (let m = 0; m < MSGS; m++) imsg.run(nid(), cid, users[(m * 7 + c) % N], 'mensagem antiga ' + m + ' — ' + 'texto '.repeat(1 + (m % 12)), now - (MSGS - m) * 60e3);
 }
 ic.run(nid(), gid, 2, 'Sala de voz', 30, now);
 db.exec('COMMIT');

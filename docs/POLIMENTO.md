@@ -180,3 +180,30 @@ Medido com `scripts/imagens-visiveis-bench.mjs`: um canal com 150 mensagens, das
 
 Rolando para cima, tudo o que passa pela tela carrega.
 O teste da galeria (`clips-chat-test`) agora confere a capa nos cartões visíveis e, rolando até o fim, nos 12.
+
+## Etapa 3, item 2: chat com histórico longo (16/12)
+
+Já estava feito de outro jeito: o chat guarda no máximo 300 mensagens. Lendo para cima, as mais novas saem de baixo (`HIST_MAX` no `chat.js`, conferido pelo `history-window-test`).
+
+Medido com `scripts/rolagem-chat-bench.mjs`: canal com 5.000 mensagens (`MSGS=5000 scripts/load/seed.mjs`), rolagem rápida para cima por 12 s (~2.400 px/s).
+
+| | Quadros/s | Quadro p95 | Quadros acima de 50 ms |
+|---|---|---|---|
+| CPU normal | 60 | 17 ms | 0 |
+| CPU 4x mais lenta | 56 | 17 ms | 7 (na chegada das páginas antigas) |
+| CPU 4x, com `content-visibility: auto` nas mensagens (experimento) | 47 | 33 ms | 7 |
+
+Desenhar só o visível, como na lista de membros, piorou a rolagem: cada mensagem que entra na tela muda de altura e o chat corrige a posição. Também cortaria a barra de ações que fica acima da mensagem. Não foi aplicado.
+
+## Etapa 3, item 3: bibliotecas pesadas só quando usadas (16/12)
+
+- **mediabunny (704 KB) e jsQR (130 KB):** já vinham com `import()` só na hora de usar (envio de vídeo e leitura de QR sem o leitor do navegador). Não baixam na abertura.
+- **mediasoup-client (33 KB pela rede) e o filtro de ruído por IA (108 KB pela rede):** também com `import()`, mas o app pré-carregava os dois 4 s depois de abrir, para todo mundo.
+
+Agora só pré-carrega para quem entrou na voz nos últimos 30 dias, neste aparelho (`lc_voz_usada`). Para os outros, o download começa quando o mouse ou o dedo passa numa sala de voz, ou ao entrar.
+
+| Abrir o app sem ter usado a voz, 12 s | Antes | Depois |
+|---|---|---|
+| Bibliotecas da voz baixadas | 3 arquivos, ~141 KB | nenhuma |
+
+Com o mouse numa sala de voz, as três baixam. A entrada na voz funcionou (158 ms no servidor local) e o app marcou o uso. Na abertura seguinte, o pré-carregamento volta.
