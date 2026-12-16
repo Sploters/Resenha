@@ -246,7 +246,7 @@ pre.md-pre { background: var(--bg-sec); border: 1px solid var(--bg-tert); color:
 .fh { font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--text-muted); margin: 8px 0; }
 .frow { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-top: 1px solid var(--divider); border-radius: 8px; cursor: pointer; } .frow:hover { background: var(--bg-mod-hover); }
 .frow .fn { flex: 1; min-width: 0; } .frow .fn b { color: var(--header); font-weight: 600; } .frow .fn small { display: block; color: var(--text-muted); font-size: 14px; }
-.circle { width: 36px; height: 36px; border-radius: 50%; background: var(--bg-sec); display: flex; align-items: center; justify-content: center; color: var(--interactive); } .circle:hover { color: #fff; } .circle.ok:hover { color: var(--green); } .circle.no:hover { color: var(--red-txt); }
+.circle { width: 36px; height: 36px; border-radius: 50%; background: var(--bg-sec); display: flex; align-items: center; justify-content: center; color: var(--interactive); } .circle:hover { color: #fff; } .circle.ok:hover { color: var(--green); } .circle.no:is(:hover, :focus-visible) { background: var(--red); color: var(--pop-ink); } /* recusar/remover: com o mouse, fundo rosa e ícone preto (como .tdel e .vp-leave) */
 .addf { background: var(--bg-tert); border-radius: 8px; padding: 0 12px; display: flex; align-items: center; height: 52px; border: 1px solid transparent; } .addf:focus-within { border-color: var(--brand); } .addf input { flex: 1; background: none; border: 0; outline: none; font-size: 16px; }
 .empty { text-align: center; color: var(--text-muted); margin-top: 80px; }
 
