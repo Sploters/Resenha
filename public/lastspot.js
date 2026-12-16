@@ -10,6 +10,12 @@ const write = (k, v) => { try { if (v == null) localStorage.removeItem(k); else 
 const CHAT_ROUTE = /^#\/(?:\d{6,24}|@me)\/\d{6,24}$/;
 
 export function saveRoute(hash) { if (CHAT_ROUTE.test(hash)) write(ROUTE, hash); }
+// canal de chat que a 1ª tela vai abrir (o do endereço ou, sem endereço e fora do celular, o guardado), sem gastar o
+// firstOpen: o app.js pede as mensagens dele junto com a conexão
+export function openingChannel(hash, phone) {
+  const h = hash && hash !== '#' && hash !== '#/' ? hash : phone ? '' : read(ROUTE) || '';
+  return CHAT_ROUTE.test(h) ? h.slice(h.lastIndexOf('/') + 1) : null;
+}
 // 1ª abertura da página (uma vez só; reconexão não passa aqui): arma a volta para a posição guardada (vale também no F5,
 // que mantém o endereço) e, abrindo sem endereço, devolve a rota guardada
 let used = false, pending = null;

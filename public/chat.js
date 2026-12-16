@@ -139,6 +139,9 @@ export async function loadChannel(cid) {
   requestAnimationFrame(() => { const ms = stopTimer('channel_switch', cid); if (ms > 1000) slowSwitch(ms, netMs, drawMs, cid); }); // telemetria: do clique até as mensagens na tela
   const msgs = $('#msgs');
   msgs.onscroll = async () => {
+    // caixa que já saiu da tela (a tela foi remontada, como no READY que chega depois da cópia guardada): o rolar pendente
+    // dela chegava com scrollTop 0 e buscava 50 mensagens antigas a cada abertura do app, guardadas sem desenhar
+    if (!msgs.isConnected) return;
     farBar(cid, msgs); trackSpot(msgs, cid);
     if (!S.messages.get(cid)) return; // "Ir para o presente" recarregando o canal: a lista ainda não voltou
     if (detached.has(cid) && !msgs.dataset.loading && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80) {
