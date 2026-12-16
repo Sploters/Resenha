@@ -23,6 +23,7 @@
 // data.open = tempo total com o jogo aberto (só informativo).
 import { PollError } from './integrations/errors.js';
 import { isLauncher } from './launchers.js';
+import { gameKey, genericId, groupGames } from './gamekey.js';
 
 const LOCAL_STALE_MS = 90000; // o app desktop informa o jogo a cada ~20 s
 // jogos escondidos antes da atividade sempre ligada (game_prefs.hidden = 1): true = continuam fora (ao vivo, feed,
@@ -121,11 +122,19 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
     PRIMARY KEY(day, user_id, platform, game_id)) WITHOUT ROWID`);
   // secs_open: tempo total com o jogo aberto (em call ou não), para os "jogos que costuma jogar" do perfil
   try { run('ALTER TABLE activity_daily ADD COLUMN secs_open INTEGER NOT NULL DEFAULT 0'); } catch { /* já existe */ }
+  // mesmo jogo com outro id na mesma plataforma (processo do launcher × do jogo, nome com "™" ou versão; server/gamekey.js):
+  // grava no id que a pessoa já tem para ele (o mais jogado), para o resumo não ganhar uma linha repetida
+  const dailyId = (uid, platform, game) => {
+    const id = String(game.id), k = gameKey(game.title, id); let best = null; if (genericId(id)) return id; // id de emulador/motor: vários jogos
+    for (const r of all('SELECT game_id, title, SUM(secs_open)+SUM(secs_call)+SUM(sessions) t, MAX(day) d FROM activity_daily WHERE user_id=? AND platform=? GROUP BY game_id', uid, platform))
+      if ((r.game_id === id || (!genericId(r.game_id) && gameKey(r.title, r.game_id) === k)) && (!best || r.t > best.t)) best = r;
+    return best ? best.game_id : id;
+  };
   const addDaily = (uid, platform, game, secs, t, open = 0) => {
     if (hiddenGame(uid, platform, game.id) || isLauncher(game)) return;
     try {
       run(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions,secs_open) VALUES(?,?,?,?,?,?,1,?)
-        ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call, sessions=sessions+1, title=excluded.title, secs_open=secs_open+excluded.secs_open`, dayKey(t), uid, platform, String(game.id), game.title || null, Math.max(0, Math.round(secs) || 0), Math.max(0, Math.round(open) || 0));
+        ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=secs_call+excluded.secs_call, sessions=sessions+1, title=excluded.title, secs_open=secs_open+excluded.secs_open`, dayKey(t), uid, platform, dailyId(uid, platform, game), game.title || null, Math.max(0, Math.round(secs) || 0), Math.max(0, Math.round(open) || 0));
     } catch (e) { log('[atividade] resumo diário: ' + e.message); }
   };
 
@@ -501,19 +510,63 @@ export function createActivityService({ all, get, run, newId, dispatch, isInvisi
       }
       run("INSERT INTO meta(k,v) VALUES('activity-daily-open-1',?)", String(now()));
     }
+    // jogos repetidos já gravados (mesma pessoa e plataforma, mesmo jogo com ids diferentes): tudo vai para o id mais jogado.
+    // No mesmo dia fica o maior valor entre as linhas (o launcher e o jogo abertos juntos são o mesmo período). Uma vez só;
+    // o meta guarda quantas linhas foram mescladas e exemplos. PC × Steam não se misturam aqui (regras de quem vê diferentes):
+    // juntam só na leitura (playedFor).
+    if (get("SELECT 1 x FROM sqlite_master WHERE name='meta'") && !get("SELECT 1 x FROM meta WHERE k='activity-daily-dedupe-1'")) {
+      let merged = 0; const ex = [];
+      for (const { user_id, platform } of all('SELECT DISTINCT user_id, platform FROM activity_daily')) {
+        const ids = all('SELECT game_id, title, SUM(secs_open)+SUM(secs_call)+SUM(sessions) t, MAX(day) d FROM activity_daily WHERE user_id=? AND platform=? GROUP BY game_id', user_id, platform);
+        const by = new Map(); for (const r of ids) { if (genericId(r.game_id)) continue; const k = gameKey(r.title, r.game_id); (by.get(k) || by.set(k, []).get(k)).push(r); }
+        for (const g of by.values()) {
+          if (g.length < 2) continue;
+          const canon = g.reduce((a, b) => (b.t > a.t ? b : a));
+          for (const o of g) {
+            if (o === canon) continue;
+            for (const r of all('SELECT day, title, secs_open, secs_call, sessions FROM activity_daily WHERE user_id=? AND platform=? AND game_id=?', user_id, platform, o.game_id)) {
+              run(`INSERT INTO activity_daily(day,user_id,platform,game_id,title,secs_call,sessions,secs_open) VALUES(?,?,?,?,?,?,?,?)
+                ON CONFLICT(day,user_id,platform,game_id) DO UPDATE SET secs_call=MAX(secs_call,excluded.secs_call), sessions=MAX(sessions,excluded.sessions), secs_open=MAX(secs_open,excluded.secs_open)`,
+              r.day, user_id, platform, canon.game_id, canon.title || r.title, r.secs_call, r.sessions, r.secs_open);
+              merged++;
+            }
+            run('DELETE FROM activity_daily WHERE user_id=? AND platform=? AND game_id=?', user_id, platform, o.game_id);
+            if (ex.length < 12) ex.push(`${platform}: ${o.game_id} → ${canon.game_id} (${canon.title || ''})`);
+          }
+        }
+      }
+      run("INSERT INTO meta(k,v) VALUES('activity-daily-dedupe-1',?)", JSON.stringify({ at: now(), merged, ex }));
+      if (merged) log(`[atividade] jogos repetidos no resumo diário: ${merged} linhas mescladas (${ex.slice(0, 3).join('; ')})`);
+    }
   } catch (e) { log('[atividade] preenchendo o resumo diário: ' + e.message); }
 
   // jogos que a pessoa costuma jogar (aba Atividade do perfil completo), pelo resumo diário permanente: só partidas às
   // claras (activity_daily não guarda as privadas) e com a regra do histórico (seePast). Ordem: tempo jogado pesado pela
   // distância (um jogo de muitas horas há um ano fica atrás do que ela joga agora): tempo / (1 + dias desde a última / 30).
   // Tempo = aberto (secs_open, desde 16/12/2026 e as partidas dos 30 dias antes); no histórico mais velho, o tempo em call.
+  // Mesmo jogo com nome ou id diferente (PC × Steam, launcher × jogo, "™", versão; server/gamekey.js) vira um só: no mesmo dia
+  // vale o maior trecho entre eles (são o mesmo período visto por fontes diferentes), e os dias se somam; última vez = a
+  // mais recente; nome e capa da Steam quando houver. A regra de quem vê é aplicada antes de juntar, por plataforma.
   function playedFor(viewer, owner, { limit = 10 } = {}) {
     const today = Date.parse(dayKey(now()));
-    const rows = all(`SELECT platform, game_id, title, MAX(day) last, SUM(secs_open) open, SUM(secs_call) call, SUM(sessions) sessions
-      FROM activity_daily WHERE user_id=? GROUP BY platform, game_id`, owner).filter(r => seePast(viewer, owner, r.platform));
-    return rows.map(r => {
-      const secs = Math.max(r.open || 0, r.call || 0), age = Math.max(0, Math.round((today - Date.parse(r.last)) / 864e5));
-      return { platform: r.platform, game: gameOf(r.game_id, r.title, null, r.platform), last: r.last, secs, sessions: r.sessions, score: (secs || r.sessions * 60) / (1 + age / 30) };
+    const days = all('SELECT day, platform, game_id, title, secs_open, secs_call, sessions FROM activity_daily WHERE user_id=?', owner).filter(r => seePast(viewer, owner, r.platform));
+    const members = new Map(); // platform|id|nome -> { platform, game_id, title, secs, days: [...] }
+    for (const r of days) {
+      const k = r.platform + '|' + r.game_id + '|' + (r.title || '');
+      const m = members.get(k) || members.set(k, { platform: r.platform, game_id: r.game_id, title: r.title, secs: 0, days: [] }).get(k);
+      m.days.push(r); m.secs += Math.max(r.secs_open || 0, r.secs_call || 0);
+    }
+    const list = [...members.values()];
+    return groupGames(list).map(ix => {
+      const ms = ix.map(i => list[i]), byDay = new Map();
+      for (const r of ms.flatMap(m => m.days)) { const d = byDay.get(r.day) || byDay.set(r.day, { open: 0, call: 0, sessions: 0 }).get(r.day); d.open = Math.max(d.open, r.secs_open || 0); d.call = Math.max(d.call, r.secs_call || 0); d.sessions = Math.max(d.sessions, r.sessions || 0); }
+      let open = 0, call = 0, sessions = 0, last = ''; for (const [day, d] of byDay) { open += d.open; call += d.call; sessions += d.sessions; if (day > last) last = day; }
+      // representante: a Steam (nome da loja e capa pelo appid); senão o que tem arte da Steam ou ícone; senão o mais jogado
+      const games = ms.map(m => ({ m, g: gameOf(m.game_id, m.title, null, m.platform) }));
+      const rank = ({ m, g }) => (m.platform === 'steam' ? 4 : 0) + (g.steam ? 2 : 0) + (g.icon ? 1 : 0);
+      const rep = games.sort((a, b) => rank(b) - rank(a) || b.m.secs - a.m.secs)[0], icon = rep.g.icon || games.find(x => x.g.icon)?.g.icon, steam = rep.m.platform === 'steam' ? null : rep.g.steam || games.find(x => x.g.steam)?.g.steam;
+      const secs = Math.max(open, call), age = Math.max(0, Math.round((today - Date.parse(last)) / 864e5));
+      return { platform: rep.m.platform, game: { ...rep.g, ...(icon ? { icon } : {}), ...(steam ? { steam } : {}) }, last, secs, sessions, score: (secs || sessions * 60) / (1 + age / 30) };
     }).sort((a, b) => b.score - a.score || (a.last < b.last ? 1 : -1)).slice(0, limit).map(({ score, ...x }) => x);
   }
 
