@@ -193,6 +193,20 @@ export function lazyBg(el, url, size = 480, onSrc = null) {
   }, { rootMargin: '100px' });
   el.dataset.bg = url; el.dataset.bgs = size; if (onSrc) el.__bgSrc = onSrc; bgIO.observe(el); return el;
 }
+// roda fn(el) uma vez, quando el chega perto da tela (capa de vídeo: o navegador baixa o poster na hora, mesmo longe da
+// tela, e não tem loading="lazy" para ele). Sem IntersectionObserver: roda na hora
+let nearIO = null;
+export function whenNear(el, fn) {
+  if (typeof IntersectionObserver !== 'function') { fn(el); return el; }
+  nearIO ||= new IntersectionObserver((es) => {
+    for (const e of es) {
+      const t = e.target; if (!t.isConnected) { nearIO.unobserve(t); continue; }
+      if (!e.isIntersecting) continue;
+      nearIO.unobserve(t); const f = t.__near; delete t.__near; f?.(t);
+    }
+  }, { rootMargin: '600px 0px', scrollMargin: '600px 0px' }); // scrollMargin: a margem também dentro da lista que rola (#msgs)
+  el.__near = fn; nearIO.observe(el); return el;
+}
 // foto no tamanho de verdade (com o zoom do enquadramento); sem foto, a inicial do nome
 // nome do status no passar do mouse (a forma da bolinha já diferencia sem depender da cor)
 const STATUS_LABEL = { online: 'Online', idle: 'Ausente', dnd: 'Não perturbe', offline: 'Offline', invisible: 'Invisível' };

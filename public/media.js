@@ -5,7 +5,7 @@
 // - Vídeos em pé (Shorts, TikTok, Reels e vídeos enviados gravados no celular) ganham o botão "Tela vertical": abre os
 //   vídeos em pé da conversa em tela cheia, um por vez, deslizando (ou rolando / ↑ ↓) para o próximo, como nos apps
 //   dessas redes. Só o vídeo da vez fica carregado.
-import { h, icon, fsVideo } from './util.js';
+import { h, icon, fsVideo, whenNear } from './util.js';
 import { vrrSource, vrrPoke } from './vrrfix.js';
 
 const NAMES = { youtube: 'YouTube', shorts: 'YouTube Shorts', tiktok: 'TikTok', instagram: 'Instagram' };
@@ -73,11 +73,15 @@ export function socialCard(url) {
   return card;
 }
 
-// vídeo enviado: descobre se é em pé pela miniatura (o vídeo só baixa no play) e põe o botão "Tela vertical" na barra
+// vídeo enviado: põe o botão "Tela vertical" na barra e, quando chega perto da tela, a miniatura (o vídeo só baixa no play;
+// antes a capa de cada vídeo do histórico baixava ao abrir o canal, até as de bem lá em cima) e descobre se é em pé por ela
 export function prepVideo(box, poster) {
   const btn = h('button.vc-btn.vc-shorts', { type: 'button', title: 'Tela vertical (deslize para o próximo)', onclick: (e) => { e.stopPropagation(); openShorts(box); } }, icon('expand', 18));
   const row = box.querySelector('.vc-row'); row?.insertBefore(btn, row.querySelector('.vc-speed'));
-  if (poster) { const i = new Image(); i.onload = () => { if (i.naturalHeight > i.naturalWidth * 1.1) box.classList.add('vert'); }; i.src = poster; }
+  if (poster) whenNear(box, () => {
+    const v = box.querySelector('video'); if (v && !v.getAttribute('poster')) v.poster = poster;
+    const i = new Image(); i.onload = () => { if (i.naturalHeight > i.naturalWidth * 1.1) box.classList.add('vert'); }; i.src = poster;
+  });
 }
 
 // ---------- visualizador vertical ----------
