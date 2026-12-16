@@ -116,7 +116,9 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const panel = h('div.uppanel'), bar = h('div.uptabs');
   const show = (i) => { [...bar.children].forEach((b, j) => b.classList.toggle('on', i === j)); panel.replaceChildren(...tabs[i][1]()); };
   bar.append(...tabs.map(([t], i) => h('button', { onclick: () => show(i) }, t)));
-  const card = h('div.upmodal' + (themed ? '.pcard.themed' + (isLightPair(tp, ta) ? '.tlight' : '.tdark') : ''),
+  // modo do perfil (features.css, variáveis --up-*): com tema, pelas cores da pessoa; sem tema, pelo tema do app
+  const light = themed ? isLightPair(tp, ta) : document.documentElement.dataset.theme === 'light';
+  const card = h('div.upmodal' + (themed ? '.pcard.themed' : '') + (light ? '.tlight' : '.tdark'),
     h('button.upclose', { title: 'Fechar', onclick: close }, icon('x', 16)),
     left, h('div.upright', bar, panel));
   card.style.setProperty('--pc', color);
