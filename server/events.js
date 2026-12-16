@@ -30,7 +30,9 @@ import { createArt, catalogGame, ART_CATALOG } from './eventart.js';
 export const REMIND_MIN = 30;
 const DURATIONS = new Set([30, 60, 90, 120, 180, 240, 360]);
 
-export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, canView = () => true, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [] }) {
+export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () => 0, mark() { }, refuse: (res) => res.status(429).json({}) }, auth, wrap, bad, db, all, get, run, newId, dispatch, guildMemberIds, can, P, userPub, clean, messageObj, timedOut = () => false, canView = () => true, onChange = () => { }, now = () => Date.now(), log = console.log, uploadDir = null, artPrivate = false, roomPeople = () => [], onReminder = () => { } }) {
+  // EVENT_REMINDER na tela e, para quem não está olhando, o aviso no celular (server/pushalerts.js onEvent)
+  const remind = (ids, d) => { dispatch(ids, 'EVENT_REMINDER', d); try { onReminder(ids, d.event, d.kind, d.by); } catch (e) { log('[eventos] aviso no celular: ' + e.message); } };
   db.exec(`CREATE TABLE IF NOT EXISTS events(
     id TEXT PRIMARY KEY, guild_id TEXT NOT NULL REFERENCES guilds(id) ON DELETE CASCADE, author_id TEXT NOT NULL,
     title TEXT NOT NULL, description TEXT, game TEXT, appid TEXT, channel_id TEXT, announce_id TEXT, message_id TEXT,
@@ -178,7 +180,7 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
   }
   function afterChange(e, skip) {
     const up = promote(e).filter(u => u !== skip), ev = changed(byId(e.id));
-    if (up.length) dispatch(up, 'EVENT_REMINDER', { event: ev, kind: 'promoted' });
+    if (up.length) remind(up, { event: ev, kind: 'promoted' });
     return ev;
   }
   app.patch('/api/events/:id', auth, wrap((req, res) => {
@@ -203,7 +205,7 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
     if (!e.cancelled_at) run('UPDATE events SET cancelled_at=? WHERE id=?', now(), e.id);
     if (req.query.serie === '1') run('UPDATE events SET weekly=0 WHERE id=?', e.id); // semanal: cancelar a série inteira (não marca a próxima)
     const ev = changed(byId(e.id));
-    if (!e.cancelled_at) dispatch([...ev.yes, ...ev.maybe].filter(u => u !== req.uid), 'EVENT_REMINDER', { event: ev, kind: 'cancelled' });
+    if (!e.cancelled_at) remind([...ev.yes, ...ev.maybe].filter(u => u !== req.uid), { event: ev, kind: 'cancelled' });
     res.json(ev);
   }));
   // "Chamar quem falta" (checklist de concorrentes, item 4): na hora do evento, quem organiza avisa de novo quem disse Vou
@@ -220,7 +222,7 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
     const ev = eventObj(e), here = new Set(roomPeople(e.channel_id)), missing = ev.yes.filter(u => u !== req.uid && !here.has(u));
     if (!missing.length) return res.json({ called: 0 });
     called.set(e.id, now());
-    dispatch(missing, 'EVENT_REMINDER', { event: ev, kind: 'call', by: userPub(req.uid) });
+    remind(missing, { event: ev, kind: 'call', by: userPub(req.uid) });
     res.json({ called: missing.length });
   }));
   app.put('/api/events/:id/rsvp', auth, wrap((req, res) => {
@@ -280,11 +282,11 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
     const t = now();
     for (const e of all('SELECT * FROM events WHERE cancelled_at IS NULL AND reminded_at IS NULL AND starts_at>? AND starts_at<=?', t, t + REMIND_MIN * 60e3)) {
       run('UPDATE events SET reminded_at=? WHERE id=?', t, e.id);
-      const ev = eventObj(e); dispatch([...ev.yes, ...ev.maybe], 'EVENT_REMINDER', { event: ev, kind: 'soon' });
+      const ev = eventObj(e); remind([...ev.yes, ...ev.maybe], { event: ev, kind: 'soon' });
     }
     for (const e of all('SELECT * FROM events WHERE cancelled_at IS NULL AND started_at IS NULL AND starts_at<=? AND starts_at>?', t, t - 30 * 60e3)) {
       run('UPDATE events SET started_at=?, reminded_at=COALESCE(reminded_at, ?) WHERE id=?', t, t, e.id);
-      const ev = changed(byId(e.id)); dispatch([...ev.yes, ...ev.maybe], 'EVENT_REMINDER', { event: ev, kind: 'start' });
+      const ev = changed(byId(e.id)); remind([...ev.yes, ...ev.maybe], { event: ev, kind: 'start' });
     }
     // semanal: terminou (ou foi cancelado só este) -> marca o da semana seguinte, uma vez
     for (const e of all('SELECT * FROM events WHERE weekly=1 AND next_id IS NULL AND starts_at + duration_min*60000 <= ?', t)) {
@@ -297,7 +299,7 @@ export function mountEvents(app, { rulesBlock = () => false, slow = { wait: () =
       const nid = create(e.guild_id, author, { ...e, starts_at: at }, rolesOf(e).some(x => x.id === role) ? role : null);
       run('UPDATE events SET next_id=? WHERE id=?', nid, e.id);
       const ev = changed(byId(nid));
-      if (was.length) dispatch(was, 'EVENT_REMINDER', { event: ev, kind: 'weekly' });
+      if (was.length) remind(was, { event: ev, kind: 'weekly' });
     }
     // terminou: o cartão passa a "Encerrado" (uma vez)
     for (const e of all('SELECT * FROM events WHERE cancelled_at IS NULL AND started_at IS NOT NULL AND started_at < starts_at + duration_min*60000 AND starts_at + duration_min*60000 <= ? AND starts_at + duration_min*60000 > ?', t, t - 2 * (+process.env.EVENTS_TICK_MS || 30e3))) changed(e);

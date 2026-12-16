@@ -91,7 +91,7 @@ const fakeApp = { has: (uid) => uid === 'u1', send: async (uid, msg, o, onFail) 
 let pt = Date.now();
 const push = createPush({ prefsOf: (u) => prefs[u], isOnline: () => false, fcm: fakeApp, dataDir: dir, queueEvery: 0, log: () => { }, now: () => pt, fetchFn: async () => { throw new Error('ntfy não devia ser chamado'); } });
 ok(push.has('u1') && !push.has('u2'), 'has(): app com o Firebase conta como aviso no celular');
-ok(push.send('u1', 'mention', { title: 'm', body: 'b', path: '/channels/g1/c1' }) && sent[0]?.msg.url === '/#/g1/c1' && sent[0]?.msg.tag === 'mention', 'menção vai pelo app, com o link da conversa', sent[0]);
+ok(push.send('u1', 'mention', { title: 'm', body: 'b', path: '/channels/g1/c1' }) && sent[0]?.msg.url === '/#/g1/c1' && sent[0]?.msg.tag === 'mention:/channels/g1/c1', 'menção vai pelo app, com o link e a tag da conversa', sent[0]);
 prefs.u1 = { pushMentions: false };
 ok(!push.send('u1', 'mention', { title: 'm' }) && sent.length === 1, 'interruptor desligado: nada');
 prefs.u1 = {};

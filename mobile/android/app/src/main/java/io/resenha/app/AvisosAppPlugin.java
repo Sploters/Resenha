@@ -3,6 +3,10 @@ package io.resenha.app;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import com.getcapacitor.JSObject;
@@ -29,6 +33,38 @@ public class AvisosAppPlugin extends Plugin {
         ch.setVibrationPattern(new long[] { 0, 800, 600, 800, 600, 800 });
         ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(ch);
+    }
+
+    // canal dos avisos (DM, menção, resposta, evento): criado ao abrir o app, para o aviso chegar com o app fechado mesmo se
+    // a página ainda não criou o canal (dados do app apagados). Mesmo id e nome que public/avisosapp.js
+    public static void canalAvisos(Context ctx) {
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm == null || nm.getNotificationChannel("avisos") != null) return;
+        NotificationChannel ch = new NotificationChannel("avisos", "Avisos", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Menções, calls, Bora e convites");
+        ch.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(ch);
+    }
+
+    // depois de ligar os avisos (public/avisosapp.js): pede uma vez para o Android não segurar o Resenha na economia de
+    // bateria (alguns aparelhos atrasam ou cortam os avisos com o app fechado). Já liberado ou já perguntado: não faz nada
+    @PluginMethod
+    public void bateria(PluginCall call) {
+        JSObject r = new JSObject();
+        Context ctx = getContext();
+        PowerManager pm = ctx.getSystemService(PowerManager.class);
+        boolean livre = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("resenha", Context.MODE_PRIVATE);
+        if (!livre && pm != null && !sp.getBoolean("bateriaAvisos", false)) {
+            sp.edit().putBoolean("bateriaAvisos", true).apply();
+            try {
+                getActivity().startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName())));
+            } catch (Exception e) {
+                try { getActivity().startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
+            }
+        }
+        r.put("ok", livre);
+        call.resolve(r);
     }
 
     @PluginMethod

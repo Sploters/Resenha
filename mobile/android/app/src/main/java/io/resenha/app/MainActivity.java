@@ -80,6 +80,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AvisosAppPlugin.class); // o APK tem o Firebase? (avisos do app, public/avisosapp.js)
         super.onCreate(savedInstanceState);
         AvisosAppPlugin.canalChamadas(this); // toque das ligações com o app fechado (FCM)
+        AvisosAppPlugin.canalAvisos(this); // DM, menção, resposta e evento com o app fechado (FCM)
         EdgeToEdge.enable(this);
         // a página continua com prioridade alta mesmo fora da tela: sem isso o Android pode congelar ou matar o processo
         // que desenha a página (e com ele a chamada) quando o app sai da frente
