@@ -266,7 +266,8 @@ button.mgroup .mg-n::before { content: '— '; }
 .nc-tiles > .ntile:last-child:nth-child(odd) { grid-column: span 2; flex-direction: row; min-height: 48px; gap: 8px; }
 
 /* ---------- lista de membros: seu cartão no rodapé ---------- */
-.mem-foot { flex: none; padding: 8px; border-top: 1px solid var(--divider); background: var(--bg-sec); }
+.mem-foot { flex: none; height: 60px; margin-bottom: 8px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; border-top: 1px solid var(--divider); background: var(--bg-sec); } /* 60px e base a 8px do fim: mesma linha do #userbar e do composer */
+.mem-foot > * { flex: 1; min-width: 0; }
 .mem-top { border-bottom: 0; padding-bottom: 4px; }
 
 /* ---------- data em pílula, fixa no topo enquanto rola ---------- */
