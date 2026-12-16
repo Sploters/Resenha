@@ -6,6 +6,7 @@
 // servidores na tela (pronto). Microfone de mentira: nunca abre o do PC. O app fica fora da tela (desktop/testhide.js).
 // Uso: node scripts/desktop-firstjoin-bench.mjs [rótulo] [rodadas=3] [espera em s antes de entrar, separadas por vírgula=0,20]
 import { rmRetry } from './rmretry.mjs';
+import { watchSetups } from './tmpsetup.mjs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import puppeteer from 'puppeteer-core';
@@ -14,7 +15,7 @@ const electronPath = require('../desktop/node_modules/electron');
 const PORT = 3403, BASE = `http://localhost:${PORT}`, DATA = './.testdata-1chamada', APPD = process.cwd() + '/.testdata-1chamada-app';
 const LABEL = process.argv[2] || 'atual', RUNS = +(process.argv[3] || 3), WAITS = (process.argv[4] || '0,20').split(',').map(Number);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-rmRetry(DATA);
+rmRetry(DATA); const dropSetups = watchSetups();
 const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: '41403', RTC_IPS: '127.0.0.1', EXIT_WITH_PARENT: '1' }, stdio: 'ignore' });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(100); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
@@ -46,7 +47,7 @@ try {
       console.log(JSON.stringify(rows.at(-1)));
     } finally { try { await b?.disconnect(); } catch { } app.kill(); await sleep(1500); }
   }
-} finally { srv.kill(); }
+} finally { srv.kill(); dropSetups(); }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 for (const wait of WAITS) { const r = rows.filter(x => x.wait === wait); console.log(`${LABEL} | entrar ${wait}s depois de abrir | mediana: abrir ${med(r.map(x => x.abrir))} ms, pronto logado ${med(r.map(x => x.pronto))} ms, até entrar ${med(r.map(x => x.join))} ms, tela travada ${med(r.map(x => x.trava))} ms | rodadas ${r.length}`); }
 process.exit(0);

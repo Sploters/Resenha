@@ -132,7 +132,7 @@ Mudança, com o som idêntico bit a bit (`scripts/filtros-voz-bench.mjs`):
 No app inteiro, alternando 3 medições de cada (página): antes 16,4 / 16,1 / 16,3; depois 14,1 / 15,3 / 16,7. A diferença
 fica dentro da variação: o que mais pesa é o RNNoise e a soma dos nós de áudio, não a conta em JS.
 
-Também: as medições do app de PC não baixam mais o instalador (102 MB) para a pasta temporária (`LC_TEST_NO_UPDATE`).
+Também: as medições do app de PC apagam no fim o instalador (102 MB) que o app de teste baixa para a pasta temporária (`scripts/tmpsetup.mjs`): a página pede a atualização mesmo com `LC_TEST_NO_UPDATE`, e mudar `desktop/` soltaria uma versão nova do app para todos.
 
 Itens da etapa 2 que não têm conserto do nosso lado:
 - **Entrar na chamada logo ao abrir o app de PC:** criar a conexão de voz já espera a placa de vídeo. O app pergunta à
