@@ -246,3 +246,38 @@ Fonte: a telemetria de produção dos últimos 14 dias, de 2 a 16/12 (`ux_daily`
 Também apareceram, uma vez cada: "Não autenticado" (8 avisos num dia só, sessão encerrada), um "reading voice" e um "reading #" sem lugar no código atual, e uma falha de rede ao baixar uma tela.
 
 O `scripts/erros-comuns-test.mjs` confere cada conserto. O efeito na contagem só aparece na telemetria dos próximos dias.
+
+## Etapa 3, item 6: app de PC e Android, abrir, memória e CPU parado (16/12)
+
+App de PC, contra um servidor de teste local, com o app fora da tela:
+
+| O quê | Antes | Depois |
+|---|---|---|
+| Abrir já logado até o último canal na tela (mediana de 5) | 480 a 680 ms | 479 a 492 ms |
+| Igual, recarregando com 100 ms de atraso de rede | 489 ms | 385 ms |
+| 1ª abertura do PC até a tela de entrar | 465 a 604 ms | 523 ms |
+| Memória parado, canal aberto | 431 a 452 MB | sem mudança |
+| CPU parado | 0,3 a 0,5% de um núcleo | sem mudança |
+
+Os dois "Antes" da 1ª linha são de duas sessões no mesmo dia; a variação entre sessões é de cerca de 100 ms.
+
+**Onde vai o tempo de abrir já logado.** Os números são marcos desde o início do processo:
+- o Electron fica pronto em 85 a 110 ms;
+- a página é pedida em 125 a 145 ms;
+- a página é montada em 230 a 330 ms;
+- o app aparece com a cópia guardada do READY em 370 a 520 ms.
+
+**O que mudou.**
+- **Mensagens pedidas na abertura.** As mensagens do canal que a 1ª tela abre (o do endereço ou, no PC, o último) agora são pedidas junto com a conexão (`lastspot.js` `openingChannel` e o `prefetch` do `app.js`). Antes esperavam a tela montar. No servidor local não muda nada; com 100 ms de rede, o canal aparece cerca de 100 ms antes. No celular, sem endereço, nada é pedido de antemão: lá a 1ª tela é a lista.
+- **Sem busca de mensagens antigas ao abrir.** A cada abertura do app, quando o READY de verdade remontava a tela, o rolar pendente da caixa antiga (já fora da tela, com `scrollTop` 0) buscava 50 mensagens antigas e as guardava sem desenhar. Agora a caixa fora da tela não busca nada (`chat.js`).
+
+**Memória e CPU.** Medidos com `desktop-weight-bench.mjs`.
+- A memória se divide em: principal 113 a 122 MB, placa de vídeo 125 a 152 MB, rede 54 a 56 MB e página 130 MB.
+- Parado, a CPU fica quase toda no processo principal do Chromium. O JS do app nesse processo usou 0 ms em 30 s (perfil de CPU); os 49 ms medidos foram código nativo.
+- Cortar mais exigiria mudar `desktop/`, o que solta uma versão nova do app para todos. Não foi feito.
+
+**Android.** O tempo de abrir e a bateria parado precisam de um celular de verdade: este PC não tem `adb` nem emulador, e a bateria de um emulador não vale como medida.
+
+Scripts:
+- `scripts/app-pc-abrir-bench.mjs`: abertura do app de PC;
+- `scripts/abrir-ultimo-canal-test.mjs`: teste das duas mudanças, com a conexão atrasada.

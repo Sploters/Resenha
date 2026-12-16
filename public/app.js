@@ -27,6 +27,8 @@ import { loadPublicOrigin } from './util.js';
 import { inviteOfficial, takeHandoff } from './official.js';
 import './timestamp.js';
 import { S, api, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
+import { openingChannel } from './lastspot.js';
+import { isPhone } from './phone.js';
 import './voice.js';
 import { playSound } from './sounds.js';
 import './music.js';
@@ -153,6 +155,8 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   // depois do READY já saem (state.js prefetch) e a tela monta com o último READY guardado (public/bootcache.js)
   connect();
   prefetch(['/me/settings', '/bora', '/intents', '/call-invites']); e2eePrefetch(); latestDesktop();
+  // as mensagens do canal que a 1ª tela abre (o do endereço ou o último, lastspot.js) também: sem esperar o READY
+  const oc = openingChannel(location.hash, isPhone()); if (oc) prefetch([`/channels/${oc}/messages?limit=50`]);
   if (/^#\/@me\/discover\/?$/.test(location.hash)) prefetchDiscover(peekDiscoverTab()); // abrindo direto no Descobrir: as fontes dele também
   bootFromSnapshot();
 })();
