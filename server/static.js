@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { knownWords, makeTest, cssSubset } from './csssubset.js';
 
 const TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 // minificador: server/minify.mjs (esbuild) num processo à parte; sem esbuild (instalação antiga), entrega sem minificar
@@ -126,13 +127,15 @@ export function mountStatic(app, dir) {
   // (index.html), com a lista certa: lc-pre (sem conta logada, na raiz: só a tela de entrar, public/preauth.js) ou
   // lc-boot (o app inteiro, lc-app). lc-mods: o pacote com todos os módulos (window.__lc.import dos testes); lc-files: os arquivos
   // desta versão (o service worker apaga do cache os pacotes de versões antigas que não estão mais na lista)
+  // CSS: os da página saem e quem põe o certo é o script logo antes deles (index.html), por document.write (o <link> fica
+  // como se viesse no HTML: segura a pintura e os scripts como antes): lc-precss na tela de entrar, lc-css (ui.<hash>.css) no resto
   const bundledIndex = () => {
-    let css = false;
     return fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-      .replace(/<link rel="stylesheet" href="\/([\w.-]+\.css)">\n?/g, (m, f) => (!bun.cssList.includes(f) ? m : css ? '' : (css = true, `<link rel="stylesheet" href="/${bun.css}">\n`)))
+      .replace(/<link rel="stylesheet" href="\/([\w.-]+\.css)">\n?/g, (m, f) => (bun.cssList.includes(f) ? '' : m))
       .replace(/<script type="module" src="\/app\.js"><\/script>\r?\n?/, '')
       .replace(/(href|src)="\/([\w.-]+\.(?:js|css))"/g, (m, a, f) => (bunFiles.has(f) ? m : `${a}="/${f}?v=${vers.get(f) || V}"`))
-      .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-mods" content="/${bun.mods}">\n<meta name="lc-files" content="${[...bun.names].join(' ')}">\n<meta name="lc-app" content="/${bun.app}">\n`
+      .replace('</head>', `<meta name="lc-ui" content="${V}">\n<meta name="lc-av" content="${avV}">\n<meta name="lc-css" content="/${bun.css}">\n`
+        + (bun.precss ? `<meta name="lc-precss" content="/${bun.precss}">\n` : '') + `<meta name="lc-mods" content="/${bun.mods}">\n<meta name="lc-files" content="${[...bun.names].join(' ')}">\n<meta name="lc-app" content="/${bun.app}">\n`
         + `<meta name="lc-boot" content="${bun.boot.filter(f => f !== bun.app).map(f => '/' + f).join(' ')}">\n`
         + (bun.pre ? `<meta name="lc-pre" content="${[bun.pre, ...bun.preBoot.filter(f => f !== bun.pre)].map(f => '/' + f).join(' ')}">\n` : '') + '</head>');
   };
@@ -265,12 +268,21 @@ export function mountStatic(app, dir) {
     const fresh = [];
     for (const [n, text] of Object.entries(b.files)) if (!bunFiles.has(n)) { const e = mk(Buffer.from(assetRefs(text)), '.js'); bunFiles.set(n, e); fresh.push(e); } // assetRefs: ícones, bibliotecas e worklets com versão
     if (!bunFiles.has(css)) { const e = mk(cssBody, '.css'); bunFiles.set(css, e); fresh.push(e); }
+    // CSS só da tela de entrar (server/csssubset.js): as regras que o JavaScript dela e o index.html podem usar (~1/8)
+    let precss = null;
+    if (b.entries['preauth.js']) {
+      const words = knownWords([...(b.preBoot || []).map(n => b.files[n] || ''), fs.readFileSync(path.join(root, 'index.html'), 'utf8')]);
+      const body = Buffer.from(cssSubset(cssBody.toString('utf8'), makeTest(words)));
+      precss = `pre.${crypto.createHash('sha1').update(body).digest('hex').slice(0, 8).toUpperCase()}.css`;
+      names.add(precss);
+      if (!bunFiles.has(precss)) { const e = mk(body, '.css'); bunFiles.set(precss, e); fresh.push(e); }
+    }
     await Promise.all(fresh.map(e => brAsync(e))); // (não map(brAsync): o índice viraria a qualidade) comprime fora da linha principal (o brotli de ~1 MB travaria o servidor)
     // guarda as 3 últimas versões; arquivo que só as mais antigas usavam sai da memória
     bunBuilds.push(names);
     while (bunBuilds.length > 3) { const gone = bunBuilds.shift(); for (const n of gone) if (!bunBuilds.some(s => s.has(n))) bunFiles.delete(n); }
     squeeze(fresh.sort((x, y) => y.body.length - x.body.length));
-    return { app: b.entries['app.js'], boot: b.boot, pre: b.entries['preauth.js'], preBoot: b.preBoot || [], mods: b.mods, css, cssList, names };
+    return { app: b.entries['app.js'], boot: b.boot, pre: b.entries['preauth.js'], preBoot: b.preBoot || [], mods: b.mods, css, precss, cssList, names };
   }
   prewarm();
   return {

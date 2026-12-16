@@ -33,7 +33,8 @@ const page = async () => {
     html, ui: meta('lc-ui'), mods: meta('lc-mods'), files: (meta('lc-files') || '').split(' ').filter(Boolean),
     app: (meta('lc-app') || '').slice(1),
     preauth: (meta('lc-pre') || '').split(' ').filter(Boolean).map(f => f.slice(1)),
-    css: [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+)">/g)].map(m => m[1]),
+    // o CSS vem pelo script do index.html (lc-css; na tela de entrar, lc-precss: scripts/precss-test.mjs): nenhum <link> fixo
+    css: [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+)">/g)].map(m => m[1]).concat(meta('lc-css') ? [meta('lc-css').slice(1)] : []),
     pre: (meta('lc-boot') || '').split(' ').filter(Boolean).map(f => f.slice(1)),
   };
 };

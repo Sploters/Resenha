@@ -139,3 +139,23 @@ Itens da etapa 2 que não têm conserto do nosso lado:
   placa na abertura. Pular a espera pediria desligar a codificação por hardware da transmissão.
 - **Prévia do canal (`peek`, ~1 s):** espera o aparelho de quem transmite mandar a imagem, de propósito.
 - **Sugestões (1,9 s):** só a 1ª consulta à Steam; depois fica guardada.
+
+## Etapa 2, passo 2: a tela de entrar baixa só o CSS dela (16/12)
+
+A 1ª visita (sem conta logada) baixava o CSS do app inteiro: 728 KB descomprimidos (103 KB pela rede), dos quais a tela de entrar usa 1%.
+Agora ela baixa um CSS só dela, montado sozinho a cada versão (`server/csssubset.js`):
+- fica a regra cujo seletor pode valer na tela: toda classe e id dele aparece no JavaScript da tela de entrar ou no `index.html`;
+- é folgado de propósito: sobra regra, nunca falta;
+- ao entrar, o `preauth.js` põe o CSS inteiro no lugar e baixa os pacotes do app ao mesmo tempo; o app só monta com o CSS pronto.
+
+Quem está logado continua com o CSS inteiro, como antes.
+
+| Tela de entrar, 1ª visita | Antes | Depois |
+|---|---|---|
+| CSS (descomprimido / pela rede) | 728 KB / 103 KB | 87 KB / 17 KB |
+
+O `scripts/precss-test.mjs` confere que a tela sai igual à com o CSS inteiro: compara o estilo calculado de cada elemento em 18 estados (entrar, criar conta, senha errada, recuperar senha, QR e campo em foco; no computador, no celular e com o tema claro do sistema). Ele falha quando falta uma regra (conferido tirando a classe `btn` do filtro: 18 falhas).
+
+O `scripts/medir-abertura-producao.mjs` agora também dá a cobertura (quanto do JS e do CSS baixado a tela usa).
+
+Fica para depois: o JS da tela de entrar (241 KB, 52% usado). A maior parte é o pacote de ícones do app inteiro (116 KB); separar por tela é uma mudança maior.
