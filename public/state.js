@@ -595,7 +595,7 @@ export function menu(e, items, opts = {}) {
   const firstIt = (el) => el.querySelector('.it:not([aria-disabled="true"])') || el;
   let pt = opts.byKey ? null : e.clientX + ',' + e.clientY; // último ponto do mouse: parado em cima do menu não tira o foco do teclado
   // item: '-' (divisória), { head } (rótulo de grupo) ou { label (texto, ou função que devolve os nós; aí text é o texto puro),
-  // fn, danger, disabled (apagado, sem clique), icon (nome do ícone, à esquerda), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
+  // fn, danger, disabled (apagado, sem clique), icon (nome do ícone, à esquerda; iconRed: no rosa de perigo), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
   const build = (list, depth, from) => { const el = h('div.menu' + (opts.keys ? '.ctx' : ''), { 'data-depth': depth, role: 'menu', tabIndex: opts.keys ? -1 : null, 'aria-label': opts.keys && !depth ? opts.label : null }, list.filter(Boolean).map(i => {
     if (i === '-') return h('div.sp', { role: 'separator' });
     if (i.head) return h('div.mhd', i.head); // rótulo de grupo (não clicável)
@@ -605,7 +605,7 @@ export function menu(e, items, opts = {}) {
     const lab = typeof i.label === 'function' ? i.label() : i.label;
     const aria = { role: cbx ? 'menuitemcheckbox' : i.radio !== undefined ? 'menuitemradio' : 'menuitem', 'aria-checked': cbx ? String(!!i.checked) : i.radio !== undefined ? String(!!i.radio) : null, 'aria-disabled': i.disabled ? 'true' : null,
       'aria-haspopup': i.sub ? 'menu' : null, 'aria-expanded': i.sub ? 'false' : null, tabIndex: opts.keys ? -1 : null };
-    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : '') + (i.disabled ? '.off' : ''), aria, i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', lab), h('small', i.hint)) : i.icon || opts.keys ? h('span.mlab', lab) : lab, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')),
+    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : '') + (i.disabled ? '.off' : ''), aria, i.icon && h('span.mic' + (i.iconRed ? '.red' : ''), icon(i.icon, 18)), i.hint ? h('div.itl', h('span', lab), h('small', i.hint)) : i.icon || opts.keys ? h('span.mlab', lab) : lab, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')),
       i.sub && (opts.keys ? h('span.car', { 'aria-hidden': 'true' }, icon('chevr', 18)) : h('span', { 'aria-hidden': 'true', style: { marginLeft: 'auto', opacity: .7 } }, '›')));
     const closeDeeper = row.__close = () => { row.parentNode?.querySelectorAll('.it[aria-expanded="true"]').forEach(r => r.setAttribute('aria-expanded', 'false')); layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); }); };
     if (i.disabled) { row.onmouseenter = row.__enter = closeDeeper; return row; }

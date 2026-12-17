@@ -1,5 +1,7 @@
 // Menu da linha da conversa direta (public/usermenu.js dmMenu): ordem exata dos itens e divisórias, marcar como lido, fixar,
-// nota (menu, perfil, outro aparelho, nunca para outra pessoa), estados da amizade, silenciar (som, aviso, número, título e
+// um desenho em cada item (rosa só em Remover Amigo e Bloquear/Desbloquear, no claro e no escuro, com e sem o mouse),
+// Bloquear e Remover sempre perguntam antes (aqui, na lista de amigos, nos pedidos e no menu da pessoa), nota (menu, perfil, outro aparelho, nunca para
+// outra pessoa), estados da amizade, deixar de ignorar pelo perfil (o menu da conversa não tem mais "Ignorar"), silenciar (som, aviso, número, título e
 // ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -42,7 +44,9 @@ try {
     if (opt.phone) await p.emulate({ viewport: { width: 390, height: 780, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/143 Mobile Safari/537.36' });
     else await p.setViewport({ width: 1280, height: 860 });
     await p.evaluateOnNewDocument(() => { // conta sons e avisos
-      window.__sons = 0; window.__avisos = [];
+      window.__sons = 0; window.__avisos = []; window.__rel = []; // __rel: pedidos que mexem em amizade e bloqueio
+      const f0 = window.fetch; window.fetch = function (u, o) { if (/\/relationships/.test(String(u?.url || u)) && o?.method && o.method !== 'GET') window.__rel.push(o.method + (o.body || '')); return f0.apply(this, arguments); };
+      window.__rosa = () => { const i = document.createElement('i'); i.style.color = 'var(--red-txt)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
       const st = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__sons++; return st.apply(this, a); };
       window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t) { window.__avisos.push(t); } close() { } };
     });
@@ -73,20 +77,37 @@ try {
   const pref = (p) => p.evaluate((c) => window.__lc.S.prefs.notifyCfg?.channels?.[c] ?? null, dm.beto);
   // o: { read: há não lida, pin, note, rel: texto no lugar de Remover Amigo (null = bloqueada), muted, n: nome }
   const ESPERADO = (o = {}) => [(o.read ? '' : '[x] ') + 'Marcar como Lido', '---', o.pin ? 'Desafixar' : 'Fixar', '---', 'Perfil', 'Iniciar Ligação', (o.note ? 'Editar' : 'Adicionar') + ' Nota', '---', 'Convidar para Servidor >',
-    ...(o.rel === null ? [] : [o.rel || 'Remover Amigo', 'Ignorar']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
+    ...(o.rel === null ? [] : [o.rel || 'Remover Amigo']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
 
   const A = await open(ana);
   let got = await rclick(A, 'beto');
   ok(same(got, ESPERADO()), 'amigo: itens e divisórias na ordem pedida, "Marcar como Lido" apagado', got);
-  await until(A, () => document.querySelector('.menu .mic svg path')); // o desenho do ícone chega logo depois da abertura
   const look = await A.evaluate(() => {
     const m = document.querySelector('.menu:not(.leaving)'), its = [...m.querySelectorAll('.it')], it = (t) => its.find(i => i.textContent.trim().startsWith(t)), cs = getComputedStyle;
-    return { sp: cs(m.querySelector('.sp')).margin, pin: !!it('Fixar').querySelector('.mic:first-child svg path'), icons: m.querySelectorAll('.mic').length, cars: m.querySelectorAll('.car svg').length, strong: it('Silenciar').querySelector('strong')?.textContent,
+    return { sp: cs(m.querySelector('.sp')).margin, icons: its.filter(i => i.firstElementChild.matches('.mic') && i.firstElementChild.querySelector('svg path')).length, n: its.length, boxes: new Set(its.map(i => { const r = i.firstElementChild; return [r.offsetLeft, r.offsetWidth, r.offsetHeight].join(); })).size,
+      reds: its.filter(i => cs(i.querySelector('.mic svg')).fill === window.__rosa()).map(i => i.textContent), lixo: document.querySelectorAll('.menu [id], .menu style, .menu clipPath, .s0, #cp1, #Clip-Path, [id^="clip0_"]').length, cars: m.querySelectorAll('.car svg').length, strong: it('Silenciar').querySelector('strong')?.textContent,
       sub: it('Adicionar Nota').querySelector('small')?.textContent, red: cs(it('Bloquear')).color, rm: cs(it('Remover')).color, perfil: cs(it('Perfil')).color, role: m.getAttribute('role'), roles: its.every(i => i.getAttribute('role') === 'menuitem'), seps: [...m.querySelectorAll('.sp')].every(i => i.getAttribute('role') === 'separator'), label: m.getAttribute('aria-label') };
   });
-  ok(look.sp === '8px 0px' && look.pin && look.icons === 1 && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, alfinete só em Fixar, seta nos dois submenus, nome em negrito, "Só você vê"', look);
-  ok(look.red !== look.perfil && look.rm === look.perfil, 'só Bloquear em vermelho', look);
+  ok(look.n === 9 && look.icons === 9 && look.boxes === 1, 'um desenho em cada item já na abertura, todos do mesmo tamanho e alinhados', look);
+  ok(same(look.reds, ['Remover Amigo', 'Bloquear']) && !look.lixo, 'desenho rosa só em Remover Amigo e Bloquear; nenhum id nem classe dos SVGs na página', look);
+  ok(look.sp === '8px 0px' && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, seta nos dois submenus, nome em negrito, "Só você vê"', look);
+  ok(look.red !== look.perfil && look.rm === look.perfil, 'texto em rosa só em Bloquear', look);
   ok(look.role === 'menu' && look.roles && look.seps && look.label === 'Ações da conversa', 'papéis para leitor de tela: menu, menuitem e separator', look);
+  // cores de Bloquear e Remover Amigo: paradas, com o mouse em cima e com o foco do teclado
+  const tema = (t) => A.evaluate((t) => { const l = window.__lc; l.S.prefs.theme = t; return l.import('state.js').then(m => m.applyTheme()); }, t);
+  const cor = (l) => A.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent === l), c = getComputedStyle; return { ic: c(b.querySelector('.mic svg')).fill, txt: c(b).color, bg: c(b).backgroundColor, foco: b === document.activeElement, rosa: window.__rosa() }; }, l);
+  const passa = async (l) => { const r = await A.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent === l).getBoundingClientRect(); return [b.left + 60, b.top + b.height / 2]; }, l); await A.mouse.move(r[0] + 4, r[1]); await A.mouse.move(...r); await sleep(300); return cor(l); };
+  for (const t of ['dark', 'light']) {
+    await close(A); await tema(t); await rclick(A, 'beto'); await sleep(250); const n = t === 'dark' ? 'escuro' : 'claro';
+    const b0 = await cor('Bloquear'), r0 = await cor('Remover Amigo'), r1 = await passa('Remover Amigo'), b1 = await passa('Bloquear');
+    ok([b0, b1].every(x => x.ic === x.rosa && x.txt === x.rosa) && [r0, r1].every(x => x.ic === x.rosa && x.txt !== x.rosa) && b1.foco && b1.bg === r1.bg && b1.bg !== b0.bg, `${n}: Bloquear com desenho e texto no mesmo rosa, parado e com o mouse (fundo neutro); Remover Amigo só o desenho`, { b0, b1, r0, r1 }); await foto(A, n + '-mouse');
+    await A.keyboard.press('ArrowUp'); await A.keyboard.press('ArrowDown'); await sleep(300); const k = await cor('Bloquear');
+    ok(k.foco && k.ic === k.txt && k.bg !== b1.bg && k.txt !== k.bg, `${n}: no foco do teclado, destaque com desenho e texto na mesma cor`, k); await foto(A, n + '-teclado');
+    await A.keyboard.press('Enter'); await A.waitForSelector('.modal .btn.red'); await sleep(300); await A.mouse.move(6, 6); await sleep(250);
+    const q = await A.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--red)'; document.body.append(i); const r = getComputedStyle(i).color, b = getComputedStyle(document.querySelector('.modal .btn.red')); i.remove(); return { bg: b.backgroundColor, txt: b.color, r }; });
+    ok(q.bg === q.r && q.txt !== q.bg, `${n}: o botão de confirmar sai no rosa da paleta`, q); await foto(A, n + '-confirma'); await modalBtn(A, 'Cancelar'); await sleep(250);
+  }
+  await close(A); await tema('dark'); await rclick(A, 'beto'); await A.evaluate(() => document.querySelector('.menu').focus());
   await foto(A, 'escuro');
   await A.evaluate(() => document.querySelector('.menu .it').click()); await sleep(80);
   ok(!!await A.$('.menu:not(.leaving)'), 'clicar em "Marcar como Lido" apagado não faz nada e o menu fica');
@@ -126,19 +147,55 @@ try {
   got = await rclick(A, 'beto'); ok(same(got, ESPERADO()), 'nota apagada no perfil: volta a Adicionar Nota', got); await close(A);
   await A2.ctx.close();
 
+  // Bloquear e Remover perguntam antes: Cancelar, Esc e clicar fora não chamam nada; só o botão da janela chama
+  const pedidos = (p = A) => p.evaluate(() => window.__rel.splice(0));
+  const confirma = async (onde, abre, btn, texto, espera) => {
+    const r = {}; await pedidos();
+    for (const como of ['Cancelar', 'Esc', 'fora', btn]) {
+      await abre(); await A.waitForSelector('.modal', { timeout: 4000 }); await sleep(250);
+      if (como === 'Cancelar') { r.texto = await A.evaluate(() => [document.querySelector('.modal h2').textContent, document.querySelector('.modal .mh p').textContent].join(' | ')); if (r.texto.startsWith('Bloquear')) await foto(A, 'confirma'); }
+      if (como === 'Esc') await A.keyboard.press('Escape'); else if (como === 'fora') await A.mouse.click(6, 6); else await A.evaluate((l) => [...document.querySelectorAll('.backdrop:not(.leaving) .mf .btn')].find(b => b.textContent === l).click(), como);
+      await until(A, () => !document.querySelector('.backdrop')); await sleep(250); r[como] = await pedidos();
+    }
+    ok(!r.Cancelar.length && !r.Esc.length && !r.fora.length && same(r[btn], espera) && r.texto === texto, `${onde}: pergunta antes; Cancelar, Esc e clicar fora não fazem nada`, r);
+  };
+  const BLOQ = (n, amigo) => `Bloquear usuário | Bloquear ${n}? Essa pessoa não vai poder mandar mensagem direta, pedido de amizade nem convite de chamada para você.${amigo ? ' A amizade de vocês também é desfeita.' : ''}`, REM = (n) => `Remover amizade | Remover ${n} dos seus amigos?`;
+  const PUT2 = ['PUT{"type":2}'];
+  // só abre a pergunta e cancela
+  const pergunta = async (texto) => { await pedidos(); await A.waitForSelector('.modal', { timeout: 4000 }); const t = await A.evaluate(() => [document.querySelector('.modal h2').textContent, document.querySelector('.modal .mh p').textContent].join(' | ')); await modalBtn(A, 'Cancelar'); return t === texto && !(await pedidos()).length; };
+
   // estados da amizade
-  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); ok(same(got, ESPERADO({ rel: l, n })), `no lugar de Remover Amigo: ${l}`, got); }
+  const desenhos = () => A.evaluate(() => { const its = [...document.querySelectorAll('.menu:not(.leaving) .it')]; return { todos: its.every(i => i.querySelector('.mic svg path')), reds: its.filter(i => getComputedStyle(i.querySelector('.mic svg')).fill === window.__rosa()).map(i => i.textContent) }; });
+  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); const d = await desenhos(); ok(same(got, ESPERADO({ rel: l, n })) && d.todos && same(d.reds, ['Bloquear']), `no lugar de Remover Amigo: ${l}, com desenho e sem rosa`, [got, d]); }
   await rclick(A, 'duda'); await pick(A, 'Aceitar Amizade'); await rel(A, duda, 1);
   got = await rclick(A, 'duda'); ok(got.includes('Remover Amigo'), 'Aceitar Amizade aceita e vira Remover Amigo', got);
-  await pick(A, 'Remover Amigo'); await A.waitForSelector('.modal');
-  ok(await A.evaluate(() => /Remover duda dos seus amigos/.test(document.querySelector('.modal').textContent)) && await A.evaluate((u) => window.__lc.S.rels.get(u)?.type === 1, duda.id), 'Remover Amigo pede confirmação antes');
-  await modalBtn(A, 'Remover'); ok(await rel(A, duda, 0), 'confirmou: removeu');
+  await confirma('Remover Amigo', async () => { await rclick(A, 'duda'); await pick(A, 'Remover Amigo'); }, 'Remover', REM('duda'), ['DELETE']); ok(await rel(A, duda, 0), 'confirmou: removeu');
+  // de novo amiga: a mesma pergunta no X da lista de amigos; Ignorar e Cancelar pedido seguem sem perguntar
+  await call(duda, 'POST', '/relationships', { username: 'ana' }); await rel(A, duda, 3); await rclick(A, 'duda'); await pick(A, 'Aceitar Amizade'); await rel(A, duda, 1);
+  await rclick(A, 'duda'); await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('duda', true)), 'Bloquear uma amiga avisa que a amizade também é desfeita');
+  const lista = async () => { await A.evaluate(() => window.__lc.go('@me')); await sleep(250); await A.evaluate(() => [...document.querySelectorAll('#topbar .tab, #home .tab')].find(t => /Todos/.test(t.textContent))?.click()); await A.waitForSelector('.frow'); await sleep(250); };
+  await lista(); await confirma('X da lista de amigos', () => A.evaluate(() => [...document.querySelectorAll('.frow')].find(r => /duda/.test(r.textContent)).querySelector('.circle.no').click()), 'Remover', REM('duda'), ['DELETE']);
+  ok(await rel(A, duda, 0), 'X da lista de amigos: confirmou, removeu');
   await rclick(A, 'edu'); await pick(A, 'Cancelar Pedido'); ok(await rel(A, edu, 0), 'Cancelar Pedido cancela');
   await rclick(A, 'caio'); await pick(A, 'Adicionar Amigo'); ok(await rel(A, caio, 4), 'Adicionar Amigo manda o pedido');
-  await rclick(A, 'fabi'); await pick(A, 'Bloquear'); await rel(A, fabi, 2);
-  got = await rclick(A, 'fabi'); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })), 'bloqueada: Desbloquear, sem amizade nem Ignorar', got);
-  await pick(A, 'Desbloquear'); ok(await rel(A, fabi, 0), 'Desbloquear desbloqueia');
-  await rclick(A, 'fabi'); await pick(A, 'Ignorar'); got = await rclick(A, 'fabi'); ok(got.includes('Deixar de ignorar'), 'Ignorar vira Deixar de ignorar', got); await pick(A, 'Deixar de ignorar');
+  await confirma('Bloquear', async () => { await rclick(A, 'fabi'); await pick(A, 'Bloquear'); }, 'Bloquear', BLOQ('fabi'), PUT2); ok(await rel(A, fabi, 2), 'confirmou: bloqueou');
+  got = await rclick(A, 'fabi'); let ds = await desenhos(); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })) && ds.todos && same(ds.reds, ['Desbloquear']), 'bloqueada: Desbloquear com o mesmo desenho rosa, sem amizade', [got, ds]);
+  await pick(A, 'Desbloquear'); ok(await rel(A, fabi, 0) && !await A.$('.modal'), 'Desbloquear desbloqueia sem perguntar');
+  // caixa de entrada > Pedidos > Mais > Bloquear
+  await call(fabi, 'POST', '/relationships', { username: 'ana' }); await rel(A, fabi, 3);
+  await confirma('Bloquear nos pedidos', async () => {
+    await A.evaluate(() => { if (!document.querySelector('.inboxpop:not(.leaving)')) document.querySelector('.inbox-btn').click(); }); await A.waitForSelector('.inboxpop .ib-tabs button'); await sleep(300);
+    await A.evaluate(() => [...document.querySelectorAll('.inboxpop .ib-tabs button')].find(b => /Pedidos/.test(b.textContent)).click()); await A.waitForSelector(`.ib-req[data-uid="${fabi.id}"] .ib-btn`);
+    await A.evaluate((u) => document.querySelector(`.ib-req[data-uid="${u}"] .ib-btn`).click(), fabi.id); await A.waitForSelector('.menu:not(.leaving)'); await pick(A, 'Bloquear');
+  }, 'Bloquear', BLOQ('fabi'), PUT2); ok(await rel(A, fabi, 2), 'pedidos: confirmou, bloqueou');
+  await A.evaluate(() => document.body.click()); await rclick(A, 'fabi'); await pick(A, 'Desbloquear'); await rel(A, fabi, 0);
+  // ignorar saiu deste menu: sem amizade, sem servidor em comum e sem nenhuma mensagem dela, ainda dá pelo perfil > Mais
+  await call(fabi, 'DELETE', `/guilds/${g1.id}/members/${fabi.id}`); await until(A, (u) => ![...window.__lc.S.guilds.values()].some(g => g.members?.has(u)), fabi.id);
+  const pelaConversa = async () => { await rclick(A, 'fabi'); await pick(A, 'Perfil'); await A.waitForSelector('.popout'); await sleep(300); await A.evaluate(() => (document.querySelector('.popout .pav, .popout .avatar') || document.querySelector('.popout')).click()); await A.waitForSelector('.upico'); await A.evaluate(() => document.querySelector('.upico').click()); await A.waitForSelector('.menu:not(.leaving)'); return items(A); };
+  const ign = () => A.evaluate((u) => !!window.__lc.S.prefs.ignored?.[u], fabi.id), fecha = async () => { await A.evaluate(() => document.querySelector('.upclose')?.click()); await sleep(200); };
+  got = await pelaConversa(); ok(got.includes('Ignorar'), 'Ignorar continua no menu da pessoa', got); await pick(A, 'Ignorar'); ok(await ign(), 'ignorou'); await fecha();
+  got = await rclick(A, 'fabi'); ok(same(got, ESPERADO({ rel: 'Adicionar Amigo', n: 'fabi' })), 'ignorada: o menu da conversa não mostra nada de ignorar', got); await close(A);
+  got = await pelaConversa(); ok(got.includes('Deixar de ignorar'), 'sem amizade, servidor nem mensagem: Deixar de ignorar em Perfil > Mais', got); await pick(A, 'Deixar de ignorar'); ok(!await ign(), 'deixou de ignorar'); await fecha();
 
   // convidar: só servidores em que a pessoa ainda não está (na Turma o beto já está)
   await rclick(A, 'beto'); await pick(A, 'Convidar para Servidor'); got = await items(A);
@@ -200,13 +257,15 @@ try {
   const amigos = async () => { await A.evaluate(() => { window.__lc.go('@me'); }); await sleep(250); await A.evaluate(() => [...document.querySelectorAll('#topbar .tab, #home .tab')].find(t => /Todos/.test(t.textContent))?.click()); await A.waitForSelector('.frow'); await sleep(250); };
   const noAmigo = async () => { await A.evaluate(() => { const f = [...document.querySelectorAll('.frow')].find(r => /beto/.test(r.textContent)), r = f.getBoundingClientRect(); f.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 80, clientY: r.top + 10 })); }); await sleep(200); return (await items(A)).filter(x => x !== '---'); };
   await amigos(); got = await noAmigo(); ok(same(got, outro), 'na lista de amigos, o menu da pessoa sem mudança', got);
-  ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco'); await close(A);
+  ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco');
+  await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa: Bloquear pergunta antes'); await noAmigo(); await pick(A, 'Remover Amizade'); ok(await pergunta(REM('beto')), 'menu da pessoa: Remover Amizade pergunta antes');
 
   // dentro de chamada: o mesmo menu
   const sala = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 2)?.id, g1.id);
   await A.evaluate((c) => { window.__lc.joinVoice(c); }, sala); await until(A, () => window.__lc.voice?.channelId); await amigos();
   got = await rclick(A, 'beto'); ok(same(got, ESPERADO()), 'em chamada, o mesmo menu na conversa', got); await close(A);
-  got = await noAmigo(); ok(got.includes('Silenciar para mim') && got.includes('Silenciar Soundboard') && got.includes('Desativar Vídeo'), 'em chamada, na lista de amigos continua o menu de chamada', got); await close(A);
+  got = await noAmigo(); ok(got.includes('Silenciar para mim') && got.includes('Silenciar Soundboard') && got.includes('Desativar Vídeo'), 'em chamada, na lista de amigos continua o menu de chamada', got);
+  await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa em chamada: Bloquear pergunta antes');
   if (FOTOS) { await A.evaluate(() => { const l = window.__lc; l.S.prefs.theme = 'light'; return l.import('state.js').then(m => m.applyTheme()); }); await sleep(300); await rclick(A, 'beto'); await A.mouse.move(300, 300); await foto(A, 'claro'); await close(A); }
   await A.ctx.close();
 
