@@ -2,6 +2,7 @@
 // testes (window.__lc) e a abertura. O app em si está dividido em módulos próprios (gateway.js, nav.js, side.js, chat.js…).
 // modo demonstração (/demo): troca o armazenamento por memória ANTES de qualquer módulo ler (public/demoboot.js)
 import { DEMO } from './demoboot.js';
+import './iconesapp.js'; // antes de qualquer módulo desenhar um ícone
 // módulos de fora primeiro, na mesma ordem de antes da divisão: o que cada um faz ao carregar (ouvintes, timers) segue a mesma ordem
 import './nativetest.js';
 import './nativepip.js'; // app Android: transmissão na janelinha do sistema (BG4)
@@ -23,7 +24,7 @@ import { initEvents } from './events.js';
 import { initGames } from './games.js';
 import './upload.js';
 import './backoff.js';
-import { loadPublicOrigin } from './util.js';
+import { loadPublicOrigin, loadIcons } from './util.js';
 import { inviteOfficial, takeHandoff } from './official.js';
 import './timestamp.js';
 import { S, api, user, guild, channelById, nameOf, applyTheme, savePrefs, alertAllowed, prefetch, prefetchDiscover } from './state.js';
@@ -159,6 +160,7 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   const oc = openingChannel(location.hash, isPhone()); if (oc) prefetch([`/channels/${oc}/messages?limit=50`]);
   if (/^#\/@me\/discover\/?$/.test(location.hash)) prefetchDiscover(peekDiscoverTab()); // abrindo direto no Descobrir: as fontes dele também
   bootFromSnapshot();
+  setTimeout(() => (window.requestIdleCallback || setTimeout)(() => loadIcons()), 1500); // os ícones que a 1ª tela não usa
 })();
 // celular sem zoom (pedido do usuário): o Safari do iPhone ignora user-scalable=no do viewport (index.html); a pinça é barrada
 // aqui. O toque duplo sai pelo touch-action: manipulation (style.css)

@@ -107,7 +107,7 @@ export function healthPage() {
     h('div.ux-bar-top', h('div.ux-filters', seg([[1, '1 hora'], [6, '6 horas'], [24, '24 horas']], hours, (v) => { hours = +v; if (data) draw(); })),
       h('div.hl-acts', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('button.btn.grey.sm', { onclick: load }, icon('refresh', 16), 'Atualizar'),
       // diagnóstico para mandar a quem vai investigar (sem senhas, tokens nem IPs completos)
-      h('button.btn.grey.sm.hl-diag', { title: 'Baixa um .json com versões, saúde, SFU, alertas, erros e o log recente (sem segredos)', onclick: () => downloadServerDiag().then(() => toast('Diagnóstico baixado'), (e) => toast('Não consegui gerar o diagnóstico: ' + e.message, true)) }, icon('download', 16), 'Baixar diagnóstico'))),
+      h('button.btn.grey.sm.hl-diag', { title: 'Baixa um .json com versões, saúde, SFU, alertas, erros e o log recente (sem segredos)', onclick: () => downloadServerDiag().then(() => toast('Diagnóstico baixado'), (e) => toast('Não consegui gerar o diagnóstico: ' + e.message, true)) }, icon('dl', 16), 'Baixar diagnóstico'))),
     body);
   load();
   timer = setInterval(() => { if (!root.isConnected) return clearInterval(timer); if (!document.hidden) load(); }, 30e3);

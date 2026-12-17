@@ -104,10 +104,25 @@ soundEmoji.raw = (e) => (e && e !== '🔊' ? e : '');
 // logo do Resenha (docs/marca/Resenha-Rounded.png; gerada por scripts/logo.ps1): botão Resenha da barra lateral (rail.js) e
 // prévias do ícone do app (settings.js)
 export const logoImg = (size) => { const i = h('img.rs-logo', { src: '/icons/logo-96.png', alt: '', width: size, height: size, loading: 'eager' }); i.setAttribute('draggable', 'false'); return i; };
+// Os ícones vêm em três arquivos (icones.js). Pedido antes de o dele chegar: o elemento sai no tamanho certo, vazio, com
+// data-ic (passa junto em clones e no morph), e é desenhado assim que o arquivo chega
+let moreP = null, moreAt = 0, allIcons = false; const blank = new Set();
+export function loadIcons() {
+  if (moreP || Date.now() - moreAt < 3000) return moreP; moreAt = Date.now();
+  return moreP = Promise.all([import('./iconesapp.js'), import('./iconesmais.js')]).then(([, m]) => {
+    Object.assign(I, m.default); allIcons = true;
+    for (const s of new Set([...blank, ...document.querySelectorAll('svg[data-ic]')])) { const n = s.dataset.ic; if (n && I[n]) { delete s.dataset.ic; s.replaceChildren(); drawIcon(s, n); } }
+    blank.clear();
+  }, () => { moreP = null; }); // sem rede: tenta de novo no próximo ícone pedido (3 s depois)
+}
 export const icon = (name, size) => {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', I[name]?.vb || '0 0 24 24'); s.setAttribute('class', 'icon'); // vb: ícone desenhado noutra grade (ex.: 32×32)
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'icon');
   if (size) { s.style.width = s.style.height = size + 'px'; }
+  if (!I[name] && name && !allIcons) { s.setAttribute('viewBox', '0 0 24 24'); s.dataset.ic = name; blank.add(s); loadIcons(); return s; }
+  return drawIcon(s, name);
+};
+const drawIcon = (s, name) => {
+  s.setAttribute('viewBox', I[name]?.vb || '0 0 24 24'); // vb: ícone desenhado noutra grade (ex.: 32×32)
   if (I[name]?.ov) s.style.overflow = 'visible';
   const def = I[name] || '', path = (d) => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); return p; };
   if (typeof def === 'string') { path(def); return s; }
