@@ -70,8 +70,7 @@ export function mountMessages(app, d) {
       if (hidden.length) { where.push('m.channel_id NOT IN (SELECT value FROM json_each(?))'); args.push(JSON.stringify(hidden)); }
     }
     const fts = p.terms.map(t => t.replace(/[^\p{L}\p{N}_.-]+/gu, ' ').trim()).filter(Boolean).flatMap(t => t.split(/\s+/)).map(t => `"${t}"*`).join(' ');
-    if (fts) { where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)'); args.push(fts); }
-    else if (p.terms.length) return null; // só pontuação
+    if (!fts && p.terms.length) return null; // só pontuação
     for (const name of p.from) {
       where.push('m.author_id IN (SELECT id FROM users WHERE lower(username)=? OR lower(display_name)=?' + (gid ? ' UNION SELECT user_id FROM members WHERE guild_id=? AND lower(nickname)=?' : '') + ')');
       args.push(name, name); if (gid) args.push(gid, name);
@@ -79,8 +78,12 @@ export function mountMessages(app, d) {
     for (const k of p.has) { if (!HAS[k]) return null; where.push('(' + HAS[k] + ')'); }
     for (const name of p.in) { where.push('lower(c.name) = ?'); args.push(name); }
     if (!fts && !p.from.length && !p.has.length && !p.in.length) return null;
-    return { where: where.join(' AND '), args, fts };
+    // rest: tudo menos o texto (para as consultas que começam pelo índice de busca)
+    const rest = where.join(' AND '), restArgs = [...args];
+    if (fts) { where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)'); args.push(fts); }
+    return { where: where.join(' AND '), args, fts, rest, restArgs };
   }
+  const FTS_SCAN = 1000;
   const searchScope = (req) => (req.query.guild ? { guild: String(req.query.guild) } : req.query.channel ? { channel: String(req.query.channel) } : req.query.all ? { all: true } : {});
   // ordem: new (mais novas), old (mais antigas) ou relevant (melhor pontuação do índice de busca); 50 por vez, offset para as
   // próximas ("Ver as N mensagens" da busca na coluna das conversas, public/gsearch.js)
@@ -88,7 +91,13 @@ export function mountMessages(app, d) {
     const q = clean(req.query.q, 200); if (!q) return res.json([]);
     const w = searchWhere(req.uid, q, searchScope(req)); if (!w) return res.json([]);
     const sort = String(req.query.sort || 'new'), off = Math.max(0, Math.min(5000, parseInt(req.query.offset, 10) || 0));
-    const rows = sort === 'relevant' && w.fts
+    // texto comum (mais de FTS_SCAN mensagens no banco todo) em tudo/DMs: anda pelas mensagens da mais nova para a mais antiga
+    // e para nas 50 primeiras que batem (o + impede de começar pelo índice de busca). Antes juntava e ordenava todas as que
+    // batem: "j" com 300 mil mensagens levava 230 ms por letra (scripts/busca-bench.mjs). Servidor e DM já vão pelo canal.
+    const scan = sort !== 'relevant' && w.fts && !req.query.guild && !req.query.channel && get('SELECT count(*) n FROM messages_fts WHERE messages_fts MATCH ?', w.fts).n > FTS_SCAN;
+    const rows = scan
+      ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.rest} AND +m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?) ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50 OFFSET ?`, ...w.restArgs, w.fts, off)
+      : sort === 'relevant' && w.fts
       ? all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id JOIN messages_fts f ON f.rowid=m.rowid WHERE ${w.where} AND messages_fts MATCH ? ORDER BY bm25(messages_fts), m.id DESC LIMIT 50 OFFSET ?`, ...w.args, w.fts, off)
       : all(`SELECT m.* FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} ORDER BY m.id ${sort === 'old' ? 'ASC' : 'DESC'} LIMIT 50 OFFSET ?`, ...w.args, off);
     res.json(rows.map(messageObj));
@@ -99,9 +108,12 @@ export function mountMessages(app, d) {
     const scope = String(req.query.scope || 'all');
     const w = searchWhere(req.uid, q, scope === 'dms' ? {} : scope === 'all' ? { all: true } : { guild: scope }); if (!w) return res.json([]);
     const sort = String(req.query.sort || 'new');
+    // com texto, começa pelo índice de busca (CROSS JOIN fixa a ordem): num servidor só, o SQLite preferia passar por todas as
+    // mensagens dos canais dele ("j" num servidor de 300 mil: 470 → 90 ms)
+    const from = w.fts ? `messages_fts f CROSS JOIN messages m ON m.rowid=f.rowid CROSS JOIN channels c ON c.id=m.channel_id WHERE messages_fts MATCH ? AND ${w.rest}` : `messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where}`;
     const rows = all(`SELECT c.guild_id g, CASE WHEN c.guild_id IS NULL THEN m.channel_id END dm, COUNT(*) n, COUNT(DISTINCT m.channel_id) chs, MAX(m.created_at) last, MIN(m.created_at) first
-    FROM messages m JOIN channels c ON c.id=m.channel_id WHERE ${w.where} GROUP BY COALESCE(c.guild_id, m.channel_id)
-    ORDER BY ${sort === 'old' ? 'first ASC' : sort === 'relevant' ? 'n DESC, last DESC' : 'last DESC'} LIMIT 50`, ...w.args);
+    FROM ${from} GROUP BY COALESCE(c.guild_id, m.channel_id)
+    ORDER BY ${sort === 'old' ? 'first ASC' : sort === 'relevant' ? 'n DESC, last DESC' : 'last DESC'} LIMIT 50`, ...(w.fts ? [w.fts, ...w.restArgs] : w.args));
     res.json(rows.map(r => ({ guild_id: r.g || null, channel_id: r.dm || null, count: r.n, channels: r.chs, last: r.last, first: r.first })));
   }));
   // Caixa de entrada: menções, respostas e @everyone dirigidos a mim, de todos os servidores e DMs
