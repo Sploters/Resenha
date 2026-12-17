@@ -16,7 +16,7 @@ for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); br
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const ra = await api('', 'POST', '/register', { username: 'ana', password: 'Teste.senha-123' });
 const g = await api(ra.token, 'POST', '/guilds', { name: 'Topo' });
-const app = spawn(electronPath, ['desktop', '--remote-debugging-port=9336', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1' } });
+const app = spawn(electronPath, ['desktop', '--mute-audio', '--remote-debugging-port=9336', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1' } });
 const res = { rotulo: LABEL }, fails = [];
 const ok = (cond, msg) => { if (!cond) fails.push(msg); };
 try {

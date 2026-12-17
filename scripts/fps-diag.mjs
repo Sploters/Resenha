@@ -122,7 +122,7 @@ const kill = (p) => { try { execSync(`taskkill /pid ${p.pid} /T /F`, { windowsHi
 const procs = [], browsers = [];
 const srv = spawn('node', ['scripts/fps-diag-server.mjs'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata-diag' }, stdio: ['ignore', fs.openSync('.testshots/diag-server.log', 'w'), fs.openSync('.testshots/diag-server.log', 'a')] }); procs.push(srv);
 await sleep(2500);
-const electron = spawn(electronPath, ['desktop', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/.testdata-diag-e', ...EXTRA], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_SERVER: BASE } }); procs.push(electron);
+const electron = spawn(electronPath, ['desktop', '--mute-audio', '--remote-debugging-port=9334', '--user-data-dir=' + process.cwd() + '/.testdata-diag-e', ...EXTRA], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_SERVER: BASE } }); procs.push(electron);
 const register = async (page, name) => {
   await page.waitForSelector('#auth .auth-card'); await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);
   await page.evaluate((n) => { const i = document.querySelectorAll('#auth input'); i[0].value = n; i[2].value = 'Teste.senha-123'; i[3].value = 'Teste.senha-123'; }, name);
@@ -145,7 +145,7 @@ const fetchServer = async () => { try { return await (await fetch(DIAG)).json();
 
 try {
   // receptor (Edge com janela, para renderizar de verdade) primeiro; animação em tela cheia por último (fica por cima)
-  const recv = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, args: ['--window-size=1280,720', '--window-position=0,0', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--user-data-dir=' + process.cwd() + '/.testdata-diag-r'] }); browsers.push(recv);
+  const recv = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, args: ['--mute-audio', '--window-size=1280,720', '--window-position=0,0', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--user-data-dir=' + process.cwd() + '/.testdata-diag-r'] }); browsers.push(recv);
   const B = await recv.newPage(); await B.goto(BASE); await register(B, 'bob');
   let eb; for (let i = 0; i < 40 && !eb; i++) { await sleep(500); try { eb = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } }
   let E; for (let i = 0; i < 40; i++) { E = (await eb.pages()).find(p => p.url().startsWith(BASE)); if (E) break; await sleep(400); }
@@ -164,7 +164,7 @@ try {
   const sfuOk = await E.evaluate(() => !!window.__lc.voice.sfu?.ready); console.log('SFU pronto no remetente:', sfuOk, JSON.stringify(await E.evaluate(() => ({ ch: window.__lc.voice.channelId, sfu: !!window.__lc.voice.sfu, err: window.__lc.voice.error }))));
   await ev(SENDER_JS); await ev('__diag.patch()'); await B.evaluate(RECV_JS);
 
-  const animBrowser = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, ignoreDefaultArgs: ['--enable-automation'], args: ['--kiosk', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--user-data-dir=' + process.cwd() + '/.testdata-diag-a', pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href] }); browsers.push(animBrowser);
+  const animBrowser = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, ignoreDefaultArgs: ['--enable-automation'], args: ['--mute-audio', '--kiosk', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--user-data-dir=' + process.cwd() + '/.testdata-diag-a', pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href] }); browsers.push(animBrowser);
   await sleep(2500);
   const A = (await animBrowser.pages()).find(p => p.url().includes('fps-diag-anim')); await A.bringToFront(); animToFront(); await sleep(800);
   const animSnap = () => A.evaluate(() => ({ n: window.__anim.n, t: performance.now() }));

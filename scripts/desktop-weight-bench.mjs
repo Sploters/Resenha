@@ -30,7 +30,7 @@ function tree(root) {
   return out.map(r => ({ pid: r.ProcessId, tipo: /--type=(\S+)/.exec(r.CommandLine || '')?.[1] || 'principal', util: /--utility-sub-type=(\S+)/.exec(r.CommandLine || '')?.[1]?.split('.')[0] || '', mb: Math.round(r.WorkingSetSize / 2 ** 20), cpu: (+r.KernelModeTime + +r.UserModeTime) / 1e7 }));
 }
 const CALL = process.env.CALL === '1', FAKE = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'];
-const app = spawn(electronPath, ['desktop', ...FAKE, '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_NO_UPDATE: "1", LC_TEST_SERVER: BASE } });
+const app = spawn(electronPath, ['desktop', '--mute-audio', ...FAKE, '--remote-debugging-port=9334', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_NO_UPDATE: "1", LC_TEST_SERVER: BASE } });
 let res = null, bob = null;
 try {
   let b = null; for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9334', defaultViewport: null }); } catch { } }

@@ -430,6 +430,8 @@ Feito e publicado nesta rodada (main e servidor):
 | #354 | etapa 4, item 8: ícones sob demanda |
 | #355 | item 9: CSS mais enxuto |
 | #356, #357 | item 10: entrar na voz com menos espera; app de PC por uma saída de rede só |
+| #358 | menu próprio na linha da conversa direta |
+| #359 | nada de som nem microfone antes de entrar na voz; testes do app de PC rodam mudos (scripts/audio-parado-smoke-test.mjs) |
 
 Pendências:
 1. **Android, abrir e bateria parado:** precisa de um celular de verdade.

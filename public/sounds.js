@@ -64,7 +64,7 @@ export const soundCfg = (name) => {
 let ctx; const cache = new Map();
 // contexto dos sons da interface: dorme 3 s depois do último som. Rodando à toa ele mantém a thread de áudio e a saída
 // de som processando silêncio o tempo todo (CPU e bateria), mesmo com o app parado.
-export function napAudio(c, ms = 3000) { clearTimeout(c._nap); c._nap = setTimeout(() => { if (c.state === 'running') c.suspend().catch(() => { }); }, ms); }
+export function napAudio(c, ms = 3000) { clearTimeout(c._nap); c._nap = setTimeout(() => { if (c.state !== 'closed') c.suspend().catch(() => { }); }, ms); } // "diferente de fechado": o que ainda está abrindo também dorme
 function getCtx() {
   if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
   ctx.resume?.();

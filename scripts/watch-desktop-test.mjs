@@ -31,7 +31,7 @@ const RES = path.resolve('.testdata-watch-desktop.result.json'), LOG = path.reso
 fs.rmSync(RES, { force: true });
 const logFd = fs.openSync(LOG, 'w');
 const exitInfo = await new Promise((resolve) => {
-  const p = spawn(electron, [...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : []), 'scripts/watch-desktop-app', '--user-data-dir=' + path.resolve('.testdata-watch-desktop')], { windowsHide: true, env: { ...process.env, LC_TEST_APPDATA: path.resolve('.testdata-watch-desktop'), MOCK, RESULT_FILE: RES, RESENHA_WATCH_TEST_HOSTS: '127.0.0.1', ELECTRON_ENABLE_LOGGING: '0' }, stdio: ['ignore', logFd, logFd], detached: process.platform !== 'win32' });
+  const p = spawn(electron, [...(process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu'] : []), 'scripts/watch-desktop-app', '--mute-audio', '--user-data-dir=' + path.resolve('.testdata-watch-desktop')], { windowsHide: true, env: { ...process.env, LC_TEST_APPDATA: path.resolve('.testdata-watch-desktop'), MOCK, RESULT_FILE: RES, RESENHA_WATCH_TEST_HOSTS: '127.0.0.1', ELECTRON_ENABLE_LOGGING: '0' }, stdio: ['ignore', logFd, logFd], detached: process.platform !== 'win32' });
   const killAll = () => { try { process.platform !== 'win32' ? process.kill(-p.pid, 'SIGKILL') : p.kill('SIGKILL'); } catch { } };
   const t = setTimeout(() => { killAll(); resolve({ timeout: true }); }, 90_000);
   p.on('exit', (code, sig) => { clearTimeout(t); setTimeout(killAll, 200); resolve({ code, sig }); });
