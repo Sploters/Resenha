@@ -64,6 +64,36 @@ const count = (v, t, op) => v.sent.filter(m => m.t === t && (!op || m.d.op === o
   v.leave({ silent: true });
   ok(s.timers.size === 0, 'sair limpa os reinícios agendados', s.timers.size);
 }
+// canal de mídia de mentira: pkts sobe sozinho quando flow=true (chegando pacotes)
+const media = (v, st = 'connected') => {
+  const tr = (id) => { const t = { id, connectionState: st, closed: false, flow: false, n: 0, done: 0, restartIce: async () => { t.done++; }, close() { }, getStats: async () => new Map([['T', { type: 'transport', packetsReceived: t.flow ? ++t.n : t.n }]]) }; return t; };
+  const s = v.sfu = { cid: 'c1', ready: true, ever: true, consumers: new Map(), seen: new Set(), send: tr('s'), recv: tr('r'), timers: new Map() };
+  v._gotJoined = v._sfuMode = true; v.answer = () => { for (const m of v.sent.splice(0)) if (m.d?.op === 'restart_ice') v.onSfuRes({ rid: m.d.rid, data: { iceParameters: {} } }); else if (m.d?.op) v.onSfuRes({ rid: m.d.rid, data: {} }); };
+  return s;
+};
+{ // 5b) a mídia oscilou e o site responde: reinicia já, sem os 3 s; um teste de conexão só para os dois canais
+  const v = mk(), s = media(v, 'disconnected'); let asked = 0; v.onMediaDrop = async () => { asked++; return true; };
+  v.watchMedia(s.send, s, 'disconnected'); v.watchMedia(s.recv, s, 'disconnected'); await sleep(50);
+  ok(asked === 1, 'a mídia caiu: confere o site uma vez', asked); ok(count(v, 'SFU', 'restart_ice') === 2, 'site responde: reinicia os dois canais na hora', count(v, 'SFU', 'restart_ice'));
+  v.leave({ silent: true });
+}
+{ // 5c) o site também não responde: não gasta tentativa nem refaz a mídia; a retomada reinicia na hora
+  const v = mk(), s = media(v, 'disconnected'); v.onMediaDrop = async () => { v.linkDown(); v.up = false; return false; };
+  v.watchMedia(s.recv, s, 'disconnected'); await sleep(3200);
+  ok(s.iceAgain && !s.iceTries && !v._mrTimer && !v._mrDeferred, 'sem o site: espera a retomada, sem contar tentativa', { tries: s.iceTries });
+  v.up = true; const p = v.resume(); v._resumeWait({ ok: true, channel_id: 'c1' }); await p; await sleep(50);
+  ok(count(v, 'SFU', 'restart_ice') === 2, 'retomada: reinicia os dois canais já', count(v, 'SFU', 'restart_ice')); v.answer(); await sleep(20);
+  ok(s.send.done === 1 && s.recv.done === 1 && !v._mrTimer, 'reinício feito sem refazer a mídia'); v.leave({ silent: true });
+}
+{ // 5d) a conexão caiu com o pedido de reinício no ar: solta na hora (antes 15 s) e devolve a tentativa
+  const v = mk(), s = media(v, 'failed'); v.iceRestart(s.recv, s); v.linkDown(); await sleep(20);
+  ok(s.iceAgain && s.iceTries === 0 && !s.iceBusy.size && !v._mrTimer, 'pedido perdido na queda: fica para a retomada', { tries: s.iceTries }); v.leave({ silent: true });
+}
+{ // 5e) a rede trocou: o que segue chegando não é mexido; o "conectado" que parou de receber reinicia, sem aviso de queda
+  const v = mk(), s = media(v); s.send.flow = s.recv.flow = true; await v.mediaBack(); await sleep(20);
+  ok(count(v, 'SFU', 'restart_ice') === 0, 'mídia chegando: nada muda'); s.recv.flow = false; const p = v.mediaBack(); await sleep(450); v.answer(); await p;
+  ok(s.recv.done === 1 && s.send.done === 0 && !v.recovering, 'só o canal parado reinicia, sem "reconectando"', { recv: s.recv.done, send: s.send.done }); v.leave({ silent: true });
+}
 { // 6) pedido ao SFU sem conexão falha na hora (antes, 15 s esperando)
   const v = mk(); v.up = false; const t0 = Date.now();
   const e = await v.sfuReq('producers').then(() => null, (x) => x);

@@ -37,7 +37,7 @@ const mountBridge = () => p.evaluate(() => {
 const ready = async () => { await p.waitForSelector('#rail .rail-wrap', { timeout: 120000 }); await sleep(700); if (!APP) await mountBridge(); };
 async function start() {
   if (APP) {
-    const ad = path.join(DIR, 'app'); proc = spawn(APP, ['desktop', '--mute-audio', '--hidden', '--remote-debugging-port=9351', '--user-data-dir=' + ad + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: ad, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1', LC_TEST_VIDEOS: VID } });
+    const ad = path.join(DIR, 'app'); proc = spawn(APP, ['desktop', '--mute-audio', '--disable-audio-output', '--hidden', '--remote-debugging-port=9351', '--user-data-dir=' + ad + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: ad, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1', LC_TEST_VIDEOS: VID } });
     browser = null; for (let i = 0; i < 60 && !browser; i++) { await sleep(500); try { browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9351', defaultViewport: null }); } catch { } }
     p = await until(async () => (await browser.pages()).find(x => x.url().startsWith(BASE)), 30000); watch();
     if (!await p.evaluate(() => localStorage.lc_token)) { await p.evaluate((t) => { localStorage.lc_token = t; }, token); await p.reload(); }

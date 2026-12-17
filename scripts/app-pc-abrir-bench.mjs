@@ -25,7 +25,7 @@ for (let i = 0; i < 120; i++) for (let k = 0; k < 30; k++) { if ((await api(ra.t
 
 // abre o app e devolve o navegador (CDP), a página do servidor e a hora em que o processo nasceu
 async function open() {
-  const t0 = Date.now(), app = spawn(electronPath, ['desktop', '--mute-audio', '--remote-debugging-port=9336', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_NO_UPDATE: '1', LC_TEST_SERVER: BASE } });
+  const t0 = Date.now(), app = spawn(electronPath, ['desktop', '--mute-audio', '--disable-audio-output', '--remote-debugging-port=9336', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_NO_UPDATE: '1', LC_TEST_SERVER: BASE } });
   let b = null; for (let i = 0; i < 400 && !b; i++) { await sleep(25); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9336', defaultViewport: null }); } catch { } }
   if (!b) throw new Error('o app não abriu a porta de depuração');
   let page = null; for (let i = 0; i < 400 && !page; i++) { page = (await b.pages()).find(p => p.url().startsWith(BASE)); if (!page) await sleep(25); }

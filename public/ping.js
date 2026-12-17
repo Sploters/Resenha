@@ -18,14 +18,15 @@ function paintPing(el) {
 }
 // ida e volta pelo gateway: funciona mesmo sem transporte de mídia conectado (sem microfone, sozinho ouvindo)
 export const wsPings = new Map(); let wsPingN = 0;
-export function wsPing() {
+// limit: sem resposta nesse tempo, null
+export function wsPing(limit = 5000) {
   return new Promise((resolve) => {
     const n = ++wsPingN, t0 = performance.now();
     const done = (v) => { wsPings.delete(n); resolve(v); };
     wsPings.set(n, () => done(Math.round(performance.now() - t0)));
     if (ws?.readyState !== 1) return done(null);
     gwSend('PING', { n });
-    setTimeout(() => wsPings.has(n) && done(null), 5000);
+    setTimeout(() => wsPings.has(n) && done(null), limit);
   });
 }
 function updatePing() {

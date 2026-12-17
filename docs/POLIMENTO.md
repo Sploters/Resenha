@@ -410,6 +410,25 @@ O que mudou:
 
 Medido neste PC, que tem 5 placas de rede (com uma ou duas, o ganho do site é maior). Na produção, antes: no app de PC a etapa "conectar o áudio" levava mais de 0,5 s em 43% das entradas, e no celular, mais de 1 s em 68%.
 
+## Etapa 4, item 11: voz em internet ruim (17/12)
+
+Medido com `scripts/voice-badnet-bench.mjs`: duas pessoas na voz, uma transmite a tela, e a internet de quem ouve passa por um relé que corta banda, perde e atrasa pacotes (`scripts/netrelay.mjs`). Com `FALA=arquivo.wav` usa uma gravação de voz de verdade no lugar do tom. O pior caso era a transmissão: a conta de banda do servidor leva 4 a 5 s para baixar, e nesse tempo o vídeo ocupava a conexão e a voz picotava; quem tinha menos de ~800 kbps ficava com o vídeo acima da internet até fechar a transmissão.
+
+O que mudou:
+- **voz primeiro:** o app de quem ouve olha a voz de quem fala a cada 0,5 s (`public/voiceguard.js`). Faltou voz por falta de banda, avisa o servidor (op `slow`), e o vídeo cede na hora; volta em tentativas espaçadas (6 s, 20 s, 1 min, 3 min). Perda comum que a correção de erros segura, mutar no meio da fala e silêncio não contam;
+- o piso de banda menor (quem tem internet fraca) sai sozinho depois de um tempo, em vez de ficar para sempre;
+- **troca de rede (Wi-Fi ↔ 4G):** o app percebe a troca mesmo sem ficar sem rede, confere a conexão com espera curta na chamada (6× o ping, de 1 a 5 s) e a mídia reinicia sem esperar o navegador desistir do caminho velho;
+- o bilhete da conexão não espera numa ligação morta.
+
+| Voz perdida por quem ouve (primeiros 6 s / depois) | Antes | Depois |
+|---|---|---|
+| Abre a transmissão com 150 kbps | 80% / 79% | 17% / 0,2% |
+| Abre a transmissão com 400 kbps | 60% / 39% | 14% / 0% |
+| Banda cai para 150 kbps com a transmissão aberta | 81% / 70% | 20% / 0,6% |
+| 4G ruim (600 kbps, 3% de perda, 60±40 ms) | 43% / 8% | 14% / 0,3% |
+
+O vídeo também melhora onde cabe: no 4G ruim, depois, 16 quadros/s em vez de parado; abrindo com 400 kbps, 20 quadros/s em vez de parado. Com 150 kbps ele para, e a voz fica. Testes: `scripts/voiceguard-unit-test.mjs`, `scripts/voice-recover-unit-test.mjs` e `scripts/voz-primeiro-test.mjs`.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
