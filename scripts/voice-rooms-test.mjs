@@ -4,7 +4,7 @@
 // Uso: node scripts/voice-rooms-test.mjs
 import WebSocket from 'ws';
 import puppeteer from 'puppeteer-core';
-import fs from 'node:fs';
+import fs from 'node:fs'; import path from 'node:path';
 import { ownServer } from './test-server.mjs';
 const BASE = process.env.BASE || await ownServer('voicerooms', 3420, 41700);
 let fails = 0;
@@ -116,7 +116,7 @@ for (const u of [own, mod, a, b, c]) u.gw.ws.close();
 
 // ---------- parte 2: o áudio de verdade (3 navegadores) ----------
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
-const WAV = './.testdata-voicerooms.wav';
+const WAV = path.resolve('.testdata-voicerooms.wav'); // caminho inteiro: no Windows o Chrome não acha o relativo e o microfone falso fica mudo
 { // "fala" contínua: tom com vibrato e volume variando (um tom puro a redução de ruído apaga)
   const rate = 48000, n = rate * 30, pcm = new Int16Array(n);
   for (let i = 0; i < n; i++) { const t = i / rate; pcm[i] = Math.round(0.4 * 32767 * Math.sin(2 * Math.PI * (220 + 30 * Math.sin(2 * Math.PI * 5 * t)) * t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 3 * t))); }
