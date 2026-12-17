@@ -2,7 +2,7 @@
 // - TYPING de canal de servidor: chega a quem está olhando o servidor (VIEW) e a app antigo; não a quem está nas DMs
 // - TYPING de conversa direta: chega ao outro lado sempre
 // - VOICE_STATE repetido sem mudança não é espalhado; uma rajada de VOICE_STATE vira poucos envios e o último vale
-// - rajada de VIEW: o último servidor vale (mesmo passando do limite)
+// - rajada de VIEW e de jogo do PC: o último vale (mesmo passando do limite)
 // - inundação: mensagens além do limite são ignoradas e a conexão cai
 // Uso: node scripts/gateway-limits-test.mjs
 import { spawn } from 'node:child_process';
@@ -77,6 +77,11 @@ try {
   C.reset(); await sleep(1100); A.send('TYPING', { channel_id: text.id }); await sleep(300);
   ok(syncs <= 12, '41 VIEW seguidos: poucas sincronizações de presença', syncs);
   ok(C.count('TYPING') === 1, 'depois da rajada de VIEW o servidor certo vale');
+
+  // rajada de jogo do PC: poucos avisos, e o último jogo vale
+  B.reset(); for (let i = 0; i < 40; i++) A.send('ACTIVITY_LOCAL', { game: { id: 'jogo' + i, title: 'Jogo ' + i } });
+  await sleep(3800); const gs = B.got.filter(m => m.t === 'ACTIVITY_UPDATE' && m.d.user_id === a.id && m.d.activity).map(m => m.d.activity.game.title);
+  ok(gs.length <= 5 && gs.at(-1) === 'Jogo 39', '40 trocas de jogo seguidas: poucos avisos, e fica o último jogo', gs);
 
   // inundação: a conexão cai; as outras seguem
   const F = await gw(k.tok, g.id);

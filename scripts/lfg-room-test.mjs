@@ -1,5 +1,6 @@
 // Anúncio com sala combinada: aceitar ou entrar direto já coloca a pessoa no servidor da sala e chama para a chamada;
-// "Ir para a sala" só para quem está no grupo. Também: nome e ícone certos do jogo do PC (anticheat, Java, catálogo).
+// "Ir para a sala" só para quem está no grupo. Também: nome e ícone certos do jogo do PC (anticheat, Java, catálogo,
+// trocas em menos de 3 s).
 // Uso: node scripts/lfg-room-test.mjs   (só API e gateway; não abre navegador)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -55,30 +56,36 @@ try {
   // jogo do PC: nome e ícone certos
   const wa = await gw(a.tok);
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-  const send = async (game) => { wa.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game } })); await sleep(3300); };
-  const upd = () => wa.ev.filter(e => e.t === 'ACTIVITY_UPDATE' && e.d.user_id === a.id).pop()?.d?.activity?.game;
-  await send({ id: 'start_protected_game', title: 'GPU drivers are out of date', icon: png, steam: '553850' });
-  let gm = upd();
+  // espera o aviso chegar (não um tempo fixo) e confere o 1º que vier: se for o de outro jogo, reprova
+  const seen = (ws, u) => ws.ev.filter(e => e.t === 'ACTIVITY_UPDATE' && e.d.user_id === u.id);
+  const until = async (f, ms = 15000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(50)) if (f()) return true; return false; };
+  const say = (ws, game) => ws.send(JSON.stringify({ t: 'ACTIVITY_LOCAL', d: { game } }));
+  const send = async (game) => { const list = () => seen(wa, a).filter(e => e.d.activity), n = list().length; say(wa, game); await until(() => list().length > n); return list()[n]?.d.activity.game; };
+  let gm = await send({ id: 'start_protected_game', title: 'GPU drivers are out of date', icon: png, steam: '553850' });
   ok(gm && !gm.icon && gm.title === 'HELLDIVERS 2' && gm.id !== 'start_protected_game', 'Easy Anti-Cheat abrindo Helldivers 2: sem o ícone do anticheat e com o nome do jogo', gm);
-  await send({ id: 'javaw', title: 'Minecraft 1.21.4', icon: png });
-  gm = upd();
+  gm = await send({ id: 'javaw', title: 'Minecraft 1.21.4', icon: png });
   ok(gm && !gm.icon && gm.title === 'Minecraft' && gm.known === 'minecraft', 'Minecraft no Java: sem o ícone do Java', gm);
-  await send({ id: 'valorant-win64-shipping', title: 'VALORANT  ', icon: png });
-  gm = upd();
+  gm = await send({ id: 'valorant-win64-shipping', title: 'VALORANT  ', icon: png });
   ok(gm?.known === 'valorant' && gm.title === 'VALORANT', 'Valorant reconhecido pelo catálogo (ícone e banner oficiais na página)', gm);
-  await send({ id: 'pagoda-win64-shipping', title: 'Pagoda', icon: png });
-  gm = upd();
+  gm = await send({ id: 'pagoda-win64-shipping', title: 'Pagoda', icon: png });
   ok(gm?.title === 'Dead as Disco' && gm.steam === '3404260', 'Dead as Disco (janela "Pagoda", sem o número da Steam): nome e arte certos', gm);
-  await send({ id: 'ts4_x64', title: 'The Sims 4', icon: png });
-  gm = upd();
+  gm = await send({ id: 'ts4_x64', title: 'The Sims 4', icon: png });
   ok(gm?.title === 'The Sims 4' && gm.steam === '1222670', 'The Sims 4 pela EA app: número da Steam para o banner', gm);
-  await send({ id: 'wow', title: 'World of Warcraft', icon: png });
-  gm = upd();
+  gm = await send({ id: 'wow', title: 'World of Warcraft', icon: png });
   ok(gm?.known === 'wow' && gm.title === 'World of Warcraft', 'World of Warcraft (Battle.net) reconhecido', gm);
-  await send({ id: 'someindie', title: 'Some Indie', icon: png });
-  gm = upd();
+  gm = await send({ id: 'someindie', title: 'Some Indie', icon: png });
   ok(gm?.title === 'Some Indie' && !!gm.icon && !gm.known, 'jogo fora do catálogo segue com o ícone do programa', gm);
+  // trocas em menos de 3 s, vistas por outra pessoa (bia): o anticheat abre e logo vem o jogo; troca de jogo e fecha em seguida
+  const now = () => seen(wb, c).at(-1)?.d.activity?.game || null;
+  say(wc, { id: 'start_protected_game', title: 'Anticheat', icon: png }); await sleep(500); say(wc, { id: 'outroindie', title: 'Outro Indie', icon: png });
+  await until(() => now()?.title === 'Outro Indie', 3000); ok(now()?.id === 'outroindie' && !!now().icon, 'anticheat e, meio segundo depois, o jogo: a outra pessoa vê o jogo certo, com o ícone dele', now());
+  // limite gasto: a troca fica guardada; o aviso repetido do app (sem o ícone) não apaga o ícone guardado
+  say(wc, { id: 'segundo', title: 'Segundo Jogo', icon: png }); say(wc, { id: 'terceiro', title: 'Terceiro Jogo', icon: png }); say(wc, { id: 'terceiro', title: 'Terceiro Jogo' });
+  await until(() => now()?.title === 'Terceiro Jogo', 5000); ok(now()?.id === 'terceiro' && !!now().icon, 'várias trocas seguidas: fica a última, com o ícone dela', now());
+  say(wc, { id: 'quarto', title: 'Quarto Jogo', icon: png }); say(wc, null); await until(() => seen(wb, c).at(-1)?.d.activity === null, 5000); await sleep(600);
+  ok(seen(wb, c).at(-1)?.d.activity === null, 'trocou e fechou em seguida: o "Jogando" some', now());
   for (const w of [wa, wb, wc]) w.close();
 } catch (e) { console.error(e); fails++; }
-srv.kill(); fs.rmSync(DIR, { recursive: true, force: true });
+const fim = new Promise(r => srv.once('exit', r)); srv.kill(); await Promise.race([fim, sleep(3000)]); // no Windows a pasta só sai com o servidor parado
+fs.rmSync(DIR, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok'); process.exit(fails ? 1 : 0);
