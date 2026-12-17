@@ -13,7 +13,7 @@
    do vídeo). Os botões que flutuam acima da barra (participantes, layout, controles da transmissão) mexem no palco,
    que está escondido: saem, senão ficavam por cima do player */
 #vcall #stage.wt-cover > .bar, body:has(#stage.wt-cover) #vcall > #topbar { opacity: 1 !important; transform: none !important; pointer-events: auto !important; transition: none; }
-#stage.wt-cover > .bar > .partbtn, #stage.wt-cover > .bar > .layoutbtn, #stage.wt-cover > .bar > .bar-ctl, body:has(#stage.wt-cover) #vc-layout-slot { display: none !important; }
+#stage.wt-cover > .bar > .partbtn, #stage.wt-cover > .bar > .bar-ctl, body:has(#stage.wt-cover) #vc-layout-slot { display: none !important; }
 /* Watch Together expandido: a barra da chamada (Transmitir tela, Atividades, Sair da chamada) sai e o vídeo ganha a
    altura toda. Esses botões continuam no painel de voz da esquerda; em tela estreita (sem o painel) ficam só os de
    microfone, fone e câmera (.solo-narrow) */
@@ -92,7 +92,7 @@ html.lc-desk #wt .wt-player iframe { filter: opacity(.999); }
 .wt-count b { font-size: 48px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
 .wt-count.soft { position: absolute; top: 14px; right: 14px; flex-direction: row; gap: 10px; padding: 8px 12px; }
 .wt-count.soft b { font-size: 18px; }
-.wt-paused { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: rgba(0,0,0,.8); color: var(--c-text); font-size: 13px; pointer-events: none !important; }
+.wt-paused { position: absolute; left: 14px; top: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; background: rgba(0,0,0,.8); color: var(--c-text); font-size: 13px; pointer-events: none; }
 .wt-unmute { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 9px 14px; border-radius: 6px; background: var(--brand); color: #fff; font-weight: 500; font-size: 13px; }
 .wt-unmute:hover { background: var(--brand-hover); }
 .wt-slow { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: 80%; padding: 8px 10px 8px 12px; border-radius: 6px; background: rgba(0,0,0,.85); color: var(--c-text); font-size: 13px; }
@@ -229,7 +229,7 @@ html.lc-desk #wt .wt-player iframe { filter: opacity(.999); }
 .wt-pphead b { font-size: 14px; font-weight: 600; color: var(--header); } .wt-pphead small { font-size: 12px; color: var(--text-muted); line-height: 1.35; }
 .wt-person { display: flex; gap: 10px; align-items: center; padding: 6px; border-radius: 6px; }
 .wt-person:hover { background: var(--bg-mod-hover); }
-.wt-person.speaking .avatar { box-shadow: 0 0 0 2px var(--green); border-radius: 50%; }
+.wt-person.speaking .avatar { border-radius: 50%; }
 .wt-person.off { opacity: .5; }
 .wt-crown { color: var(--yellow); margin-left: 5px; display: inline-flex; vertical-align: -1px; }
 .wt-st { display: flex; align-items: center; gap: 5px; }
@@ -351,7 +351,6 @@ html.lc-desk #wt .wt-player iframe { filter: opacity(.999); }
 
 /* alguém da sala transmitindo: o palco está coberto, então o aviso fica no topo (abre a transmissão e minimiza o player) */
 .wt-live { gap: 8px; color: var(--interactive-hover); background: var(--bg-mod-hover); }
-.wt-livedot { padding: 1px 5px; border-radius: 4px; background: var(--red); color: var(--pop-ink); font-size: 10px; font-weight: 700; letter-spacing: .02em; }
 .wt-livel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
 #wt.mini .wt-live, #wt.stack .wt-livel { display: none; }
 

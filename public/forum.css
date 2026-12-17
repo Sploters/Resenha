@@ -3,7 +3,7 @@
 .fo-page { overflow-y: auto; background: var(--bg-pri); }
 .fo-wrap { display: grid; grid-template-columns: minmax(0, 760px) 300px; gap: 24px; justify-content: center; padding: 20px 24px 48px; align-items: start; }
 .fo-main { min-width: 0; }
-@media (max-width: 1180px) { .fo-wrap { grid-template-columns: minmax(0, 760px); } .fo-side { display: none; } }
+@media (max-width: 1180px) { .fo-wrap { grid-template-columns: minmax(0, 760px); } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) { .fo-wrap { padding: 12px 10px 40px; } }
 
 /* topo: busca */
