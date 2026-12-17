@@ -408,6 +408,7 @@ html.anim #dmpanel .pcard, html.anim #dmpanel .pcard > * { animation: none; }
 .nz-v { width: 4px; border-radius: 2px; background: var(--brand); }
 .nz-n { width: 3px; border-radius: 2px; background: var(--yellow); align-self: flex-end; }
 .nz-badge { position: absolute; top: 4px; right: 6px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--green) 25%, transparent); color: var(--green); font-size: 10px; }
+:root[data-theme="light"] .nz-badge { color: color-mix(in srgb, var(--green) 55%, #000); } /* verde claro sobre verde clarinho: 2,4:1; assim passa de 4,5:1 (só a etiqueta, a paleta fica) */
 .nz-l { display: flex; flex-direction: column; line-height: 1.2; }
 .nz-l small { color: var(--text-muted); font-size: 11.5px; font-weight: 400; }
 .choice .ch-lbl:has(.nz-l) { align-items: flex-start; }

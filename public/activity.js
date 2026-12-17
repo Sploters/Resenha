@@ -298,7 +298,7 @@ function clipThumb(c, big, rank) {
   return h('div.wk-thumb', src ? h('img', { src, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }) : '', h('span.wk-play', icon('play', big ? 22 : 14)), h('span.wk-dur', `${c.secs || 0}s`),
     big && h('span.wk-chip.gold.wk-ribbon', icon('trophy', 12), 'Clipe da semana'), rank && h('span.wk-rk', String(rank)));
 }
-const clipAttrs = (c) => { const open = () => clipsMod.call('openClip', c.id); return { role: 'button', tabindex: 0, title: 'Assistir ao clipe', 'data-clip': c.id, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') open(); }, oncontextmenu: (e) => ctx.userMenu(e, c.author_id) }; };
+const clipAttrs = (c) => { const open = () => clipsMod.call('openClip', c.id); return { role: 'button', tabindex: 0, title: 'Assistir ao clipe', 'data-clip': c.id, onclick: open, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); open(); } }, oncontextmenu: (e) => ctx.userMenu(e, c.author_id) }; };
 function clipCard(c, i) {
   const u = uOf(c.author_id);
   if (!c.tag && c.you) c = { ...c, tag: 'you' }; // clipe da sua transmissão no ranking: "Você aparece"

@@ -72,7 +72,7 @@ export function renderRail() {
   // numa conversa (ou nos arquivos dela) o destaque fica só na própria conversa: o botão leva para os Amigos
   const meView = S.view.gid === '@me' && !S.favMode && S.view.kind !== 'dm' && !(S.view.kind === 'files' && S.view.dm);
   rail.replaceChildren(
-    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, logoMark()), badge(dmMentions + pending)),
+    wrap('.rail-fly.rail-msgs' + (meView ? '.active' : ''), 'Resenha', h('div.rail-item.rail-tool.rail-logo', { role: 'button', 'aria-label': 'Resenha', onclick: () => openMeSection(), style: { fontSize: '0' } }, logoMark()), badge(dmMentions + pending)),
     ...dmAvatars(wrap, badge),
     // canais favoritos (de qualquer servidor, juntos): aparece quando há pelo menos um
     favList().length > 0 && wrap('.rail-fly' + (S.favMode ? '.active' : '') + (!S.favMode && favList().some(f => S.unread[f.c]) ? '.unread' : ''), 'Canais favoritos',

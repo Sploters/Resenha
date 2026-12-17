@@ -66,6 +66,13 @@ export function place(p, nodes) {
   while (p.childNodes.length > nodes.length) p.lastChild.remove();
 }
 let fieldSeq = 0;
+const KB_ROLE = /^(button|tab|switch|link|checkbox|radio)$/, KB_NATIVE = /^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY|LABEL|OPTION)$/;
+// Enter/Espaço num desses (quem já trata a tecla chama preventDefault antes e fica com ela)
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
+  const t = e.target; if (e.defaultPrevented || e.repeat || (e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey || !t?.getAttribute) return;
+  if (!KB_ROLE.test(t.getAttribute('role') || '') || KB_NATIVE.test(t.tagName) || t.isContentEditable || t.getAttribute('aria-disabled') === 'true') return;
+  e.preventDefault(); t.click();
+});
 export function h(tag, props, ...kids) {
   const m = tag.match(/^([a-z0-9]*)((?:[.#][\w-]+)*)$/i);
   // <label> só com texto (título de um seletor/lista, sem campo dentro): vira <div class="flab"> com o mesmo visual;
@@ -93,6 +100,10 @@ export function h(tag, props, ...kids) {
     el.name = (el.classList[0] || el.type || el.tagName.toLowerCase()) + '-' + (++fieldSeq);
     if (!el.hasAttribute('autocomplete') && !/^(password|email|tel|file|hidden|checkbox|radio|range|color|button|submit)$/.test(el.type)) el.autocomplete = 'off';
   }
+  // papel de controle (botão, aba, chave, link…) num elemento que não é de formulário: entra na ordem do Tab, e Enter/Espaço
+  // clicam (ouvinte único logo abaixo de h). Antes só o mouse chegava neles (etapa 4, item 16; scripts/passada-telas.mjs AXE=1)
+  if (KB_ROLE.test(el.getAttribute('role') || '') && !KB_NATIVE.test(el.tagName) && !el.hasAttribute('tabindex') && el.getAttribute('aria-disabled') !== 'true') el.tabIndex = 0;
+  if (el.tagName === 'INPUT' && el.type === 'color' && !el.hasAttribute('aria-label') && !el.title) el.setAttribute('aria-label', 'Escolher uma cor');
   const add = (c) => { if (c == null || c === false) return; if (Array.isArray(c)) c.forEach(add); else el.append(c.nodeType ? c : document.createTextNode(String(c))); };
   kids.forEach(add);
   return el;

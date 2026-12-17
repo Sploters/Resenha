@@ -10,7 +10,14 @@ export const seg = (opts, val, on) => { // opts: objeto ou lista de [valor, rót
   const draw = (v) => { cur = v; box.replaceChildren(...(Array.isArray(opts) ? opts : Object.entries(opts)).map(([k, l]) => h('button' + (String(k) === String(v) ? '.on' : ''), { onclick: () => { if (String(k) === String(cur)) return; on(isNaN(+k) ? k : +k); draw(k); } }, l))); };
   draw(val); return box;
 };
-export const toggle = (on, fn) => { const s = h('div.switch' + (on ? '.on' : ''), { role: 'switch', tabIndex: 0, onclick: () => { on = !on; s.classList.toggle('on', on); fn(on); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); s.click(); } } }); return s; };
+// chave liga/desliga: diz ao leitor de tela se está ligada e o nome (o título da linha em que está, ao entrar na tela)
+export const toggle = (on, fn) => { const s = h('div.switch' + (on ? '.on' : ''), { role: 'switch', tabIndex: 0, 'aria-checked': String(!!on), onclick: () => { on = !on; s.classList.toggle('on', on); s.setAttribute('aria-checked', String(on)); fn(on); }, onkeydown: (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); s.click(); } } }); requestAnimationFrame(() => switchName(s)); return s; };
+function switchName(s) {
+  if (s.hasAttribute('aria-label') || s.title) return;
+  const row = s.closest('.perm, .row, label, li') || s.parentElement, el = row?.querySelector('.rt, b, strong, .t, .lbl, h3, h4');
+  const t = (el && textOf(el)) || textOf(row, s); // o título da linha, sem a explicação do ⓘ
+  if (t) s.setAttribute('aria-label', t.replace(/\s+/g, ' ').trim().slice(0, 120));
+}
 // "Página › opção" de uma ⓘ: o título ao lado dela e, nas Configurações, o título da página (sem o texto da explicação)
 const textOf = (el, skip) => [...(el?.childNodes || [])].filter(n => n !== skip && !n.classList?.contains('itip')).map(n => n.textContent).join(' ').replace(/\s+/g, ' ').trim();
 function tipKey(b) {

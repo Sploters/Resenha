@@ -5,6 +5,8 @@
 // do JS e os contadores do DOM (nós e ouvintes) depois de limpar a memória, a cada volta. A pasta .testdata-passada
 // fica (o servidor de teste ainda a usa ao sair); a próxima rodada a recria.
 // SO_ESTABILIDADE=1: só as voltas de estabilidade; VOLTAS=6: quantas.
+// AXE=1: roda o axe-core (npm i --no-save axe-core) em cada tela e soma os problemas de acessibilidade (contraste, nomes,
+// teclado); SO_PC=1: só computador escuro e claro, sem as voltas de estabilidade; REDUZIR=1: com "reduzir movimento" ligado.
 // Navegador sem janela (headless). Uso: node scripts/passada-telas.mjs   (saída também em .testshots/passada-telas.json)
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -54,10 +56,23 @@ const cutCheck = () => {
   }
   return { pageScroll, cut: [...new Set(out)].slice(0, 6) };
 };
+const AXE = process.env.AXE ? fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8') : null, axeAgg = {};
+const axeRun = async (src, det) => {
+  if (!window.axe) (0, eval)(src);
+  const r = await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] });
+  // teclado: controle (papel de botão, aba, chave…) que não é de formulário e não entra no Tab (sem tabindex): só o mouse chega
+  const kb = [...document.querySelectorAll('[role=button],[role=tab],[role=switch],[role=link],[role=checkbox],[role=radio]')].filter(e => !/^(BUTTON|A|INPUT|SELECT|TEXTAREA|SUMMARY|LABEL|OPTION)$/.test(e.tagName) && !e.hasAttribute('tabindex') && e.getAttribute('aria-disabled') !== 'true' && e.getClientRects().length);
+  const tecl = kb.length ? [{ id: 'teclado-fora-do-tab', n: kb.length, ex: kb.slice(0, 3).map(e => e.tagName.toLowerCase() + '.' + [...e.classList].slice(0, 2).join('.') + ' | ' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 40)) }] : [];
+  // "reduzir movimento" ligado (REDUZIR=1): nada pode estar animando
+  const an = matchMedia('(prefers-reduced-motion: reduce)').matches ? document.getAnimations().filter(a => a.playState === 'running' && (a.effect?.getComputedTiming?.().duration || 0) > 0) : [];
+  if (an.length) tecl.push({ id: 'movimento-com-reduzir-ligado', n: an.length, ex: an.slice(0, 3).map(a => (a.animationName || a.transitionProperty || a.constructor.name) + ' em ' + (a.effect?.target?.className || '').toString().slice(0, 40)) });
+  return tecl.concat(r.violations.map(x => ({ id: x.id, n: x.nodes.length, ex: x.nodes.slice(0, x.id === det ? 400 : 3).map(n => n.target.join(' ').slice(0, 90) + ' | ' + (n.any[0]?.message || n.all[0]?.message || n.none[0]?.message || '').slice(0, 110)) })));
+};
 const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const report = { problemas: [], estabilidade: null };
 async function sweep(label, viewport, theme, cycles = 1) {
-  const p = await browser.newPage(); await p.setViewport(viewport);
+  const p = await browser.newPage(); await p.setViewport(viewport); if (AXE) await p.setBypassCSP(true);
+  if (process.env.REDUZIR) await p.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   let errs = [], bad = [];
   p.on('pageerror', e => errs.push(e.message.slice(0, 160)));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text().slice(0, 160)); });
@@ -76,6 +91,7 @@ async function sweep(label, viewport, theme, cycles = 1) {
         else await p.evaluate(async (u, sv, gid) => { if (u) return window.__lc.openSettings(u); (await window.__lc.import('settings.js')).openSettings('server', { gid, page: sv, go: window.__lc.go, voice: window.__lc.voice }); }, s.u, s.s, g.id);
         await sleep(900);
         const cut = c === 0 ? await p.evaluate(cutCheck) : { cut: [] }, long = await p.evaluate(() => window.__long.filter(x => x > 200));
+        if (AXE && c === 0) for (const x of await p.evaluate(axeRun, AXE, process.env.AXE_DETALHE || '')) { const k = label + ' | ' + x.id; (axeAgg[k] ||= { telas: [], nos: 0, ex: [] }).telas.push(s.n); axeAgg[k].nos += x.n; axeAgg[k].ex = [...new Set([...axeAgg[k].ex, ...x.ex])].slice(0, x.id === process.env.AXE_DETALHE ? 400 : 3); }
         if (c === 0 && (errs.length || bad.length || cut.cut.length || cut.pageScroll || long.length)) report.problemas.push({ onde: label, tela: s.n, erros: errs.length ? [...new Set(errs)] : undefined, api: bad.length ? [...new Set(bad)] : undefined, cortado: cut.cut.length ? cut.cut : undefined, rolagem_lateral: cut.pageScroll || undefined, tarefas_longas_ms: long.length ? long : undefined });
         if (c > 0 && errs.length) report.problemas.push({ onde: label + ' volta ' + (c + 1), tela: s.n, erros: [...new Set(errs)] });
         if (!s.r) await p.evaluate(() => { const x = document.getElementById('settings'); if (x?._close) x._close(); else x?.remove(); });
@@ -94,11 +110,13 @@ async function sweep(label, viewport, theme, cycles = 1) {
 }
 try {
   const PC = { width: 1366, height: 768 }, CEL = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
-  if (!process.env.SO_ESTABILIDADE) for (const [label, vp, theme] of [['computador, escuro', PC, 'dark'], ['computador, claro', PC, 'light'], ['celular, escuro', CEL, 'dark'], ['celular, claro', CEL, 'light']]) { await sweep(label, vp, theme); console.log('passou: ' + label); }
-  report.estabilidade = await sweep('computador, estabilidade', PC, 'dark', +process.env.VOLTAS || 4);
+  const SWEEPS = [['computador, escuro', PC, 'dark'], ['computador, claro', PC, 'light'], ['celular, escuro', CEL, 'dark'], ['celular, claro', CEL, 'light']].slice(0, process.env.SO_PC ? 2 : 4);
+  if (!process.env.SO_ESTABILIDADE) for (const [label, vp, theme] of SWEEPS) { await sweep(label, vp, theme); console.log('passou: ' + label); }
+  if (!process.env.SO_PC) report.estabilidade = await sweep('computador, estabilidade', PC, 'dark', +process.env.VOLTAS || 4);
 } catch (e) { console.log('erro: ' + e.message); }
 await browser.close();
 fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync('.testshots/passada-telas.json', JSON.stringify(report, null, 1));
 console.log(`${screens.length} telas x 4 (computador/celular, escuro/claro): ${report.problemas.length} com algo a ver`);
 for (const x of report.problemas) console.log(JSON.stringify(x));
+if (AXE) { const l = Object.entries(axeAgg).sort((x, y) => y[1].nos - x[1].nos); console.log(`acessibilidade (axe): ${l.reduce((t, [, v]) => t + v.nos, 0)} elementos com problema`); for (const [k, v] of l) console.log(`  ${k}: ${v.nos} em ${v.telas.length} telas | ${v.ex.join(' || ')}`); }
 process.exit(0);

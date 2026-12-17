@@ -208,7 +208,7 @@ export function startSection(stage, redraw) {
   return h('section.an-start', { 'aria-label': 'Primeiros passos' },
     h('div.an-starth', h('div', h('b', done ? `${done} de ${steps.length} feitos` : 'Comece por aqui'), h('small', done ? 'Continue de onde parou.' : 'O básico para aproveitar o Resenha com a sua turma.')),
       h('button.btn.link.sm', { type: 'button', title: 'Esconder os primeiros passos (volta pelo ⋯ do painel)', onclick: () => { S.prefs.anStartOff = true; savePrefs(); redraw(); } }, 'Já sei usar')),
-    h('div.an-startbar', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done }, h('i', { style: { width: Math.round(done / steps.length * 100) + '%' } })),
+    h('div.an-startbar', { role: 'progressbar', 'aria-label': 'Primeiros passos', 'aria-valuemin': 0, 'aria-valuemax': steps.length, 'aria-valuenow': done }, h('i', { style: { width: Math.round(done / steps.length * 100) + '%' } })),
     // o próximo passo vem primeiro; os feitos vão para o fim (riscados)
     ...[next, ...steps.filter(s => s !== next && !s.done), ...steps.filter(s => s.done)].map(row));
 }
