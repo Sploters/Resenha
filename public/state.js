@@ -59,7 +59,9 @@ let baseRaw = (() => { try { return JSON.parse(localStorage.getItem(BASE) || 'nu
 // vale só para a conta que a gravou (outra conta no mesmo navegador começa sem base: a conta dela manda, como antes)
 const baseOf = () => (baseRaw && S.me?.id && baseRaw.u === S.me.id ? baseRaw.s : null);
 export const prefsBase = () => baseOf();
-export const setPrefsBase = (settings) => { baseRaw = settings && typeof settings === 'object' && S.me?.id ? { u: S.me.id, s: { ...settings } } : null; try { localStorage.setItem(BASE, JSON.stringify(baseRaw)); } catch { } };
+// cópia inteira, não só da 1ª camada: os objetos de dentro (notas, conversas fixadas, silenciados) iam para S.prefs e para a
+// base como o mesmo objeto, e mudar um item mudava os dois: o app achava que nada tinha mudado e não mandava para a conta
+export const setPrefsBase = (settings) => { const raw = settings && typeof settings === 'object' && S.me?.id ? JSON.stringify({ u: S.me.id, s: settings }) : 'null'; baseRaw = JSON.parse(raw); try { localStorage.setItem(BASE, raw); } catch { } };
 // o que mudou aqui e a conta ainda não tem: { patch: {chave: valor}, removed: [chaves] } (null sem base conhecida)
 export function prefsDiff() {
   const base = baseOf(); if (!base) return null;
@@ -574,33 +576,71 @@ function place(el, x, y, { flip = false } = {}) {
 }
 export const menuHooks = []; // telemetria (public/ux.js): menu aberto / fechado sem escolher nada
 // opts.keepFloat: menu aberto de dentro de um painel flutuante (ex.: mídia favorita) que deve continuar aberto
+// opts.keys: menu que se usa também pelo teclado (setas, Enter, Esc, → e ← no submenu). O foco vai para o menu e o item em
+//   destaque é o que tem o foco, com o mouse também. opts.byKey: aberto pelo teclado (começa no 1º item que dá para usar);
+//   opts.back: devolve o elemento que recebe o foco quando o teclado fecha o menu. Sem opts.keys o foco não sai de onde está
 export function menu(e, items, opts = {}) {
+  const prev = opts.keys ? document.activeElement : null;
   e.preventDefault(); if (opts.keepFloat) layer().querySelectorAll('.menu:not(.leaving)').forEach(m => leave(m, 120)); else closeFloating();
   let picked = false;
-  // item: '-' (divisória), { head } (rótulo de grupo) ou { label, fn, danger, icon (nome do ícone, à esquerda), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
-  const build = (list, depth) => h('div.menu', { 'data-depth': depth }, list.filter(Boolean).map(i => {
-    if (i === '-') return h('div.sp');
+  const refocus = () => { const t = opts.back?.() || prev; if (t?.isConnected) t.focus({ preventScroll: true }); };
+  const firstIt = (el) => el.querySelector('.it:not([aria-disabled="true"])') || el;
+  let pt = opts.byKey ? null : e.clientX + ',' + e.clientY; // último ponto do mouse: parado em cima do menu não tira o foco do teclado
+  // item: '-' (divisória), { head } (rótulo de grupo) ou { label (texto, ou função que devolve os nós; aí text é o texto puro),
+  // fn, danger, disabled (apagado, sem clique), icon (nome do ícone, à esquerda), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
+  const build = (list, depth, from) => { const el = h('div.menu' + (opts.keys ? '.ctx' : ''), { 'data-depth': depth, role: 'menu', tabIndex: opts.keys ? -1 : null, 'aria-label': opts.keys && !depth ? opts.label : null }, list.filter(Boolean).map(i => {
+    if (i === '-') return h('div.sp', { role: 'separator' });
     if (i.head) return h('div.mhd', i.head); // rótulo de grupo (não clicável)
     // controle dentro do menu (ex.: volume): mexer nele conta como usar o menu, não como "fechou sem escolher"
     if (i.node) return h('div.mnode', { oninput: () => { picked = true; }, onchange: () => { picked = true; } }, i.node);
     const cbx = i.checked !== undefined ? h('span.cbx' + (i.checked ? '.on' : ''), i.checked && icon('check', 16)) : null;
-    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : ''), i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', i.label), h('small', i.hint)) : i.icon ? h('span.mlab', i.label) : i.label, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')), i.sub && h('span', { style: { marginLeft: 'auto', opacity: .7 } }, '›'));
-    const closeDeeper = () => layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); });
+    const lab = typeof i.label === 'function' ? i.label() : i.label;
+    const aria = { role: cbx ? 'menuitemcheckbox' : i.radio !== undefined ? 'menuitemradio' : 'menuitem', 'aria-checked': cbx ? String(!!i.checked) : i.radio !== undefined ? String(!!i.radio) : null, 'aria-disabled': i.disabled ? 'true' : null,
+      'aria-haspopup': i.sub ? 'menu' : null, 'aria-expanded': i.sub ? 'false' : null, tabIndex: opts.keys ? -1 : null };
+    const row = h('div.it' + (i.danger ? '.danger' : '') + (i.brand ? '.brand' : '') + (i.icon ? '.hasic' : '') + (i.disabled ? '.off' : ''), aria, i.icon && h('span.mic', icon(i.icon, 18)), i.hint ? h('div.itl', h('span', lab), h('small', i.hint)) : i.icon || opts.keys ? h('span.mlab', lab) : lab, cbx, i.radio !== undefined && h('span.radio' + (i.radio ? '.on' : '')),
+      i.sub && (opts.keys ? h('span.car', { 'aria-hidden': 'true' }, icon('chevr', 18)) : h('span', { 'aria-hidden': 'true', style: { marginLeft: 'auto', opacity: .7 } }, '›')));
+    const closeDeeper = row.__close = () => { row.parentNode?.querySelectorAll('.it[aria-expanded="true"]').forEach(r => r.setAttribute('aria-expanded', 'false')); layer().querySelectorAll('.menu:not(.leaving)').forEach(m => { if (+m.dataset.depth > depth) leave(m, 100); }); };
+    if (i.disabled) { row.onmouseenter = row.__enter = closeDeeper; return row; }
     if (i.sub) {
-      const open = () => { closeDeeper(); const r = row.getBoundingClientRect(), sub = build(i.sub, depth + 1); if (root.style.zIndex) sub.style.zIndex = root.style.zIndex; place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; };
+      const open = (byKey) => { if (opts.keys && row.getAttribute('aria-expanded') === 'true') return byKey === true && firstIt(row.__sub).focus(); closeDeeper(); row.setAttribute('aria-expanded', 'true'); const r = row.getBoundingClientRect(), sub = row.__sub = build(i.sub, depth + 1, row); if (root.style.zIndex) sub.style.zIndex = root.style.zIndex; place(sub, r.right + 2, r.top - 6); const w = { width: sub.offsetWidth, right: parseFloat(sub.style.left) + sub.offsetWidth }; if (w.right > innerWidth - EDGE) sub.style.left = Math.max(EDGE, r.left - w.width - 2) + 'px'; if (byKey === true) firstIt(sub).focus(); };
       // tela estreita (celular): não há espaço para abrir ao lado e o submenu cobria o menu cortando itens (radar V14).
       // Lá, tocar troca o menu pelo submenu, com "‹ voltar" no topo para o menu de antes
       const narrow = () => isPhone();
-      const swap = () => { const back = { label: '‹ ' + (typeof i.label === 'string' ? i.label : 'Voltar'), keepFloat: false, fn: () => setTimeout(() => menu(e, items, opts), 0) }; picked = true; setTimeout(() => menu(e, [back, '-', ...i.sub], opts), 0); };
-      row.onmouseenter = () => { if (!narrow()) open(); }; row.onclick = () => (narrow() ? swap() : open());
-    } else { row.onmouseenter = closeDeeper; row.onclick = () => {
+      const swap = (byKey) => { const back = { label: '‹ ' + (i.text || (typeof i.label === 'string' ? i.label : 'Voltar')), keepFloat: false, fn: () => setTimeout(() => menu(e, items, opts), 0) }; picked = true; setTimeout(() => menu(e, [back, '-', ...i.sub], opts.keys ? { ...opts, byKey: byKey === true } : opts), 0); };
+      row.onmouseenter = row.__enter = () => { if (!narrow()) open(); }; row.onclick = () => (narrow() ? swap() : open()); row.__open = () => (narrow() ? swap(true) : open(true));
+    } else { row.onmouseenter = row.__enter = closeDeeper; row.onclick = () => {
         picked = true;
         if (i.ux) menuHooks.forEach(f => { try { f('pick', e, i.ux); } catch { } }); // telemetria: qual item (rótulo fixo, ex.: 'desenhar')
         if (!cbx) { if (i.keepFloat) layer().querySelectorAll('.menu:not(.leaving)').forEach(e => leave(e, 120)); else closeFloating(); i.fn?.(); return; } // keepFloat: fecha só o menu (o painel de onde ele saiu continua)
-        i.checked = !i.checked; i.fn?.(); cbx.classList.toggle('on', i.checked); cbx.replaceChildren(...(i.checked ? [icon('check', 16)] : [])); // caixa de seleção: o menu fica aberto
+        i.checked = !i.checked; i.fn?.(); row.setAttribute('aria-checked', String(i.checked)); cbx.classList.toggle('on', i.checked); cbx.replaceChildren(...(i.checked ? [icon('check', 16)] : [])); // caixa de seleção: o menu fica aberto
       }; }
     return row;
   }));
+    if (opts.keys) menuKeys(el, depth, from);
+    return el;
+  };
+  // menu com teclado (opts.keys). Item apagado recebe o foco (o leitor de tela anuncia), mas o Enter nele não faz nada
+  const menuKeys = (el, depth, from) => {
+    for (const r of el.children) r.onmouseenter = null; // aqui o destaque e o submenu seguem o foco (mousemove abaixo)
+    el.onmousemove = (ev) => {
+      const k = ev.clientX + ',' + ev.clientY; if (k === pt) return; const first = pt === null; pt = k; if (first) return;
+      const r = ev.target.closest('.it'); if (!r || r === document.activeElement) return;
+      el.classList.add('bymouse'); r.focus({ preventScroll: true }); r.__enter?.(); // .bymouse: sem o contorno de foco do teclado
+    };
+    el.onkeydown = (ev) => {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return; el.classList.remove('bymouse');
+      const its = [...el.querySelectorAll('.it')], n = its.indexOf(document.activeElement), cur = its[n], to = (x) => { if (cur?.getAttribute('aria-expanded') === 'true') cur.__close(); its.at(x % its.length)?.focus(); };
+      if (ev.key === 'ArrowDown') to(n + 1); else if (ev.key === 'ArrowUp') to(n < 0 ? -1 : n - 1); else if (ev.key === 'Home') to(0); else if (ev.key === 'End') to(-1);
+      else if (ev.key === 'ArrowRight') cur?.__open?.();
+      else if (ev.key === 'ArrowLeft') { if (from) { from.focus(); from.__close(); } }
+      else if (ev.key === 'Enter' || ev.key === ' ') { if (!cur || cur.getAttribute('aria-disabled')) { /* apagado */ } else if (cur.__open) cur.__open(); else { if (cur.getAttribute('role') === 'menuitem') refocus(); cur.click(); } }
+      else if (ev.key === 'Escape') return refocus(); // quem fecha é o ouvinte do Esc lá em cima
+      else if (ev.key === 'Tab') { refocus(); closeFloating(); }
+      else return;
+      ev.preventDefault(); ev.stopPropagation();
+    };
+    el.oncontextmenu = (ev) => ev.preventDefault();
+  };
   const root = build(items, 0);
   if (opts.cls) root.classList.add(...opts.cls.split(' ')); // opts.cls: visual próprio (ex.: 'gmenu', o menu do servidor)
   if (opts.width) root.style.width = Math.round(opts.width) + 'px'; // opts.width: mesma largura de quem abriu
@@ -610,6 +650,7 @@ export function menu(e, items, opts = {}) {
   if (hz >= 95) root.style.zIndex = String(hz + 1);
   place(root, e.clientX, e.clientY, { flip: !!opts.flip });
   if (sheetMode()) asSheet(root, () => { root.__unBack?.(); leave(root, 120); }); // celular: folha inferior (sheet.js)
+  if (opts.keys) (opts.byKey ? firstIt(root) : root).focus({ preventScroll: true });
   if (menuHooks.length) { menuHooks.forEach(f => { try { f('open', e); } catch { } }); whenGone(root, () => { if (!picked) menuHooks.forEach(f => { try { f('abandoned', e); } catch { } }); }); }
   return root; // quem abriu pode saber quando o menu fechou (ex.: a seta do nome do servidor, side.js)
 }

@@ -36,6 +36,12 @@ export function attention(who) {
 }
 const mentionTotal = () => Object.values(S.mentions).reduce((a, b) => a + b, 0);
 const baseTitle = () => { const mode = S.prefs.badgeMode || 'mentions', n = mentionTotal(); return mode === 'off' ? 'Resenha' : (n ? `(${n}) ` : mode === 'unread' && unreadCounts() ? '• ' : '') + 'Resenha'; };
+// conversa direta silenciada: continua marcada como não lida, mas sem número na lista, na barra, no título e no ícone.
+// Ao vivo a mensagem já não soma (gateway.js); aqui sai o número que estava lá quando silenciou (neste ou em outro aparelho)
+export function dropMutedDMs() {
+  let n = 0; for (const id of S.dms.keys()) if (S.mentions[id] && channelMuted(id)) { delete S.mentions[id]; n++; }
+  if (n) { renderRail(); renderSide(); updateTitle(); }
+}
 export function updateTitle() {
   const mode = S.prefs.badgeMode || 'mentions', n = mode === 'off' ? 0 : mentionTotal(), dot = mode === 'unread' && !n && unreadCounts();
   if (!blinkTimer) document.title = baseTitle();
