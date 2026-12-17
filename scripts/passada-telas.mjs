@@ -4,6 +4,7 @@
 // página) e tarefas longas (> 200 ms). Depois, estabilidade: 4 voltas por todas as telas no computador, com a memória
 // do JS e os contadores do DOM (nós e ouvintes) depois de limpar a memória, a cada volta. A pasta .testdata-passada
 // fica (o servidor de teste ainda a usa ao sair); a próxima rodada a recria.
+// SO_ESTABILIDADE=1: só as voltas de estabilidade; VOLTAS=6: quantas.
 // Navegador sem janela (headless). Uso: node scripts/passada-telas.mjs   (saída também em .testshots/passada-telas.json)
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -93,8 +94,8 @@ async function sweep(label, viewport, theme, cycles = 1) {
 }
 try {
   const PC = { width: 1366, height: 768 }, CEL = { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
-  for (const [label, vp, theme] of [['computador, escuro', PC, 'dark'], ['computador, claro', PC, 'light'], ['celular, escuro', CEL, 'dark'], ['celular, claro', CEL, 'light']]) { await sweep(label, vp, theme); console.log('passou: ' + label); }
-  report.estabilidade = await sweep('computador, estabilidade', PC, 'dark', 4);
+  if (!process.env.SO_ESTABILIDADE) for (const [label, vp, theme] of [['computador, escuro', PC, 'dark'], ['computador, claro', PC, 'light'], ['celular, escuro', CEL, 'dark'], ['celular, claro', CEL, 'light']]) { await sweep(label, vp, theme); console.log('passou: ' + label); }
+  report.estabilidade = await sweep('computador, estabilidade', PC, 'dark', +process.env.VOLTAS || 4);
 } catch (e) { console.log('erro: ' + e.message); }
 await browser.close();
 fs.mkdirSync('.testshots', { recursive: true }); fs.writeFileSync('.testshots/passada-telas.json', JSON.stringify(report, null, 1));

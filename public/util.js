@@ -3,7 +3,7 @@
 // ações rápidas não piscarem) e ignora cliques repetidos (nada de pedido duplicado). Automático para todo <button> criado
 // com h() cujo onclick devolve uma Promise; busy(el, promise) faz o mesmo à mão.
 import { I } from './icones.js';
-export { md, SHORT, publicOrigin, setPublicOrigin, loadPublicOrigin, joinCodes, callCodes, inviteCodes, stripInvites, clipLinkIds, stripClipLinks, clipLink, clipVideoLink, clipFileName, downloadUrl, inviteText, isImageUrl, onlyEmoji, EMOJIS, fitVideoModal, fsVideo, whenGone, thumbUrl } from './markdown.js';
+export { md, SHORT, publicOrigin, setPublicOrigin, loadPublicOrigin, joinCodes, callCodes, inviteCodes, stripInvites, clipLinkIds, stripClipLinks, clipLink, clipVideoLink, clipFileName, downloadUrl, inviteText, isImageUrl, onlyEmoji, EMOJIS, fitVideoModal, fsVideo, whenGone, listenWhile, thumbUrl } from './markdown.js';
 export function busy(el, p) {
   if (!p || typeof p.then !== 'function') return p;
   el.classList.add('busy'); el.setAttribute('aria-busy', 'true');

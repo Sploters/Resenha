@@ -4,7 +4,7 @@
 // Com a central ligada, também a apresentação, as regras para aceitar e as perguntas de interesse que dão cargos e canais
 // recomendados. Mais o editor nas configurações do servidor (Gerenciar servidor).
 // Carregado só quando a página ou o editor abre; o estado, a linha da lista de canais e o aceite das regras: onboarding.js.
-import { h, icon, imgUrl, avatar, thumbUrl } from './util.js';
+import { h, icon, imgUrl, avatar, thumbUrl, listenWhile } from './util.js';
 import { S, api, tryApi, toast, PERM, guild, user, channelById, chVisible, roleBelow, canInvite, chCan, CH, confirmBox, modal, canViewGuild } from './state.js';
 import { chName } from './chnames.js';
 import { go, setLeaveGuard, mobileGo } from './nav.js';
@@ -162,18 +162,18 @@ export function renderWelcome(main, gid) {
   };
   // alguém entrou ou saiu de uma sala: só o bloco de call muda (as escolhas, o aceite e a rolagem ficam como estão)
   const onVoice = (e) => {
-    if (!root.isConnected) return document.removeEventListener('rs-voice-moved', onVoice);
+    if (!root.isConnected) return;
     const ids = [e.detail?.from, e.detail?.to].filter(Boolean); if (ids.length && !ids.some(id => g?.channels.some(c => c.id === id))) return;
     const slot = root.querySelector('.onb-callslot'); if (slot) keepFocus(slot, () => slot.replaceChildren(...[callBlock()].filter(Boolean)));
   };
-  document.addEventListener('rs-voice-moved', onVoice);
+  listenWhile(root, 'rs-voice-moved', onVoice, document);
   // destaques (server/highlights.js): a moderação destacou ou tirou (HIGHLIGHTS_UPDATE) e, com a página aberta, a cada minuto
   const loadHl = () => { if (!g || !canViewGuild(g) || !root.isConnected) return; api('GET', `/guilds/${gid}/highlights`).then(r => {
     for (const m of [...r.featured, ...r.top]) if (m.author && !S.users.has(m.author_id)) S.users.set(m.author_id, m.author);
     hub.hl = r; (S.hl ||= new Map()).set(gid, new Set(r.featured.map(x => x.id))); draw();
   }, () => { }); };
-  const onHl = (e) => { if (!root.isConnected) return document.removeEventListener('rs-highlights', onHl); if (e.detail?.guild_id === gid) loadHl(); };
-  document.addEventListener('rs-highlights', onHl);
+  const onHl = (e) => { if (root.isConnected && e.detail?.guild_id === gid) loadHl(); };
+  listenWhile(root, 'rs-highlights', onHl, document);
   const hlTimer = setInterval(() => { if (!root.isConnected) clearInterval(hlTimer); else if (!edit && !document.hidden) loadHl(); }, 60e3);
   // nome do canal (ou do post do fórum) e o texto da mensagem num cartão: menções e emojis viram texto, sem formatação
   const chLabel = (cid) => { const ch = channelById(cid); if (ch) return chName(ch); const p = S.posts.get(cid); return p?.name || 'post do fórum'; };
@@ -190,8 +190,8 @@ export function renderWelcome(main, gid) {
     h('span.onb-hl-av', avatar(user(m.author_id), 32, { status: false })),
     h('span.onb-hl-b', h('span.onb-hl-h', h('b', user(m.author_id).display_name), h('small', 'em ' + chLabel(m.channel_id))), h('span.onb-hl-t', snippet(m)), foot && h('small.onb-hl-f', foot)));
   // o servidor mudou (banner, ícone, nome; gateway.js GUILD_UPDATE): a capa aberta acompanha, sem sair e voltar
-  const onGuild = (e) => { if (!root.isConnected) return document.removeEventListener('rs-guild-updated', onGuild); if (e.detail?.id === gid) draw(); };
-  document.addEventListener('rs-guild-updated', onGuild);
+  const onGuild = (e) => { if (root.isConnected && e.detail?.id === gid) draw(); };
+  listenWhile(root, 'rs-guild-updated', onGuild, document);
   // ---- edição dos blocos (o rascunho fica em edit, fora da tela)
   let addOpen = false, live = '', wSaving = false, dragging = false, drawLater = false;
   const broken = new Set(); // imagens de bloco que não abriram: o membro não vê o bloco

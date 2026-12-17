@@ -262,6 +262,13 @@ export function whenGone(el, fn) {
   }
 }
 
+// ouvinte global (window ou document) que vale enquanto el está na página. Sem isto, cada visita a uma tela deixava o
+// ouvinte e a tela velha inteira na memória até o próximo evento daquele tipo, que podia nunca vir
+export function listenWhile(el, type, fn, target = window) {
+  target.addEventListener(type, fn);
+  queueMicrotask(() => whenGone(el, () => target.removeEventListener(type, fn)));
+}
+
 // miniatura de um vídeo enviado (/files/<id>.webm/...): imagem pequena gerada pelo servidor (server/thumbs.js)
 // size: largura da capa na tela (px de tela; o dobro em alta densidade): WebP do tamanho certo em vez do JPEG de 480 px
 export const thumbUrl = (url, size) => {
