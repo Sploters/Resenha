@@ -43,6 +43,7 @@ function killTree(p) {
 }
 
 const sessions = new Map(); // channelId -> sessão (um bot por sala; vários bots por servidor)
+export { sessions as _sessions }; // testes
 let env = null, available = null;
 
 export const initMusic = (e) => {
@@ -289,17 +290,22 @@ export function migrateDone(cid) {
 // ---------- envio RTP no ritmo certo ----------
 // lport: porta de saída fixa. O PlainTransport do mediasoup (comedia) só aceita pacotes do endereço do primeiro que
 // chegou; o app reiniciado (resumeAll) volta a mandar da mesma porta para o mesmo envio, sem renegociar nada
-function rtpOut(rtp, lport = 0) {
+// from ({ seq, ts, at }): a numeração dos pacotes continua de onde o app anterior parou. Quem ouve já tem a conexão
+// cifrada (SRTP) aberta, e nela um número menor que os já vistos conta como repetido: com um começo sorteado, quando caía
+// para trás, o mediasoup jogava fora tudo até alcançar o número antigo, e a música ficava muda por minutos depois do deploy
+function rtpOut(rtp, lport = 0, from = null) {
   const sock = dgram.createSocket('udp4');
   const ready = new Promise((res) => { sock.once('listening', () => res(true)); sock.once('error', () => res(false)); });
   sock.on('error', () => { });
   const host = rtp.host || '127.0.0.1'; // a voz no mesmo container (127.0.0.1) ou no dela (IP na rede interna do Docker)
   sock.bind({ port: lport, address: host === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0', exclusive: true });
-  let seq = crypto.randomInt(0, 65536), ts = crypto.randomInt(0, 2 ** 31), lastAt = 0, mark = true;
+  let seq = from ? from.seq & 0xffff : crypto.randomInt(0, 65536), ts = from ? from.ts >>> 0 : crypto.randomInt(0, 2 ** 31), lastAt = 0, mark = true;
   return {
     ready,
     port() { try { return sock.address().port; } catch { return 0; } },
+    pos: () => ({ seq, ts, at: lastAt ? Math.round(Date.now() - (performance.now() - lastAt) + FRAME_MS) : from?.at ?? Date.now() }), // o próximo pacote e a hora dele
     send(payload, now) {
+      if (from && !lastAt) ts = (ts + Math.max(0, Math.round((Date.now() - from.at) * 48))) >>> 0; // o tempo do reinício também conta no relógio do RTP
       if (lastAt && now - lastAt > FRAME_MS * 2) { ts = (ts + Math.round((now - lastAt - FRAME_MS) * 48)) >>> 0; mark = true; } // voltou de uma pausa: o relógio do RTP acompanha o tempo real
       const hd = Buffer.allocUnsafe(12);
       hd[0] = 0x80; hd[1] = (mark ? 0x80 : 0) | rtp.payloadType;
@@ -377,19 +383,20 @@ export const stopAll = () => { for (const s of [...sessions.values()]) endSessio
 export function saveAll() {
   const out = [];
   for (const s of [...sessions.values()]) {
-    const at = Math.round(elapsedOf(s)), lport = s.out?.port() || 0;
+    const at = Math.round(elapsedOf(s)), lport = s.out?.port() || 0, pos = s.out?.pos();
     clearTimeout(s.idleTimer); clearTimeout(s.aloneTimer); clearInterval(s.timer); killProc(s); s.out?.close(); s.out = null;
     sessions.delete(s.channelId);
     out.push({ guildId: s.guildId, channelId: s.channelId, botId: s.botId, n: s.n, queue: s.queue, history: s.history.slice(-MAX_HISTORY), current: s.current,
       paused: s.paused, at, loop: s.loop, autoplay: s.autoplay, stay: s.stay,
       // endereço direto do áudio já descoberto (atual e próxima): o app novo não precisa perguntar ao yt-dlp de novo
       cache: [s.current, s.queue[0]].map(t => t && [t.url || t.search, urlCache.get(t.url || t.search)]).filter(e => e && e[1]?.st && e[1].exp > Date.now()),
-      rtp: s.rtp?.h ? { h: s.rtp.h, v: s.rtp.v, port: s.rtp.port, host: s.rtp.host, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport } : null });
+      rtp: s.rtp?.h ? { h: s.rtp.h, v: s.rtp.v, port: s.rtp.port, host: s.rtp.host, ssrc: s.rtp.ssrc, payloadType: s.rtp.payloadType, lport, pos } : null });
   }
   return out;
 }
 // o app voltou: cada bot continua a faixa do ponto em que parou (a fila, o histórico e os modos voltam iguais). Com o
-// envio antigo vivo, manda da mesma porta para ele; senão (o worker da sala caiu no meio) entra de novo no SFU.
+// envio antigo vivo, manda da mesma porta para ele, com a numeração dos pacotes seguindo a dele; senão (o worker da sala
+// caiu no meio, ou o app anterior não guardava a numeração) entra de novo no SFU.
 export async function resumeAll(list = []) {
   for (const x of Array.isArray(list) ? list : []) {
     const cid = x?.channelId; if (!cid || sessions.has(cid) || !env.voice.get(cid)?.has(x.botId)) continue;
@@ -400,8 +407,8 @@ export async function resumeAll(list = []) {
       feed: null, rtp: null, out: null, timer: null, clock: null, sentSince: 0, idleTimer: null, aloneTimer: null, gen: 0 };
     sessions.set(cid, s);
     try {
-      let rtp = x.rtp ? await env.adoptRtp(cid, s.botId, x.rtp, () => sfuReset(s)) : null, out = null;
-      if (rtp) { out = rtpOut(rtp, x.rtp.lport); if (!(await out.ready)) { out.close(); rtp.close(); rtp = out = null; } }
+      let rtp = x.rtp?.pos ? await env.adoptRtp(cid, s.botId, x.rtp, () => sfuReset(s)) : null, out = null;
+      if (rtp) { out = rtpOut(rtp, x.rtp.lport, x.rtp.pos); if (!(await out.ready)) { out.close(); rtp.close(); rtp = out = null; } }
       if (!rtp) { await env.rejoinBotSfu(cid, s.botId, () => sfuReset(s)); rtp = await env.attachRtp(cid, s.botId); out = rtpOut(rtp); }
       if (sessions.get(cid) !== s) { out.close(); rtp.close(); continue; }
       s.rtp = rtp; s.out = out; s.timer = setInterval(() => pace(s), 10);
