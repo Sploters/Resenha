@@ -72,14 +72,17 @@ export function prefsDiff() {
   for (const k in base) if (!(k in cur)) removed.push(k);
   return { patch, removed };
 }
+// mudou de novo enquanto o envio ia (fixar e desafixar em seguida)? O valor voltou a ser o da base, parecia não mudado, e a
+// resposta do envio desfazia a 2ª mudança. `sent`: cópia do que foi enviado ({ patch, removed })
+const sinceSent = (k, v, sent) => !!sent && (k in sent.patch ? !same(v, sent.patch[k]) : sent.removed.includes(k) && v !== undefined);
 // junta a versão da conta (`remote`) com a deste aparelho, em 3 vias contra a `base`: o que mudou lá e não mudou aqui é
 // adotado; o que mudou aqui e ainda não foi enviado fica. Devolve true se algo mudou aqui.
-export function mergeRemote(remote) {
+export function mergeRemote(remote, sent) {
   if (!remote || typeof remote !== 'object') return false;
   const old = baseOf(), cur = syncBody().settings, local = { ...S.prefs }, took = {};
   for (const k of new Set([...Object.keys(remote), ...Object.keys(old || {})])) {
     if (DEVICE_KEYS.includes(k)) continue;
-    const pending = old ? !same(cur[k], old[k]) : false; // sem base conhecida: vale a conta (como antes)
+    const pending = (old ? !same(cur[k], old[k]) : false) || sinceSent(k, cur[k], sent); // sem base conhecida: vale a conta (como antes)
     if (pending || same(cur[k], remote[k])) continue;
     if (k in remote) { S.prefs[k] = remote[k]; took[k] = remote[k]; } else if (old && k in old) { delete S.prefs[k]; took[k] = undefined; }
   }
@@ -95,8 +98,8 @@ const pushPrefs = () => {
   // sem base (primeiro envio deste aparelho): vão as preferências inteiras e a resposta é exatamente o que foi enviado.
   // Esse envio passa a ser a base; senão o que mudou aqui enquanto ele ia (ex.: migração do ganho automático) parecia
   // "mudança da conta" e era desfeito pela resposta (scripts/noise-env-test.mjs)
-  const body = d || syncBody();
-  return api('PUT', '/me/settings', body).then((r) => { if (!d && r?.settings) setPrefsBase(body.settings); if (r?.settings && mergeRemote(r.settings)) S.onPrefsMerged?.(); const left = prefsDiff(); if (!left || (!Object.keys(left.patch).length && !left.removed.length)) try { localStorage.removeItem(DIRTY); } catch { } }).catch(() => { });
+  const body = JSON.parse(JSON.stringify(d || syncBody())), sent = d && body; // cópia: o que muda durante o envio não entra nela
+  return api('PUT', '/me/settings', body).then((r) => { if (!d && r?.settings) setPrefsBase(body.settings); if (r?.settings && mergeRemote(r.settings, sent)) S.onPrefsMerged?.(); const left = prefsDiff(), ks = left && [...Object.keys(left.patch), ...left.removed]; if (!ks?.length) try { localStorage.removeItem(DIRTY); } catch { } else if (!syncTimer && ks.some(k => sinceSent(k, left.patch[k], sent))) savePrefs(); }).catch(() => { });
 };
 export const pushPrefsNow = () => { clearTimeout(syncTimer); syncTimer = null; return pushPrefs(); };
 // fechando (atualização, reinício, F5) com envio pendente: manda já, num pedido que sobrevive ao fechamento da página

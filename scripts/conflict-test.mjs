@@ -1,6 +1,6 @@
 // Conflitos: a mesma conta em dois aparelhos (dois perfis do navegador) e em duas abas do mesmo navegador, mudando as
 // coisas ao mesmo tempo. Preferências: cada um muda uma coisa diferente antes do envio do outro (antes o último a enviar
-// desfazia o do outro), mudança pendente quando chega a do outro aparelho, recarregar com envio pendente, app antigo que
+// desfazia o do outro), mudança pendente quando chega a do outro aparelho, mudar e voltar atrás durante o envio, recarregar com envio pendente, app antigo que
 // manda tudo. Lido: abrir o canal num aparelho tira a não lida no outro. Mensagens enviadas juntas da mesma conta.
 // Uso: node scripts/conflict-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -54,6 +54,12 @@ try {
   await set(A2, 'dmSort', 'name'); await sleep(150); await set(A, 'zoom', 100); await sleep(4000);
   const s6 = { A: [await pref(A, 'zoom'), await pref(A, 'dmSort')], A2: [await pref(A2, 'zoom'), await pref(A2, 'dmSort')], B: [await pref(B, 'zoom'), await pref(B, 'dmSort')] };
   ok([s6.A, s6.A2, s6.B].every(x => x.join() === '100,name'), 'duas abas do mesmo navegador mudando juntas: todas terminam iguais', s6);
+  // 6b) muda e volta atrás enquanto o 1º envio ainda vai (fixar e desafixar em seguida): vale a 2ª, aqui e na conta
+  for (const espera of [150, 1800]) { // a resposta chega antes e depois da hora de enviar a 2ª mudança
+    await B.p.evaluate(() => { const f = window.__f0 ||= window.fetch; let uma = true; window.__ida = false; window.fetch = async function (u, o) { const r = await f.apply(window, arguments); if (uma && o?.method === 'PUT' && String(u).includes('/me/settings')) { uma = false; window.__ida = true; await new Promise(ok => { window.__solta = ok; }); } return r; }; });
+    await set(B, 'zoom', 130); await B.p.waitForFunction(() => window.__ida, { timeout: 8000 }); await set(B, 'zoom', 100); await sleep(espera); await B.p.evaluate(() => window.__solta()); await sleep(2600);
+    const v = [await pref(B, 'zoom'), (await account(a.token)).zoom, await pref(A, 'zoom')]; ok(v.every(x => x === 100), `mudou e voltou atrás durante o envio (resposta ${espera} ms depois): vale a 2ª mudança, aqui, na conta e no outro aparelho`, v);
+  }
   // 7) lido num aparelho tira a não lida no outro; mensagens enviadas juntas pelos dois aparelhos chegam todas, em ordem
   const g = await call(b.token, 'POST', '/guilds', { name: 'Turma' }), inv = (await call(b.token, 'POST', `/guilds/${g.id}/invites`)).code;
   await call(a.token, 'POST', '/invites/' + inv); await sleep(800);
