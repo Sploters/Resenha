@@ -371,6 +371,24 @@ As coordenadas dos desenhos foram arredondadas para 2 casas (a grade é de 24 un
 
 No app logado o ganho é pequeno: os ícones eram 6% do total. O teste novo (`scripts/icones-test.mjs`) achou um ícone que não existia, o do botão "Baixar diagnóstico" na saúde do servidor, que aparecia em branco; consertado.
 
+## Etapa 4, item 9: CSS mais enxuto (17/12)
+
+Saiu o que dava para provar que não fazia diferença:
+- **regra morta:** seletor com classe ou id que não existe em nenhum arquivo do app (132 regras: caixa de entrada antiga, lista "gnav", banner com clipe e outros). Nomes montados por pedaços (`'lv' + n`) contam como vivos;
+- **declaração repetida:** outra, mais adiante, com o mesmo seletor, sempre vencia (119 declarações);
+- **`!important` sem rival:** 16 a menos.
+
+| CSS do app | Antes | Depois |
+|---|---|---|
+| Minificado | 735 KB | 723 KB |
+| Pela rede | 104 KB | 103 KB |
+| Regras | 8.734 | 8.603 |
+| `!important` | 161 | 145 |
+
+O ganho é pequeno porque quase tudo está em uso: são mais de 8 mil regras para muitas telas, não regra repetida. Os `!important` que ficaram vencem algo de verdade: tamanho escrito no próprio elemento (fotos, emojis), `hidden`, "reduzir movimento" e folhas do celular.
+
+Conferência: nas 49 telas, no computador e no celular, escuro e claro, comparei o estilo final de cada elemento (cerca de 69 mil, com `::before` e `::after`) com o CSS antigo e o novo na mesma página: nenhuma diferença. Menus e estados do mouse ficaram só com a prova pelas regras.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
@@ -387,6 +405,8 @@ Feito e publicado nesta rodada (main e servidor):
 | #349 | item 5: os erros mais vistos |
 | #350 | item 6: abrir no último canal; sem busca de mensagens antigas ao abrir |
 | #351 | item 7: transmissão volta logo depois do jogo voltar para a frente; passada tela a tela |
+| #352, #353 | item 7, sobras: imagem volta logo depois do Alt+Tab; telas saem da memória ao fechar |
+| #354 | etapa 4, item 8: ícones sob demanda |
 
 Pendências:
 1. **Android, abrir e bateria parado:** precisa de um celular de verdade.
