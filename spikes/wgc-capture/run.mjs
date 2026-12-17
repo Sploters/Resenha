@@ -1,5 +1,6 @@
 // Executa o Spike A contra a animação de 144 fps em tela cheia (scripts/fps-diag-anim.html).
 // Uso: node spikes/wgc-capture/run.mjs [secs]   (executável: spikes/wgc-capture/target/release/wgc-capture-spike.exe)
+import '../../scripts/comjanela.mjs'; // janela de verdade (Edge em tela cheia): no Windows só com TESTES_COM_JANELA=1
 import puppeteer from 'puppeteer-core';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -14,7 +15,7 @@ const matrix = (process.env.MATRIX ? JSON.parse(process.env.MATRIX) : [
   [], ['--min-interval-ms', '0'], ['--min-interval-ms', '1'], ['--min-interval-ms', '4'], ['--min-interval-ms', '8'],
   ['--min-interval-ms', '0', '--cursor', '0'], ['--min-interval-ms', '0', '--border', '0'],
 ]);
-const b = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, ignoreDefaultArgs: ['--enable-automation'], args: [...(process.env.ANIM_MODE === 'app' ? ['--app=' + pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href, '--start-maximized'] : ['--kiosk']), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--user-data-dir=' + process.cwd() + '/.testdata-diag-a', pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href] });
+const b = await puppeteer.launch({ executablePath: EDGE, headless: false, defaultViewport: null, ignoreDefaultArgs: ['--enable-automation'], args: [...(process.env.ANIM_MODE === 'app' ? ['--app=' + pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href, '--start-maximized'] : ['--kiosk']), '--mute-audio', '--disable-audio-output', '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--user-data-dir=' + process.cwd() + '/.testdata-diag-a', pathToFileURL(path.resolve('scripts/fps-diag-anim.html')).href] });
 const out = [];
 try {
   await sleep(2500);
