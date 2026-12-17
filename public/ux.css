@@ -117,7 +117,7 @@ button.mgroup .mg-n::before { content: '— '; }
 .dm-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 14px; }
 .dm-q:focus-within { box-shadow: 0 0 0 1px var(--brand); }
 .ch.dmrow { height: 48px !important; gap: 12px; align-items: center; }
-.dmrow:focus-visible { outline-offset: -2px; }
+.dmrow:focus-visible, .frow:focus-visible { outline-offset: -2px; }
 .dmrow .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dmrow .pill { margin-left: 0; flex: none; }
 .dm-empty { padding: 20px 10px; text-align: center; color: var(--text-muted); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 10px; }

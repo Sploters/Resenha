@@ -10,7 +10,8 @@ import { chName } from './chnames.js';
 import { viewTransition, stagger } from './motion.js';
 import { $ } from './gateway.js';
 import { topTabs } from './gamestabs.js';
-import { openDM, userMenu, removeFriend } from './usermenu.js';
+import { openDM, friendMenu, removeFriend } from './usermenu.js';
+import { rowKeys } from './side.js';
 // =============== Início / amigos ===============
 // painel "Ativo agora": amigos online, com servidor e sala de voz quando estão numa chamada
 // painel "Ativo agora" (à direita dos Amigos): o que os amigos fazem agora + destaques da semana (public/activity.js)
@@ -60,6 +61,9 @@ function noFriends(add) {
     h('div.nf-mine', h('span', 'Seu nome de usuário'), myNameChip()));
 }
 const friendCol = (() => { try { return JSON.parse(localStorage.getItem('lc_fcol') || '{}'); } catch { return {}; } })();
+// teclado na lista de amigos, como na de conversas: uma parada só do Tab, ↑ e ↓ andam, Enter abre e a tecla Menu (ou Shift+F10)
+// abre o menu da pessoa. frowTab: a linha em que o Tab para (a última usada, ou a primeira)
+let frowTab = null;
 export function renderHome(main) {
   if (S.view.tab !== 'add') S.view.tab = 'list'; // Online e Todos viraram uma lista só; bloqueados: Privacidade e segurança; a atividade virou o painel "Ativo agora"
   const tab = S.view.tab, rels = [...S.rels.values()], reqs = rels.filter(r => r.type === 3).length;
@@ -67,7 +71,8 @@ export function renderHome(main) {
   const ORD = { online: 0, idle: 1, dnd: 2, invisible: 3, offline: 4 };
   const pane = h('div.pane');
   const draw = () => {
-    const typing = document.activeElement === q, sel = typing && [q.selectionStart, q.selectionEnd];
+    const act = document.activeElement, back = act?.matches?.('.frow') && pane.contains(act) ? act.dataset.uid : null; // a linha com o foco continua com ele
+    const typing = act === q, sel = typing && [q.selectionStart, q.selectionEnd];
     pane.replaceChildren(); if (typing) queueMicrotask(() => { q.focus(); q.setSelectionRange(...sel); }); // redesenho por presença não tira o foco da busca
     if (tab === 'add') {
       const inp = h('input', { placeholder: 'Digite o nome de usuário exato', onkeydown: (e) => e.key === 'Enter' && send() }), msg = h('div', { style: { marginTop: '8px', fontSize: '14px' } });
@@ -92,6 +97,7 @@ export function renderHome(main) {
     if (!list.length && !t && !rels.some(r => r.type === 1 || r.type === 3 || r.type === 4)) return pane.append(noFriends(() => { S.view.tab = 'add'; viewTransition(() => renderHome(main)); }));
     pane.append(h('div.fctl', q));
     if (!list.length) return pane.append(h('div.empty', { style: { marginTop: '60px' } }, h('div.empty-ic', icon('moon', 48)), h('p', t ? 'Ninguém com esse nome.' : 'Ninguém por aqui ainda. Que tal adicionar um amigo?')));
+    const vis = groups.flatMap(([k, , l]) => (isCol(k) ? [] : l.map(r => r.user.id))); if (!vis.includes(frowTab)) frowTab = vis[0];
     for (const [k, name, l] of groups) {
       const c = isCol(k);
       pane.append(h('button.mgroup.fgroup' + (c ? '.col' : ''), { type: 'button', 'aria-expanded': String(!c), title: c ? 'Mostrar' : 'Recolher', onclick: () => toggle(k) },
@@ -99,6 +105,7 @@ export function renderHome(main) {
         c && h('span.mg-faces', l.slice(0, 4).map(r => avatar(S.users.get(r.user.id) || r.user, 18, { ring: 'var(--bg-pri)', status: false })))));
       if (!c) for (const r of l) friendRow(r);
     }
+    if (back) pane.querySelector(`.frow[data-uid="${CSS.escape(back)}"]`)?.focus({ preventScroll: true });
   };
   const friendRow = (r) => {
     const u = S.users.get(r.user.id) || r.user;
@@ -108,7 +115,7 @@ export function renderHome(main) {
     const a = r.type === 1 && activityOf(u.id), room = r.type === 1 && friendRoom(u.id), join = !inv && room?.g && myVoiceRoom() !== room.ch.id;
     const live = (a || room) && h('span.f-live', a && h('span.f-play', { title: 'Jogando ' + gameTitle(a) }, gameIcon(a, 16), 'Jogando ', titleEl(a, 'b')),
       room && h('span.f-room' + (a ? '' : '.solo'), icon('voice', 14), h('span', room.g ? `${chName(room.ch)} · ${room.g.name}` : 'Em uma ligação privada')));
-    pane.append(h('div.frow' + (r.type === 3 ? '.req' : inv ? '.inv' : ''), { onclick: () => openDM(u.id), oncontextmenu: (e) => userMenu(e, u.id) }, avatar(u, 36, { ring: 'var(--bg-pri)' }),
+    pane.append(h('div.frow' + (r.type === 3 ? '.req' : inv ? '.inv' : ''), { 'data-uid': u.id, onclick: () => openDM(u.id), oncontextmenu: (e) => friendMenu(e, u.id), role: 'link', tabIndex: u.id === frowTab ? 0 : -1, 'aria-haspopup': 'menu', onkeydown: rowKeys('#home .frow'), onfocus: () => { frowTab = u.id; } }, avatar(u, 36, { ring: 'var(--bg-pri)' }),
       h('div.fn', h('div.fn-top', styleName(h('b', u.display_name), u.name_style), r.type === 3 && h('span.ftag.req', icon('users', 12), 'Pedido de amizade'),
         inv && h('span.ftag.inv', { title: `${inv.channel.name} · ${inv.guild.name}` }, icon('voice', 12), 'Chamou você')),
         h('small', inv ? `Chamou você para ${inv.channel.name} · ${inv.guild.name}` : r.type === 3 ? 'Quer ser seu amigo' : r.type === 4 ? 'Pedido de amizade enviado' : r.type === 2 ? 'Bloqueado' : live || (u.custom_status || STATUS_TXT[u.status]))),

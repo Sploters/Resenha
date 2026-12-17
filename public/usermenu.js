@@ -294,41 +294,66 @@ export async function blockUser(uid) {
   if (!await confirmBox('Bloquear usuário', `Bloquear ${user(uid).display_name}? Essa pessoa não vai poder mandar mensagem direta, pedido de amizade nem convite de chamada para você.${relType(uid) === 1 ? ' A amizade de vocês também é desfeita.' : ''}`, 'Bloquear')) return false;
   await tryApi('PUT', `/relationships/${uid}`, { type: 2 }); return true;
 }
-// menu da linha da conversa (clique direito, segurar no celular, tecla Menu ou Shift+F10): é da conversa, então é o mesmo
-// dentro e fora de chamada. O userMenu, com jogos, apelido e moderação, continua em todos os outros lugares
-let dmAsk = 0;
-export function dmMenu(e, dm) {
-  const uid = dmPeer(dm).id; if (botOf(uid) || uid === S.me.id) return userMenu(e, uid);
+// silenciar os avisos da conversa com alguém. Sem conversa ainda: ela é criada aqui (nunca ao abrir o menu), sem trocar de
+// tela, e fica fora da coluna até ter mensagem (side.js quietNew). Marcada antes do pedido: o DM_CREATE chega antes da resposta.
+// Servidor recusou (regras não aceitas): o tryApi mostra o erro e nada é silenciado
+async function muteUser(uid, v, at) {
+  const had = dmWith(uid), q = (S.prefs.quietDMs ||= {}); if (!had) q[uid] = 1;
+  const dm = had || await ensureDM(uid); if (!dm) { delete S.prefs.quietDMs?.[uid]; return; }
+  muteDM(dm, v); toast(`Avisos de ${at} silenciados`);
+}
+// itens do menu da conversa e do menu da lista de amigos: um lugar só. at(): de onde sai o cartão do perfil
+// iconRed: o desenho no rosa de perigo da paleta. "Ignorar" não entra aqui: está no menu da pessoa (perfil > Mais)
+function personItems(uid, anchor) {
+  const rt = relType(uid), at = '@' + shownName(uid), dm = dmWith(uid), muted = !!dm && channelMuted(dm.id);
+  const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ icon: 'dmsilenciar', label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
+  return {
+    profile: { label: 'Perfil', icon: 'dmprofile', fn: () => profile(anchor(), uid) },
+    call: { label: 'Iniciar Ligação', icon: 'dmligar', fn: () => callUser(uid) },
+    note: { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', icon: 'dmnota', hint: 'Só você vê', fn: () => noteBox(uid) },
+    ties: [
+      { label: 'Convidar para Servidor', icon: 'invite', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
+      rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, danger: true, fn: () => removeFriend(uid) }
+        : rt === 3 ? { label: 'Aceitar Amizade', icon: 'plus', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
+        : rt === 4 ? { label: 'Cancelar Pedido', icon: 'dmremover', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
+        : rt === 0 && { label: 'Adicionar Amigo', icon: 'plus', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
+      rt !== 2 ? { label: 'Bloquear', icon: 'dmbloquear', iconRed: true, danger: true, fn: () => blockUser(uid) } : { label: 'Desbloquear', icon: 'dmbloquear', iconRed: true, fn: () => tryApi('DELETE', `/relationships/${uid}`) }],
+    mute: muted ? { ...verb('Reativar'), hint: muteHint(S.prefs.notifyCfg.channels[dm.id]), fn: () => { muteDM(dm, null); toast(`Avisos de ${at} reativados`); } }
+      : { ...verb('Silenciar'), sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => muteUser(uid, muteValue(m), at) })) },
+  };
+}
+// menus de linha (clique direito, segurar no celular, tecla Menu ou Shift+F10): os mesmos dentro e fora de chamada. O
+// userMenu, com jogos, apelido e moderação, continua em todos os outros lugares
+let rowAsk = 0;
+function rowMenu(e, uid, open) {
+  if (botOf(uid) || uid === S.me.id) return userMenu(e, uid);
   // aberto pelo teclado: o evento vem sem botão do mouse (no Firefox, com a origem 6); o menu sai da linha, não do ponto que o navegador escolhe
-  const byKey = e.button < 0 || e.mozInputSource === 6, r = byKey && e.currentTarget.getBoundingClientRect(), ask = ++dmAsk;
+  const byKey = e.button < 0 || e.mozInputSource === 6, r = byKey && e.currentTarget.getBoundingClientRect(), ask = ++rowAsk;
   if (byKey) { e.preventDefault(); e = { preventDefault() { }, target: e.currentTarget, clientX: r.left + 48, clientY: r.top + r.height / 2 }; }
   // desenhos ainda chegando (logo depois de abrir o app): espera por eles, para o menu não abrir em branco e piscar. Rede parada: abre assim mesmo
-  const wait = !iconsReady() && loadIcons(); if (!wait) return openDmMenu(e, dm, uid, byKey);
-  e.preventDefault(); Promise.race([wait, new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (ask === dmAsk) openDmMenu(e, dm, uid, byKey); });
+  const wait = !iconsReady() && loadIcons(); if (!wait) return open(e, byKey);
+  e.preventDefault(); Promise.race([wait, new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (ask === rowAsk) open(e, byKey); });
 }
-function openDmMenu(e, dm, uid, byKey) {
-  const rt = relType(uid), at = '@' + shownName(uid), muted = channelMuted(dm.id), pinned = isPinnedDM(uid);
-  const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ icon: 'dmsilenciar', label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
-  // iconRed: o desenho no rosa de perigo da paleta. "Ignorar" não entra aqui: está no menu da pessoa (perfil > Mais)
-  menu(e, [
-    { label: 'Marcar como Lido', icon: 'dmlido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
-    '-',
-    { label: pinned ? 'Desafixar' : 'Fixar', icon: 'fixardm', fn: () => togglePinDM(uid) },
-    '-',
-    { label: 'Perfil', icon: 'dmprofile', fn: () => profile(e.target, uid) },
-    { label: 'Iniciar Ligação', icon: 'dmligar', fn: () => callUser(uid) },
-    { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', icon: 'dmnota', hint: 'Só você vê', fn: () => noteBox(uid) },
-    '-',
-    { label: 'Convidar para Servidor', icon: 'invite', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
-    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, danger: true, fn: () => removeFriend(uid) }
-      : rt === 3 ? { label: 'Aceitar Amizade', icon: 'plus', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
-      : rt === 4 ? { label: 'Cancelar Pedido', icon: 'dmremover', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
-      : rt === 0 && { label: 'Adicionar Amigo', icon: 'plus', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
-    rt !== 2 ? { label: 'Bloquear', icon: 'dmbloquear', iconRed: true, danger: true, fn: () => blockUser(uid) } : { label: 'Desbloquear', icon: 'dmbloquear', iconRed: true, fn: () => tryApi('DELETE', `/relationships/${uid}`) },
-    '-',
-    muted ? { ...verb('Reativar'), hint: muteHint(S.prefs.notifyCfg.channels[dm.id]), fn: () => { muteDM(dm, null); toast(`Avisos de ${at} reativados`); } }
-      : { ...verb('Silenciar'), sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { muteDM(dm, muteValue(m)); toast(`Avisos de ${at} silenciados`); } })) },
-  ], { keys: true, byKey, label: 'Ações da conversa', back: () => document.querySelector(`#side-list .dmrow[data-cid="${dm.id}"]`) });
+// linha da conversa (coluna de Mensagens)
+export function dmMenu(e, dm) {
+  const uid = dmPeer(dm).id;
+  rowMenu(e, uid, (ev, byKey) => {
+    const p = personItems(uid, () => ev.target);
+    menu(ev, [
+      { label: 'Marcar como Lido', icon: 'dmlido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
+      '-',
+      { label: isPinnedDM(uid) ? 'Desafixar' : 'Fixar', icon: 'fixardm', fn: () => togglePinDM(uid) },
+      '-', p.profile, p.call, p.note, '-', ...p.ties, '-', p.mute,
+    ], { keys: true, byKey, label: 'Ações da conversa', back: () => document.querySelector(`#side-list .dmrow[data-cid="${dm.id}"]`) });
+  });
+}
+// linha da lista de amigos (home.js). A lista se redesenha sozinha (presença, jogo, chamada): a linha é achada pelo id na hora
+export function friendMenu(e, uid) {
+  const line = () => document.querySelector(`#home .frow[data-uid="${CSS.escape(uid)}"]`);
+  rowMenu(e, uid, (ev, byKey) => {
+    const p = personItems(uid, () => (ev.target.isConnected ? ev.target : line() || ev.target));
+    menu(ev, [p.profile, { label: 'Mensagem', icon: 'circlebalao', fn: () => openDM(uid) }, p.call, p.note, '-', ...p.ties, '-', p.mute], { keys: true, byKey, label: 'Ações da pessoa', back: line });
+  });
 }
 export function userMenu(e, uid, gid) {
   if (botOf(uid)) return botMenu(e, uid);

@@ -228,8 +228,8 @@ html, body { overscroll-behavior: none; }
   #msgs .msg.editing, #msgs .msg.editing * { -webkit-user-select: text; user-select: text; }
   #msgs .msg.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
   /* segurar canal, categoria, conversa, membro e pessoa na sala também abre o menu (mobile.js 10) */
-  #side .ch, #side .cat, #side .vuser, #members .mem { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #side .ch.lp-hold, #side .cat.lp-hold, #side .vuser.lp-hold, #members .mem.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
+  #side .ch, #side .cat, #side .vuser, #members .mem, #home .frow { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #side .ch.lp-hold, #side .cat.lp-hold, #side .vuser.lp-hold, #members .mem.lp-hold, #home .frow.lp-hold { background: var(--bg-mod-hover, rgba(128, 128, 128, .12)); transition: background .3s .12s; }
   /* deslizar para a esquerda responde: o ícone aparece atrás da mensagem */
   #msgs .msg.sw-reply { position: relative; }
   #msgs .msg .sw-ico { position: absolute; top: 50%; right: -52px; width: 36px; height: 36px; margin-top: -18px; display: flex; align-items: center; justify-content: center;

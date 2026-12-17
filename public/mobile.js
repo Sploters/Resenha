@@ -118,10 +118,10 @@ function replyTo(el) {
 // Aqui: 450 ms parado em cima da mensagem abre o mesmo menu do clique direito (msgMenu), que no celular é uma folha.
 // O toque que abriu não vira clique (não abre link nem imagem, nem o item da folha que ficou embaixo do dedo, por mais que
 // a pessoa segure), e o "clique direito" do próprio Android é ignorado.
-// O mesmo vale para canal, categoria, conversa, membro e pessoa na sala de voz: no computador é o clique direito (ações do
+// O mesmo vale para canal, categoria, conversa, membro, amigo e pessoa na sala de voz: no computador é o clique direito (ações do
 // canal, convite, editar, avisar quando tiver gente), que no toque não existia (no iPhone não dispara; no Android chega tarde)
-const LP_SEL = '#msgs .msg[data-mid]:not(.editing), #side .ch, #side .cat, #side .vuser[data-uid], #members .mem[data-uid]';
-const LP_ANY = '#msgs .msg, #side .ch, #side .cat, #side .vuser, #members .mem';
+const LP_SEL = '#msgs .msg[data-mid]:not(.editing), #side .ch, #side .cat, #side .vuser[data-uid], #members .mem[data-uid], #home .frow[data-uid]';
+const LP_ANY = '#msgs .msg, #side .ch, #side .cat, #side .vuser, #members .mem, #home .frow';
 let lp = null, lpHeld = false, lpEnd = 0; // lpHeld: o dedo que abriu a folha ainda está na tela; lpEnd: quando ele saiu
 const lpCancel = () => { if (lp) { clearTimeout(lp.t); lp.el.classList.remove('lp-hold'); lp = null; } };
 addEventListener('touchstart', (e) => {
