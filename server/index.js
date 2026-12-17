@@ -1329,7 +1329,7 @@ function pushDevices(uid) {
 // grande (VIEW manda quem está online). Balde de fichas por tipo e um geral: [fichas por segundo, acumulado máximo].
 // O app normal fica bem abaixo (VOICE_STATE: cliques seguidos já se juntam no app; TYPING: 1 a cada 3 s).
 const WS_RATE = {
-  VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1, 5], ROOM_CODE: [10, 30],
+  VIEW: [3, 10], VOICE_STATE: [5, 15], CLIENT_INFO: [1, 5], ACTIVE: [2, 10], ACTIVITY_LOCAL: [1 / 3, 3], ROOM_CODE: [10, 30],
   TYPING: [1, 4], VOICE_JOIN: [2, 10], VOICE_TEAM: [4, 12], READY_CHECK: [2, 6], STREAM_WATCH: [6, 30], ROOM_ACT: [2, 10], ROOM_LOBBY: [8, 10], ROOM_SPOTLIGHT: [2, 10], MUSIC: [3, 10], RPG: [6, 20],
   REMOTE_REQUEST: [1, 5], REMOTE_INVITE: [1, 5], REMOTE_PERMS: [5, 20], REMOTE_PING: [8, 16], REMOTE_PONG: [8, 16], REMOTE_DC: [4, 12], PING: [5, 10], VOICE_NET: [1, 3], WATCH: [12, 40],
   PERF_HOST_ASK: [1, 4], PERF_HOST: [4, 12],
@@ -1367,6 +1367,9 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (!msg || typeof msg.t !== 'string') return;
+    // o app manda o ícone do jogo uma vez só: o aviso repetido, sem ícone, não pode apagar o que estava guardado com ele
+    const held = msg.t === 'ACTIVITY_LOCAL' && ws.later?.get(msg.t)?.d?.game, game = msg.d?.game;
+    if (held?.icon && game && !game.icon && game.id === held.id) game.icon = held.icon;
     const v = wsGate(ws, msg.t);
     if (v === 'drop') return;
     if (msg.t === 'VOICE_LEAVE') ws.later?.delete('VOICE_JOIN'); // saiu antes de a entrada guardada valer: não entra mais
@@ -1618,7 +1621,8 @@ wss.on('connection', (ws) => {
           break;
         }
         case 'ACTIVITY_LOCAL': { // jogo aberto no PC, detectado pelo app desktop: { game: { id, title, icon?: PNG base64, steam?: appid } | null }
-          if (Date.now() - (ws.lastAct || 0) < 3000) return; ws.lastAct = Date.now();
+          // trocas seguidas (anticheat ou launcher abrindo o jogo) valem na hora; passando do limite (WS_RATE), a última fica guardada.
+          // Antes o que chegava menos de 3 s depois da anterior se perdia: ficava o jogo antigo, e o novo sem o ícone até fechar
           const gid = String(d.game?.id || '').toLowerCase().replace(/[^a-z0-9._ -]/g, '').trim().slice(0, 60), title = clean(d.game?.title, 80);
           if (!gid || !title) { ws.localGame = null; ws.localIcon = null; activity.reportLocal(uid, null); break; }
           // o ícone vem só na primeira vez (por conexão e jogo); depois vale o que já foi mandado
