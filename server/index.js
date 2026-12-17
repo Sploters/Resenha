@@ -1235,6 +1235,22 @@ function holdVoice(uid, c, st, ms = VOICE_GRACE_MS) {
 }
 // eventos do SFU para quem está na sala: vão para a conexão ATUAL da pessoa (depois de um VOICE_RESUME ela é outra; antes
 // iam para a da entrada, já morta, e quem retomava a sessão deixava de saber de câmeras e transmissões novas)
+// Entrada rápida (public/voice.js fastAsk): a resposta da entrada já leva os dois canais de mídia, o que está no ar e as
+// vozes da sala ligadas. Antes o app pedia cada coisa depois da outra: 3 idas e voltas a mais até o primeiro som.
+// d.caps: o que o app recebe de áudio (sem isso ele pede as vozes como antes); d.deaf: ensurdecido, as vozes ficam paradas
+async function sfuPrepare(cid, uid, sfu, d) {
+  const ask = (op, x) => sfuRequest(cid, uid, op, { ...x, ...(sfu.v != null ? { v: sfu.v } : {}) });
+  const [send, recv, { producers }] = await Promise.all([ask('transport', { dir: 'send' }), ask('transport', { dir: 'recv' }), ask('producers')]);
+  const caps = d.caps && typeof d.caps === 'object' ? d.caps : null;
+  const voices = caps ? await Promise.all(producers.filter(p => p.source === 'mic').slice(0, 50).map(async (p) => {
+    try {
+      const c = await ask('consume', { transport_id: recv.id, producer_id: p.producer_id, rtpCapabilities: caps });
+      if (!d.deaf) await ask('resume', { consumer_id: c.id });
+      return { ...c, on: !d.deaf };
+    } catch { return null; } // saiu nesse instante, ou o app não recebe assim: ele pede de novo do jeito normal
+  })) : [];
+  return { ...sfu, fast: { send, recv, producers, voices: voices.filter(Boolean) } };
+}
 const sfuNotify = (cid, uid) => (t, x) => { const st = voice.get(cid)?.get(uid); if (st) send(st.ws, t, { ...x, channel_id: cid }); };
 // ---- troca da voz sem derrubar ninguém (azul-verde; server/sfuproxy.js, deploy/servidor.sh) ----
 // A voz nova já está ligada e é a atual: cada sala aberta muda para ela. Quem chega agora já entra na nova; quem está
@@ -1455,10 +1471,11 @@ wss.on('connection', (ws) => {
           { const rs = ready.state(ch.id); if (rs) send(ws, 'READY_CHECK', rs); } // só a verificação aberta: vê, mas não entra nela
           for (const k of watchers.keys()) if (k.startsWith(ch.id + ':')) pushViewers(ch.id, k.slice(ch.id.length + 1));
           if (!sfuEnabled()) break;
-          sfuJoin(ch.id, uid, sfuNotify(ch.id, uid)).then(sfu => {
+          sfuJoin(ch.id, uid, sfuNotify(ch.id, uid)).then(async sfu => {
             if (voice.get(ch.id)?.get(uid) !== st) return sfuLeave(ch.id, uid); // saiu enquanto entrava
             if (st.modMute || st.modDeaf || st.noSpeak) sfuModerate(ch.id, uid, { mute: st.modMute || st.noSpeak, deaf: st.modDeaf });
             if (Object.keys(teamsOfRoom(ch.id)).length) syncTeams(ch.id); // o processo da voz pode ter reiniciado
+            if (d.fast) { sfu = await sfuPrepare(ch.id, uid, sfu, d); if (voice.get(ch.id)?.get(uid) !== st) return; }
             send(ws, 'VOICE_JOINED', { channel_id: ch.id, peers, sfu });
           }).catch(e => { console.error('sfu join', e.message); if (voice.get(ch.id)?.get(uid) === st) send(ws, 'SFU_RESET', { channel_id: ch.id, reason: 'join' }); }); // o app tenta de novo (ex.: worker sendo recriado)
           break;
@@ -1468,12 +1485,13 @@ wss.on('connection', (ws) => {
           if (!st || st.ws !== ws || String(d.channel_id) !== c) return send(ws, 'SFU_RESET', { channel_id: String(d.channel_id || ''), reason: 'not_in_room', gone: true });
           if (natives.has(uid)) endNative(uid, 'replaced'); // o app recomeça a transmissão nativa sozinho no sfuStart
           sfuLeave(c, uid);
-          sfuJoin(c, uid, sfuNotify(c, uid)).then(sfu => {
+          sfuJoin(c, uid, sfuNotify(c, uid)).then(async sfu => {
             if (voice.get(c)?.get(uid) !== st) return sfuLeave(c, uid);
             // o par do SFU é novo: o mudo/surdo da moderação (e a falta de "Falar") vale de novo. Sem isto, refazer a mídia
             // devolvia a voz a quem foi mutado
             if (st.modMute || st.modDeaf || st.noSpeak) sfuModerate(c, uid, { mute: st.modMute || st.noSpeak, deaf: st.modDeaf });
             if (Object.keys(teamsOfRoom(c)).length) syncTeams(c); // idem os times
+            if (d.fast) { sfu = await sfuPrepare(c, uid, sfu, d); if (voice.get(c)?.get(uid) !== st) return; }
             send(ws, 'VOICE_JOINED', { channel_id: c, peers: [...voice.get(c).keys()].filter(x => x !== uid), sfu, rejoin: true });
           }).catch(e => { console.error('sfu rejoin', e.message); if (voice.get(c)?.get(uid) === st) send(ws, 'SFU_RESET', { channel_id: c, reason: 'rejoin_failed' }); });
           break;

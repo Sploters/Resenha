@@ -43,6 +43,48 @@ export function prewarmVoice(prefs) {
   warmVideoEncoders(); // já na abertura: a placa pode levar mais de 10 s para responder (abaixo)
 }
 
+// Entrar na voz mais rápido. O que o servidor de mídia aceita quase nunca muda: guardado neste aparelho, a biblioteca se
+// prepara junto com o pedido de entrada, e o pedido já diz o que este app recebe de áudio (o servidor devolve as vozes da
+// sala ligadas, server/index.js sfuPrepare). Serve só para o mesmo navegador (ua).
+const VOICE_CAPS = 'lc_voz_caps';
+let capsMem;
+function voiceCaps() {
+  if (capsMem === undefined) { capsMem = null; try { const c = JSON.parse(localStorage.getItem(VOICE_CAPS)); if (c?.ua === navigator.userAgent && c.router && c.audio) capsMem = c; } catch { } }
+  return capsMem;
+}
+let devMemo = null;
+// o "aparelho" da biblioteca: um só enquanto o servidor aceitar as mesmas coisas
+function mediaDevice(router) {
+  const key = JSON.stringify(router); if (devMemo?.key === key) return devMemo.p;
+  const p = (async () => {
+    const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
+    const d = new Device(); await d.load({ routerRtpCapabilities: router });
+    const all = d.rtpCapabilities, audio = { codecs: all.codecs.filter(c => c.kind === 'audio'), headerExtensions: all.headerExtensions.filter(x => x.kind === 'audio') };
+    if (JSON.stringify(capsMem?.router) !== key || JSON.stringify(capsMem?.audio) !== JSON.stringify(audio)) { capsMem = { ua: navigator.userAgent, router, audio }; try { localStorage.setItem(VOICE_CAPS, JSON.stringify(capsMem)); } catch { } }
+    return d;
+  })();
+  devMemo = { key, p }; p.catch(() => { if (devMemo?.p === p) devMemo = null; });
+  return p;
+}
+// o caminho que funcionou da última vez neste aparelho vai primeiro: o navegador testa um caminho por vez (um a cada
+// ~50 ms, para cada placa de rede do PC vezes cada endereço do servidor) e o certo podia ser o último da fila. Só caminho
+// direto por UDP: o TCP e o furo no CGNAT são o plano B e não podem ganhar de um caminho melhor que tenha voltado
+const ICE_LAST = 'lc_voz_caminho', icePath = (c) => (c.address || c.ip) + ' ' + c.protocol;
+function iceOrder(info) {
+  let last = null; try { last = localStorage.getItem(ICE_LAST); } catch { }
+  if (!last || !info.iceCandidates?.some(c => icePath(c) === last)) return info;
+  return { ...info, iceCandidates: info.iceCandidates.map(c => (icePath(c) === last ? { ...c, priority: 2130706431 } : c)) };
+}
+async function iceRemember(t, hole) {
+  try {
+    await new Promise(r => setTimeout(r, 1500)); if (t.connectionState !== 'connected') return; // o navegador ainda pode trocar de caminho logo que conecta
+    const all = [...(await t.getStats()).values()], sel = all.find(x => x.type === 'transport')?.selectedCandidatePairId;
+    const pair = all.find(x => (sel ? x.id === sel : x.type === 'candidate-pair' && x.nominated && x.state === 'succeeded'));
+    const c = pair && all.find(x => x.id === pair.remoteCandidateId); if (!c?.address) return;
+    if (c.protocol === 'udp' && c.address !== hole) localStorage.setItem(ICE_LAST, icePath(c)); else localStorage.removeItem(ICE_LAST);
+  } catch { }
+}
+
 // Codificadores de vídeo da placa: na 1ª conexão de mídia da sessão o Chromium pergunta à placa de vídeo quais
 // codificadores por hardware ela tem e, até a resposta chegar, cada passo síncrono da conexão (criar a conexão, cada
 // canal de áudio/vídeo) PARA A PÁGINA INTEIRA por até 3 s. No app do Windows (Electron 45, placa AMD com driver de 2022)
@@ -639,7 +681,7 @@ export class Voice {
     this._mw = newMicWatch(); this._tm = newTalkMuted(); this._mfix = null; clearInterval(this._mwT); this._mwT = setInterval(() => this.micWatch(), 250); // vigia da captura do microfone
     this._aw = newAudioWatch(); clearInterval(this._awT); this._awT = setInterval(() => this.audioWatch(), 5000); // vigia do envio de áudio (public/audiowatch.js)
     this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS); // qualidade técnica (public/callqual.js)
-    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
+    this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...this.fastAsk(), ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
     this.sendState(); this.onUpdate(); if (!silent) playSound('selfJoin');
     await micP;
     if (stale() || this.channelId !== channelId) return; // saiu (ou o servidor recusou) enquanto o microfone ficava pronto
@@ -712,6 +754,12 @@ export class Voice {
   leftSince(uid, mark) { return (this._leftAt?.get(uid) || 0) > mark; }
 
   // ---------- SFU (mediasoup): um envio ao servidor, que repassa a todos ----------
+  // pede a entrada rápida (server/index.js sfuPrepare) e já prepara a biblioteca enquanto a resposta não chega
+  fastAsk() {
+    this._early = []; this._earlyClosed = new Set();
+    const c = voiceCaps(); if (c) mediaDevice(c.router).catch(() => { });
+    return { fast: 1, ...(c ? { caps: (this._askCaps = c.audio) } : {}), ...(this.deafened || this.modDeaf ? { deaf: 1 } : {}) };
+  }
   sfuReq(op, d = {}) {
     const rid = (this.rid = (this.rid || 0) + 1);
     return new Promise((resolve, reject) => {
@@ -727,13 +775,20 @@ export class Voice {
     this.pending.delete(rid); error ? p.reject(new Error(error)) : p.resolve(data);
   }
   // um canal de mídia (envio ou recebimento) desta conexão; os pedidos levam a voz dela (sfu.v: na troca de voz há duas)
-  async sfuTransport(sfu, dir) {
-    const info = await this.sfuReq('transport', { dir, v: sfu.v });
+  async sfuTransport(sfu, dir, ready) {
+    const info = iceOrder(ready || await this.sfuReq('transport', { dir, v: sfu.v }));
     if (info.iceCandidates?.some(c => /^[23][0-9a-f]*:/i.test(c.address || ''))) sfu.has6 = true; // o servidor anuncia IPv6 público (connInfo)
     const t = sfu.device[dir === 'send' ? 'createSendTransport' : 'createRecvTransport']({ ...info, iceServers: this.ice, ...(this.e2eeLegacy() ? { additionalSettings: { encodedInsertableStreams: true } } : {}) });
     this.punchFor(t, info, sfu.v);
-    t.on('connect', ({ dtlsParameters }, ok, fail) => this.sfuReq('connect', { transport_id: t.id, dtlsParameters, v: sfu.v }).then(ok, fail));
+    // não espera a resposta para começar a conectar: o pedido vai na frente e chega antes do primeiro pacote de mídia (se
+    // não chegar, o pacote é repetido). Recusado: refaz a mídia. Na troca de voz (shadow) espera, como antes
+    t.on('connect', ({ dtlsParameters }, ok, fail) => {
+      const r = this.sfuReq('connect', { transport_id: t.id, dtlsParameters, v: sfu.v });
+      if (sfu.shadow) return r.then(ok, fail);
+      ok(); r.catch((e) => { console.warn('connect', e.message || e); if (this.sfu === sfu && !t.closed) this.mediaReconnect('connect_failed'); });
+    });
     t.on('connectionstatechange', (st) => {
+      if (st === 'connected') iceRemember(t, this._punchAddr);
       if (sfu.shadow) { if (st === 'connected') this.migCheck(); return; } // troca de voz: a nova só vale depois de assumir
       if (st === 'disconnected' || st === 'failed') this._cq?.drop();
       if (st === 'failed') track('voice_fail', 'ice_failed');
@@ -750,23 +805,27 @@ export class Voice {
       this.sfuReq('produce_data', { transport_id: t.id, sctpStreamParameters, v: sfu.v }).then(ok, fail));
     return t;
   }
-  async sfuStart({ rtpCapabilities, v }) {
-    const tok = this._sfuTok;
-    const [{ Device }] = await Promise.all([import('/vendor/msc/mediasoup-client.js'), encodersReady()]);
+  async sfuStart({ rtpCapabilities, v, fast }) {
+    const tok = this._sfuTok, asked = this._askCaps; this._askCaps = null;
+    const device = await mediaDevice(rtpCapabilities);
     // saiu, trocou de sala ou a mídia recomeçou enquanto esperava a placa: esta entrada não vale mais
     if (!tok || this._sfuTok !== tok) return;
-    const cid = this.channelId, device = new Device();
-    await device.load({ routerRtpCapabilities: rtpCapabilities });
+    const cid = this.channelId;
     this._sfuCaps = rtpCapabilities;
     const sfu = { cid, v, device, producers: {}, consumers: new Map(), seen: new Set(), ready: false };
     this.sfu = sfu;
     // os dois canais (envio e recebimento) e a lista do que já está no ar: pedidos ao mesmo tempo (antes, um por vez)
-    const [st, rt, pr] = await Promise.all([this.sfuTransport(sfu, 'send'), this.sfuTransport(sfu, 'recv'), this.sfuReq('producers')]);
+    // (entrada rápida: já vieram na resposta)
+    const [st, rt, pr] = await Promise.all([this.sfuTransport(sfu, 'send', fast?.send), this.sfuTransport(sfu, 'recv', fast?.recv), fast || this.sfuReq('producers')]);
     sfu.send = st; sfu.recv = rt;
     if (this.sfu !== sfu) return;
     const { producers } = pr;
     sfu.ready = true; this.syncVoiceFlow(); // já entra ensurdecido e escondido: nem começa a receber as vozes
-    for (const p of producers) this.onSfuProducer(p);
+    // as vozes prontas valem se este app recebe o que o pedido disse (o navegador pode ter mudado): senão param e entram do jeito normal
+    const same = JSON.stringify(voiceCaps()?.audio) === JSON.stringify(asked), voices = new Map();
+    for (const r of fast?.voices || []) if (same) voices.set(r.producer_id, r); else this.sfuReq('pause', { consumer_id: r.id, paused: true, v }).catch(() => { });
+    for (const p of producers) this.onSfuProducer(p, sfu, voices.get(p.producer_id));
+    for (const d of (this._early || []).splice(0)) this.onSfuProducer(d); // o que entrou no ar enquanto conectava
     // o que já estava ligado antes de conectar
     await this._micReady; if (this.sfu !== sfu) return; // microfone ainda ficando pronto (entrada em paralelo)
     if (this.mic) await this.sfuProduce('mic', this.mic.getAudioTracks()[0]);
@@ -846,7 +905,7 @@ export class Voice {
       if (!this.channelId) return;
       if (this._linkDown) { this._mrDeferred = true; return; } // sem conexão com o servidor: refaz quando a sessão for retomada (resume)
       this.sfuTeardown();
-      this.send('SFU_REJOIN', { channel_id: this.channelId });
+      this.send('SFU_REJOIN', { channel_id: this.channelId, ...((this._mrTries || 0) < 3 ? this.fastAsk() : {}) }); // depois de 2 falhas: passo a passo, como antes
       clearTimeout(this._mrWait); this._mrWait = setTimeout(() => { this._mrWait = null; if (this._linkDown) this._mrDeferred = true; else this.mediaReconnect('timeout'); }, 15000); // sem resposta: tenta de novo
     }, wait + jitter);
   }
@@ -1001,7 +1060,7 @@ export class Voice {
     for (const p of this.peers.values()) { for (const k of [...(p.consumers?.keys() || [])]) if (String(k).startsWith('tun:')) p.consumers.delete(k); p.layer = undefined; }
     this.tunnelClose(); this._backAt = Date.now(); this._tunNote = null;
     this.recovering = true; this._mrReason = 'tunnel_back'; this._mrAt = Date.now(); this._mrTries = 0;
-    this.send('SFU_REJOIN', { channel_id: this.channelId });
+    this.send('SFU_REJOIN', { channel_id: this.channelId, ...this.fastAsk() });
     clearTimeout(this._mrWait); this._mrWait = setTimeout(() => { this._mrWait = null; if (this._linkDown) this._mrDeferred = true; else this.mediaReconnect('timeout'); }, 15000);
     this.notice('Ligação direta com o servidor de volta.');
     this.onUpdate();
@@ -1176,13 +1235,15 @@ export class Voice {
     return p;
   }
   // s: a conexão de mídia do aviso (o "v" diz de qual voz veio; na troca de voz há duas)
-  async onSfuProducer(d, s = this.sfuFor(d.v)) {
+  // ready: a voz que já veio ligada na entrada rápida
+  async onSfuProducer(d, s = this.sfuFor(d.v), ready) {
     const { producer_id, user_id, source, channel_id } = d;
+    if (!s?.ready && !s?.shadow && this._early?.length < 200) return void this._early.push(d); // entrando: espera ficar pronto (sem isto o aviso se perdia)
     if (s?.shadow && !s.ready) { (s.early ||= []).push(d); return; } // troca de voz: a nova ainda abrindo os canais
     if (!s?.ready || channel_id && channel_id !== s.cid || s.seen.has(producer_id) || user_id === this.myId) return;
     s.seen.add(producer_id);
     try {
-      const r = await this.sfuReq('consume', { transport_id: s.recv.id, producer_id, rtpCapabilities: s.device.rtpCapabilities, v: s.v });
+      const r = ready || await this.sfuReq('consume', { transport_id: s.recv.id, producer_id, rtpCapabilities: s.device.rtpCapabilities, v: s.v });
       // clipes das transmissões dos outros ligados: o worker que guarda os quadros comprimidos (clipbuf.js attachTap) entra
       // DURANTE a negociação (onRtpReceiver). Colocado logo depois do consume() (como a cifra, logo abaixo, que funciona
       // assim), ele não recebeu nenhum quadro da transmissão de tela no Chromium 153 — causa não esclarecida; pelo
@@ -1197,7 +1258,7 @@ export class Voice {
       const c = await s.recv.consume({ id: r.id, producerId: r.producer_id, kind: r.kind, rtpParameters: r.rtpParameters, streamId, ...(wantTap ? { onRtpReceiver: (rx) => { tap = attachTap(rx, r.rtpParameters?.codecs?.[0]?.mimeType); } } : {}) });
       if (!this.sfuLive(s)) { tap?.close(); return c.close(); }
       this.e2eeAttach(c.rtpReceiver, 'dec');
-      if (s.closedEarly?.delete(r.id)) { c.close(); tap?.close(); s.seen.delete(producer_id); return; } // a transmissão acabou enquanto preparava
+      if (s.closedEarly?.delete(r.id) || ready && this._earlyClosed?.delete(r.id)) { c.close(); tap?.close(); s.seen.delete(producer_id); return; } // a transmissão acabou enquanto preparava
       const p = this.ensurePeer(user_id), e = { c, uid: user_id, source, tap };
       s.consumers.set(c.id, e);
       const held = (source === 'screen' || source === 'screenaudio') && this.closedStreams.has(user_id) // transmissão fechada: nem baixa o vídeo
@@ -1208,7 +1269,8 @@ export class Voice {
       const wait = s.shadow && !held && !r.producerPaused;
       if (!wait) this.sfuShow(e, s.shadow);
       if (source === 'cam') await this.sfuReq('layers', { consumer_id: c.id, spatial: p.camLayer ?? 1, v: s.v }).catch(() => { }); // antes do 1º quadro: sem isso chegava a camada cheia
-      if (!held) await this.sfuReq('resume', { consumer_id: c.id, v: s.v });
+      if (!held) { if (!ready?.on) await this.sfuReq('resume', { consumer_id: c.id, v: s.v }); }
+      else if (ready?.on) this.sfuReq('pause', { consumer_id: c.id, paused: true, v: s.v }).catch(() => { });
       if (wait) { await mediaFlowing(c, MIG_FLOW_MS); if (this.sfuLive(s) && s.consumers.get(c.id) === e) this.sfuShow(e, s.shadow); }
       if (this._mig?.sfu === s && e.shown) this.migReplace(e);
       this.onUpdate();
@@ -1370,7 +1432,7 @@ export class Voice {
   }
   onSfuConsumerClosed({ consumer_id, v }, s = this.sfuFor(v)) {
     const e = s?.consumers.get(consumer_id);
-    if (!e) { if (s) (s.closedEarly ||= new Set()).add(consumer_id); return; } // ainda chegando (onSfuProducer)
+    if (!e) { if (s) (s.closedEarly ||= new Set()).add(consumer_id); else this._earlyClosed?.add(consumer_id); return; } // ainda chegando (onSfuProducer)
     s.consumers.delete(consumer_id); e.c.close(); e.tap?.close();
     const p = this.peers.get(e.uid); if (!p || !e.shown) { p?.consumers.delete(consumer_id); return; }
     p.consumers.delete(consumer_id);
