@@ -4,7 +4,7 @@
 // - Jogos de alguém (menu da pessoa): wishlist e mais jogados
 // - Configurações → Contas vinculadas: quem vê, sincronizar a Steam e a sua wishlist
 // O servidor decide quem cada um pode ver; aqui só se mostra o que ele mandou.
-import { h, icon, avatar, skeleton } from './util.js';
+import { h, icon, avatar, skeleton, listenWhile } from './util.js';
 import { helpBtn } from './tips.js';
 import { S, tryApi, toast, modal, notify } from './state.js';
 import { steamInfo } from './steamcard.js';
@@ -184,7 +184,7 @@ export function renderGuildWishlist(main, gid) {
     gw.data = r; namesP = null; draw();
     if (gw.sort === 'sale') loadPrices();
   };
-  const on = () => { if (!root.isConnected) return removeEventListener('rs-games', on); load(); }; addEventListener('rs-games', on);
+  listenWhile(root, 'rs-games', () => { if (root.isConnected) load(); });
   draw(); load();
 }
 const steamCached = (appid) => steamInfo.cached(appid);
@@ -275,7 +275,7 @@ export function gamesBlock() {
       section('Minha wishlist · ' + r.wishlist.length), h('div.mw-add', add, h('button.btn', { onclick: addFn }, 'Adicionar')), list);
   };
   loadMe(true).then(draw);
-  const on = () => { if (!box.isConnected) return removeEventListener('rs-games', on); draw(me); }; addEventListener('rs-games', on);
+  listenWhile(box, 'rs-games', () => { if (box.isConnected) draw(me); });
   return [section('Biblioteca e wishlist'), box];
 }
 function openMyGames() { ctx.openSettings?.('connections'); }
