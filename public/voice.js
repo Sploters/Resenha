@@ -484,7 +484,7 @@ export class Voice {
   }
   // mouse em cima de uma sala de voz: baixa o filtro de ruído e os modelos antes do clique. Só downloads: criar o contexto
   // de áudio aqui ligava a saída de som do computador só de passar o mouse (em fone simples, um chiado sem ninguém em
-  // chamada). Antes de a pessoa clicar para entrar, nem som nem microfone (scripts/audio-parado-test.mjs)
+  // chamada). Antes de a pessoa clicar para entrar, nem som nem microfone (scripts/audio-parado-smoke-test.mjs)
   prewarm() {
     if (this.channelId || this._joinTo || this._warmed) return;
     this._warmed = true; fetchVoiceLibs(this.prefs);

@@ -5,7 +5,7 @@
 //   3) na chamada, com todo mundo calado: a saída fica em silêncio (sem chiado, sem ouvir a si mesmo);
 //   4) depois de sair: microfone solto, nada tocando e o áudio dormindo.
 // A saída é medida na página (pico do que vai para o alto-falante), e o navegador roda mudo: o teste não faz barulho.
-// Uso: node scripts/audio-parado-test.mjs   env: BROWSER; APP=resources/app.asar (app publicado, com o Electron do repositório); V=1
+// Uso: node scripts/audio-parado-smoke-test.mjs   env: BROWSER; APP=resources/app.asar (app publicado, com o Electron do repositório); V=1
 // tempo-ci: 60
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
 import puppeteer from 'puppeteer-core';
