@@ -346,6 +346,10 @@ function createWindow(forceShow) {
     ...cfg.bounds, minWidth: 940, minHeight: 600, show: (!isStartHidden() || !!forceShow) && !testHide.on, titleBarStyle: 'hidden', titleBarOverlay: OVERLAY, backgroundColor: '#1e1f22', title: 'Resenha', icon: icon(), autoHideMenuBar: true,
     webPreferences: { devTools: false, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
+  // voz: uma saída de rede só, e o Windows escolhe a placa certa para cada endereço (VPN, rede de casa, internet). Sem isto o
+  // Chromium testava cada placa do PC (VPN, Hyper-V, Radmin...) vezes cada endereço do servidor, um par a cada ~50 ms, e
+  // entrar na chamada podia levar ~0,7 s a mais. Endereço da rede local continua anunciado (chamada direta entre PCs)
+  win.webContents.setWebRTCIPHandlingPolicy('default_public_and_private_interfaces');
   win.removeMenu(); Menu.setApplicationMenu(null);
   // a página recarregou, navegou ou travou: a sessão no servidor já acabou, então o controle remoto desarma aqui também
   for (const ev of ['did-navigate', 'render-process-gone', 'unresponsive']) win.webContents.on(ev, () => { remote.stop(); if (ev !== 'unresponsive') native.stop(); });

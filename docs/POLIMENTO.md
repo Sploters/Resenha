@@ -429,7 +429,7 @@ Feito e publicado nesta rodada (main e servidor):
 | #352, #353 | item 7, sobras: imagem volta logo depois do Alt+Tab; telas saem da memória ao fechar |
 | #354 | etapa 4, item 8: ícones sob demanda |
 | #355 | item 9: CSS mais enxuto |
-| #356 | item 10, parte 1: entrar na voz com menos espera |
+| #356, #357 | item 10: entrar na voz com menos espera; app de PC por uma saída de rede só |
 
 Pendências:
 1. **Android, abrir e bateria parado:** precisa de um celular de verdade.
