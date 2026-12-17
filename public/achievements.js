@@ -3,7 +3,7 @@
 // biblioteca de jogos).
 // Steam: oficial, pela API da Steam (jogos 100%, conquistas recentes, as mais raras e o progresso de cada jogo).
 // PlayStation, Xbox, Epic e outras não têm API pública para isso: a pessoa registra, e aparece como "informado".
-import { h, icon, avatar } from './util.js';
+import { h, icon, avatar, listenWhile } from './util.js';
 import { S, api, tryApi, toast, modal, confirmBox, user } from './state.js';
 import { gamesTabs } from './gamestabs.js';
 import { gameIcon } from './activity.js';
@@ -27,12 +27,12 @@ export function achievementsView(uid, { compact = false } = {}) {
     data = r; syncing = !!r?.steam?.syncing; draw();
   };
   const onUpd = (e) => {
-    if (!root.isConnected) return removeEventListener('rs-achievements', onUpd);
+    if (!root.isConnected) return;
     if (!data?.me) return;
     if (e.detail?.syncing === true) { syncing = true; draw(); return; }
     load();
   };
-  addEventListener('rs-achievements', onUpd);
+  listenWhile(root, 'rs-achievements', onUpd);
 
   const syncNow = async (btn) => {
     btn.disabled = true; syncing = true; draw();

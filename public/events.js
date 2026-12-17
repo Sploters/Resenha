@@ -2,7 +2,7 @@
 // criar/editar/cancelar, arquivo de agenda (.ics) e os avisos (30 min antes e na hora, com "Entrar na sala", e som próprio).
 // Capa: da Steam (link/appid), de jogos fora dela (catálogo Riot/Battle.net/Epic…, ou link de qualquer loja/site) ou imagem própria.
 // Horários no fuso e formato de quem lê (o servidor guarda em UTC).
-import { h, icon, avatar, skeleton, imgUrl } from './util.js';
+import { h, icon, avatar, skeleton, imgUrl, listenWhile } from './util.js';
 import { helpBtn } from './tips.js';
 import { winIdle, onWake } from './idle.js';
 import { S, api, tryApi, toast, modal, confirmBox, can, PERM, user, channelById, chVisible, guild, notify, menu } from './state.js';
@@ -186,8 +186,8 @@ export function renderGuildEvents(main, gid) {
           : empty('Nenhum evento marcado', 'Marque uma jogatina e chame o servidor todo. Quem confirmar recebe um aviso antes de começar.', true))));
   };
   const load = async () => { const r = await tryApi('GET', `/guilds/${gid}/events${past ? '?past=1' : ''}`); if (!r) return; keepUsers(r.users); data = r.events; for (const e of data) S.events.set(e.id, e); draw(); };
-  const on = (e) => { if (!root.isConnected) return removeEventListener('rs-events', on); const ev = e.detail; if (ev.guild_id !== gid) return; if (!data) return; const i = data.findIndex(x => x.id === ev.id); if (i >= 0) data[i] = ev; else data.push(ev); data.sort((a, b) => a.starts_at - b.starts_at); draw(); };
-  addEventListener('rs-events', on);
+  const on = (e) => { if (!root.isConnected) return; const ev = e.detail; if (ev.guild_id !== gid) return; if (!data) return; const i = data.findIndex(x => x.id === ev.id); if (i >= 0) data[i] = ev; else data.push(ev); data.sort((a, b) => a.starts_at - b.starts_at); draw(); };
+  listenWhile(root, 'rs-events', on);
   draw(); load();
 }
 

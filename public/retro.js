@@ -2,7 +2,7 @@
 // Cartões um por vez, só com dados reais do grupo e "o seu" período (só você vê). Sem ranking de pessoas. No topo, a setinha
 // troca Semana / Mês / Ano, e abaixo dá para voltar a semanas, meses e anos anteriores. No fim, sugestões de jogos para a
 // turma (GET /api/guilds/:id/suggestions): parecidos com o que a galera mais joga e em alta na Steam.
-import { h, icon, avatar } from './util.js';
+import { h, icon, avatar, listenWhile } from './util.js';
 import { S, tryApi, modal } from './state.js';
 import { lazy } from './lazy.js';
 import { openNight } from './nights.js';
@@ -104,7 +104,7 @@ export function openRetro(gid, opt) {
     for (const u of r.users || []) if (u && !S.users.has(u.id)) S.users.set(u.id, u);
     cur = r; drawHead(); list = cards(r, sug); show(0);
   };
-  const onKey = (e) => { if (!stage.isConnected) return document.removeEventListener('keydown', onKey); if (e.target?.closest?.('input,textarea')) return; if (e.key === 'ArrowRight') show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); };
-  document.addEventListener('keydown', onKey);
+  const onKey = (e) => { if (!stage.isConnected || e.target?.closest?.('input,textarea')) return; if (e.key === 'ArrowRight') show(i + 1); if (e.key === 'ArrowLeft') show(i - 1); };
+  listenWhile(stage, 'keydown', onKey, document);
   load();
 }
