@@ -1188,7 +1188,10 @@ export class Voice {
     }
     // clipes da sua transmissão ligados: os quadros já comprimidos saem do enviador para o buffer (ownTap), sem o
     // MediaRecorder comprimir a tela de novo. Entra antes do 1º quadro (depois o encaixe não recebe nada)
-    if (source === 'screen' && !this.e2ee && this.prefs?.clipsOn === true) opts.onRtpSender = (sender) => { this._ownTap?.close(); this._ownTap = attachTap(sender, '', { send: true }); };
+    // Envio refeito no meio da transmissão (queda de rede, troca de codec) com os clipes ligados depois dela: segue no
+    // MediaRecorder, que grava da captura e não sente a queda; passar para os quadros enviados jogava fora o já gravado
+    if (source === 'screen' && this._tapFor?.s !== this.screen) this._tapFor = { s: this.screen, on: this.prefs?.clipsOn === true };
+    if (source === 'screen' && !this.e2ee && this.prefs?.clipsOn === true && this._tapFor.on) opts.onRtpSender = (sender) => { this._ownTap?.close(); this._ownTap = attachTap(sender, '', { send: true }); };
     if (this.e2ee) { delete opts.codec; opts.onRtpSender = (sender) => this.e2eeAttach(sender, 'enc'); } // protegida: só VP8 (o H.264 não aceita quadro cifrado); a cifra entra antes do primeiro quadro sair
     // jogo mandado pelo monitor (monForGame) e fora da tela agora (Resenha na frente ao começar): nasce sem trilha no
     // envio, nenhum quadro da tela sai; applyOver devolve a trilha quando o jogo voltar para a frente
@@ -2005,7 +2008,7 @@ export class Voice {
     if (this.tunnel) { this.tunnel.setVideo(kind, null); if (kind === 'screen') this.tunnel.setAudio('screenaudio', null); }
     if (this.sfu) { this.sfuStop(kind); if (kind === 'screen') this.sfuStop('screenaudio'); }
     else for (const p of this.peers.values()) for (const t of s.getTracks()) { const snd = p.senders[kind + t.kind]; if (snd) { try { p.pc.removeTrack(snd); } catch { } delete p.senders[kind + t.kind]; } }
-    if (kind === 'screen') { this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._ew); clearInterval(this._fse); if (this._hwTrial && !this._hwTrial.done) { this._hwTrial = null; this._hw = true; } /* teste do VP8 interrompido: a próxima começa na placa e pode testar de novo */ this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
+    if (kind === 'screen') { this._tapFor = null; this._natNoCodec = false; if (this._overOn != null) window.lcDesktop?.watchSourceOver?.(null)?.catch?.(() => { }); this._overOn = null; this._overHid = false; this.stopNative(); this._natWinId = null; this.capHist = null; this.stopAppAudio(); clearInterval(this._gt); this.gov = null; clearInterval(this._ew); clearInterval(this._fse); if (this._hwTrial && !this._hwTrial.done) { this._hwTrial = null; this._hw = true; } /* teste do VP8 interrompido: a próxima começa na placa e pode testar de novo */ this.fse = null; clearInterval(this._sw); clearInterval(this._bk); clearInterval(this._src); this.captureFps = null; this.captureBlack = false; this.screenNote = null; }
     s.getTracks().forEach(t => t.stop()); this[kind] = null;
     playSound(kind === 'cam' ? 'camOff' : 'selfStreamStop');
     this.sendState(); this.onUpdate();

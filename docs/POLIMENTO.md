@@ -534,7 +534,7 @@ O que sobra:
   1. pôr o tópico no segredo `NTFY_ALERTA` do repositório;
   2. pôr no servidor `ALERT_WEBHOOK=https://ntfy.sh/<tópico>` (alertas do próprio servidor: CPU, disco, voz);
   3. ligar o `deploy/pc/monitor.mjs --garantir` num PC que fica ligado, para avisar em minutos;
-- **`clip-stems-test` instável no CI:** 2 de ~20 rodadas pegaram o modo "tap" em vez do gravador. Aqui passa. (16/12, fim do dia) e pendências
+- **`clip-stems-test` instável no CI (resolvido):** eram defeitos do app. (1) Parar e recomeçar a transmissão em menos de 5 s fazia o vigia do áudio comparar os pacotes do som novo com os do velho, achar que estava parado e refazer a conexão inteira ~10 a 15 s depois. (2) Com a conexão refeita, o clipe ligado no meio da transmissão trocava de gravador ("tap") e perdia o já gravado. (3) Com a placa de vídeo ocupada, o 1º pedaço do gravador vinha sem o cabeçalho e nenhum clipe saía. Limite que continua: com os clipes ligados desde o começo da transmissão, uma queda de rede de verdade ainda recomeça a gravação do clipe.
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
 

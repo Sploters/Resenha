@@ -23,7 +23,11 @@ export function audioWatchStep(w, sources, server, now = Date.now()) {
     }
     w.miss[src] = 0;
     if (s.paused || sv.paused) { delete w.last[src]; continue; } // pausado de propósito (moderação): sem pacotes é o normal
-    const prev = w.last[src], n = +sv.packets || 0;
+    let prev = w.last[src]; const n = +sv.packets || 0;
+    // menos pacotes que na leitura anterior: é outro produtor (a transmissão parou e recomeçou entre duas leituras, trocou de
+    // fonte), contando do zero. Comparado com o velho ele parecia parado até passar a contagem dele, e a conexão inteira era
+    // refeita à toa ~10 s depois (voz e vídeo cortavam e o clipe em gravação se perdia)
+    if (prev && n < prev.n) prev = null;
     if (prev && n <= prev.n) {
       if (++prev.stuck < AW_STUCK) continue;
       delete w.last[src]; return budget(w, now) ? { act: 'reconnect', src } : null;

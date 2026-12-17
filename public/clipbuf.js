@@ -87,7 +87,9 @@ export function createBuffer(stream, audio, opts = {}) {
     const bytes = new Uint8Array(await blob.arrayBuffer()), start = buf.size;
     const joined = new Uint8Array(buf.tail.length + bytes.length); joined.set(buf.tail); joined.set(bytes, buf.tail.length);
     for (const off of findClusters(joined, start - buf.tail.length)) {
-      if (!buf.header && start === 0) buf.header = bytes.slice(0, off);
+      // cabeçalho = tudo antes do 1º cluster. Pode vir em mais de um pedaço: com a placa ocupada o 1º quadro demora mais de
+      // 1 s e o 1º pedaço sai com 1 byte só; sem juntar, o cabeçalho se perdia e nenhum clipe saía até recomeçar a gravação
+      if (!buf.header) buf.header = new Uint8Array(await new Blob([...buf.chunks.map(c => c.blob), blob]).slice(0, off).arrayBuffer());
       buf.clusters.push({ off, t: t - 1000 }); // o pedaço chega no fim do seu segundo: o cluster começou ~1s antes
     }
     buf.tail = bytes.slice(-3); buf.size += bytes.length;

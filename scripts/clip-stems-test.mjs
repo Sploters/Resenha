@@ -117,6 +117,10 @@ try {
   await A.evaluate(() => window.__lc.voice.toggleScreen()); await sleep(1500); await A.evaluate(() => { window.__lc.S.prefs.clipsOn = false; }); await A.evaluate(() => window.__lc.voice.toggleScreen({ res: 720, fps: 30, audio: true })); await sleep(1500);
   await A.evaluate(async () => (await window.__lc.import('stage.js')).enableClips()); await sleep(11000);
   const ic = await info(A, key); ok(ic?.mode === 'rec' && ic.stems?.ready, 'clipes ligados no meio: MediaRecorder, com as faixas', { mode: ic?.mode }); const cc = await save(A, key, 'recorder'); check(cc.f, 'MediaRecorder');
+  // conexão de mídia refeita no meio (queda de rede): o clipe continua com o que já estava gravado, sem trocar de gravador
+  const antes = await A.evaluate(() => window.__lc.voice.sfu.producers.screen.id); await A.evaluate(() => { window.__lc.voice.mediaReconnect('audio', true); });
+  await A.waitForFunction((x) => { const p = window.__lc.voice.sfu?.producers.screen; return p && !p.closed && p.id !== x; }, { timeout: 15000 }, antes); await sleep(2000);
+  const iq = await info(A, key), cq = await save(A, key, 'queda'), dq = +probe(cq.f).format.duration; ok(iq?.mode === 'rec' && cq.cap && dq > 5.5, 'conexão refeita no meio: segue no mesmo gravador, com os 6 s inteiros', { mode: iq?.mode, seg: dq }); check(cq.f, 'conexão refeita');
   if (process.env.LONGO) {
     await A.evaluate(() => { window.__lc.S.prefs.clipSecs = 120; }); await A.evaluate(async () => (await window.__lc.import('stage.js')).renderVoiceUI()); await sleep(300000);
     const t0 = Date.now(), l = await save(A, key, 'longo', 120), m = pcm(l.f, 0), n = m.length / RATE, sizes = [0, 1, 2, 3].map(i => run('ffmpeg', ['-v', 'error', '-i', l.f, '-map', `0:a:${i}`, '-c', 'copy', '-f', 'data', '-']).length);
