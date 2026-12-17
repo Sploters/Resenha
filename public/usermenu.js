@@ -2,7 +2,7 @@
 import { openMyMessages } from './mymessages.js';
 import { fxInfo } from './voicefx.js';
 import { userGamesModal } from './games.js';
-import { h, icon, avatar, framePos, initials, imgUrl, publicOrigin } from './util.js';
+import { h, icon, iconsReady, loadIcons, avatar, framePos, initials, imgUrl, publicOrigin } from './util.js';
 import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored, myNick, setMyNick, shownName, canInvite, channelMuted, MUTE_TIMES, muteValue } from './state.js';
 import { ack, dropMutedDMs, updateTitle } from './unread.js';
 import { muteHint } from './chmenu.js';
@@ -286,29 +286,35 @@ function muteDM(dm, v) {
 }
 // menu da linha da conversa (clique direito, segurar no celular, tecla Menu ou Shift+F10): é da conversa, então é o mesmo
 // dentro e fora de chamada. O userMenu, com jogos, apelido e moderação, continua em todos os outros lugares
+let dmAsk = 0;
 export function dmMenu(e, dm) {
   const uid = dmPeer(dm).id; if (botOf(uid) || uid === S.me.id) return userMenu(e, uid);
-  const rt = relType(uid), at = '@' + shownName(uid), muted = channelMuted(dm.id), pinned = isPinnedDM(uid);
-  const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
   // aberto pelo teclado: o evento vem sem botão do mouse (no Firefox, com a origem 6); o menu sai da linha, não do ponto que o navegador escolhe
-  const byKey = e.button < 0 || e.mozInputSource === 6, r = byKey && e.currentTarget.getBoundingClientRect();
+  const byKey = e.button < 0 || e.mozInputSource === 6, r = byKey && e.currentTarget.getBoundingClientRect(), ask = ++dmAsk;
   if (byKey) { e.preventDefault(); e = { preventDefault() { }, target: e.currentTarget, clientX: r.left + 48, clientY: r.top + r.height / 2 }; }
+  // desenhos ainda chegando (logo depois de abrir o app): espera por eles, para o menu não abrir em branco e piscar. Rede parada: abre assim mesmo
+  const wait = !iconsReady() && loadIcons(); if (!wait) return openDmMenu(e, dm, uid, byKey);
+  e.preventDefault(); Promise.race([wait, new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (ask === dmAsk) openDmMenu(e, dm, uid, byKey); });
+}
+function openDmMenu(e, dm, uid, byKey) {
+  const rt = relType(uid), at = '@' + shownName(uid), muted = channelMuted(dm.id), pinned = isPinnedDM(uid);
+  const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ icon: 'dmsilenciar', label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
+  // iconRed: só o desenho em vermelho; o texto fica na cor de sempre. "Ignorar" não entra aqui: está no menu da pessoa (perfil > Mais)
   menu(e, [
-    { label: 'Marcar como Lido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
+    { label: 'Marcar como Lido', icon: 'dmlido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
     '-',
     { label: pinned ? 'Desafixar' : 'Fixar', icon: 'fixardm', fn: () => togglePinDM(uid) },
     '-',
-    { label: 'Perfil', fn: () => profile(e.target, uid) },
-    { label: 'Iniciar Ligação', fn: () => callUser(uid) },
-    { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', hint: 'Só você vê', fn: () => noteBox(uid) },
+    { label: 'Perfil', icon: 'dmprofile', fn: () => profile(e.target, uid) },
+    { label: 'Iniciar Ligação', icon: 'dmligar', fn: () => callUser(uid) },
+    { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', icon: 'dmnota', hint: 'Só você vê', fn: () => noteBox(uid) },
     '-',
-    { label: 'Convidar para Servidor', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
-    rt === 1 ? { label: 'Remover Amigo', fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
-      : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
-      : rt === 4 ? { label: 'Cancelar Pedido', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
-      : rt === 0 && { label: 'Adicionar Amigo', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
-    rt !== 2 && { ...ignoreItem(uid), hint: null },
-    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
+    { label: 'Convidar para Servidor', icon: 'invite', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
+    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
+      : rt === 3 ? { label: 'Aceitar Amizade', icon: 'plus', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
+      : rt === 4 ? { label: 'Cancelar Pedido', icon: 'dmremover', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
+      : rt === 0 && { label: 'Adicionar Amigo', icon: 'plus', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
+    rt !== 2 ? { label: 'Bloquear', icon: 'dmbloquear', iconRed: true, danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', icon: 'dmbloquear', iconRed: true, fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     '-',
     muted ? { ...verb('Reativar'), hint: muteHint(S.prefs.notifyCfg.channels[dm.id]), fn: () => { muteDM(dm, null); toast(`Avisos de ${at} reativados`); } }
       : { ...verb('Silenciar'), sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { muteDM(dm, muteValue(m)); toast(`Avisos de ${at} silenciados`); } })) },

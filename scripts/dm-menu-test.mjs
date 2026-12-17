@@ -1,5 +1,6 @@
 // Menu da linha da conversa direta (public/usermenu.js dmMenu): ordem exata dos itens e divisórias, marcar como lido, fixar,
-// nota (menu, perfil, outro aparelho, nunca para outra pessoa), estados da amizade, silenciar (som, aviso, número, título e
+// um desenho em cada item (vermelho só em Remover Amigo e Bloquear/Desbloquear), nota (menu, perfil, outro aparelho, nunca para
+// outra pessoa), estados da amizade, deixar de ignorar pelo perfil (o menu da conversa não tem mais "Ignorar"), silenciar (som, aviso, número, título e
 // ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -73,20 +74,24 @@ try {
   const pref = (p) => p.evaluate((c) => window.__lc.S.prefs.notifyCfg?.channels?.[c] ?? null, dm.beto);
   // o: { read: há não lida, pin, note, rel: texto no lugar de Remover Amigo (null = bloqueada), muted, n: nome }
   const ESPERADO = (o = {}) => [(o.read ? '' : '[x] ') + 'Marcar como Lido', '---', o.pin ? 'Desafixar' : 'Fixar', '---', 'Perfil', 'Iniciar Ligação', (o.note ? 'Editar' : 'Adicionar') + ' Nota', '---', 'Convidar para Servidor >',
-    ...(o.rel === null ? [] : [o.rel || 'Remover Amigo', 'Ignorar']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
+    ...(o.rel === null ? [] : [o.rel || 'Remover Amigo']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
 
   const A = await open(ana);
   let got = await rclick(A, 'beto');
   ok(same(got, ESPERADO()), 'amigo: itens e divisórias na ordem pedida, "Marcar como Lido" apagado', got);
-  await until(A, () => document.querySelector('.menu .mic svg path')); // o desenho do ícone chega logo depois da abertura
   const look = await A.evaluate(() => {
     const m = document.querySelector('.menu:not(.leaving)'), its = [...m.querySelectorAll('.it')], it = (t) => its.find(i => i.textContent.trim().startsWith(t)), cs = getComputedStyle;
-    return { sp: cs(m.querySelector('.sp')).margin, pin: !!it('Fixar').querySelector('.mic:first-child svg path'), icons: m.querySelectorAll('.mic').length, cars: m.querySelectorAll('.car svg').length, strong: it('Silenciar').querySelector('strong')?.textContent,
+    return { sp: cs(m.querySelector('.sp')).margin, icons: its.filter(i => i.firstElementChild.matches('.mic') && i.firstElementChild.querySelector('svg path')).length, n: its.length, boxes: new Set(its.map(i => { const r = i.firstElementChild; return [r.offsetLeft, r.offsetWidth, r.offsetHeight].join(); })).size,
+      reds: its.filter(i => cs(i.querySelector('.mic svg')).fill === 'rgb(242, 63, 67)').map(i => i.textContent), lixo: document.querySelectorAll('.menu [id], .menu style, .menu clipPath, .s0, #cp1, #Clip-Path, [id^="clip0_"]').length, cars: m.querySelectorAll('.car svg').length, strong: it('Silenciar').querySelector('strong')?.textContent,
       sub: it('Adicionar Nota').querySelector('small')?.textContent, red: cs(it('Bloquear')).color, rm: cs(it('Remover')).color, perfil: cs(it('Perfil')).color, role: m.getAttribute('role'), roles: its.every(i => i.getAttribute('role') === 'menuitem'), seps: [...m.querySelectorAll('.sp')].every(i => i.getAttribute('role') === 'separator'), label: m.getAttribute('aria-label') };
   });
-  ok(look.sp === '8px 0px' && look.pin && look.icons === 1 && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, alfinete só em Fixar, seta nos dois submenus, nome em negrito, "Só você vê"', look);
-  ok(look.red !== look.perfil && look.rm === look.perfil, 'só Bloquear em vermelho', look);
+  ok(look.n === 9 && look.icons === 9 && look.boxes === 1, 'um desenho em cada item já na abertura, todos do mesmo tamanho e alinhados', look);
+  ok(same(look.reds, ['Remover Amigo', 'Bloquear']) && !look.lixo, 'desenho vermelho só em Remover Amigo e Bloquear; nenhum id nem classe dos SVGs na página', look);
+  ok(look.sp === '8px 0px' && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, seta nos dois submenus, nome em negrito, "Só você vê"', look);
+  ok(look.red !== look.perfil && look.rm === look.perfil, 'texto em vermelho só em Bloquear', look);
   ok(look.role === 'menu' && look.roles && look.seps && look.label === 'Ações da conversa', 'papéis para leitor de tela: menu, menuitem e separator', look);
+  const tons = await A.evaluate(async () => { const b = [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Bloquear'); b.focus(); await new Promise(r => setTimeout(r, 350)); const c = getComputedStyle; return [c(b.querySelector('.mic svg')).fill, c(b).color, c(b).backgroundColor]; });
+  ok(tons[0] === tons[1] && tons[0] !== tons[2], 'Bloquear em destaque (fundo vermelho): o desenho acompanha o texto e não some', tons); await A.evaluate(() => document.querySelector('.menu').focus());
   await foto(A, 'escuro');
   await A.evaluate(() => document.querySelector('.menu .it').click()); await sleep(80);
   ok(!!await A.$('.menu:not(.leaving)'), 'clicar em "Marcar como Lido" apagado não faz nada e o menu fica');
@@ -127,7 +132,8 @@ try {
   await A2.ctx.close();
 
   // estados da amizade
-  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); ok(same(got, ESPERADO({ rel: l, n })), `no lugar de Remover Amigo: ${l}`, got); }
+  const desenhos = () => A.evaluate(() => { const its = [...document.querySelectorAll('.menu:not(.leaving) .it')]; return { todos: its.every(i => i.querySelector('.mic svg path')), reds: its.filter(i => getComputedStyle(i.querySelector('.mic svg')).fill === 'rgb(242, 63, 67)').map(i => i.textContent) }; });
+  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); const d = await desenhos(); ok(same(got, ESPERADO({ rel: l, n })) && d.todos && same(d.reds, ['Bloquear']), `no lugar de Remover Amigo: ${l}, com desenho e sem vermelho`, [got, d]); }
   await rclick(A, 'duda'); await pick(A, 'Aceitar Amizade'); await rel(A, duda, 1);
   got = await rclick(A, 'duda'); ok(got.includes('Remover Amigo'), 'Aceitar Amizade aceita e vira Remover Amigo', got);
   await pick(A, 'Remover Amigo'); await A.waitForSelector('.modal');
@@ -136,9 +142,15 @@ try {
   await rclick(A, 'edu'); await pick(A, 'Cancelar Pedido'); ok(await rel(A, edu, 0), 'Cancelar Pedido cancela');
   await rclick(A, 'caio'); await pick(A, 'Adicionar Amigo'); ok(await rel(A, caio, 4), 'Adicionar Amigo manda o pedido');
   await rclick(A, 'fabi'); await pick(A, 'Bloquear'); await rel(A, fabi, 2);
-  got = await rclick(A, 'fabi'); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })), 'bloqueada: Desbloquear, sem amizade nem Ignorar', got);
+  got = await rclick(A, 'fabi'); let ds = await desenhos(); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })) && ds.todos && same(ds.reds, ['Desbloquear']), 'bloqueada: Desbloquear com o mesmo desenho vermelho, sem amizade', [got, ds]);
   await pick(A, 'Desbloquear'); ok(await rel(A, fabi, 0), 'Desbloquear desbloqueia');
-  await rclick(A, 'fabi'); await pick(A, 'Ignorar'); got = await rclick(A, 'fabi'); ok(got.includes('Deixar de ignorar'), 'Ignorar vira Deixar de ignorar', got); await pick(A, 'Deixar de ignorar');
+  // ignorar saiu deste menu: sem amizade, sem servidor em comum e sem nenhuma mensagem dela, ainda dá pelo perfil > Mais
+  await call(fabi, 'DELETE', `/guilds/${g1.id}/members/${fabi.id}`); await until(A, (u) => ![...window.__lc.S.guilds.values()].some(g => g.members?.has(u)), fabi.id);
+  const pelaConversa = async () => { await rclick(A, 'fabi'); await pick(A, 'Perfil'); await A.waitForSelector('.popout'); await sleep(300); await A.evaluate(() => (document.querySelector('.popout .pav, .popout .avatar') || document.querySelector('.popout')).click()); await A.waitForSelector('.upico'); await A.evaluate(() => document.querySelector('.upico').click()); await A.waitForSelector('.menu:not(.leaving)'); return items(A); };
+  const ign = () => A.evaluate((u) => !!window.__lc.S.prefs.ignored?.[u], fabi.id), fecha = async () => { await A.evaluate(() => document.querySelector('.upclose')?.click()); await sleep(200); };
+  got = await pelaConversa(); ok(got.includes('Ignorar'), 'Ignorar continua no menu da pessoa', got); await pick(A, 'Ignorar'); ok(await ign(), 'ignorou'); await fecha();
+  got = await rclick(A, 'fabi'); ok(same(got, ESPERADO({ rel: 'Adicionar Amigo', n: 'fabi' })), 'ignorada: o menu da conversa não mostra nada de ignorar', got); await close(A);
+  got = await pelaConversa(); ok(got.includes('Deixar de ignorar'), 'sem amizade, servidor nem mensagem: Deixar de ignorar em Perfil > Mais', got); await pick(A, 'Deixar de ignorar'); ok(!await ign(), 'deixou de ignorar'); await fecha();
 
   // convidar: só servidores em que a pessoa ainda não está (na Turma o beto já está)
   await rclick(A, 'beto'); await pick(A, 'Convidar para Servidor'); got = await items(A);
