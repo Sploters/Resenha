@@ -595,7 +595,7 @@ export function menu(e, items, opts = {}) {
   const firstIt = (el) => el.querySelector('.it:not([aria-disabled="true"])') || el;
   let pt = opts.byKey ? null : e.clientX + ',' + e.clientY; // último ponto do mouse: parado em cima do menu não tira o foco do teclado
   // item: '-' (divisória), { head } (rótulo de grupo) ou { label (texto, ou função que devolve os nós; aí text é o texto puro),
-  // fn, danger, disabled (apagado, sem clique), icon (nome do ícone, à esquerda; iconRed: em vermelho), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
+  // fn, danger, disabled (apagado, sem clique), icon (nome do ícone, à esquerda; iconRed: no rosa de perigo), checked (caixa marcável), sub: [itens] (submenu ao passar o mouse) }
   const build = (list, depth, from) => { const el = h('div.menu' + (opts.keys ? '.ctx' : ''), { 'data-depth': depth, role: 'menu', tabIndex: opts.keys ? -1 : null, 'aria-label': opts.keys && !depth ? opts.label : null }, list.filter(Boolean).map(i => {
     if (i === '-') return h('div.sp', { role: 'separator' });
     if (i.head) return h('div.mhd', i.head); // rótulo de grupo (não clicável)

@@ -64,7 +64,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const av = avatar(u, 120, { ring: themed ? 'var(--ring)' : 'var(--bg-float)' });
   if (u.avatar) { av.classList.add('zoomable'); av.title = 'Ver foto de perfil'; av.onclick = () => { bd.style.display = 'none'; lightbox(u.avatar, { onClose: () => { bd.style.display = ''; } }); }; }
   const sent = () => h('button.btn.grey', { disabled: true }, 'Pedido enviado');
-  const friendBtn = rt === 1 ? h('button.btn.grey.upico', { title: 'Amigos', onclick: (e) => menu(e, [{ label: 'Remover amizade', danger: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${u.display_name} dos seus amigos?`, 'Remover')) { await tryApi('DELETE', `/relationships/${uid}`); close(); } } }]) }, icon('check', 18))
+  const friendBtn = rt === 1 ? h('button.btn.grey.upico', { title: 'Amigos', onclick: (e) => menu(e, [{ label: 'Remover amizade', danger: true, fn: async () => { if (await removeFriend(uid)) close(); } }]) }, icon('check', 18))
     : rt === 3 ? h('button.btn.green', { onclick: async () => { await tryApi('PUT', `/relationships/${uid}`, {}); close(); } }, 'Aceitar amizade')
     : rt === 4 ? sent()
     : rt === 0 && h('button.btn.grey', { onclick: async (e) => { const b = e.currentTarget; if (await tryApi('POST', '/relationships', { username: u.username })) { toast('Pedido de amizade enviado'); b.replaceWith(sent()); } } }, 'Adicionar amigo');
@@ -257,12 +257,12 @@ function callUserMenu(e, uid, gid) {
     S.voice.get(uid)?.fx && { label: `Ouvir sem efeito de voz (${fxInfo(S.voice.get(uid).fx)?.label || ''})`, checked: flag('noFxUsers'), fn: () => flip('noFxUsers') },
     { label: 'Desativar Vídeo', checked: flag('hiddenVideo'), fn: () => flip('hiddenVideo') },
     { label: 'Convidar para Servidor', sub: invites.length ? invites.map(x => ({ label: x.name, fn: () => sendServerInvite(x, uid) })) : [{ label: 'Já está em todos os seus servidores', fn: () => { } }] },
-    rt === 1 ? { label: 'Remover Amizade', danger: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
+    rt === 1 ? { label: 'Remover Amizade', danger: true, fn: () => removeFriend(uid) }
       : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido de Amizade', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
     rt !== 2 && ignoreItem(uid),
-    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
+    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => blockUser(uid) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     ...(roomUserItems(uid).length ? ['-', ...roomUserItems(uid)] : []), // time, sussurrar, baixar a mão (public/voicerooms.js)
     // moderação continua disponível para quem tem permissão
     ...(voiceModItems(gid, uid).length ? ['-', ...voiceModItems(gid, uid)] : []),
@@ -284,6 +284,16 @@ function muteDM(dm, v) {
   if (v) dropMutedDMs(); else if (S.unread[dm.id]?.count) { S.mentions[dm.id] = S.unread[dm.id].count; renderRail(); updateTitle(); } // reativou: o número volta
   renderSide();
 }
+// desfazer amizade e bloquear: sempre por aqui, que pergunta antes. Devolvem true se a pessoa confirmou (Cancelar: false; Esc
+// ou clicar fora: nada acontece). O texto diz o que o servidor faz (server/routes/users.js, messages.js e callinvites.js)
+export async function removeFriend(uid) {
+  if (!await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) return false;
+  await tryApi('DELETE', `/relationships/${uid}`); return true;
+}
+export async function blockUser(uid) {
+  if (!await confirmBox('Bloquear usuário', `Bloquear ${user(uid).display_name}? Essa pessoa não vai poder mandar mensagem direta, pedido de amizade nem convite de chamada para você.${relType(uid) === 1 ? ' A amizade de vocês também é desfeita.' : ''}`, 'Bloquear')) return false;
+  await tryApi('PUT', `/relationships/${uid}`, { type: 2 }); return true;
+}
 // menu da linha da conversa (clique direito, segurar no celular, tecla Menu ou Shift+F10): é da conversa, então é o mesmo
 // dentro e fora de chamada. O userMenu, com jogos, apelido e moderação, continua em todos os outros lugares
 let dmAsk = 0;
@@ -299,7 +309,7 @@ export function dmMenu(e, dm) {
 function openDmMenu(e, dm, uid, byKey) {
   const rt = relType(uid), at = '@' + shownName(uid), muted = channelMuted(dm.id), pinned = isPinnedDM(uid);
   const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ icon: 'dmsilenciar', label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
-  // iconRed: só o desenho em vermelho; o texto fica na cor de sempre. "Ignorar" não entra aqui: está no menu da pessoa (perfil > Mais)
+  // iconRed: o desenho no rosa de perigo da paleta. "Ignorar" não entra aqui: está no menu da pessoa (perfil > Mais)
   menu(e, [
     { label: 'Marcar como Lido', icon: 'dmlido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
     '-',
@@ -310,11 +320,11 @@ function openDmMenu(e, dm, uid, byKey) {
     { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', icon: 'dmnota', hint: 'Só você vê', fn: () => noteBox(uid) },
     '-',
     { label: 'Convidar para Servidor', icon: 'invite', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
-    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
+    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, fn: () => removeFriend(uid) }
       : rt === 3 ? { label: 'Aceitar Amizade', icon: 'plus', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido', icon: 'dmremover', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amigo', icon: 'plus', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
-    rt !== 2 ? { label: 'Bloquear', icon: 'dmbloquear', iconRed: true, danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', icon: 'dmbloquear', iconRed: true, fn: () => tryApi('DELETE', `/relationships/${uid}`) },
+    rt !== 2 ? { label: 'Bloquear', icon: 'dmbloquear', iconRed: true, danger: true, fn: () => blockUser(uid) } : { label: 'Desbloquear', icon: 'dmbloquear', iconRed: true, fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     '-',
     muted ? { ...verb('Reativar'), hint: muteHint(S.prefs.notifyCfg.channels[dm.id]), fn: () => { muteDM(dm, null); toast(`Avisos de ${at} reativados`); } }
       : { ...verb('Silenciar'), sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { muteDM(dm, muteValue(m)); toast(`Avisos de ${at} silenciados`); } })) },
@@ -333,12 +343,12 @@ export function userMenu(e, uid, gid) {
     { label: 'Convidar para Servidor', fn: () => inviteToServer(uid) },
     { label: 'Jogos e wishlist', fn: () => userGamesModal(uid) },
     { label: myNick(uid) ? 'Mudar apelido para você…' : 'Apelido para você…', hint: 'Só você vê', fn: async () => { const n = await promptBox('Apelido para você', `Só você vê. Vazio volta para "${member(gid, uid)?.nickname || user(uid).display_name}".`, myNick(uid)); if (n != null) { setMyNick(uid, n); nickChanged(); } } },
-    rt === 1 ? { label: 'Remover Amizade', danger: true, fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
+    rt === 1 ? { label: 'Remover Amizade', danger: true, fn: () => removeFriend(uid) }
       : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido de Amizade', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amizade', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(r => r && toast('Pedido enviado')) },
     rt !== 2 && ignoreItem(uid),
-    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
+    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => blockUser(uid) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
     { label: muted ? 'Deixar de silenciar' : 'Silenciar para mim', fn: () => toggleLocalMute(uid) },
     dmWith(uid) && { label: 'Apagar minhas mensagens na conversa…', fn: () => openMyMessages({ places: [dmWith(uid).id], title: user(uid).display_name }) },
     voice?.peers.has(uid) && '-',

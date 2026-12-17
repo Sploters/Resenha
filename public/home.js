@@ -10,7 +10,7 @@ import { chName } from './chnames.js';
 import { viewTransition, stagger } from './motion.js';
 import { $ } from './gateway.js';
 import { topTabs } from './gamestabs.js';
-import { openDM, userMenu } from './usermenu.js';
+import { openDM, userMenu, removeFriend } from './usermenu.js';
 // =============== Início / amigos ===============
 // painel "Ativo agora": amigos online, com servidor e sala de voz quando estão numa chamada
 // painel "Ativo agora" (à direita dos Amigos): o que os amigos fazem agora + destaques da semana (public/activity.js)
@@ -117,7 +117,7 @@ export function renderHome(main) {
       inv && btn('x', 'Recusar convite', () => declineInvite(inv.id), '.no'),
       r.type === 1 && btn('circlebalao', 'Mensagem', () => openDM(u.id)),
       r.type === 3 && btn('check', 'Aceitar', () => tryApi('PUT', `/relationships/${u.id}`, {}), '.ok'),
-      (r.type === 3 || r.type === 4 || r.type === 2 || (r.type === 1 && !inv)) && btn('x', r.type === 1 ? 'Remover' : r.type === 2 ? 'Desbloquear' : 'Ignorar', () => tryApi('DELETE', `/relationships/${u.id}`), '.no')));
+      (r.type === 3 || r.type === 4 || r.type === 2 || (r.type === 1 && !inv)) && btn('x', r.type === 1 ? 'Remover' : r.type === 2 ? 'Desbloquear' : 'Ignorar', () => (r.type === 1 ? removeFriend(u.id) : tryApi('DELETE', `/relationships/${u.id}`)), '.no')));
   };
   main.replaceChildren(h('div#home' + (S.prefs.anOff ? '.an-off' : ''),
     // abas da tela inicial: Amigos | Jogar | Descobrir (gamestabs.js); "Adicionar amigo" ao lado
