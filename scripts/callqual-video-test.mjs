@@ -74,7 +74,7 @@ try {
   ok(qb && qb.net.some(d => d.startsWith('freeze_scr:')) && qb.net.some(d => d.startsWith('scr_fps:')), 'travadas e fps da transmissão vão para a telemetria', qb?.net);
   ok(qa && qa.video.sent.ms >= SECS * 1000 && qa.video.sent.captured != null && qa.net.some(d => /^slim:(none|cpu|bandwidth|other)$/.test(d)), 'quem transmite mede o que limitou o envio e os quadros capturados', qa?.video?.sent);
   // por onde saiu (aqui: pediu 30 fps, então não vai pelo nativo), quem comprimiu (libvpx = processador), resolução enviada e se encolheu
-  for (const re of [/^spath:chromium$/, /^snat:lowfps$/, /^senc:sw$/, /^send_res:[0-4]$/, /^sshrink:(yes|no)$/, /^scombo:chromium\.lowfps\.sw\.(yes|no)$/]) ok(qa?.net.some(d => re.test(d)), 'quem transmite manda ' + re.source, qa?.net);
+  for (const re of [/^spath:chromium$/, /^snat:lowfps$/, /^senc:(sw|hw)$/, /^send_res:[0-4]$/, /^sshrink:(yes|no)$/, /^scombo:chromium\.lowfps\.(sw|hw)\.(yes|no)$/]) ok(qa?.net.some(d => re.test(d)), 'quem transmite manda ' + re.source, qa?.net); // sw ou hw: depende de o PC do teste ter H.264 na placa
   const qBq = await uxQueue(B);
   ok(qBq.some(x => x.e === 'call_net' && x.d.startsWith('freeze_scr:')), 'a fila de quem assiste leva freeze_scr', qBq.filter(x => x.e === 'call_net'));
   // o servidor aceita as medidas novas (as que ele não conhece seriam descartadas em silêncio)

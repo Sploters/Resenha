@@ -51,6 +51,26 @@ function rampFloor(t) {
   }, FLOOR_MS);
   t.appData.floorTimer?.unref?.();
 }
+// Vídeo em camadas retomado ou novo: o mediasoup escolhe a camada de cada um na hora do 'resume', quando nenhum pacote
+// chegou ainda. Camada sem banda medida não é opção, ele fica em "nenhuma" e só refaz a conta quando a estimativa de banda
+// muda; como nada sai, ela não muda: quem assistia ficava com a imagem parada por 1 a 6 s. Aqui a conta é refeita até a
+// camada sair do zero. Trocar a prioridade do consumidor é o pedido de nova conta que o mediasoup aceita sem mexer em
+// camada nem em banda (volta para 1 em seguida). Sem banda de verdade, continua em "nenhuma" e isto desiste.
+const WAKE_MS = 40, WAKE_FOR_MS = 4000;
+// O Chromium ignora um pedido de quadro-chave feito menos de 300 ms depois do anterior, e o mediasoup só repete o dele
+// 1 s depois: a camada escolhida logo após o 'resume' esperava esse 1 s parada. Com este intervalo o 2º pedido sai no
+// primeiro instante em que o navegador atende.
+const KEY_EVERY_MS = 350;
+function wakeLayers(c) {
+  if (c.closed || (c.type !== 'simulcast' && c.type !== 'svc') || c.appData.waking) return;
+  const end = Date.now() + WAKE_FOR_MS;
+  const stop = () => { clearInterval(c.appData.waking); c.appData.waking = null; };
+  c.appData.waking = setInterval(() => {
+    if (c.closed || c.paused || c.producerPaused || c.currentLayers || Date.now() > end) return stop();
+    c.setPriority(2).then(() => c.setPriority(1)).catch(() => { });
+  }, WAKE_MS);
+  c.appData.waking.unref?.();
+}
 const rooms = new Map(); // channelId -> { router, peers: Map<userId, Peer> }
 
 // IPv6 público: com CGNAT o IPv4 de casa não recebe conexões, mas o IPv6 de cada aparelho é público. Anunciado além do
@@ -619,7 +639,7 @@ export async function sfuRequest(cid, uid, op, d) {
     case 'produce': {
       const t = transport(), source = String(d.source);
       if (t.appData.dir !== 'send' || !SOURCES.includes(source) || d.kind !== KIND_OF[source]) throw new Error('produção inválida');
-      const p = await t.produce({ kind: d.kind, rtpParameters: d.rtpParameters, appData: { source } });
+      const p = await t.produce({ kind: d.kind, rtpParameters: d.rtpParameters, appData: { source }, ...(d.kind === 'video' ? { keyFrameRequestDelay: KEY_EVERY_MS } : {}) });
       registerProducer(r, peer, source, p);
       return { id: p.id };
     }
@@ -654,7 +674,7 @@ export async function sfuRequest(cid, uid, op, d) {
     case 'pause_producer': {
       const p = peer.producers.get('screen'); if (d.source !== 'screen' || !p || p.closed) return {};
       await (d.paused ? p.pause() : p.resume());
-      if (!d.paused) for (const x of r.peers.values()) for (const c of x.consumers.values()) if (c.producerId === p.id && !c.closed && !c.paused) rampFloor(c.appData.recvT);
+      if (!d.paused) for (const x of r.peers.values()) for (const c of x.consumers.values()) if (c.producerId === p.id && !c.closed && !c.paused) { rampFloor(c.appData.recvT); wakeLayers(c); }
       return {};
     }
     case 'producers': { // o que já está sendo transmitido na sala
@@ -690,7 +710,7 @@ export async function sfuRequest(cid, uid, op, d) {
       peer.wantLevels = !!d.on; if (peer.wantLevels) await levelsFor(r);
       return { ids: peer.wantLevels ? r.levelsNow?.() || [] : [] };
     }
-    case 'pause': { const c = peer.consumers.get(String(d.consumer_id)); if (c) { c.appData.clientPaused = !!d.paused; if (d.paused) await c.pause(); else if (!micMayPlay(peer, c)) { /* ensurdecido pela moderação ou fora de um sussurro */ } else { await c.resume(); if (c.kind === 'video') rampFloor(c.appData.recvT); } } return {}; }
+    case 'pause': { const c = peer.consumers.get(String(d.consumer_id)); if (c) { c.appData.clientPaused = !!d.paused; if (d.paused) await c.pause(); else if (!micMayPlay(peer, c)) { /* ensurdecido pela moderação ou fora de um sussurro */ } else { await c.resume(); if (c.kind === 'video') { rampFloor(c.appData.recvT); wakeLayers(c); } } } return {}; }
     case 'layers': { const c = peer.consumers.get(String(d.consumer_id)); if (c?.kind === 'video') { const sp = Math.max(0, Math.min(2, d.spatial | 0)); const up = sp > (c.preferredLayers?.spatialLayer ?? 2); await c.setPreferredLayers({ spatialLayer: sp, temporalLayer: 2 }).catch(() => { }); if (up) rampFloor(c.appData.recvT); } return {}; }
     // perda de verdade da voz que esta pessoa envia, vista pelo servidor. O relatório RTCP que o navegador recebe não serve:
     // com a correção de erros do Opus ligada, o mediasoup põe nele a PIOR perda entre quem ouve (para o Opus mandar mais
@@ -739,7 +759,7 @@ export async function sfuRequest(cid, uid, op, d) {
       await c.requestKeyFrame().catch(() => { });
       return { ok: true };
     }
-    case 'resume': { const c = peer.consumers.get(String(d.consumer_id)); if (c) c.appData.clientPaused = false; if (c && !micMayPlay(peer, c)) return {}; await c?.resume(); if (c?.kind === 'video') rampFloor(c.appData.recvT); return {}; }
+    case 'resume': { const c = peer.consumers.get(String(d.consumer_id)); if (c) c.appData.clientPaused = false; if (c && !micMayPlay(peer, c)) return {}; await c?.resume(); if (c?.kind === 'video') { rampFloor(c.appData.recvT); wakeLayers(c); } return {}; }
     default: throw new Error('operação desconhecida');
   }
 }
