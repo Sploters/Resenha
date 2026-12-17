@@ -221,7 +221,17 @@ export function lazyBg(el, url, size = 480, onSrc = null) {
 }
 // roda fn(el) uma vez, quando el chega perto da tela (capa de vídeo: o navegador baixa o poster na hora, mesmo longe da
 // tela, e não tem loading="lazy" para ele). Sem IntersectionObserver: roda na hora
-let nearIO = null;
+// Só observa quando el já está na página: observado ainda solto, a 1ª conferência dava "fora da página" e ele saía da lista
+// para sempre se entrasse na página depois (a capa nunca vinha). Solto por mais de 15 s: desiste (não segura o elemento)
+let nearIO = null, nearRaf = 0;
+const nearWait = new Set();
+const nearFlush = () => {
+  nearRaf = 0; const now = performance.now();
+  for (const el of nearWait) {
+    if (el.isConnected) { nearWait.delete(el); nearIO.observe(el); } else if (now - el.__nearAt > 15000) { nearWait.delete(el); delete el.__near; }
+  }
+  if (nearWait.size) nearRaf = setTimeout(nearFlush, 250); // o que ainda está solto: confere sem pressa
+};
 export function whenNear(el, fn) {
   if (typeof IntersectionObserver !== 'function') { fn(el); return el; }
   nearIO ||= new IntersectionObserver((es) => {
@@ -231,7 +241,10 @@ export function whenNear(el, fn) {
       nearIO.unobserve(t); const f = t.__near; delete t.__near; f?.(t);
     }
   }, { rootMargin: '600px 0px', scrollMargin: '600px 0px' }); // scrollMargin: a margem também dentro da lista que rola (#msgs)
-  el.__near = fn; nearIO.observe(el); return el;
+  el.__near = fn;
+  if (el.isConnected) nearIO.observe(el);
+  else { el.__nearAt = performance.now(); nearWait.add(el); nearRaf ||= requestAnimationFrame(nearFlush); }
+  return el;
 }
 // foto no tamanho de verdade (com o zoom do enquadramento); sem foto, a inicial do nome
 // nome do status no passar do mouse (a forma da bolinha já diferencia sem depender da cor)

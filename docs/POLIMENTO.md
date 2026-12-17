@@ -509,7 +509,32 @@ O que sobra:
 
 Teste: `scripts/teclado-test.mjs` (Tab, Enter e Espaço uma vez só, estado e nome da chave).
 
-## Onde parou (16/12, fim do dia) e pendências
+## Etapa 4, item 17: testes das telas principais e aviso de queda (17/12)
+
+Como estava:
+- **suíte completa vermelha desde o #346** (20 junções seguidas na main): o `media-test` pegou um erro de verdade. Desde que a capa dos vídeos passou a vir só perto da tela, a "Tela vertical" deixava de fora os vídeos em pé enviados que ainda não tinham aparecido (mostrava "1 / 3" em vez de "2 / 4"). A publicação só olha o `test:fast`, então ninguém viu;
+- **o `test:fast`**, que roda antes de cada publicação, não abria nenhuma tela do app;
+- **o aviso de queda:** o workflow "Site no ar" pede a cada 10 min, mas o GitHub rodou de 4 em 4 a de 21 em 21 horas. O segredo `NTFY_ALERTA` não existe (só o e-mail do GitHub avisa). O monitor de PC (`deploy/pc/monitor.mjs`, a cada minuto) não está rodando em lugar nenhum. O `ALERT_WEBHOOK` do servidor está vazio.
+
+O que mudou:
+- **Tela vertical** (`public/media.js`): ao abrir, confere a miniatura dos vídeos enviados que ainda não passaram perto da tela (até 1,5 s, só quando alguém abre), e a lista volta a ter todos os vídeos em pé da conversa;
+- **capa perto da tela** (`public/util.js` `whenNear`): só começa a observar quando o elemento já está na página. Observado ainda solto, ele saía da lista na primeira conferência e a capa nunca vinha se entrasse na página depois. Medido com um teste de bancada: antes não vinha, depois vem;
+- **`scripts/telas-smoke-test.mjs`** (novo, no `test:fast`, ~30 s): abre 36 telas no computador (13 telas principais, 14 páginas das configurações da conta e 9 do servidor, tema escuro) e as 13 principais no celular (tema claro). Em cada uma confere que abriu com conteúdo, sem erro de JS, sem 5xx do próprio servidor e sem rolagem para o lado. Conferido com uma tela quebrada de propósito: o teste reprova e diz qual;
+- **`media-test`**: rola até o vídeo antes de conferir o "em pé" (a capa só vem perto da tela) e confere que a Tela vertical lista o vídeo que ainda não apareceu;
+- **"Site no ar"**: roda nos minutos 4, 14, 24…, fora da virada da hora, quando o GitHub pula mais rodadas. O texto diz o intervalo medido, para ninguém contar com 10 min.
+
+| | Antes | Depois |
+|---|---|---|
+| Telas abertas pelo `test:fast` | 0 | 49 (36 no computador + 13 no celular) |
+| Suíte completa na main | vermelha desde o #346 (`media-test`) | `media-test` passa aqui (tudo ok; com o código antigo, 1 falha) |
+| Aviso de queda em minutos | nenhum funcionando | nenhum ainda: precisa do dono (abaixo) |
+
+O que sobra:
+- **aviso no celular quando o servidor cai:** só o dono pode criar um tópico no app ntfy e assiná-lo. Depois:
+  1. pôr o tópico no segredo `NTFY_ALERTA` do repositório;
+  2. pôr no servidor `ALERT_WEBHOOK=https://ntfy.sh/<tópico>` (alertas do próprio servidor: CPU, disco, voz);
+  3. ligar o `deploy/pc/monitor.mjs --garantir` num PC que fica ligado, para avisar em minutos;
+- **`clip-stems-test` instável no CI:** 2 de ~20 rodadas pegaram o modo "tap" em vez do gravador. Aqui passa. (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
 
@@ -531,6 +556,8 @@ Feito e publicado nesta rodada (main e servidor):
 | #356, #357 | item 10: entrar na voz com menos espera; app de PC por uma saída de rede só |
 | #358 | menu próprio na linha da conversa direta |
 | #359 | nada de som nem microfone antes de entrar na voz; testes do app de PC rodam mudos (scripts/audio-parado-smoke-test.mjs) |
+| #360 a #365 | itens 11 a 16: voz em rede ruim, envio de arquivos, PC e celular, busca, textos e erros, acessibilidade |
+| este | item 17: Tela vertical volta a listar todos os vídeos em pé (o `media-test` volta a passar); fumaça das telas principais no `test:fast`; "Site no ar" com o intervalo real |
 
 Pendências:
 1. **Android, abrir e bateria parado:** precisa de um celular de verdade.
