@@ -469,6 +469,21 @@ O que pesava: com texto comum ("j" bate em 135 mil mensagens), a lista juntava e
 
 O que sobra é a contagem ("Mensagens · N"), que precisa passar por todas as que batem.
 
+## Etapa 4, item 15: textos e erros (17/12)
+
+A etapa 3, item 5 já tinha traduzido os erros mais vistos (rede e permissão, quando vinham sozinhos). Sobravam três caminhos para texto em inglês ou sem o que fazer:
+- **mensagem do navegador no fim de uma frase nossa** ("Sem acesso ao microfone: Permission denied", "NotSupportedError", "The operation was aborted", "Cannot read properties of undefined"…): agora o pedaço em inglês vira português com o que fazer, e a nossa frase do começo fica (`public/errtext.js`, `plainErr`, usado por todo aviso de erro). Inglês no meio de uma frase em português não é mexido, para não cortar o resto;
+- **resposta sem texto** (o túnel devolve uma página no 502/503 enquanto o servidor reinicia): aparecia "Erro 502". Agora diz o que houve e o que fazer, por tipo de resposta (`httpErrText`);
+- **frases curtas do servidor** que só diziam o problema ("Sem permissão", usada em 74 lugares, "Não encontrado", "Erro interno", "Espere um pouco"…): o `bad()` do servidor entrega a frase completa (`server/httperror.js`, `helpful`); quem chama continua escrevendo a curta.
+
+| Avisos de erro | Antes | Depois |
+|---|---|---|
+| Mensagens do navegador em inglês (14 casos reais) | 11 chegavam em inglês | 0 |
+| Resposta sem texto (9 tipos) | "Erro NNN" | dizem o que fazer |
+| Frases curtas do servidor sem o que fazer (9) | 9 | 0 |
+
+Termos: conferi os pares mais comuns (Configurações/Ajustes, e-mail, upload, Apagar/Excluir). "Ajustes" só aparece onde é o nome do sistema da Apple ou nos ajustes da transmissão, e "upload" só no painel técnico de administração. Apagar (84) e Excluir (53) convivem; não mudei, porque mexeria em cerca de 140 textos sem ganho claro. Teste: `scripts/textos-erro-unit-test.mjs`.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.

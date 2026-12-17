@@ -1,5 +1,5 @@
 import express from 'express';
-import { errorHandler } from './httperror.js';
+import { errorHandler, helpful } from './httperror.js';
 import { iceServers, refreshCf } from './turn.js';
 import { pipeTunnel } from './tunnelproxy.js';
 import http from 'node:http';
@@ -551,13 +551,13 @@ app.use((req, res, next) => (RAW_BODY.test(req.path) ? next() : apiJson(req, res
 const banned = new Set(all('SELECT id FROM users WHERE banned_at IS NOT NULL').map(r => r.id));
 const auth = (req, res, next) => {
   const s = sessions.lookup((req.headers.authorization || '').replace(/^Bearer /, ''));
-  if (!s) return res.status(401).json({ error: 'Não autenticado' });
+  if (!s) return res.status(401).json({ error: helpful('Não autenticado') });
   if (banned.has(s.user_id)) return res.status(403).json({ error: 'Conta suspensa pelo administrador', code: 'banned' });
   req.uid = s.user_id; req.tokenHash = s.hash; next();
 };
-const wrap = (fn) => (req, res) => { try { fn(req, res); } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Erro interno' }); } };
-const wrapA = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Erro interno' }); });
-const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+const wrap = (fn) => (req, res) => { try { fn(req, res); } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: helpful('Erro interno') }); } };
+const wrapA = (fn) => (req, res) => Promise.resolve().then(() => fn(req, res)).catch((e) => { console.error(e); if (!res.headersSent) res.status(500).json({ error: helpful('Erro interno') }); });
+const bad = (res, msg, code = 400) => res.status(code).json({ error: helpful(msg) }); // frase curta ganha o que fazer (server/httperror.js)
 const lim = createLimits({ get }); // limites de conta e de servidor (server/limits.js)
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
 // servidor privado sem cargo (#135): quem não vê os canais também não recebe o que sai deles (clipes, eventos, arquivos,

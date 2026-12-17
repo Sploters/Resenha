@@ -6,6 +6,7 @@
 //   até caber (compressVideo, por WebCodecs, com o Mediabunny carregado só nessa hora), em vez do "arquivo muito grande".
 import { S, api, tabId } from './state.js';
 import { plainClip } from './clipstems.js';
+import { httpErrText } from './errtext.js';
 
 const SMALL = 8 * 1024 * 1024;
 // velocidade de envio deste aparelho (bytes/s), medida nos envios de verdade (média que puxa para o mais recente)
@@ -50,7 +51,7 @@ function postSmall(file, onProgress, signal) {
     x.onload = () => {
       let j = {}; try { j = JSON.parse(x.responseText || '{}'); } catch { }
       if (x.status >= 200 && x.status < 300) return resolve(j);
-      const e = new Error(j.error || 'Erro ' + x.status); e.status = x.status; e.data = j; reject(e);
+      const e = new Error(j.error || httpErrText(x.status)); e.status = x.status; e.data = j; reject(e);
     };
     x.onerror = x.ontimeout = () => { const e = new Error('falha de conexão'); e.net = true; reject(e); };
     x.onabort = () => reject(new Error('Envio cancelado'));

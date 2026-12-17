@@ -17,6 +17,7 @@
 import { h, icon } from './util.js';
 import { S, modal, toast, confirmBox, savePrefs, channelById } from './state.js';
 import { flow } from './ux.js';
+import { httpErrText } from './errtext.js';
 
 const ITER = 600000, SALT_TAG = 'resenha-e2ee-dm-v1', WRAP_TAG = 'resenha-e2ee-wrap|';
 const PREFIX = 'e2ee:1:', RE = /^e2ee:1:([0-9a-f]{32})\.([0-9a-f]{32}):([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)$/;
@@ -44,7 +45,7 @@ const hex = (buf) => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2
 export async function kidOf(pubB64) { return hex(await subtle.digest('SHA-256', unb64(pubB64))).slice(0, 32); }
 async function raw(method, path, body) { // chamada direta (sem passar pelo api() de state.js, que chama este módulo)
   const r = await fetch('/api' + path, { method, headers: { Authorization: 'Bearer ' + (S.token || ''), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const d = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(d.error || 'Erro ' + r.status); e.status = r.status; throw e; } return d;
+  const d = await r.json().catch(() => ({})); if (!r.ok) { const e = new Error(d.error || httpErrText(r.status)); e.status = r.status; throw e; } return d;
 }
 
 // ---------- IndexedDB: chaves abertas neste aparelho ----------
