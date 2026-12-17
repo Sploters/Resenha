@@ -1,7 +1,7 @@
 // 1ª entrada na chamada no APP DESKTOP (Electron) logo depois de abrir (benchmark, não é teste da suíte; só Windows).
 // A cada rodada abre o app desta pasta (desktop/) a frio, com perfil novo, contra um servidor de teste local com SFU,
 // entra numa sala de voz e mede: tempo do clique em "Entrar" até a voz ficar pronta (transportes do SFU criados) e a
-// maior trava da página nesse intervalo (maior intervalo entre dois quadros; com a página livre fica perto de 16 ms).
+// conexão de mídia completa (conectou) e a maior trava da página nesse intervalo (maior intervalo entre dois quadros; com a página livre fica perto de 16 ms).
 // Também mede a abertura: do processo novo até a tela de entrar carregada (abrir) e, já logado, de recarregar até os
 // servidores na tela (pronto). Microfone de mentira: nunca abre o do PC. O app fica fora da tela (desktop/testhide.js).
 // Uso: node scripts/desktop-firstjoin-bench.mjs [rótulo] [rodadas=3] [espera em s antes de entrar, separadas por vírgula=0,20]
@@ -38,12 +38,12 @@ try {
       await page.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id);
       await sleep(600 + wait * 1000);
       const r = await page.evaluate(() => new Promise((done) => {
-        let last = performance.now(), gap = 0; const t0 = last;
-        const frame = () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; if (window.__lc.voice?.sfu?.ready) return done({ join: n - t0, gap }); if (n - t0 > 60000) return done({ join: -1, gap, err: window.__lc.voice?.error || '' }); requestAnimationFrame(frame); };
+        let last = performance.now(), gap = 0, ready = 0; const t0 = last;
+        const frame = () => { const n = performance.now(); gap = Math.max(gap, n - last); last = n; const s = window.__lc.voice?.sfu; if (s?.ready) ready ||= n - t0; if (s?.send?.connectionState === 'connected') return done({ join: ready, media: n - t0, gap }); if (n - t0 > 60000) return done({ join: -1, gap, err: window.__lc.voice?.error || '' }); requestAnimationFrame(frame); };
         requestAnimationFrame(frame);
         [...document.querySelectorAll('#stage .btn')].find(x => /Entrar/.test(x.textContent)).click();
       }));
-      rows.push({ label: LABEL, wait, run, abrir, pronto, join: Math.round(r.join), trava: Math.round(r.gap), ...(r.err ? { err: r.err } : {}) });
+      rows.push({ label: LABEL, wait, run, abrir, pronto, join: Math.round(r.join), conectou: Math.round(r.media || -1), trava: Math.round(r.gap), ...(r.err ? { err: r.err } : {}) });
       console.log(JSON.stringify(rows.at(-1)));
     } finally { try { await b?.disconnect(); } catch { } app.kill(); await sleep(1500); }
   }
