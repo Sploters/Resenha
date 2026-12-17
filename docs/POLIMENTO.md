@@ -454,6 +454,21 @@ O buraco estava no aviso do celular vindo do servidor (Firebase, Web Push, ntfy)
 
 Testes: `scripts/webpush-unit-test.mjs` (aviso em dobro) e `scripts/drafts-test.mjs` (lido entre aparelhos). Sem fazer: o aviso que já está na tela do celular não some quando a conversa é lida no PC (precisaria de mudança no app Android).
 
+## Etapa 4, item 14: busca enquanto digita, em servidor grande (17/12)
+
+Já existia: a busca na coluna das conversas mostra as conversas pelo nome na hora e as mensagens 300 ms depois da última tecla (`public/gsearch.js`), pedindo ao servidor a lista (`/api/search`) e as contagens por servidor (`/api/search/groups`) juntas. Hoje a produção tem cerca de mil mensagens, e a busca já é instantânea. Para servidor grande, medi com `scripts/busca-bench.mjs`: 300 mil mensagens, digitando "jogo ranked" e "valorant" letra a letra, no escopo Tudo e num servidor.
+
+O que pesava: com texto comum ("j" bate em 135 mil mensagens), a lista juntava e ordenava todas as que batem para pegar as 50 mais novas, e a contagem de um servidor passava por todas as mensagens dos canais dele. Agora a lista anda da mais nova para a mais antiga e para nas 50 primeiras (quando o texto bate em mais de mil mensagens), e a contagem começa pelo índice de busca. Mesmo resultado, conferido consulta a consulta.
+
+| Resposta do servidor por letra (300 mil mensagens) | Antes | Depois |
+|---|---|---|
+| Pior letra | 627 ms | 204 ms |
+| Mediana | 295 ms | 133 ms |
+| Lista, Tudo, "j" | 237 ms | 45 ms |
+| Contagem, um servidor, "j" | 627 ms | 185 ms |
+
+O que sobra é a contagem ("Mensagens · N"), que precisa passar por todas as que batem.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
