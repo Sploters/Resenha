@@ -223,13 +223,13 @@ setInterval(async () => {
 function dropDead(cur, why) { wsMiss = 0; const onclose = cur.onclose; cur.onclose = cur.onmessage = null; try { cur.close(); } catch { } closeWhy = why; onclose?.(); }
 // a rede trocou (Wi-Fi, cabo, VPN) ou o PC acordou com a conexão "aberta": depois disso ela costuma estar morta sem aviso
 // (o servidor já não a conhece). Um ping na hora decide; antes eram 2 pings perdidos (~16-26 s) até reconectar.
-// Na chamada a espera é curta (6x o ping medido, de 1,5 a 5 s) e a conexão nova abre na hora: cada segundo é voz perdida.
+// Na chamada a espera é curta (6x o ping medido, de 1 a 5 s) e a conexão nova abre na hora: cada segundo é voz perdida.
 // Devolve true se o servidor respondeu.
 async function probeNow(why) {
   if (!ready || ws?.readyState !== 1) return false;
-  const cur = ws, call = !!voice?.channelId, ms = await wsPing(call ? Math.min(5000, Math.max(1500, 6 * (lastPing() || 0))) : 5000);
+  const cur = ws, call = !!voice?.channelId, ms = await wsPing(call ? Math.min(5000, Math.max(1000, 6 * (lastPing() || 0))) : 5000);
   if (ms != null) return cur === ws;
-  if (cur === ws && cur.readyState === 1) { dropDead(cur, why); if (call && S.token) connect(); }
+  if (cur === ws && cur.readyState === 1) { if (call && voice.sfu) voice.sfu.iceAgain = true; /* o caminho da mídia morreu junto: a retomada já reinicia */ dropDead(cur, why); if (call && S.token) connect(); }
   return false;
 }
 // a rede trocou: conexão caída abre outra já; aberta, confere se ainda responde, e a voz refaz o caminho dela

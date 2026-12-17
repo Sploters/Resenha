@@ -313,10 +313,19 @@ export async function api(method, path, body) {
 // sem resposta em 6 s: '' (a conexão abre, o servidor recusa e a reconexão de sempre tenta de novo)
 export async function wsTicket() {
   if (hooks.api) return '';
-  try {
-    const r = await fetch('/api/ws-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + (S.token || ''), 'X-LC-Tab': tabId }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
-    return r.ok ? String((await r.json()).ticket || '') : '';
-  } catch { return ''; }
+  const ask = async () => {
+    try {
+      const r = await fetch('/api/ws-ticket', { method: 'POST', headers: { Authorization: 'Bearer ' + (S.token || ''), 'X-LC-Tab': tabId }, cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      return r.ok ? String((await r.json()).ticket || '') : '';
+    } catch { return ''; }
+  };
+  // a rede trocou sem aviso: o navegador reaproveita uma conexão que morreu com a rede antiga e o pedido fica pendurado até
+  // os 6 s. Sem resposta em 1,5 s pede de novo, por outra; vale a primeira que chegar (o bilhete que sobra vence em 30 s)
+  return new Promise((ok) => {
+    let open = 0, more = [];
+    const go = async () => { open++; const k = await ask(); open--; if (k || !open) { more.forEach(clearTimeout); ok(k); } };
+    go(); more = [1500, 3000].map((ms) => setTimeout(go, ms));
+  });
 }
 export const tabId = (() => { try { let t = sessionStorage.getItem('lc_tab'); if (!t) sessionStorage.setItem('lc_tab', t = Math.random().toString(36).slice(2, 12)); return t; } catch { return Math.random().toString(36).slice(2, 12); } })();
 const MSG_PATH = /^\/channels\/(\d+)\/messages(?:\/\d+)?$/;

@@ -11,7 +11,7 @@ const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { '
 const reg = async (name) => { const r = await api('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); return { tok: r.token, id: (await api(r.token, 'PATCH', '/me', {})).id }; };
 // cada pessoa num navegador, com uma saída de rede só: um caminho por conexão, fácil de estragar
 const launch = async (k) => { const dir = path.resolve(`.testdata-badnet${PORT}-${k}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir + '/Default', { recursive: true }); fs.writeFileSync(dir + '/Default/Preferences', JSON.stringify({ webrtc: { ip_handling_policy: 'default_public_and_private_interfaces' } }));
-  return { dir, br: await puppeteer.launch({ executablePath: EXE, headless: 'new', userDataDir: dir, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] }) }; };
+  return { dir, br: await puppeteer.launch({ executablePath: EXE, headless: 'new', userDataDir: dir, args: ['--disable-audio-output', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] }) }; };
 const brs = await Promise.all(['a', 'b'].map(launch));
 const out = [];
 try {
