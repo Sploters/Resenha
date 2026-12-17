@@ -9,6 +9,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 const PORT = 3299, BASE = `http://localhost:${PORT}`, DATA = './.testdata-upload';
 const EXE = process.env.BROWSER || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe');
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
@@ -81,6 +82,30 @@ try {
   ok(pend?.state === 'ok' && pend.url, 'internet voltou: o envio continuou e terminou', pend);
   if (pend?.url) ok(sha(Buffer.from(await (await fetch(BASE + pend.url)).arrayBuffer())) === sha(data), 'arquivo enviado pela página idêntico');
   await p.evaluate(() => document.querySelector('#attach-prev .x')?.click()); await sleep(200);
+
+  // --- página: arquivo pequeno (um envio só) com a ligação caindo no meio: antes dava "Falha ao enviar" e o anexo sumia.
+  // A página passa por um repasse que corta as ligações abertas e recusa as novas (a queda de verdade: numa ligação
+  // reaproveitada que cai, o Chrome refaz o pedido sozinho uma vez), com o navegador sem internet.
+  let cut = false; const socks = new Set(), relay = net.createServer((c) => { if (cut) return c.destroy(); const s = net.connect(PORT, 'localhost'); for (const x of [c, s]) { socks.add(x); x.on('error', () => { }).on('close', () => { socks.delete(x); c.destroy(); s.destroy(); }); } c.on('data', (d) => { s.write(d); c.pause(); setTimeout(() => c.resume(), d.length / 1000); }); s.pipe(c); }); // subida a ~1 MB/s, no próprio repasse (o limite do navegador só atrasa o aviso de progresso)
+  await new Promise(r => relay.listen(PORT + 1, '127.0.0.1', r));
+  const q = await browser.newPage(); await q.setViewport({ width: 1280, height: 860 }); q.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+  try {
+    await q.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, a.token);
+    await q.goto(`http://localhost:${PORT + 1}`); await q.waitForSelector('#rail .rail-wrap'); await q.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, tch.id); await sleep(600);
+    const small = crypto.randomBytes(3 * 1048576); fs.writeFileSync(DATA + '/in/pequeno.bin', small);
+    const qc = await q.createCDPSession();
+    await (await q.$('#composer input[type=file]') || (await q.$$('input[type=file]'))[0]).uploadFile(DATA + '/in/pequeno.bin');
+    const st = () => q.evaluate(() => document.querySelector('#attach-prev .up-st')?.textContent || '');
+    for (let i = 0; i < 60; i++) { label = await st(); if (/Enviando… [1-6]\d?%/.test(label)) break; await sleep(50); }
+    ok(/Enviando… \d+%/.test(label), 'pequeno: progresso aparece', label);
+    await qc.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); cut = true; for (const x of socks) x.destroy();
+    let seen = '', failMsg = false; for (let i = 0; i < 40 && !/Sem conexão/.test(seen); i++) { seen = await st(); failMsg ||= await q.evaluate(() => /Falha ao enviar/.test(document.body.innerText)); await sleep(100); }
+    ok(/Sem conexão/.test(seen) && !failMsg, 'pequeno: a ligação caiu no meio, mostra "Sem conexão" em vez de "Falha ao enviar"', { seen, failMsg });
+    await sleep(1500); cut = false; await qc.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    let pq = null; for (let i = 0; i < 100; i++) { pq = await q.evaluate(() => window.__lc.S.pending.map(x => ({ state: x.state, url: x.url, size: x.size }))[0]); if (!pq || pq.state === 'ok') break; await sleep(200); }
+    ok(pq?.state === 'ok' && pq.url, 'pequeno: internet voltou, mandou de novo sozinho e terminou', pq);
+    if (pq?.url) ok(sha(Buffer.from(await (await fetch(BASE + pq.url)).arrayBuffer())) === sha(small), 'pequeno: arquivo idêntico');
+  } finally { await q.close().catch(() => { }); relay.close(); for (const x of socks) x.destroy(); }
 
   // --- página: vídeo acima do limite é comprimido ---
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '12', '-c:v', 'libx264', '-b:v', '12M', '-minrate', '12M', '-maxrate', '12M', '-bufsize', '2M', '-x264-params', 'nal-hrd=cbr', '-c:a', 'aac', DATA + '/in/celular.mp4'], { windowsHide: true });

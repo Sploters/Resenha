@@ -429,6 +429,19 @@ O que mudou:
 
 O vídeo também melhora onde cabe: no 4G ruim, depois, 16 quadros/s em vez de parado; abrindo com 400 kbps, 20 quadros/s em vez de parado. Com 150 kbps ele para, e a voz fica. Testes: `scripts/voiceguard-unit-test.mjs`, `scripts/voice-recover-unit-test.mjs` e `scripts/voz-primeiro-test.mjs`.
 
+## Etapa 4, item 12: envio de arquivos (17/12)
+
+Já existiam: barra de progresso (`public/videopost.js`, upEl), envio em pedaços que continua de onde parou para arquivos acima de 8 MB (`public/upload.js`, `server/uploads.js`) e foto reduzida antes de subir (até 2560 px, WebP; `compressImage` em `public/composer.js`). Faltavam dois buracos, achados com uma queda de verdade no teste (um repasse que corta as ligações abertas e recusa as novas por 1,5 s):
+- **arquivo até 8 MB** (quase toda foto, depois de reduzida) com a ligação caindo no meio: dava "Falha ao enviar" e o anexo sumia. Agora mostra "Sem conexão — continua quando voltar" e manda de novo sozinho quando a internet volta;
+- **a reconexão apagava o que estava sendo escrito:** ao reconectar, o app abria a mesma tela de novo e isso limpava os anexos (mesmo os grandes, no meio do envio em pedaços), a resposta e a edição em andamento. Agora só limpa ao trocar de canal.
+
+| Queda de ~1,5 s no meio do envio de um arquivo de 3 MB | Antes | Depois |
+|---|---|---|
+| O que a pessoa vê | "Falha ao enviar" e o anexo some | "Sem conexão — continua quando voltar" |
+| Quando a internet volta | precisa anexar de novo | termina sozinho, arquivo idêntico |
+
+Teste: `scripts/upload-test.mjs` (parte "pequeno").
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.

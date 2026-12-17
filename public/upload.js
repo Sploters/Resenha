@@ -1,5 +1,5 @@
 // Envio de arquivos do compositor.
-// - Até 8 MB: um envio só (POST /api/upload), como sempre.
+// - Até 8 MB: um envio só (POST /api/upload). Se a internet cair no meio, espera voltar e manda de novo.
 // - Maior: em pedaços de 8 MB (server/uploads.js). Se a internet cair (4G, troca de Wi-Fi, celular bloqueado), espera
 //   voltar, pergunta ao servidor quanto já chegou e continua dali, sem recomeçar. Mostra o progresso.
 // - Vídeo vai "mais leve" por padrão (videolight.js). Se ainda passar do limite do servidor, é apertado no próprio aparelho
@@ -52,11 +52,24 @@ function postSmall(file, onProgress, signal) {
       if (x.status >= 200 && x.status < 300) return resolve(j);
       const e = new Error(j.error || 'Erro ' + x.status); e.status = x.status; e.data = j; reject(e);
     };
-    x.onerror = x.ontimeout = () => reject(new Error('falha de conexão'));
+    x.onerror = x.ontimeout = () => { const e = new Error('falha de conexão'); e.net = true; reject(e); };
     x.onabort = () => reject(new Error('Envio cancelado'));
     signal?.addEventListener('abort', () => x.abort(), { once: true });
     x.send(file);
   });
+}
+// envio pequeno com a internet caindo no meio (4G, troca de Wi-Fi): espera voltar e manda de novo, como o envio em pedaços,
+// em vez de "Falha ao enviar". Servidor fora do ar (5xx): tenta algumas vezes. Recusa de verdade (4xx) e cancelar: erro na hora.
+async function postSmallRetry(file, onProgress, signal, onWait) {
+  for (let wait = 1000, bad = 0; ; wait = Math.min(wait * 2, 15000)) {
+    const t0 = performance.now();
+    try { const r = await postSmall(file, onProgress, signal); noteSpeed(file.size, performance.now() - t0); onWait?.(false); return r; } // velocidade só da tentativa que deu certo
+    catch (e) {
+      if (signal?.aborted || !(e.net || (e.status >= 500 && ++bad < 5))) throw e;
+      onWait?.(true); onProgress(0); await online(); await sleep(wait);
+      if (signal?.aborted) throw new Error('Envio cancelado');
+    }
+  }
 }
 
 // opts: { onProgress(fração), signal }
@@ -64,9 +77,9 @@ export async function uploadFile(file, opts = {}) {
   file = await plainClip(file); // clipe da pasta Vídeos\Resenha anexado à mão: vai sem as faixas separadas
   const onProgress = opts.onProgress || (() => { });
   if (file.size <= SMALL) {
+    if (typeof XMLHttpRequest !== 'undefined') { const r = await postSmallRetry(file, onProgress, opts.signal, opts.onWait); onProgress(1); return r; }
     // sem XHR (ambiente de teste antigo): o envio de sempre
-    const t0 = performance.now();
-    const r = typeof XMLHttpRequest === 'undefined' ? await api('POST', `/upload?name=${encodeURIComponent(file.name)}`, file) : await postSmall(file, onProgress, opts.signal);
+    const t0 = performance.now(), r = await api('POST', `/upload?name=${encodeURIComponent(file.name)}`, file);
     noteSpeed(file.size, performance.now() - t0); onProgress(1); return r;
   }
   const start = await api('POST', '/uploads', { name: file.name, size: file.size, type: file.type });

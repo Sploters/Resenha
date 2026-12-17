@@ -113,7 +113,10 @@ export function applyRoute(first) {
   }
   if (S.favMode && !(S.view.cid && isFav(S.view.cid))) S.favMode = false; // saiu dos favoritos (busca, link, outro canal)
   if (S.favMode) S.prefs.favLast = S.view.cid;
-  S.replyTo = null; S.editing = null; clearPending(); closeFloating();
+  // só ao trocar de canal: a reconexão (gateway.js, READY) abre a mesma tela de novo, e isso apagava os anexos ainda
+  // subindo, a resposta e a edição em andamento (scripts/upload-test.mjs, "pequeno")
+  if (S.view.cid !== prevCid) { S.replyTo = null; S.editing = null; clearPending(); }
+  closeFloating();
   dropNav();
   if (!first) {
     if ((S.view.kind === 'guild' || S.view.kind === 'dm') && S.view.cid && S.view.cid !== prevCid) startTimer('channel_switch', S.view.cid);
