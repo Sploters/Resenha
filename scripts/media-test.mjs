@@ -57,6 +57,16 @@ try {
   await p.click('#msgs .sembed.se-youtube .se-play'); await sleep(200);
   ok(await p.$eval('#msgs .sembed.se-youtube', e => !!e.querySelector('iframe[src*="youtube-nocookie.com/embed/dQw4w9WgXcQ"]')), 'play troca pelo player do site');
   await sleep(1500);
+  // a capa (e com ela o "em pé") só vem quando o vídeo chega perto da tela (#346); o vídeo em pé está longe, lá em cima
+  const capa = () => p.$$eval('#msgs .attach .fsvid video', vs => !!vs.at(-1).getAttribute('poster'));
+  ok(!await capa(), 'capa do vídeo longe da tela ainda não baixou');
+  // mesmo assim a tela vertical lista ele: ao abrir, confere a miniatura dos vídeos enviados (clique sem rolar a conversa)
+  await p.$eval('#msgs .sembed.se-shorts .se-btn', b => b.click()); await sleep(1200);
+  const n0 = await p.$eval('#shorts .sh-count', e => e.textContent).catch(() => 'não abriu');
+  ok(n0 === '2 / 4', 'tela vertical lista também o vídeo em pé que ainda não apareceu', n0);
+  await p.keyboard.press('Escape'); await sleep(300);
+  await p.$$eval('#msgs .attach .fsvid', els => els.at(-1).scrollIntoView({ block: 'center' })); await sleep(1200);
+  ok(await capa(), 'capa vem quando o vídeo chega perto da tela');
   ok(await p.$$eval('#msgs .attach .fsvid', els => els.some(e => e.classList.contains('vert'))), 'vídeo enviado em pé detectado pela miniatura');
 
   // --- toque ---

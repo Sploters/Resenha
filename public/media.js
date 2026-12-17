@@ -78,17 +78,29 @@ export function socialCard(url) {
 export function prepVideo(box, poster) {
   const btn = h('button.vc-btn.vc-shorts', { type: 'button', title: 'Tela vertical (deslize para o próximo)', onclick: (e) => { e.stopPropagation(); openShorts(box); } }, icon('expand', 18));
   const row = box.querySelector('.vc-row'); row?.insertBefore(btn, row.querySelector('.vc-speed'));
-  if (poster) whenNear(box, () => {
+  if (!poster) return;
+  let probe = null; // descobre uma vez só se é em pé, pela miniatura (também quando abre a tela vertical, ver openShorts)
+  box.__orient = () => probe ||= new Promise((res) => {
+    const i = new Image(); i.onload = () => { if (i.naturalHeight > i.naturalWidth * 1.1) box.classList.add('vert'); res(); }; i.onerror = () => res(); i.src = poster;
+  });
+  whenNear(box, () => {
     const v = box.querySelector('video'); if (v && !v.getAttribute('poster')) v.poster = poster;
-    const i = new Image(); i.onload = () => { if (i.naturalHeight > i.naturalWidth * 1.1) box.classList.add('vert'); }; i.src = poster;
+    box.__orient();
   });
 }
 
 // ---------- visualizador vertical ----------
 let open = null;
+// os vídeos enviados que ainda não passaram perto da tela não sabem se são em pé (a miniatura só vem perto da tela): ao abrir,
+// confere a miniatura deles (até 1,5 s), para a lista ter todos os vídeos em pé da conversa, como antes
 export function openShorts(start) {
-  if (open) open.close();
   const root = start.closest('#msgs') || document;
+  const probes = [...root.querySelectorAll('.attach .fsvid')].map(b => b.__orient?.()).filter(Boolean);
+  if (!probes.length) return showShorts(start, root);
+  Promise.race([Promise.all(probes), new Promise(r => setTimeout(r, 1500))]).then(() => { if (start.isConnected) showShorts(start, root); });
+}
+function showShorts(start, root) {
+  if (open) open.close();
   const items = [...root.querySelectorAll('.sembed.vert, .attach .fsvid.vert')];
   if (!items.includes(start)) items.unshift(start);
   let cur = Math.max(0, items.indexOf(start));
