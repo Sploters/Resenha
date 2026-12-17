@@ -8,7 +8,7 @@
 html, body { overscroll-behavior: none; }
 
 /* ---------- barra do topo que se ajusta (mobile.js) ---------- */
-#topbar .tb-off { display: none !important; }
+#topbar .tb-off { display: none; }
 #topbar .tb-more { flex: none; }
 .tb-proxy { position: fixed !important; visibility: hidden !important; pointer-events: none !important; margin: 0 !important; z-index: -1; }
 
@@ -30,7 +30,7 @@ html, body { overscroll-behavior: none; }
   /* a lista fica acima da barra de servidores: o avatar do painel do usuário passa por cima dela (antes ficava escondido) */
   #app.nav-open #side { box-shadow: none; z-index: 32; }
   /* "mostrar/ocultar lista de canais" não faz sentido no celular: a lista é a tela de cima */
-  #hide-side { display: none !important; }
+  #hide-side { display: none; }
   /* a lista ocupa a tela toda ao lado da barra de servidores */
   #side { max-width: none; }
 
@@ -115,9 +115,7 @@ html, body { overscroll-behavior: none; }
 #mnav { display: none; }
 :root { --mnav-h: 56px; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  html.has-mnav #app { height: calc(var(--app-h, 100dvh) - var(--mnav-h) - env(safe-area-inset-bottom)); }
-  #mnav:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: calc(var(--mnav-h) + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom); background: var(--bg-tert); }
+  #mnav:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; height: calc(var(--mnav-h) + env(safe-area-inset-bottom)); background: var(--bg-tert); }
   #mnav .mn-tab { flex: 1; display: flex; flex-direction: column; align-items: center; color: var(--text-muted); background: none; min-width: 0; }
   #mnav .mn-tab.on { color: var(--text-strong, #fff); }
   
@@ -134,9 +132,6 @@ html, body { overscroll-behavior: none; }
 
 /* celular: texto que cortava onde havia espaço (radar V10) */
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
-  /* lista de canais na largura toda ao lado da barra de servidores (318 px num celular de 390), não os 200 px do
-     computador estreito */
-  #side { width: calc(100vw - 72px); }
   /* Amigos: "Entrar" vira só o ícone verde e o subtítulo ganha a linha */
   .frow .f-join { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
   .frow .f-join .f-join-t { display: none; }
@@ -149,7 +144,6 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   #app { margin-top: env(safe-area-inset-top); height: calc(var(--app-h, 100dvh) - env(safe-area-inset-top)); }
   html.has-mnav #app { height: calc(var(--app-h, 100dvh) - var(--mnav-h) - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
-  #app.hide-side #side { width: calc(100vw - 72px); }
 }
 
 /* ---------- alvos de toque com 44 px no celular (Apple: 44 pt; Material: 48 dp) ---------- */
@@ -344,8 +338,6 @@ html, body { overscroll-behavior: none; }
   #mcall .mc-t b { font-size: 14px; }
   #mcall .mc-t span { font-size: 12px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #mcall .mc-btn { flex: none; min-width: 44px; height: 44px; padding: 0; border-radius: 22px; border: 0; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); color: inherit; font: inherit; }
-  #mcall .mc-btn.off { background: rgba(0,0,0,.45); }
-  #mcall .mc-leave { background: var(--red); color: var(--pop-ink); }
   #mcall .mc-rj { padding: 0 16px; background: var(--green, var(--c-green)); color: #fff; font-weight: 600; }
   #mcall.rejoin .mc-ic { background: var(--bg-mod-strong, rgba(128,128,128,.22)); }
   #mcall .icon, #mcall svg { fill: currentColor; }
@@ -365,7 +357,7 @@ html, body { overscroll-behavior: none; }
   .mparts-list { display: flex; flex-direction: column; padding: 4px 8px 12px; }
   .mparts-list .mpart { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text-normal); text-align: left; font: inherit; }
   .mparts-list .mpart:active { background: var(--bg-mod-hover, rgba(128,128,128,.16)); }
-  .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { box-shadow: 0 0 0 2px var(--green, var(--c-green)); border-radius: 50%; }
+  .mparts-list .mpart.speaking .avatar, .mparts-list .mpart .avatar.speaking { border-radius: 50%; }
   .mparts-list .mp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
   .mparts-list .mp-n small { color: var(--text-muted); font-size: 13px; }
   .mparts-list .mp-i { display: inline-flex; gap: 6px; color: var(--text-muted); }
