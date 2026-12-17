@@ -76,8 +76,8 @@ let loud = 0;
 // tocavam a chamada do teste nas caixas de som de quem usa o PC (17/12: um zumbido de medição)
 for (const f of fs.readdirSync(new URL('.', import.meta.url)).filter(f => /\.mjs$/.test(f) && f !== 'testhide-unit-test.mjs')) {
   const L = fs.readFileSync(new URL(f, import.meta.url), 'utf8').split('\n');
-  const opens = L.filter((l, i) => /spawn\(\s*(electronPath|electron|APP)\b|spawn\(require\([^)]*electron'\)|headless: false/.test(l) && !/'--mute-audio'|\.\.\.MIC\b/.test(L.slice(i, i + 3).join(" ")));
-  if (opens.length) { loud++; ok(false, f + ': abre o app ou um navegador com som (falta --mute-audio)', opens.map(l => l.trim().slice(0, 120))); }
+  const opens = L.filter((l, i) => /spawn\(\s*(electronPath|electron|APP)\b|spawn\(require\([^)]*electron'\)|headless: false/.test(l) && !/'--disable-audio-output'|\.\.\.MIC\b/.test(L.slice(i, i + 3).join(" ")));
+  if (opens.length) { loud++; ok(false, f + ': abre o app ou um navegador com som (falta --disable-audio-output)', opens.map(l => l.trim().slice(0, 120))); }
 }
 ok(!loud, 'todo script que abre o app abre mudo');
 

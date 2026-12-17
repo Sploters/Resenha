@@ -618,11 +618,32 @@ export class Voice {
     // a mídia caiu junto (rede fora) e refazê-la ficou esperando a conexão, ou a entrada no SFU estava no meio (as respostas
     // foram para a conexão morta): refaz agora, sem esperar os 15 s do pedido sem resposta
     if (this._sfuMode && !this.tunnel && (!this.sfu?.ready || this._mrDeferred)) { this._mrDeferred = false; clearTimeout(this._mrTimer); clearTimeout(this._mrWait); this._mrTimer = this._mrWait = null; return this.mediaReconnect(this._mrReason || 'resume', true); }
-    this.sfuResync().catch(() => { });
+    this.sfuResync().catch(() => { }); this.mediaBack();
   }
   // a conexão com o servidor caiu (public/gateway.js): pedidos ao SFU e SFU_REJOIN esperam a retomada (VOICE_RESUME); um
   // SFU_REJOIN pela conexão nova antes dela era recusado (ainda não é a conexão da sala) e tirava a pessoa da sala
-  linkDown() { if (!this.channelId) return; this._linkDown = true; this._drops = (this._drops || 0) + 1; }
+  linkDown() {
+    if (!this.channelId) return; this._linkDown = true; this._drops = (this._drops || 0) + 1;
+    // o reinício do ICE que esperava resposta pela conexão morta: solta já, e a retomada pede outro (mediaBack)
+    for (const [rid, p] of this.pending || []) if (p.op === 'restart_ice') { this.pending.delete(rid); p.reject(new Error('sem conexão com o servidor (restart_ice)')); }
+  }
+  // a rede trocou ou a conexão com o servidor acabou de voltar: a mídia que não está chegando reinicia já. Antes esperava o
+  // navegador perceber (~5 s) e mais 3 s: numa troca de Wi-Fi para 4G a voz sumia por mais de 8 s. O caminho antigo continua
+  // valendo até o novo responder, então um reinício à toa não corta nada
+  async mediaBack() {
+    const s = this.sfu; if (!s?.ready || this._linkDown || this.tunnel) return;
+    const again = s.iceAgain; s.iceAgain = false; let first = true;
+    await Promise.all([s.send, s.recv].map(async (t) => {
+      if (!t || t.closed || t.connectionState === 'new' || !again && t.connectionState === 'connected' && await this.mediaFlows(t)) return;
+      if (first) { first = false; s.iceTries = 0; }
+      return this.iceRestart(t, s, true);
+    }));
+  }
+  // chegou algo neste canal em 400 ms? (com todo mundo calado pode dar "não" à toa)
+  async mediaFlows(t) {
+    const got = async () => { for (const x of (await t.getStats()).values()) if (x.type === 'transport') return x.packetsReceived ?? x.bytesReceived; };
+    try { const a = await got(); if (a == null) return true; await new Promise(r => setTimeout(r, 400)); return await got() > a; } catch { return true; }
+  }
   // depois de retomar: o que os outros ligaram ou desligaram durante a queda (os avisos não chegaram)
   async sfuResync() {
     const s = this.sfu; if (!s?.ready) return;
@@ -765,7 +786,7 @@ export class Voice {
   sfuReq(op, d = {}) {
     const rid = (this.rid = (this.rid || 0) + 1);
     return new Promise((resolve, reject) => {
-      (this.pending ||= new Map()).set(rid, { resolve, reject });
+      (this.pending ||= new Map()).set(rid, { resolve, reject, op });
       // sem conexão com o servidor agora: falha na hora (antes esperava 15 s por uma resposta que não vinha)
       const v = d.v !== undefined ? d.v : this.sfu?.v; // a voz desta conexão de mídia (na troca de voz, a nova manda a dela)
       if (this.send('SFU', { ...d, rid, op, ...(v != null ? { v } : {}) }) === false) { this.pending.delete(rid); return reject(new Error('sem conexão com o servidor (' + op + ')')); }
@@ -862,7 +883,12 @@ export class Voice {
       if (st === 'failed' && this.startTunnel('ice_failed')) return;
       if (!sfu.timers.has('tunnel')) sfu.timers.set('tunnel', setTimeout(() => { if (this.sfu === sfu && !sfu.ever) this.startTunnel('ice_timeout'); }, TUNNEL_WAIT));
     }
-    if (st === 'disconnected') { this.markRecovering('ice'); sfu.timers.set(t.id, setTimeout(() => this.iceRestart(t, sfu), 3000)); }
+    // oscilou: se o site responde, o problema é só o caminho da mídia e o reinício vai já; se não responde, a conexão com o
+    // servidor é refeita e a retomada reinicia a mídia (mediaBack). Os 3 s ficam para quando nada disso resolver
+    if (st === 'disconnected') {
+      this.markRecovering('ice'); sfu.timers.set(t.id, setTimeout(() => this.iceRestart(t, sfu), 3000));
+      (sfu.probe ||= Promise.resolve(this.onMediaDrop?.()).catch(() => false).finally(() => { sfu.probe = null; })).then((up) => { if (up && t.connectionState === 'disconnected') this.iceRestart(t, sfu); });
+    }
     else if (st === 'failed') { this.markRecovering('ice'); this.iceRestart(t, sfu); }
   }
   // voltou: todos os transportes conectados (um que nunca precisou conectar, como o de envio de quem está sem microfone, conta)
@@ -877,17 +903,24 @@ export class Voice {
   markRecovering(reason) { if (!this.recovering) { this.recovering = true; this._mrReason = reason; this._mrAt = Date.now(); if (this.screen) this.capLog({ t: 'capnote', msg: `conexão de mídia caiu (${reason}): reconectando` }); this.onUpdate(); } }
   // um reinício por transporte de cada vez: 'disconnected' (3 s), 'failed' e o 'online' da rede chegam juntos e antes
   // pediam 2-3 reinícios ao mesmo tempo, gastando as tentativas e refazendo a mídia inteira sem precisar
-  async iceRestart(t, sfu) {
+  // force: reinicia mesmo "conectada" (a rede trocou e o navegador ainda não percebeu)
+  async iceRestart(t, sfu, force = false) {
     if (this.sfu !== sfu || t.closed || (sfu.iceBusy ||= new Set()).has(t.id)) return;
-    if (t.connectionState === 'connected' || t.connectionState === 'new') return this.checkRecovered(sfu); // voltou sozinha enquanto esperava (ou nunca precisou conectar)
+    const on = t.connectionState === 'connected';
+    if (on && !force || t.connectionState === 'new') return this.checkRecovered(sfu); // voltou sozinha enquanto esperava (ou nunca precisou conectar)
+    if (this._linkDown) { sfu.iceAgain = true; return; } // sem o servidor não há como reiniciar: a retomada faz, e não conta como tentativa
     if ((sfu.iceTries = (sfu.iceTries || 0) + 1) > 2) return this.mediaReconnect('ice');
-    this.markRecovering('ice');
+    if (!on) this.markRecovering('ice');
     sfu.iceBusy.add(t.id);
     try {
       const { iceParameters } = await this.sfuReq('restart_ice', { transport_id: t.id });
       if (this.sfu !== sfu || t.closed) return;
       await t.restartIce({ iceParameters });
-    } catch (e) { console.warn('restart ice', e); if (this.sfu === sfu) return this.mediaReconnect('ice_error'); } finally { sfu.iceBusy.delete(t.id); }
+    } catch (e) {
+      console.warn('restart ice', e); if (this.sfu !== sfu) return;
+      if (this._linkDown) { sfu.iceAgain = true; sfu.iceTries--; return; }
+      return this.mediaReconnect('ice_error');
+    } finally { sfu.iceBusy.delete(t.id); }
     // não voltou em 8 s: tenta de novo (na 3ª vez refaz a conexão inteira)
     clearTimeout(sfu.timers?.get(t.id));
     sfu.timers?.set(t.id, setTimeout(() => { if (this.sfu === sfu) this.iceRestart(t, sfu); }, 8000));
@@ -900,7 +933,8 @@ export class Voice {
     this.markRecovering(reason);
     const n = this._mrTries = (this._mrTries || 0) + 1;
     // 1ª na hora (com um sorteio de até 1,5 s: quando o worker morre, a sala inteira volta ao mesmo tempo), depois 2 s, 5 s, 10 s… até 30 s
-    const wait = now ? 0 : [0, 2000, 5000, 10000, 20000][n - 1] ?? 30000, jitter = Math.random() * 1500;
+    // (caiu só para esta pessoa, ice e ice_error: sem sorteio)
+    const wait = now ? 0 : [0, 2000, 5000, 10000, 20000][n - 1] ?? 30000, jitter = /^ice/.test(reason) ? 0 : Math.random() * 1500;
     track('voice_reconnect', reason, { bg: true }); // bg: conta com o app minimizado (jogando, transmitindo)
     this._mrTimer = setTimeout(() => {
       this._mrTimer = null;
@@ -2068,6 +2102,6 @@ export function playTone(kind, volume = .15) {
       o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(volume, at); g.gain.exponentialRampToValueAtTime(.001, at + .14);
       o.connect(g).connect(ctx.destination); o.start(at); o.stop(at + .15);
     }
-    clearTimeout(ctx._nap); ctx._nap = setTimeout(() => { if (ctx.state === 'running') ctx.suspend().catch(() => { }); }, 4000); // dorme sem som tocando
+    clearTimeout(ctx._nap); ctx._nap = setTimeout(() => { if (ctx.state !== 'closed') ctx.suspend().catch(() => { }); }, 4000); // dorme sem som tocando
   } catch { }
 }

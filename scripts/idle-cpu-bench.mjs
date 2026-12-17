@@ -31,7 +31,7 @@ function tree(root) {
 const front = (pid) => ps(`Add-Type -Name F -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern System.IntPtr FindWindow(string c, string n); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e);'; [U.F]::keybd_event(18,0,0,0); [U.F]::keybd_event(18,0,2,0); $h=${pid ? `(Get-Process -Id ${pid}).MainWindowHandle` : `[U.F]::FindWindow('Shell_TrayWnd', $null)`}; [U.F]::SetForegroundWindow($h) | Out-Null`);
 // minimizar/restaurar pelo Windows (dispara o 'minimize' do Electron, como o botão da janela)
 const showWin = (pid, cmd) => ps(`Add-Type -Name W -Namespace U -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'; $h=(Get-Process -Id ${pid}).MainWindowHandle; [U.W]::ShowWindow($h, ${cmd}) | Out-Null; "$h"`);
-const app = spawn(electronPath, ['desktop', '--mute-audio', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1' } });
+const app = spawn(electronPath, ['desktop', '--mute-audio', '--disable-audio-output', '--remote-debugging-port=9335', '--user-data-dir=' + APPD + '/ud'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, LC_TEST_APPDATA: APPD, LC_TEST_SERVER: BASE, LC_TEST_NO_UPDATE: '1' } });
 const out = { rotulo: LABEL, segundos: SECS, fases: {} };
 try {
   let b = null; for (let i = 0; i < 60 && !b; i++) { await sleep(500); try { b = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9335', defaultViewport: null }); } catch { } }

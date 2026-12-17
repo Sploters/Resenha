@@ -64,7 +64,7 @@ import { voiceUpdate, renderVoiceUI, hasScreenOf } from './stage.js';
 import { syncReplay, replayVolume } from './ouvir15.js';
 import { initReadyCheck, onReadyCheck } from './readycheck.js';
 import { initVoiceRooms, onRoomDenied, onTeamEvent } from './voicerooms.js';
-import { wsPings, wsPing } from './ping.js';
+import { wsPings, wsPing, lastPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
 import { renderSlowBar } from './slowmode.js';
@@ -223,9 +223,20 @@ setInterval(async () => {
 function dropDead(cur, why) { wsMiss = 0; const onclose = cur.onclose; cur.onclose = cur.onmessage = null; try { cur.close(); } catch { } closeWhy = why; onclose?.(); }
 // a rede trocou (Wi-Fi, cabo, VPN) ou o PC acordou com a conexão "aberta": depois disso ela costuma estar morta sem aviso
 // (o servidor já não a conhece). Um ping na hora decide; antes eram 2 pings perdidos (~16-26 s) até reconectar.
+// Na chamada a espera é curta (6x o ping medido, de 1,5 a 5 s) e a conexão nova abre na hora: cada segundo é voz perdida.
+// Devolve true se o servidor respondeu.
 async function probeNow(why) {
-  if (!ready || ws?.readyState !== 1) return;
-  const cur = ws; if ((await wsPing()) == null && cur === ws && cur.readyState === 1) dropDead(cur, why);
+  if (!ready || ws?.readyState !== 1) return false;
+  const cur = ws, call = !!voice?.channelId, ms = await wsPing(call ? Math.min(5000, Math.max(1500, 6 * (lastPing() || 0))) : 5000);
+  if (ms != null) return cur === ws;
+  if (cur === ws && cur.readyState === 1) { dropDead(cur, why); if (call && S.token) connect(); }
+  return false;
+}
+// a rede trocou: conexão caída abre outra já; aberta, confere se ainda responde, e a voz refaz o caminho dela
+async function netChanged() {
+  if (parked) return; // BG6: fechada de propósito com o app escondido; abre ao voltar
+  if (S.token && ws && ws.readyState !== 1) { if (ws.readyState === 0) { ws.onclose = null; ws.close(); } /* abrindo pela rede antiga: não espera os 6 s */ clearTimeout(connect.t); connect(); }
+  else if (await probeNow('sem resposta depois de a rede trocar')) voice?.mediaBack();
 }
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (hiddenAt && Date.now() - hiddenAt > 30000) probeNow('sem resposta ao voltar à janela (PC dormiu?)'); });
@@ -287,7 +298,10 @@ export async function connect() {
 }
 
 // a rede voltou (troca de Wi-Fi, cabo, VPN): tenta reconectar na hora, sem esperar a vez da próxima tentativa
-addEventListener('online', () => { if (parked) return; /* BG6: fechada de propósito com o app escondido; abre ao voltar */ if (S.token && ws && ws.readyState > 1) { clearTimeout(connect.t); connect(); } else probeNow('sem resposta depois de a rede trocar'); });
+addEventListener('online', netChanged);
+// celular que passa do Wi-Fi para o 4G sem ficar sem rede não manda o 'online': só o tipo da conexão muda
+const netInfo = navigator.connection; let netType = netInfo?.type;
+netInfo?.addEventListener?.('change', () => { const t = netInfo.type; if (t === netType) return; netType = t; if (t && t !== 'none') netChanged(); });
 
 // lista inteira de um servidor grande chegou: redesenha o que mostra membros (nomes, cores, lista)
 document.addEventListener('join-btn-changed', () => { if (channelById(S.view.cid)?.type === 2 || channelById(S.view.cid)?.type === 1) renderMain(); });
@@ -371,6 +385,7 @@ export function onEvent(t, d) {
         return r.key ? { key: r.key } : null;
       };
       voice.onAutoAdjust = (msg) => toast(msg);
+      voice.onMediaDrop = () => probeNow('sem resposta depois de a voz cair');
       voice.onRecovered = () => { toast('Voz reconectada'); renderVoiceUI(); };
       voice.onNativeFail = (msg) => toast(msg, true);
       setNewsActions(newsActions);

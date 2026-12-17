@@ -19,7 +19,7 @@ const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { '
 const WAV = path.resolve(`.testdata-audioparado${PORT}.wav`), N = 48000 * 2, hd = Buffer.alloc(44);
 hd.write('RIFF', 0); hd.writeUInt32LE(36 + N * 2, 4); hd.write('WAVEfmt ', 8); hd.writeUInt32LE(16, 16); hd.writeUInt16LE(1, 20); hd.writeUInt16LE(1, 22); hd.writeUInt32LE(48000, 24); hd.writeUInt32LE(96000, 28); hd.writeUInt16LE(2, 32); hd.writeUInt16LE(16, 34); hd.write('data', 36); hd.writeUInt32LE(N * 2, 40);
 fs.writeFileSync(WAV, Buffer.concat([hd, Buffer.alloc(N * 2)]));
-const MIC = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + WAV, '--autoplay-policy=no-user-gesture-required', '--mute-audio'];
+const MIC = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + WAV, '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--disable-audio-output'];
 
 // espião, antes de qualquer código da página: contextos de áudio, microfone, elementos que tocam e o pico da saída
 const SPY = () => {
