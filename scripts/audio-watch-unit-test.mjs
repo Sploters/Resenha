@@ -30,6 +30,15 @@ step(w, live, live, srv, t += 5000);
 ok(step(w, live, live, { mic: { packets: 550 }, screenaudio: { packets: 900 } }, t += 5000) === null, 'som da transmissão parado 1x: espera');
 ok(step(w, live, live, { mic: { packets: 600 }, screenaudio: { packets: 900 } }, t += 5000) === null, 'parado 2x: espera');
 ok(JSON.stringify(step(w, live, live, { mic: { packets: 650 }, screenaudio: { packets: 900 } }, t += 5000)) === '{"act":"reconnect","src":"screenaudio"}', 'parado 3x: refaz a conexão');
+// parou e recomeçou a transmissão entre duas leituras: o produtor novo conta do zero, e menos pacotes que o velho não é som parado
+w = newAudioWatch();
+step(w, live, live, { mic: { packets: 2000 }, screenaudio: { packets: 2000 } }, t += 5000);
+for (let i = 0; i < 6; i++) ok(step(w, live, live, { mic: { packets: 2250 + i * 250 }, screenaudio: { packets: 100 + i * 250 } }, t += 5000) === null, 'transmissão recomeçada: produtor novo com pacotes chegando, não mexe ' + i);
+// ...mas o novo que não manda nada continua sendo consertado
+w = newAudioWatch(); let got = null;
+step(w, live, live, { mic: { packets: 1 }, screenaudio: { packets: 2000 } }, t += 5000);
+for (let i = 0; i < 4; i++) got ||= step(w, live, live, { mic: { packets: 100 + i * 250 }, screenaudio: { packets: 0 } }, t += 5000);
+ok(got?.act === 'reconnect' && got.src === 'screenaudio', 'transmissão recomeçada sem nenhum pacote: refaz a conexão', got);
 // pausado (moderação) ou sem trilha ao vivo (mudo pela pessoa não pausa; sem microfone): não mexe
 w = newAudioWatch();
 for (let i = 0; i < 6; i++) ok(step(w, { ...live, paused: true }, off, { mic: { packets: 3, paused: true } }, t += 5000) === null, 'microfone pausado de propósito: não mexe ' + i);
