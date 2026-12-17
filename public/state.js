@@ -827,7 +827,7 @@ export function beep() {
     const o = actx.createOscillator(), g = actx.createGain();
     o.frequency.value = 880; o.type = 'sine'; g.gain.setValueAtTime(.12 * vol, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + .25);
     o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + .25);
-    clearTimeout(actx._nap); actx._nap = setTimeout(() => { if (actx.state === 'running') actx.suspend().catch(() => { }); }, 3000); // dorme sem som tocando
+    clearTimeout(actx._nap); actx._nap = setTimeout(() => { if (actx.state !== 'closed') actx.suspend().catch(() => { }); }, 3000); // dorme sem som tocando
   } catch { }
 }
 // ---------- aparelhos da conta (sincronização entre PC e celular) ----------

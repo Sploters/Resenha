@@ -44,7 +44,7 @@ async function run(throttle) {
   console.log(`\n== ${throttle ? 'COM desaceleração (modo leve, nova regra)' : 'SEM desaceleração (como era em chamada)'} ==`);
   const browser = await puppeteer.launch({ executablePath: EXE, headless: false, protocolTimeout: 90000, ignoreDefaultArgs: NO_THROTTLE, // o puppeteer desliga a desaceleração por padrão
     defaultViewport: { width: 1200, height: 760 },
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + WAV, '--autoplay-policy=no-user-gesture-required', '--no-sandbox', '--window-size=1200,800', ...(throttle ? [] : NO_THROTTLE)] });
+    args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + WAV, '--autoplay-policy=no-user-gesture-required', '--no-sandbox', '--window-size=1200,800', ...(throttle ? [] : NO_THROTTLE)] });
   const R = {};
   try {
     const person = async (ctx, tok) => {
