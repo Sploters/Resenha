@@ -4,14 +4,14 @@
 // Nas quedas: quanto tempo até a voz voltar. Uso: node scripts/voice-badnet-bench.mjs [cenário,...]
 import puppeteer from 'puppeteer-core'; import fs from 'node:fs'; import path from 'node:path';
 import { ownServer } from './test-server.mjs'; import { startRelay, relayEnv, startTcpProxy } from './netrelay.mjs';
-const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', PORT = +(process.env.PORTA || 3495), RTC = 38000 + PORT, ONLY = process.argv[2]?.split(',');
+const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome', PORT = +(process.env.PORTA || 3495), RTC = 38000 + PORT, ONLY = process.argv[2]?.split(','), FALA = process.env.FALA ? path.resolve(process.env.FALA) : ''; // FALA=gravação .wav: voz de verdade no lugar do tom (o Opus trata os dois de jeitos diferentes: a correção de erros dele só existe no modo de voz)
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const BASE = await ownServer('badnet' + PORT, PORT, RTC, relayEnv(RTC)), relay = await startRelay(RTC), proxy = await startTcpProxy(PORT + 1, PORT);
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
 const reg = async (name) => { const r = await api('', 'POST', '/register', { username: name, password: 'Teste.senha-123' }); return { tok: r.token, id: (await api(r.token, 'PATCH', '/me', {})).id }; };
 // cada pessoa num navegador, com uma saída de rede só: um caminho por conexão, fácil de estragar
 const launch = async (k) => { const dir = path.resolve(`.testdata-badnet${PORT}-${k}`); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir + '/Default', { recursive: true }); fs.writeFileSync(dir + '/Default/Preferences', JSON.stringify({ webrtc: { ip_handling_policy: 'default_public_and_private_interfaces' } }));
-  return { dir, br: await puppeteer.launch({ executablePath: EXE, headless: 'new', userDataDir: dir, args: ['--disable-audio-output', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] }) }; };
+  return { dir, br: await puppeteer.launch({ executablePath: EXE, headless: 'new', userDataDir: dir, args: ['--disable-audio-output', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(FALA ? ['--use-file-for-fake-audio-capture=' + FALA] : []), '--autoplay-policy=no-user-gesture-required', '--no-sandbox'] }) }; };
 const brs = await Promise.all(['a', 'b'].map(launch));
 const out = [];
 try {
@@ -19,11 +19,11 @@ try {
   await api(b.tok, 'POST', '/invites/' + (await api(a.tok, 'POST', `/guilds/${g.id}/invites`)).code);
   const vc = (await api(a.tok, 'GET', `/guilds/${g.id}/channels`)).channels.find(c => c.type === 2).id;
   const open = async (i, tok, base = BASE) => { const p = await brs[i].br.newPage(); await p.setViewport({ width: 1280, height: 800 }); p.on('pageerror', e => console.log('PAGEERROR', e.message));
-    await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; localStorage.lc_prefs = JSON.stringify({ noiseMode: 'off', vadGate: false });
+    await p.evaluateOnNewDocument((t, fala) => { localStorage.lc_token = t; localStorage.lc_prefs = JSON.stringify({ noiseMode: 'off', vadGate: false });
       // voz de mentira: som contínuo com sílabas (sem isto o DTX do Opus para de mandar)
-      const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (c) => { if (!c.audio) return gum(c); const x = new AudioContext(), o = x.createOscillator(), l = x.createOscillator(), q = x.createGain(), d = x.createMediaStreamDestination(); o.type = 'sawtooth'; o.frequency.value = 170; l.frequency.value = 5; q.gain.value = .35; o.connect(q); l.connect(q.gain); q.connect(d); o.start(); l.start(); return d.stream; };
+      const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); if (!fala) navigator.mediaDevices.getUserMedia = async (c) => { if (!c.audio) return gum(c); const x = new AudioContext(), o = x.createOscillator(), l = x.createOscillator(), q = x.createGain(), d = x.createMediaStreamDestination(); o.type = 'sawtooth'; o.frequency.value = 170; l.frequency.value = 5; q.gain.value = .35; o.connect(q); l.connect(q.gain); q.connect(d); o.start(); l.start(); return d.stream; };
       navigator.mediaDevices.getDisplayMedia = async () => { const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const x = c.getContext('2d'); let i = 0; setInterval(() => { i++; for (let k = 0; k < 60; k++) { x.fillStyle = `hsl(${(i * 7 + k * 31) % 360} 70% 50%)`; x.fillRect((k * 97 + i * 9) % 1280, (k * 61 + i * 5) % 720, 120, 80); } }, 33); return c.captureStream(30); };
-    }, tok);
+    }, tok, !!FALA);
     await p.goto(`${base}/#/${g.id}/${vc}`); await p.waitForFunction(() => window.__lc?.voice && window.__lc.S?.synced, { timeout: 60000 }); return p; };
   const join = (p) => p.evaluate(async (vc) => { const v = window.__lc.voice; await v.join(vc); for (let i = 0; i < 150 && !(v.sfu?.producers?.mic && v.sfu.send.connectionState === 'connected'); i++) await new Promise(r => setTimeout(r, 100)); }, vc);
   const A = await open(0, a.tok), B = await open(1, b.tok, `http://localhost:${PORT + 1}`); await join(A); await join(B); await sleep(1000);
