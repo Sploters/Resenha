@@ -320,7 +320,7 @@ function openDmMenu(e, dm, uid, byKey) {
     { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', icon: 'dmnota', hint: 'Só você vê', fn: () => noteBox(uid) },
     '-',
     { label: 'Convidar para Servidor', icon: 'invite', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
-    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, fn: () => removeFriend(uid) }
+    rt === 1 ? { label: 'Remover Amigo', icon: 'dmremover', iconRed: true, danger: true, fn: () => removeFriend(uid) }
       : rt === 3 ? { label: 'Aceitar Amizade', icon: 'plus', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
       : rt === 4 ? { label: 'Cancelar Pedido', icon: 'dmremover', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
       : rt === 0 && { label: 'Adicionar Amigo', icon: 'plus', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },

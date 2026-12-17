@@ -707,7 +707,7 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .menu .sp { margin: 4px 0; }
 .menu .it.off, .menu .it.off:hover { background: none; color: var(--interactive); opacity: .45; cursor: default; }
 /* menu que também se usa pelo teclado (state.js opts.keys; hoje, o da conversa direta): grupos com divisória de 8 px, seta
-   desenhada no submenu e um destaque só, o do item com foco (o mouse leva o foco junto) */
+   desenhada no submenu e um destaque só: o item com foco (o mouse leva o foco junto) ou o que está debaixo do mouse */
 .menu.ctx { outline: none; }
 .menu.ctx .sp { margin: 8px 0; }
 .menu.ctx .it:focus-visible { outline-offset: -2px; } .menu.ctx.bymouse .it { outline: none; }
@@ -718,11 +718,12 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .menu.ctx .it .mic.red { color: var(--red-txt); opacity: 1; }
 .menu.ctx:not(.as-sheet) .it:hover { background: none; color: var(--interactive); }
 .menu.ctx:not(.as-sheet) .it.danger:hover { color: var(--red-txt); }
-.menu.ctx:not(.as-sheet) .it:not(.off):is(:focus, [aria-expanded="true"]) { background: var(--bg-mod-hover, rgba(78,80,88,.6)); color: var(--header, #fff); }
-/* Bloquear: com o mouse (.bymouse), fundo neutro e desenho e texto no rosa; com o teclado, o fundo rosa marca o item e os dois ficam escuros */
-.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus { color: var(--red-txt); }
-.menu.ctx:not(.as-sheet):not(.bymouse) .it.danger:not(.off):focus { background: var(--red); color: var(--pop-ink); }
-.menu.ctx:not(.as-sheet):not(.bymouse) .it.danger:not(.off):focus .mic.red { color: inherit; }
+/* .bymouse: mexeu o mouse depois da última tecla. O :hover é preciso porque o :focus não vale com a janela do app sem foco:
+   aí só o item com submenu aberto acendia */
+.menu.ctx:not(.as-sheet) .it:not(.off):is(:focus, [aria-expanded="true"]), .menu.ctx.bymouse:not(.as-sheet) .it:not(.off):hover { background: var(--bg-mod-hover, rgba(78,80,88,.6)); color: var(--header, #fff); }
+/* Remover Amigo e Bloquear: rosa cheio com texto e desenho pretos, com o mouse e com o teclado */
+.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus, .menu.ctx.bymouse:not(.as-sheet) .it.danger:not(.off):hover { background: var(--red); color: var(--pop-ink); }
+.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus .mic.red, .menu.ctx.bymouse:not(.as-sheet) .it.danger:not(.off):hover .mic.red { color: inherit; }
 /* rótulo de grupo do menu (ex.: "Você", "Administração" no menu do servidor) */
 .menu .mhd { padding: 6px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: default; }
 .menu .it .cbx { flex: none; width: 20px; height: 20px; border-radius: 4px; box-sizing: border-box; margin-left: auto; border: 2px solid var(--interactive-muted, #80848e); display: grid; place-items: center; color: #fff; }
