@@ -7,6 +7,8 @@ import { openViewer } from './viewer.js';
 import { quietNow } from './quiet.js';
 import { e2eeOutgoing, decryptDeep } from './e2ee.js';
 import { isPhone } from './phone.js';
+import { NET_ERR, httpErrText, plainErr } from './errtext.js';
+export { NET_ERR };
 
 export const PERM = { ADMIN: 1, MANAGE_GUILD: 2, MANAGE_CHANNELS: 4, MANAGE_MESSAGES: 8, KICK: 16, CREATE_INVITE: 32, MANAGE_ROLES: 64, BAN: 128, MODERATE: 256, VOICE_MOD: 512, VIEW_MSGLOG: 1024, PRIORITY: 2048 };
 export const PERM_LABELS = [
@@ -344,7 +346,6 @@ async function sendWithRetry(path, body) {
 }
 // modo demonstração (public/demo.js): as chamadas à API são respondidas lá, sem servidor
 export const hooks = { api: null };
-export const NET_ERR = 'Sem conexão com o servidor. Confira a internet e tente de novo.';
 async function request(method, path, body) {
   if (hooks.api) return hooks.api(method, path, body);
   // conversa direta protegida: o texto sai daqui já cifrado (public/e2ee.js); o que volta cifrado é aberto antes de usar
@@ -361,7 +362,7 @@ async function request(method, path, body) {
   let data; try { data = txt ? JSON.parse(txt) : {}; } catch { data = {}; }
   if (r.ok && txt.includes('"e2ee:1:')) await decryptDeep(data).catch(() => { });
   const ms = performance.now() - t0; if (ms > 300 && S.apiSlow.length < 40) S.apiSlow.push({ r: method + ' /api' + path, ms: Math.round(ms) });
-  if (!r.ok) { const e = new Error(data.error || 'Erro ' + r.status); e.status = r.status; e.data = data; throw e; }
+  if (!r.ok) { const e = new Error(data.error || httpErrText(r.status)); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 // recusado por regras obrigatórias ainda não aceitas (code 'rules', server/index.js rulesBlock): abre as regras com o aceite
@@ -508,12 +509,10 @@ export function notifPolicy(ch) {
 // ---------- UI utilitários ----------
 const layer = () => document.getElementById('layer');
 export const toastHooks = []; // telemetria (public/ux.js): conta os avisos de erro mostrados
-// mensagem crua do navegador que chegava ao aviso por outros caminhos (envio de arquivo, fetch direto): em português e com
-// o que fazer (etapa 3, item 5)
-const RAW_ERR = [[/^(Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed|Network request failed)$/i, NET_ERR],
-  [/^Permission (denied|dismissed)\.?$/i, 'O navegador não deu a permissão. Libere no cadeado ao lado do endereço (no app de PC, nas configurações de privacidade do sistema) e tente de novo.']];
+// mensagem crua do navegador que chegava ao aviso por outros caminhos (envio de arquivo, fetch direto, microfone): em
+// português e com o que fazer (public/errtext.js)
 export function toast(msg, err, ms = 3500) {
-  if (typeof msg === 'string') for (const [re, txt] of RAW_ERR) if (re.test(msg.trim())) { msg = txt; ms = Math.max(ms, 6000); break; }
+  if (typeof msg === 'string') { const pt = plainErr(msg); if (pt) { msg = pt; ms = Math.max(ms, 6000); } }
   for (const f of toastHooks) { try { f(msg, err); } catch { } }
   document.getElementById('toast')?.remove();
   const t = h('div#toast' + (err ? '.err' : ''), msg); document.body.append(t);
