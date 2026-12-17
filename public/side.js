@@ -206,8 +206,10 @@ const uaObs = new ResizeObserver(() => {
 const lastActivity = (dm) => { const l = S.messages.get(dm.id), a = l?.length ? l[l.length - 1].id : null, b = dm.last_message?.id || null; return a && b ? (a > b ? a : b) : a || b || dm.id; };
 export const lastTime = (dm) => { const l = S.messages.get(dm.id); return Math.max(+(l?.length ? l[l.length - 1].created_at : 0) || 0, +(dm.last_message?.created_at || 0) || 0); };
 export const inMessages = () => S.view.kind === 'dm' || S.view.kind === 'home'; // tela com a lista de conversas ao lado
+// conversa criada só para silenciar alguém (usermenu.js muteUser): fora da coluna até ter mensagem, ser aberta ou fixada
+const quietNew = (d, uid) => !!S.prefs.quietDMs?.[uid] && !d.last_message && !S.messages.get(d.id)?.length && S.view.cid !== d.id && voice?.channelId !== d.id && !pinnedDMs().includes(uid);
 function sortedDMs() {
-  const all = [...S.dms.values()].filter(d => dmPeer(d));
+  const all = [...S.dms.values()].filter(d => dmPeer(d) && !quietNew(d, dmPeer(d).id));
   const by = S.prefs.dmSort || 'recent', recent = (a, b) => (lastTime(b) - lastTime(a)) || (lastActivity(b) > lastActivity(a) ? 1 : -1);
   if (by === 'name') return all.sort((a, b) => shownName(dmPeer(a).id).localeCompare(shownName(dmPeer(b).id)));
   if (by === 'unread') return all.sort((a, b) => (!!S.unread[b.id] - !!S.unread[a.id]) || recent(a, b));
@@ -235,13 +237,14 @@ const dmObs = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecti
 // teclado: a lista é uma parada só do Tab (a conversa aberta, ou a primeira); ↑ e ↓ andam entre as conversas, Enter abre e a
 // tecla Menu (ou Shift+F10) abre o menu da conversa, pelo mesmo evento do clique direito
 let dmTab = null;
-function dmRowKeys(e) {
+export const rowKeys = (sel) => (e) => {
   if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); return; }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-  const rows = [...document.querySelectorAll('#side-list .dmrow')], to = rows[rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)];
+  const rows = [...document.querySelectorAll(sel)], to = rows[rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)];
   e.preventDefault(); to?.focus();
-}
+};
+const dmRowKeys = rowKeys('#side-list .dmrow');
 function dmRow(dm, pin) {
   const p = dmPeer(dm), u = user(p.id), un = S.mentions[dm.id];
   return h('div.ch.dmrow' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] ? '.unread' : ''), { onclick: () => go('@me', dm.id), oncontextmenu: (e) => dmMenu(e, dm), role: 'link', tabIndex: dm.id === dmTab ? 0 : -1, 'aria-haspopup': 'menu', onkeydown: dmRowKeys, ...previewHooks(dm) },

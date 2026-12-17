@@ -3,6 +3,7 @@
 // Bloquear e Remover sempre perguntam antes (aqui, na lista de amigos, nos pedidos e no menu da pessoa), nota (menu, perfil, outro aparelho, nunca para
 // outra pessoa), estados da amizade, deixar de ignorar pelo perfil (o menu da conversa não tem mais "Ignorar"), silenciar (som, aviso, número, título e
 // ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
+// Lista de amigos (friendMenu): os mesmos itens sem Marcar como Lido e Fixar e com Mensagem; silenciar quem não tem conversa.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -28,9 +29,10 @@ const until = (p, fn, ...a) => p.waitForFunction(fn, { timeout: 8000, polling: 5
   ok(both('d2') === '' && both('d3') === '' && both('d4') === 'dm,call', 'aviso no celular: silenciada (sempre ou por um tempo) não avisa; passado o tempo, avisa');
 }
 try {
-  const [ana, beto, caio, duda, edu, fabi] = await Promise.all(['ana', 'beto', 'caio', 'duda', 'edu', 'fabi'].map(reg));
+  const [ana, beto, caio, duda, edu, fabi, gil] = await Promise.all(['ana', 'beto', 'caio', 'duda', 'edu', 'fabi', 'gil'].map(reg));
   // beto: amigo; caio: ninguém; duda pediu amizade para a ana; a ana pediu para o edu; fabi: bloqueada mais adiante
   await call(beto, 'POST', '/relationships', { username: 'ana' }); await call(ana, 'PUT', '/relationships/' + beto.id, {});
+  await call(gil, 'POST', '/relationships', { username: 'ana' }); await call(ana, 'PUT', '/relationships/' + gil.id, {}); // gil: amigo sem conversa nenhuma
   await call(duda, 'POST', '/relationships', { username: 'ana' }); await call(ana, 'POST', '/relationships', { username: 'edu' });
   const g1 = await call(ana, 'POST', '/guilds', { name: 'Turma' }); await call(ana, 'POST', '/guilds', { name: 'Outra' });
   for (const u of [beto, caio, duda, edu, fabi]) await call(u, 'POST', '/invites/' + (await call(ana, 'POST', `/guilds/${g1.id}/invites`, {})).code);
@@ -275,25 +277,74 @@ try {
   await A.mouse.move(bx[0], bx[1] - 60); await A.mouse.move(...bx); await sleep(200);
   ok((await items(A))[0] === 'Por 15 minutos' && await foco() === 'Silenciar @beto', 'passar o mouse abre o submenu, com um destaque só', [await items(A), await foco()]); await foto(A, 'escuro-submenu'); await close(A);
 
-  // outros lugares: o menu da pessoa continua o de antes
-  const outro = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Apelido para você…', 'Remover Amizade', 'Ignorar', 'Bloquear', 'Silenciar para mim', 'Apagar minhas mensagens na conversa…'];
-  const amigos = async () => { await A.evaluate(() => { window.__lc.go('@me'); }); await sleep(250); await A.evaluate(() => [...document.querySelectorAll('#topbar .tab, #home .tab')].find(t => /Todos/.test(t.textContent))?.click()); await A.waitForSelector('.frow'); await sleep(250); };
-  const noAmigo = async () => { await A.evaluate(() => { const f = [...document.querySelectorAll('.frow')].find(r => /beto/.test(r.textContent)), r = f.getBoundingClientRect(); f.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 80, clientY: r.top + 10 })); }); await sleep(200); return (await items(A)).filter(x => x !== '---'); };
-  await amigos(); got = await noAmigo(); ok(same(got, outro), 'na lista de amigos, o menu da pessoa sem mudança', got);
-  ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco');
-  await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa: Bloquear pergunta antes'); await noAmigo(); await pick(A, 'Remover Amizade'); ok(await pergunta(REM('beto')), 'menu da pessoa: Remover Amizade pergunta antes');
+  // lista de amigos: o menu do usuário para a linha da pessoa, com os mesmos itens do menu da conversa
+  const AMIGO = (o = {}) => ['Perfil', 'Mensagem', 'Iniciar Ligação', (o.note ? 'Editar' : 'Adicionar') + ' Nota', '---', 'Convidar para Servidor >', ...(o.rel === null ? [] : [o.rel || 'Remover Amigo']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
+  const frow = (u) => `#home .frow[data-uid="${u.id}"]`, amigos = async () => { await A.evaluate(() => { window.__lc.go('@me'); }); await A.waitForSelector(frow(beto)); await sleep(250); };
+  const noAmigo = async (u = beto) => { if (await A.$('.menu:not(.leaving)')) await close(A); await A.click(frow(u) + ' .fn', { button: 'right' }); await A.waitForSelector('.menu:not(.leaving)'); await sleep(250); return items(A); };
+  const certos = (nomes) => A.evaluate(async (nomes) => { const { icon } = await window.__lc.import('util.js'), d = (x) => [...x.querySelectorAll('path, circle, rect')].map(p => p.getAttribute('d') || p.outerHTML).join(); return [...document.querySelectorAll('.menu:not(.leaving) .it')].map((it, k) => { const n = document.createElement('i'); n.append(icon(nomes[k], 18)); return d(it.querySelector('.mic')) === d(n) && !!d(n) ? null : it.textContent; }).filter(Boolean); }, nomes);
+  await amigos(); got = await noAmigo(); ok(same(got, AMIGO()), 'lista de amigos: os itens na ordem pedida', got);
+  let ic = await certos(['dmprofile', 'circlebalao', 'dmligar', 'dmnota', 'invite', 'dmremover', 'dmbloquear', 'dmsilenciar']); ok(!ic.length, 'lista de amigos: o desenho certo em cada item', ic);
+  for (const t of ['dark', 'light']) { await close(A); await tema(t); await noAmigo(); await brilho(A, 'lista de amigos, ' + (t === 'dark' ? 'escuro' : 'claro')); await foto(A, 'amigos-' + (t === 'dark' ? 'escuro' : 'claro')); }
+  await close(A); await tema('dark'); await noAmigo(); await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('beto', true)), 'lista de amigos: Bloquear pergunta antes'); await noAmigo(); await pick(A, 'Remover Amigo'); ok(await pergunta(REM('beto')), 'lista de amigos: Remover Amigo pergunta antes');
+  await noAmigo(); await pick(A, 'Perfil'); ok(await until(A, () => /beto/.test(document.querySelector('.popout')?.textContent || '')), 'Perfil abre o cartão'); await close(A).catch(() => { });
+  await noAmigo(); await pick(A, 'Mensagem'); ok(await until(A, (c) => window.__lc.S.view.cid === c, dm.beto), 'Mensagem abre a conversa'); await amigos();
 
-  // dentro de chamada: o mesmo menu
+  // pedidos, bloqueada (não aparece na lista) e bot
+  await call(duda, 'POST', '/relationships', { username: 'ana' }); await rel(A, duda, 3); await A.waitForSelector(frow(duda));
+  got = await noAmigo(duda); ok(same(got, AMIGO({ rel: 'Aceitar Amizade', n: 'duda' })), 'lista de amigos: pedido recebido', got);
+  got = await noAmigo(caio); ok(same(got, AMIGO({ rel: 'Cancelar Pedido', n: 'caio' })), 'lista de amigos: pedido enviado', got); await close(A);
+  const direto = (uid) => A.evaluate((uid) => window.__lc.import('usermenu.js').then(m => m.friendMenu({ preventDefault() { }, button: 0, clientX: 500, clientY: 200, target: document.body, currentTarget: document.body }, uid)), uid).then(() => sleep(250)).then(() => items(A));
+  await call(ana, 'PUT', '/relationships/' + fabi.id, { type: 2 }); await rel(A, fabi, 2); got = await direto(fabi.id); ok(same(got, AMIGO({ rel: null, n: 'fabi' })) && !await A.$(frow(fabi)), 'bloqueada: fora da lista; o menu traria Desbloquear', got); await close(A); await call(ana, 'DELETE', '/relationships/' + fabi.id); await rel(A, fabi, 0);
+  await A.evaluate(() => window.__lc.S.voice.set('999', { user_id: '999', channel_id: '1', bot: { name: 'Música' } })); got = await direto('999'); ok(got.includes('Abrir o painel de música') && !got.includes('Bloquear'), 'bot: o menu de bot', got); await close(A); await A.evaluate(() => window.__lc.S.voice.delete('999'));
+
+  // silenciar quem não tem conversa: abrir o menu não cria nada; recusado mostra o erro; depois silencia sem trocar de tela nem encher a coluna
+  const temDm = (p = A) => p.evaluate((u) => { const d = [...window.__lc.S.dms.values()].find(d => d.recipients.some(r => r.id === u)); return d ? { id: d.id, mudo: window.__lc.S.prefs.notifyCfg?.channels?.[d.id] || null, linha: !!document.querySelector(`#side-list .dmrow[data-cid="${d.id}"]`) } : null; }, gil.id);
+  const avisos = () => A.evaluate(() => document.getElementById('toast')?.textContent || ''), umaHora = async () => { await pick(A, 'Silenciar @gil'); await pick(A, 'Por 1 hora'); await sleep(500); };
+  got = await noAmigo(gil); await sleep(400); ok(same(got, AMIGO({ n: 'gil' })) && !await temDm(), 'amigo sem conversa: o mesmo menu, e abrir não cria conversa', got);
+  await A.evaluate(() => { const f = window.fetch; window.fetch = function (u, o) { if (o?.method === 'POST' && /\/api\/dms$/.test(String(u))) { window.fetch = f; return Promise.resolve(new Response('{"error":"recusado no teste"}', { status: 403, headers: { 'content-type': 'application/json' } })); } return f.apply(this, arguments); }; });
+  await umaHora(); let av = await avisos(); ok(/recusado no teste/.test(av) && !/silenciados/.test(av) && !await temDm() && !await A.evaluate((u) => window.__lc.S.prefs.quietDMs?.[u], gil.id), 'servidor recusou a conversa: mostra o erro e não diz que silenciou', av);
+  await noAmigo(gil); await umaHora(); av = await avisos(); let td = await temDm();
+  ok(td?.mudo > Date.now() + 59 * 6e4 && !td.linha && /Avisos de @gil silenciados/.test(av) && await A.evaluate(() => window.__lc.S.view.kind === 'home'), 'silenciou sem conversa: cria, silencia, não troca de tela nem mostra conversa vazia na coluna', [td, av]);
+  got = await noAmigo(gil); ok(same(got, AMIGO({ n: 'gil', muted: 1 })), 'depois de silenciar: Reativar', got); await close(A); await sleep(1300);
+  const A4 = await open(ana); td = await temDm(A4); ok(td?.mudo && !td.linha, 'em outro aparelho: silenciada e também fora da coluna', td); await A4.ctx.close();
+  await call(gil, 'POST', `/channels/${td.id}/messages`, { content: 'oi' }); ok(await until(A, (c) => !!document.querySelector(`#side-list .dmrow[data-cid="${c}"]`), td.id) && !await A.evaluate((c) => window.__lc.S.mentions[c], td.id), 'chegou mensagem: a conversa aparece na coluna, sem número');
+  await noAmigo(gil); await pick(A, 'Reativar @gil'); await sleep(150); ok(!(await temDm()).mudo, 'Reativar reativa');
+
+  // teclado na lista de amigos
+  const fl = (u) => A.evaluate((u) => document.activeElement?.matches('#home .frow') && document.activeElement.dataset.uid === u, u.id), redesenha = () => A.evaluate(() => window.__lc.S.redrawHome());
+  ok(await A.evaluate(() => document.querySelectorAll('#home .frow[tabindex="0"]').length === 1), 'lista de amigos: uma parada só do Tab');
+  await A.focus(frow(beto)); await redesenha(); ok(await fl(beto), 'a lista se redesenha e a linha continua com o foco');
+  await A.keyboard.press('ContextMenu'); await A.waitForSelector('.menu:not(.leaving)'); ok(await foco() === 'Perfil' && same(await items(A), AMIGO()), 'tecla Menu abre já no 1º item', await foco());
+  await redesenha(); await A.keyboard.press('Escape'); ok(await fechado(A) && await fl(beto), 'Esc fecha e o foco volta para a linha, mesmo com a lista redesenhada');
+  await A.keyboard.down('Shift'); await A.keyboard.press('F10'); await A.keyboard.up('Shift'); ok(await until(A, () => document.querySelector('.menu:not(.leaving)')) && await tecla('End', 'ArrowRight') === 'Por 15 minutos' && await tecla('ArrowLeft') === 'Silenciar @beto', 'Shift+F10 abre; → e ← no submenu'); await close(A);
+  const fs0 = await A.evaluate(() => [...document.querySelectorAll('#home .frow')].map(r => r.dataset.uid)), fi = fs0.indexOf(beto.id), fv = fs0[fi + 1] || fs0[fi - 1];
+  await A.focus(frow(beto)); await A.keyboard.press(fs0[fi + 1] ? 'ArrowDown' : 'ArrowUp'); ok(await fl({ id: fv }), 'as setas andam entre os amigos');
+  await A.focus(frow(beto)); await A.keyboard.press('Enter'); ok(await until(A, (c) => window.__lc.S.view.cid === c, dm.beto), 'Enter na linha abre a conversa'); await amigos();
+
+  // o que saiu da lista de amigos continua em Perfil > perfil completo > Mais, com o menu de antes
+  const outro = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Apelido para você…', 'Remover Amizade', 'Ignorar', 'Bloquear', 'Silenciar para mim', 'Apagar minhas mensagens na conversa…'];
+  const fechaPerfil = async () => { await A.evaluate(() => document.querySelector('.upclose')?.click()); await sleep(200); };
+  const mais = async () => { await A.evaluate((u) => window.__lc.import('usermenu.js').then(m => m.openUserProfile(u)), beto.id); await A.waitForSelector('.upico[title="Mais"]'); await A.evaluate(() => document.querySelector('.upico[title="Mais"]').click()); await A.waitForSelector('.menu:not(.leaving)'); return (await items(A)).filter(x => x !== '---'); };
+  got = await mais(); ok(same(got, outro), 'perfil completo > Mais: o menu da pessoa sem mudança', got);
+  ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco');
+  await pick(A, 'Bloquear'); await fechaPerfil(); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa: Bloquear pergunta antes'); await mais(); await pick(A, 'Remover Amizade'); await fechaPerfil(); ok(await pergunta(REM('beto')), 'menu da pessoa: Remover Amizade pergunta antes');
+
+  // dentro de chamada: os mesmos menus
   const sala = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 2)?.id, g1.id);
   await A.evaluate((c) => { window.__lc.joinVoice(c); }, sala); await until(A, () => window.__lc.voice?.channelId); await amigos();
   got = await rclick(A, 'beto'); ok(same(got, ESPERADO()), 'em chamada, o mesmo menu na conversa', got); await close(A);
-  got = await noAmigo(); ok(got.includes('Silenciar para mim') && got.includes('Silenciar Soundboard') && got.includes('Desativar Vídeo'), 'em chamada, na lista de amigos continua o menu de chamada', got);
-  await pick(A, 'Bloquear'); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa em chamada: Bloquear pergunta antes');
+  got = await noAmigo(); ok(same(got, AMIGO()), 'em chamada, o mesmo menu na lista de amigos', got); await close(A);
+  got = await mais(); ok(['Avisar quando entrar numa call', 'Ignorar', 'Silenciar para mim', 'Silenciar Soundboard', 'Desativar Vídeo'].every(x => got.includes(x)), 'em chamada, perfil completo > Mais é o menu de chamada', got);
+  await pick(A, 'Bloquear'); await fechaPerfil(); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa em chamada: Bloquear pergunta antes');
   if (FOTOS) { await A.evaluate(() => { const l = window.__lc; l.S.prefs.theme = 'light'; return l.import('state.js').then(m => m.applyTheme()); }); await sleep(300); await rclick(A, 'beto'); await A.mouse.move(300, 300); await foto(A, 'claro'); await close(A); }
   await A.ctx.close();
 
   // celular: segurar abre a folha; o submenu troca, com "‹ voltar"
   const P = await open(ana, { phone: true });
+  await P.waitForSelector(frow(beto), { visible: true }); await sleep(600);
+  { const r = await P.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left + 90, b.top + 24]; }, frow(beto)), t = await P.touchscreen.touchStart(...r); await sleep(650); await t.end(); await sleep(500); }
+  got = await items(P); ok(same(got, AMIGO()) && !!await P.$('.menu.as-sheet'), 'celular: segurar o amigo abre a folha com o mesmo menu', got); await foto(P, 'celular-amigos');
+  await P.keyboard.press('Escape'); await fechado(P); await sleep(400);
   if (!await P.evaluate(() => document.getElementById('app').classList.contains('nav-open'))) { await P.evaluate(() => history.back()); await sleep(900); } // a tela de Amigos abre por cima da lista
   const segura = async (n) => { const r = await P.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left + 60, b.top + 20]; }, row(n)); const t = await P.touchscreen.touchStart(...r); await sleep(650); await t.end(); await sleep(500); };
   const toca = async (l) => { const r = await P.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent.trim().startsWith(l)).getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, l); await P.touchscreen.tap(...r); await sleep(500); };
