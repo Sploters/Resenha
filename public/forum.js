@@ -94,7 +94,8 @@ export function renderForum(main, f) {
 function drawTools(f, cfg) {
   if (!toolsEl) return;
   toolsEl.replaceChildren(
-    h('div.fo-sorts', { role: 'tablist' }, SORTS.map(([k, l, ic]) => h('button.fo-sort' + (view.sort === k ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(view.sort === k), onclick: () => { view.sort = k; drawTools(f, cfg); load(true); } }, icon(ic, 16), l))),
+    // as abas de ordem num tablist próprio (sem caixa: o visual é o mesmo); o grupo Lista/Galeria fica fora dele
+    h('div.fo-sorts', h('div.fo-tabs', { role: 'tablist', 'aria-label': 'Ordem', style: { display: 'contents' } }, SORTS.map(([k, l, ic]) => h('button.fo-sort' + (view.sort === k ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(view.sort === k), onclick: () => { view.sort = k; drawTools(f, cfg); load(true); } }, icon(ic, 16), l)))),
     cfg.tags.length ? h('div.fo-tags', tagEl({ name: 'Todas', color: '#80848e' }, !view.tag, () => { view.tag = ''; drawTools(f, cfg); load(true); }),
       ...cfg.tags.map(t => tagEl(t, view.tag === t.id, () => { view.tag = view.tag === t.id ? '' : t.id; drawTools(f, cfg); load(true); }))) : null);
   // lista ou galeria: começa no visual padrão do fórum; trocar aqui vale até sair do fórum

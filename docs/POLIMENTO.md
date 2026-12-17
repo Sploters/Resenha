@@ -484,6 +484,31 @@ A etapa 3, item 5 já tinha traduzido os erros mais vistos (rede e permissão, q
 
 Termos: conferi os pares mais comuns (Configurações/Ajustes, e-mail, upload, Apagar/Excluir). "Ajustes" só aparece onde é o nome do sistema da Apple ou nos ajustes da transmissão, e "upload" só no painel técnico de administração. Apagar (84) e Excluir (53) convivem; não mudei, porque mexeria em cerca de 140 textos sem ganho claro. Teste: `scripts/textos-erro-unit-test.mjs`.
 
+## Etapa 4, item 16: acessibilidade e teclado (17/12)
+
+Medido com `scripts/passada-telas.mjs` no modo `AXE=1 SO_PC=1`: as 49 telas no computador, escuro e claro, com o axe-core (instalado só para medir: `npm i --no-save axe-core`). Ele também conta os controles que o Tab não alcança e, com `REDUZIR=1`, o que continua animando com "reduzir movimento" ligado.
+
+O que mudou:
+- **sem mouse:** elementos com papel de botão, aba, chave ou link que não são de formulário (ex.: "Adicionar um servidor" e "Seus clipes" na barra) não entravam no Tab. Agora entram, e Enter/Espaço clicam uma vez só (`public/util.js`; quem já trata a tecla fica com ela). O "⋯" dentro do botão de um arquivo virou atalho só do mouse; pelo teclado, a tecla de menu no arquivo abre as mesmas opções;
+- **leitor de tela:** as chaves liga/desliga das configurações dizem se estão ligadas e o nome da linha (`public/ui.js`); logo do Resenha na barra, abas do fórum e dos Jogos, barra de progresso dos primeiros passos e seletores de cor com nome e papel certos;
+- **contraste:** no tema claro, o número de pacotes perdidos (amarelo sobre cinza, 1,5:1) e a etiqueta verde da redução de ruído (2,4:1) ficaram mais escuros, só nesses componentes;
+- **reduzir movimento:** já era respeitado (o do sistema e o das configurações); medido: nenhuma animação rodando nas 49 telas com ele ligado.
+
+| Problemas de acessibilidade (49 telas × escuro/claro) | Antes | Depois |
+|---|---|---|
+| Total (axe + teclado) | 843 | 229 |
+| Controles fora do Tab | 198 | 0 |
+| Chaves sem estado ou nome para o leitor de tela | 224 | 0 |
+| Outros de papel/nome (logo, abas, cor, progresso) | 188 | 0 |
+| Contraste | 133 | 129 |
+
+O que sobra:
+- **contraste da paleta (129):** texto branco sobre o azul de destaque (#4b8bff, 3,3:1) e sobre os verdes dos botões (#3ecf8e 2,0:1, #23a559 3,2:1). Precisa de 4,5:1 e só se resolve mexendo na paleta geral, que está fora do polimento; ficou com o CTO;
+- **zoom no celular (98):** a página trava o zoom (`maximum-scale=1, user-scalable=no`), de propósito, para o app não dar zoom sozinho ao tocar. Liberar é decisão de produto;
+- **1 área rolável** sem nada focável dentro (2 avisos).
+
+Teste: `scripts/teclado-test.mjs` (Tab, Enter e Espaço uma vez só, estado e nome da chave).
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.

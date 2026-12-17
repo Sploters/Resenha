@@ -50,7 +50,7 @@ export function gamesTabs(active, onDiscover) {
   Object.assign(cur, { active, onDiscover });
   const g = groupOf(active), tab = (k) => GAME_TABS.find(t => t[0] === k);
   const inMore = MORE.includes(active), here = inMore && tab(active);
-  const more = h('button.dtab.dtab-more' + (inMore ? '.on' : ''), { type: 'button', 'aria-haspopup': 'menu', 'aria-label': inMore ? `${here[1]} (mais áreas)` : 'Mais áreas',
+  const more = h('button.dtab.dtab-more' + (inMore ? '.on' : ''), { type: 'button', role: 'tab', 'aria-selected': String(inMore), 'aria-haspopup': 'menu', 'aria-label': inMore ? `${here[1]} (mais áreas)` : 'Mais áreas',
     onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); track('games_more');
       menu({ preventDefault() { }, clientX: r.left, clientY: r.bottom + 4, target: e.currentTarget }, MORE.map(k => { const [, l, i] = tab(k); return { label: l, icon: i, fn: () => openGameTab(k) }; })); } },
     icon(inMore ? here[2] : 'more', 16), h('span', inMore ? here[1] : 'Mais'), icon('caret', 12));

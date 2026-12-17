@@ -95,7 +95,8 @@ function tile(it) {
   return h('button.fv-tile.doc' + (it.expired ? '.expired' : '') + '.k-' + it.kind, common,
     h('span.fv-ic', icon(ic, 26), it.kind !== 'link' && ext(it.name) && h('i', ext(it.name))),
     h('span.fv-t', h('b', it.kind === 'link' ? it.host || it.name : it.name), it.kind === 'link' && h('small.fv-url', it.url), it.expired ? h('small.fv-meta', 'Arquivo expirado') : meta(it)),
-    h('span.fv-more', { role: 'button', title: 'Mais opções', onclick: (e) => itemMenu(e, it) }, icon('more', 18)));
+    h('span.fv-more', { 'aria-hidden': 'true', title: 'Mais opções', // atalho do mouse dentro do botão do arquivo; pelo teclado, a tecla de menu (ou Shift+F10) no arquivo abre as mesmas opções
+       onclick: (e) => itemMenu(e, it) }, icon('more', 18)));
 }
 
 // ---------- tela ----------
