@@ -118,6 +118,7 @@ export const logoImg = (size) => { const i = h('img.rs-logo', { src: '/icons/log
 // Os ícones vêm em três arquivos (icones.js). Pedido antes de o dele chegar: o elemento sai no tamanho certo, vazio, com
 // data-ic (passa junto em clones e no morph), e é desenhado assim que o arquivo chega
 let moreP = null, moreAt = 0, allIcons = false; const blank = new Set();
+export const iconsReady = () => allIcons;
 export function loadIcons() {
   if (moreP || Date.now() - moreAt < 3000) return moreP; moreAt = Date.now();
   return moreP = Promise.all([import('./iconesapp.js'), import('./iconesmais.js')]).then(([, m]) => {

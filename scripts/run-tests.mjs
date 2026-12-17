@@ -11,6 +11,7 @@
 // Sai com código 1 se algum falhar. No GitHub, o resumo vai para a página da execução ($GITHUB_STEP_SUMMARY).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { lerTempos, tempoDe } from './tempos-testes.mjs';
 
@@ -18,6 +19,9 @@ const args = process.argv.slice(2), flag = (k) => args.includes(k), opt = (k) =>
 const cfg = JSON.parse(fs.readFileSync(new URL('./tests.json', import.meta.url), 'utf8'));
 const TIMEOUT = +(opt('--timeout') || cfg.timeoutSecs || 300) * 1000, RETRY = !flag('--no-retry');
 const VALUED = ['--shard', '--timeout', '--json']; // opções que levam um valor logo depois
+// no PC de quem usa o Resenha: os testes (e o servidor e o navegador que eles abrem, que herdam) só usam a CPU que sobra.
+// Rodam sempre um por vez
+if (process.platform === 'win32' && !process.env.GITHUB_ACTIONS) try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* sem permissão: segue na normal */ }
 const words = args.filter((a, i) => !a.startsWith('--') && !VALUED.includes(args[i - 1]));
 let files = fs.readdirSync('scripts').filter(f => /-test\.mjs$/.test(f)).sort();
 const off = cfg.off || {};

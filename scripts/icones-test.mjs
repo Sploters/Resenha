@@ -1,7 +1,7 @@
 // Ícones em três arquivos (public/icones.js, iconesapp.js, iconesmais.js): cada tela baixa só os que desenha.
 // 1) todo icon('nome') do código existe em um só dos três; 2) a tela de entrar não baixa os do app; 3) a 1ª tela do app
 // (amigos, canal, conversa, sala; computador e celular) não precisa dos grandes: com o arquivo deles preso na rede,
-// nenhum ícone fica em branco; 4) ícone pedido antes de o arquivo chegar (e a cópia dele) é desenhado quando ele chega.
+// nenhum ícone fica em branco; o menu da conversa espera os desenhos dele e abre já completo; 4) ícone pedido antes de o arquivo chegar (e a cópia dele) é desenhado quando ele chega.
 // Uso: node scripts/icones-test.mjs (BROWSER=<caminho do Chrome>)
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -45,10 +45,17 @@ try {
     for (const [n, h] of [['amigos', '#/@me'], ['canal de texto', `#/${g.id}/${text.id}`], ['conversa direta', `#/@me/${dm.id}`], ['sala de voz', `#/${g.id}/${voice.id}`]]) {
       const p = await browser.newPage(); await p.setViewport(vp); p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
       await p.evaluateOnNewDocument((t) => { localStorage.lc_token = t; }, a.tok);
-      let held = false; await p.setRequestInterception(true); p.on('request', (r) => { if (/iconesmais\.js/.test(r.url())) { held = true; free.push(() => r.continue()); } else r.continue(); });
+      let held = false; await p.setBypassServiceWorker(true); /* a cópia guardada pelo app responderia sem passar pela rede, e nada ficava preso */ await p.setRequestInterception(true); p.on('request', (r) => { if (/iconesmais\.js/.test(r.url())) { held = true; free.push(() => r.continue()); } else r.continue(); });
       await p.goto(B + '/' + h); await p.waitForFunction(() => window.__lc?.S?.synced, { timeout: 60000 }); await sleep(900);
       const miss = await p.evaluate(() => [...document.querySelectorAll('svg[data-ic]')].map(x => x.dataset.ic));
       ok(!miss.length && await p.evaluate(() => document.querySelectorAll('svg.icon').length > 5), `${n} (${vn}): nenhum ícone em branco com os grandes ainda na rede`, miss);
+      if (n === 'conversa direta' && vn === 'computador') {
+        const abre = () => p.evaluate(() => { const r = document.querySelector('#side-list .dmrow'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: b.left + 60, clientY: b.top + 10 })); });
+        await p.evaluate(() => { window.__m = []; new MutationObserver(() => { const m = document.querySelector('.menu'); if (m && !window.__m.length) window.__m = [...m.querySelectorAll('.it')].map(i => i.querySelectorAll('.mic svg path').length); }).observe(document.body, { childList: true, subtree: true }); });
+        await abre(); await sleep(300); const cedo = await p.evaluate(() => !!document.querySelector('.menu'));
+        for (let i = 0; i < 50 && !held; i++) await sleep(50); free.forEach(f => f()); await p.waitForSelector('.menu', { timeout: 3000 }).catch(() => { });
+        const m = await p.evaluate(() => window.__m); ok(!cedo && m.length > 5 && m.every(x => x > 0), 'menu da conversa com os desenhos ainda na rede: espera e abre com todos, sem piscar', { cedo, m });
+      }
       if (last) await last.close(); last = p; if (vn !== 'celular' || n !== 'sala de voz') free = [];
       else {
         // ---- 4) pedido antes da hora
