@@ -80,6 +80,15 @@ for (const f of fs.readdirSync(new URL('.', import.meta.url)).filter(f => /\.mjs
   if (opens.length) { loud++; ok(false, f + ': abre o app ou um navegador com som (falta --disable-audio-output)', opens.map(l => l.trim().slice(0, 120))); }
 }
 ok(!loud, 'todo script que abre o app abre mudo');
+// sem janela na tela: navegador com janela (headless: false) só com o comjanela.mjs, que recusa rodar no Windows (o PC de
+// quem usa); o app de PC só escondido (LC_TEST_APPDATA, ver testhide.js) ou também com o comjanela.mjs
+const visible = [];
+for (const f of fs.readdirSync(new URL('.', import.meta.url)).filter(f => /\.mjs$/.test(f) && f !== 'testhide-unit-test.mjs' && f !== 'comjanela.mjs')) {
+  const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8'), guard = /^import '\.\/comjanela\.mjs'/m.test(src);
+  if (/headless:\s*false/.test(src) && !guard) visible.push(f + ': navegador com janela');
+  if (/spawn\(\s*(electronPath|electron|APP)\b|spawn\(require\([^)]*electron'\)/.test(src) && !/LC_TEST_APPDATA/.test(src) && !guard) visible.push(f + ': app de PC sem LC_TEST_APPDATA');
+}
+ok(!visible.length, 'nenhum script abre janela na tela do Windows (headless, app escondido ou comjanela.mjs)', visible);
 
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo ok');
 process.exit(fails ? 1 : 0);
