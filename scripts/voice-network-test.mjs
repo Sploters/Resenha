@@ -8,13 +8,15 @@ import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
+import { relayHost } from './netrelay.mjs';
 import fs from 'node:fs';
 const PORT = 3329, BASE = `http://localhost:${PORT}`, DATA = './.testdata-voicenet', RTC = 41220, SECS = +(process.env.SECS || 8);
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
 let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-// ---- relé: 127.0.0.1:RTC (o que o navegador vê) <-> 127.0.0.2:RTC (o SFU) ----
+const HOST = relayHost(); // no Windows, o endereço da rede local (scripts/netrelay.mjs)
+// ---- relé: HOST:RTC (o que o navegador vê) <-> 127.0.0.2:RTC (o SFU) ----
 const net = { loss: 0, delay: 0, jitter: 0, burst: 0, only: null }; // only: 'down' = só do SFU para quem ouve // burst: chance de começar uma rajada de 5 perdas seguidas
 const front = dgram.createSocket('udp4'), back = new Map(); let lost = 0, passed = 0, closed = false;
 // envio atrasado (later) que cai depois do fim: o socket já fechou e send() derrubaria o processo (ERR_SOCKET_DGRAM_NOT_RUNNING)
@@ -32,10 +34,10 @@ front.on('message', (msg, from) => {
   if (isRtp(msg) && net.only !== 'down' && drop(b.up)) { lost++; return; } passed++;
   later(() => send(b.s, msg, RTC, '127.0.0.2'));
 });
-await new Promise(r => front.bind(RTC, '127.0.0.1', r));
+await new Promise(r => front.bind(RTC, HOST, r));
 
 rmRetry(DATA);
-const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_ANNOUNCED_IP: '127.0.0.1', RTC_LISTEN_IP: '127.0.0.2' }, stdio: 'ignore' });
+const srv = spawn(process.execPath, ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT: String(PORT), HTTPS: '0', DATA_DIR: DATA, RTC_PORT: String(RTC), RTC_ANNOUNCED_IP: HOST, RTC_PUNCH: '0', RTC_LISTEN_IP: '127.0.0.2' }, stdio: 'ignore' });
 process.on('exit', () => { try { srv.kill('SIGKILL'); } catch { } });
 for (let i = 0; i < 300; i++) { try { await fetch(BASE + '/api/server-info'); break; } catch { await sleep(50); } }
 const api = (tok, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json());
