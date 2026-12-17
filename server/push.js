@@ -21,7 +21,7 @@ import { createPushQueue } from './pushqueue.js';
 export const PER_DAY = 8;
 export const TOPIC_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
-export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a), web = null, fcm = null, dataDir = null, queueEvery = 10e3 }) {
+export function createPush({ prefsOf, isOnline, inUse = () => false, statusOf = () => 'online', publicUrl = () => process.env.PUBLIC_URL, log = console.log, now = () => Date.now(), fetchFn = (...a) => fetch(...a), web = null, fcm = null, dataDir = null, queueEvery = 10e3 }) {
   const base = () => String(process.env.NTFY_URL || 'https://ntfy.sh').replace(/\/+$/, '');
   const sent = new Map(); // uid -> [instantes] das últimas 24 h
   const budgetOk = (uid) => { const t = now(), list = (sent.get(uid) || []).filter(x => t - x < 864e5); sent.set(uid, list); return list.length < PER_DAY; };
@@ -55,6 +55,10 @@ export function createPush({ prefsOf, isOnline, statusOf = () => 'online', publi
       if (kind === 'event' && p.pushEvents === false) return false; // evento de servidor em que ela respondeu Vou/Talvez (server/events.js)
       const anyOpen = kind === 'mention' || kind === 'voice' || kind === 'dm' || kind === 'call' || kind === 'event'; // o app Android em segundo plano segue conectado: estes vão mesmo assim
       if ((!anyOpen && isOnline(uid)) || statusOf(uid) === 'dnd') return false;
+      // mensagem e menção com a pessoa usando o Resenha em outro aparelho agora (janela em foco e mexida nos últimos 2 min,
+      // evento ACTIVE): o aviso já aparece ali; o celular vibrando junto era aviso em dobro. Parou de mexer, volta a avisar.
+      // A opção "Silenciar quando estiver em outro aparelho" desligada mantém os dois. Ligação continua tocando em todos.
+      if ((kind === 'dm' || kind === 'mention') && p.quietElsewhere !== false && inUse(uid)) return false;
       if ((kind === 'bora' || kind === 'invite' || anyOpen) && quietNow(p)) return false; // horário de silêncio (public/quiet.js); lembrete e sino foram pedidos pela pessoa
       const free = kind === 'invite' || kind === 'reminder' || kind === 'mention' || kind === 'dm' || kind === 'call' || kind === 'event'; // pedidos da própria pessoa: não gastam o limite do dia
       if (!free && !budgetOk(uid)) return false;

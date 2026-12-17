@@ -725,7 +725,7 @@ const webPush = createWebPush({ db, all, get, run, dataDir: DATA_DIR, subject: (
 webPush.mount(app, { auth, wrap, wrapA, bad });
 const fcm = createFcm({ db, all, get, run, dataDir: DATA_DIR }); // avisos do app Android: só com DATA_DIR/firebase-conta.json
 fcm.mount(app, { auth, wrap, wrapA, bad });
-const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl(), web: webPush, fcm, dataDir: DATA_DIR });
+const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid), inUse: (uid) => [...(conns.get(uid) || [])].some(w => w.active && w.readyState === 1), statusOf: (uid) => getUser(uid)?.status || 'online', publicUrl: () => site.publicUrl(), web: webPush, fcm, dataDir: DATA_DIR });
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
 const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)

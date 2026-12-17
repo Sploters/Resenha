@@ -442,6 +442,18 @@ Já existiam: barra de progresso (`public/videopost.js`, upEl), envio em pedaço
 
 Teste: `scripts/upload-test.mjs` (parte "pequeno").
 
+## Etapa 4, item 13: PC e celular sincronizados (17/12)
+
+Já existiam: o lido vai para os outros aparelhos (evento `READ_STATE`, `onReadState` em `public/gateway.js`), o rascunho acompanha (`server/drafts.js`) e, com outro aparelho em uso, os avisos e sons do app aberto ficam em silêncio (`quietHere`, evento `DEVICES`). Medido (`scripts/drafts-test.mjs`): lido no PC, o celular tira a marca de não lida em ~0,1 s; o rascunho chega ao outro aparelho ~3 s depois de parar de digitar (espera de propósito, para não gravar a cada tecla).
+
+O buraco estava no aviso do celular vindo do servidor (Firebase, Web Push, ntfy): mensagem direta e menção iam mesmo com a pessoa usando o PC naquela hora, então o PC avisava e o celular vibrava junto. Agora, com outro aparelho em uso (janela em foco e mexida nos últimos 2 min), esses dois não vão para o celular; parou de mexer, o celular volta a avisar. Ligação continua tocando em todos. A opção "Silenciar quando estiver em outro aparelho" desligada mantém os dois avisos (`server/push.js`, `inUse`).
+
+| Mensagem direta chegando com a pessoa usando o PC | Antes | Depois |
+|---|---|---|
+| Avisos | PC e celular | só o PC |
+
+Testes: `scripts/webpush-unit-test.mjs` (aviso em dobro) e `scripts/drafts-test.mjs` (lido entre aparelhos). Sem fazer: o aviso que já está na tela do celular não some quando a conversa é lida no PC (precisaria de mudança no app Android).
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
