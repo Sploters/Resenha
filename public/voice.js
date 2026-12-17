@@ -9,6 +9,7 @@ import { CallQuality, SAMPLE_MS, recordCallQuality } from './callqual.js';
 import { attachTap } from './clipbuf.js';
 import { newMicWatch, micWatchStep, newTalkMuted, talkMutedStep } from './micwatch.js';
 import { newAudioWatch, audioWatchStep } from './audiowatch.js';
+import { GUARD_MS, newGuard, guardStep, guardBudget } from './voiceguard.js'; // a voz falhando por falta de banda: o vídeo cede
 import { screenMethods } from './voicetela.js'; // transmissão de tela (métodos da classe Voice, separados por tamanho)
 // voz pelo túnel (voztunnel.js e voztunnel-video.js): só baixam ao entrar numa chamada, fora da abertura do app. As
 // checagens de suporte ficam aqui (iguais às de lá) porque são síncronas
@@ -702,7 +703,8 @@ export class Voice {
     clearInterval(this.timer); this.timer = setInterval(() => this.poll(), 100);
     this._mw = newMicWatch(); this._tm = newTalkMuted(); this._mfix = null; clearInterval(this._mwT); this._mwT = setInterval(() => this.micWatch(), 250); // vigia da captura do microfone
     this._aw = newAudioWatch(); clearInterval(this._awT); this._awT = setInterval(() => this.audioWatch(), 5000); // vigia do envio de áudio (public/audiowatch.js)
-    this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS); // qualidade técnica (public/callqual.js)
+    this._cq = new CallQuality(); clearInterval(this._cqT); this._cqT = setInterval(() => this.qualitySample(), SAMPLE_MS);
+    this._vg = newGuard(); this._vgAt = new Map(); clearInterval(this._vgT); this._vgT = setInterval(() => this.voiceGuard().catch(() => { }), GUARD_MS); // qualidade técnica (public/callqual.js)
     this._jt = { sent: performance.now() }; this.send('VOICE_JOIN', { channel_id: channelId, ...this.fastAsk(), ...(this.roomPass[channelId] ? { password: this.roomPass[channelId] } : {}), ...(!silent && this.entryFor?.(channelId) ? { entry: this.entryFor(channelId) } : {}) }); // senha da sala (public/voicerooms.js)
     this.sendState(); this.onUpdate(); if (!silent) playSound('selfJoin');
     await micP;
@@ -719,7 +721,7 @@ export class Voice {
     this._jt = null;
     // qualidade técnica da chamada que acabou: vai para a telemetria em faixas e junto do aviso (a avaliação cruza com ela)
     const ms = Date.now() - (this.joinedAt || Date.now());
-    clearInterval(this._cqT); this._cqT = null; let quality = null;
+    clearInterval(this._cqT); this._cqT = null; clearInterval(this._vgT); this._vgT = null; let quality = null;
     clearInterval(this._mwT); this._mwT = null; this._mw = null; clearInterval(this._awT); this._awT = null; this._aw = null; this._mfix = null; if (this.micGraph) this.note('close'); // sem aviso do microfone fora da sala
     try { quality = this._cq?.summary(ms) || null; recordCallQuality(quality); } catch (e) { console.warn('qualidade da chamada', e); }
     this._cq = null;
@@ -1859,6 +1861,25 @@ export class Voice {
       const ctx = this.getCtx(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser();
       an.fftSize = 512; src.connect(an); this.analysers.set(uid, { src, an, buf: new Uint8Array(an.fftSize), level: 0 });
     } catch { }
+  }
+  // voz primeiro (public/voiceguard.js): só mede com vídeo de alguém chegando, e só a voz de até 3 pessoas que falaram há
+  // pouco (com muita perda o "falando" pisca)
+  async voiceGuard() {
+    const s = this.sfu, now = performance.now(); if (!s?.ready || this.tunnel) return;
+    const cs = [...s.consumers.values()], seen = this._vgAt;
+    if (!cs.some(e => (e.source === 'screen' && !this.closedStreams.has(e.uid) && !this.autoPaused?.has(e.uid)) || (e.source === 'cam' && !this.peers.get(e.uid)?.camPaused))) { seen.clear(); return; }
+    for (const uid of this.speaking) if (uid !== this.myId) { const k = seen.get(uid); if (k) k.spoke = now; else if (seen.size < 3) seen.set(uid, { spoke: now }); }
+    let worst = null, kbps = 0, voices = 0;
+    for (const [uid, k] of seen) {
+      const rx = now - k.spoke < 2000 && cs.find(e => e.uid === uid && e.source === 'mic')?.c.rtpReceiver; if (!rx) { seen.delete(uid); continue; }
+      let a = null, tr = null; for (const r of (await rx.getStats()).values()) { if (r.type === 'inbound-rtp' && r.kind === 'audio') a = r; else if (r.type === 'transport') tr = r; }
+      const p = k.p; k.p = a && { t: performance.now(), id: a.ssrc, n: a.totalSamplesReceived || 0, c: (a.concealedSamples || 0) - (a.silentConcealedSamples || 0), l: a.packetsLost || 0, r: a.packetsReceived || 0, b: tr?.bytesReceived || 0 };
+      if (!p || !a || p.id !== a.ssrc || k.p.t - p.t > 1500) continue;
+      const dn = k.p.n - p.n, dl = Math.max(0, k.p.l - p.l), dr = k.p.r - p.r; voices++; if (dn <= 0) continue;
+      const gap = Math.max(0, k.p.c - p.c) / dn; kbps = Math.max(kbps, (k.p.b - p.b) * 8 / (k.p.t - p.t));
+      if (!worst || gap > worst.gap) worst = { gap, lost: dl + dr ? dl / (dl + dr) : 0 };
+    }
+    if (this.sfu === s && kbps && guardStep(this._vg, worst, now)) { this._vgAsks = (this._vgAsks || 0) + 1; await this.sfuReq('slow', { kbps: guardBudget(kbps, voices) }); }
   }
   // lista de quem fala, do servidor; some 300 ms depois da última vez na lista (a mesma folga do medidor daqui)
   onSfuSpeaking(d) { const now = performance.now(); this.srvAt ||= new Map(); this.srvNow = new Set(d?.ids || []); for (const id of this.srvNow) this.srvAt.set(id, now); }

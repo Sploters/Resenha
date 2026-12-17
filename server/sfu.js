@@ -51,6 +51,37 @@ function rampFloor(t) {
   }, FLOOR_MS);
   t.appData.floorTimer?.unref?.();
 }
+// internet fraca de quem recebe: por WEAK_MS o piso de subida não vale para ela
+const WEAK_MS = 60e3;
+function markWeak(t) { t.appData.weak = true; clearTimeout(t.appData.weakT); t.appData.weakT = setTimeout(() => { t.appData.weak = false; }, WEAK_MS); t.appData.weakT.unref?.(); }
+// O app de quem ouve avisou que a voz está falhando por falta de banda, e quanto sobra para o vídeo (public/voiceguard.js):
+// - o teto faz o vídeo caber (ou parar) na hora e sai em SLOW_MS;
+// - o vídeo pausa por SLOW_PAUSE_MS: o navegador seguia pedindo de novo cada pedaço perdido, e esses reenvios, que não
+//   respeitam a estimativa de banda, ocupavam a conexão por mais 3 s;
+// - depois, se o vídeo ficou parado (sem nada saindo, a estimativa não sobe sozinha), tenta a camada leve. Se a voz falhar
+//   de novo, o app avisa e a próxima tentativa demora mais: 6 s, 20 s, 1 min, 3 min
+const SLOW_MS = 6000, SLOW_PAUSE_MS = 1000, TRY_MS = [SLOW_MS, 20e3, 60e3, 180e3], TRY_FOR_MS = 5000;
+async function slowDown(peer, kbps) {
+  const t = [...peer.transports.values()].find(x => x.appData?.dir === 'recv' && !x.closed); if (!t) return;
+  const a = t.appData, now = Date.now(), later = (k, f, ms) => { clearTimeout(a[k]); a[k] = setTimeout(() => { if (!t.closed) f().catch(() => { }); }, ms); a[k].unref?.(); };
+  const videos = () => [...peer.consumers.values()].filter(c => c.kind === 'video' && !c.closed && !c.paused);
+  a.tries = a.tryAt && now - a.tryAt < 30e3 ? Math.min((a.tries || 0) + 1, TRY_MS.length - 1) : 0; // a última tentativa não aguentou 30 s
+  if (+kbps < 150) a.tries = Math.max(1, a.tries); // nem a camada leve cabe no que está chegando: não tenta já
+  markWeak(t); clearTimeout(a.floorTimer); clearTimeout(a.slowT);
+  if (a.floorOn) { a.floorOn = false; await t.setMinOutgoingBitrate(0); }
+  const held = videos();
+  await Promise.all([t.setMaxOutgoingBitrate(Math.max(30, Math.min(8000, +kbps || 30)) * 1000), ...held.map(c => c.pause())]);
+  later('holdT', async () => { for (const c of [...(a.held || [])]) if (!c.closed && !c.appData.clientPaused && micMayPlay(peer, c)) { await c.resume(); wakeLayers(c); } a.held = null; }, SLOW_PAUSE_MS);
+  a.held = new Set([...(a.held || []), ...held]); // outro aviso durante a pausa: volta tudo junto
+  later('slowT', async () => {
+    await t.setMaxOutgoingBitrate(0); // 0 tira o teto
+    later('slowT', async () => {
+      const still = videos().filter(c => !c.currentLayers && c.type !== 'simple'); if (!still.length) return;
+      a.tryAt = Date.now(); a.floorOn = true; await t.setMinOutgoingBitrate(WEAK_KBPS * 1000); still.forEach(wakeLayers);
+      later('floorTimer', async () => { a.floorOn = false; await t.setMinOutgoingBitrate(0); }, TRY_FOR_MS);
+    }, TRY_MS[a.tries] - SLOW_MS);
+  }, SLOW_MS);
+}
 // Vídeo em camadas retomado ou novo: o mediasoup escolhe a camada de cada um na hora do 'resume', quando nenhum pacote
 // chegou ainda. Camada sem banda medida não é opção, ele fica em "nenhuma" e só refaz a conta quando a estimativa de banda
 // muda; como nada sai, ela não muda: quem assistia ficava com a imagem parada por 1 a 6 s. Aqui a conta é refeita até a
@@ -605,7 +636,7 @@ export async function sfuRequest(cid, uid, op, d) {
       // SCTP ligado: os comandos do jogar junto/controle remoto vão pelo mesmo caminho da mídia (DataChannel, produce_data)
       const t = await r.router.createWebRtcTransport({ webRtcServer: r.w.webRtcServer, enableUdp: true, enableTcp: true, preferUdp: true, initialAvailableOutgoingBitrate: 8_000_000, enableSctp: true, numSctpStreams: { OS: 16, MIS: 16 }, maxSctpMessageSize: 16384, appData: { dir: d.dir === 'send' ? 'send' : 'recv' } });
       if (t.appData.dir === 'recv' && MIN_OUT_KBPS > 0) { await t.setMinOutgoingBitrate(MIN_OUT_KBPS * 1000).catch(() => { }); t.appData.floorOn = true; }
-      t.observer.on('close', () => clearTimeout(t.appData.floorTimer));
+      t.observer.on('close', () => { for (const k of ['floorTimer', 'weakT', 'slowT', 'holdT']) clearTimeout(t.appData[k]); });
       peer.transports.set(t.id, t);
       return { id: t.id, iceParameters: t.iceParameters, iceCandidates: withPunch(t.iceCandidates), dtlsParameters: t.dtlsParameters, sctpParameters: t.sctpParameters };
     }
@@ -698,7 +729,13 @@ export async function sfuRequest(cid, uid, op, d) {
       peer.consumers.set(c.id, c);
       // conexão fraca de quem recebe: a nota (0-10) do que chega até ela cai com perda. Aí o piso de banda deixa de valer
       // para essa pessoa (senão o servidor seguia mandando vídeo acima do que a internet dela aguenta e a voz picotava)
-      c.on('score', (sc) => { if (sc.score < 7 && !t.appData.weak && MIN_OUT_KBPS > WEAK_KBPS) { t.appData.weak = true; clearTimeout(t.appData.floorTimer); t.setMinOutgoingBitrate(t.appData.floorOn ? WEAK_KBPS * 1000 : 0).catch(() => { }); } });
+      // (o piso menor também sai sozinho em FLOOR_MS: antes ficava para sempre, e quem tinha menos de 800 kbps recebia vídeo
+      // acima da internet dela até fechar a transmissão, com a voz picotando o tempo todo)
+      c.on('score', (sc) => {
+        if (sc.score >= 7 || t.appData.weak || !(MIN_OUT_KBPS > WEAK_KBPS)) return;
+        markWeak(t); clearTimeout(t.appData.floorTimer); t.setMinOutgoingBitrate(t.appData.floorOn ? WEAK_KBPS * 1000 : 0).catch(() => { });
+        if (t.appData.floorOn && FLOOR_MS > 0) { t.appData.floorTimer = setTimeout(() => { if (!t.closed) { t.appData.floorOn = false; t.setMinOutgoingBitrate(0).catch(() => { }); } }, FLOOR_MS); t.appData.floorTimer.unref?.(); }
+      });
       c.appData.recvT = t;
       for (const o of r.peers.values()) for (const p of o.producers.values()) if (p.id === pid) { c.appData.source = p.appData.source; c.appData.from = o.uid; }
       if (blockedFor(r, uid, c.appData.from, c.appData.source)) c.appData.wBlocked = true;
@@ -706,6 +743,7 @@ export async function sfuRequest(cid, uid, op, d) {
       c.on('producerclose', drop); c.on('transportclose', () => peer.consumers.delete(c.id));
       return { id: c.id, producer_id: pid, kind: c.kind, rtpParameters: c.rtpParameters, producerPaused: c.producerPaused };
     }
+    case 'slow': await slowDown(peer, d.kbps); return {};
     case 'levels': { // quer saber quem fala pelo servidor (ensurdecido): já recebe a lista de agora
       peer.wantLevels = !!d.on; if (peer.wantLevels) await levelsFor(r);
       return { ids: peer.wantLevels ? r.levelsNow?.() || [] : [] };
