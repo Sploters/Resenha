@@ -153,6 +153,11 @@ try {
   ok(m1.gone.B === 0 && m1.gone.C === 0, 'troca do app: a transmissão não sumiu da tela de quem assiste', m1.gone);
   ok(['B', 'C'].every(k => !m1.vis[k].miss && !m1.vis[k].dark && m1.vis[k].gap < 1500), 'troca do app: no palco, imagem parada < 1,5 s e nunca preta', m1.vis);
   if (bot) ok(m1['música'] < 12000, 'troca do app: a música volta sozinha', m1['música']);
+  // e continua chegando a cada um da sala: o medidor acima acaba antes de 12 s, e com a música muda de vez passava assim
+  // mesmo (a falha aparecia só na troca azul-verde, que refaz a música: "a música não parou", 1,5 a 2,5 s)
+  if (bot) { const soma = async (P) => String((await counters(P, [[bot, 'mic']]))[bot + ':mic'] || '/0').trim().split(' ').reduce((n, x) => n + +x.split('/')[1], 0);
+    const todos = () => Promise.all([A, B, C].map(soma)), x0 = await todos(); await sleep(2000); const x1 = await todos(), kb = x1.map((v, i) => Math.round((v - x0[i]) / 100) / 10);
+    ok(kb.every(x => x > 5), 'troca do app: a música continua chegando a todos (KB em 2 s: Alice, Bruno, Carla)', kb); }
   await still('troca do app');
 
   // 2) troca azul-verde: a voz nova (b) sobe ao lado e vira a atual; a sala passa para ela sem cair
