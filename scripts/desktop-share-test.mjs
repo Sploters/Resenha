@@ -14,7 +14,7 @@ const PORT = 3222, BASE = `http://localhost:${PORT}`;
 // malha P2P (RTC=0): o teste confere taxa e fps por conexão (peers[].pc); a transmissão pelo SFU é coberta por fase2/gameshare/screen-release
 const srv = spawn('node', ['server/index.js'], { windowsHide: true, env: { ...process.env, PORT, HTTPS: '0', DATA_DIR: './.testdata2', RTC: '0' }, stdio: 'ignore' });
 await sleep(1500);
-const app = spawn(electronPath, ['desktop', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...testAppData, LC_TEST_SERVER: BASE } });
+const app = spawn(electronPath, ['desktop', '--mute-audio', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), '--remote-debugging-port=9333', '--user-data-dir=' + process.cwd() + '/.testdata3'], { windowsHide: true, stdio: 'ignore', env: { ...process.env, ...testAppData, LC_TEST_SERVER: BASE } });
 let edge, eb;
 const register = async (page, name) => {
   await page.waitForSelector('#auth .auth-card'); await page.evaluate(() => document.querySelector('#auth .auth-newbtn').click()); await sleep(200);

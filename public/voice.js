@@ -297,7 +297,7 @@ export async function buildChain(ctx, src, prefs, out = { nodes: [], error: null
 // worklet e o modelo .wasm — ao mesmo tempo, e ao mesmo tempo que o getUserMedia abre o microfone. Antes era um depois
 // do outro (abrir o microfone → biblioteca → filtro de ventilador → porta por voz → modelo), cada um uma ida ao servidor:
 // no app desktop o "preparar o microfone" passava de 1 s em 1/3 das entradas. ctx null: só os downloads (sem contexto
-// de áudio ainda). Falha aqui não importa: a montagem tenta de novo e trata o erro.
+// de áudio ainda; os módulos do worklet ficam no cache do navegador). Falha aqui não importa: a montagem tenta de novo e trata o erro.
 export function warmMic(prefs, ctx) {
   const mode = prefs.noiseMode || 'standard', ai = mode === 'rnnoise' || mode === 'gtcrn', smart = vadGateOn(prefs);
   if (!ai && !prefs.gate && prefs.agc !== true) return Promise.resolve();
@@ -305,13 +305,12 @@ export function warmMic(prefs, ctx) {
   if (ai || prefs.gate) soft(loadNs().then(() => Promise.all([
     mode === 'rnnoise' || (mode === 'gtcrn' && smart) ? loadWasm('rnnoise') : null,
     mode === 'gtcrn' ? loadWasm('gtcrn') : null])));
-  if (ctx) {
-    if (fanFilterOn(prefs)) soft(ensureModule(ctx, 'fanfilter', '/fanfilter-worklet.js'));
-    if (ai && smart) soft(ensureModule(ctx, 'vadgate', '/vadgate-worklet.js'));
-    if (mode === 'gtcrn' || (mode === 'rnnoise' && !smart)) soft(ensureModule(ctx, mode));
-    if (prefs.gate) soft(ensureModule(ctx, 'noiseGate'));
-    if (prefs.agc === true) soft(ensureModule(ctx, 'agc', '/agc-worklet.js'));
-  }
+  const mod = (name, url) => soft(ctx ? ensureModule(ctx, name, url) : fetch(url || `${NS}/${name}/workletProcessor.js`).then((r) => r.arrayBuffer()));
+  if (fanFilterOn(prefs)) mod('fanfilter', '/fanfilter-worklet.js');
+  if (ai && smart) mod('vadgate', '/vadgate-worklet.js');
+  if (mode === 'gtcrn' || (mode === 'rnnoise' && !smart)) mod(mode);
+  if (prefs.gate) mod('noiseGate');
+  if (prefs.agc === true) mod('agc', '/agc-worklet.js');
   return Promise.all(job);
 }
 
@@ -483,11 +482,13 @@ export class Voice {
     for (const p of this.peers.values()) for (const k of ['audioEl', 'screenAudioEl']) if (p[k]?.paused) p[k].play?.().catch(() => { });
     if (this.micGraph?.rawTrack?.readyState === 'ended' && !this._rb) this.micRecover('volta'); // _rb: já montando de novo
   }
-  // mouse em cima de uma sala de voz: deixa filtro de ruído e modelos prontos antes do clique (o contexto fica dormindo)
+  // mouse em cima de uma sala de voz: baixa o filtro de ruído e os modelos antes do clique. Só downloads: criar o contexto
+  // de áudio aqui ligava a saída de som do computador só de passar o mouse (em fone simples, um chiado sem ninguém em
+  // chamada). Antes de a pessoa clicar para entrar, nem som nem microfone (scripts/audio-parado-smoke-test.mjs)
   prewarm() {
     if (this.channelId || this._joinTo || this._warmed) return;
     this._warmed = true; fetchVoiceLibs(this.prefs);
-    const c = this.getCtx(); warmMic(this.prefs, c); this.sleepCtx();
+    warmMic(this.prefs, null);
   }
 
   async buildMic() {
@@ -731,7 +732,8 @@ export class Voice {
   }
   // fora da call o contexto de áudio da voz fica suspenso: rodando, ele mantém a thread de áudio e a saída de som
   // processando silêncio o tempo todo (~2-4% de CPU num PC comum). getCtx() acorda de novo quando precisar.
-  sleepCtx() { setTimeout(() => { if (!this.channelId && !this._joinTo && this.ctx?.state === 'running') this.ctx.suspend().catch(() => { }); }, 1500); }
+  // (também o que ainda está abrindo: saída lenta, como fone Bluetooth, passava de 1,5 s e ficava ligada para sempre)
+  sleepCtx() { setTimeout(() => { if (!this.channelId && !this._joinTo && this.ctx && this.ctx.state !== 'closed') this.ctx.suspend().catch(() => { }); }, 1500); }
   onJoined({ channel_id, peers, sfu, rejoin }) {
     if (channel_id !== this.channelId) return;
     clearTimeout(this._mrWait); this._mrWait = null;
