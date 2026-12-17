@@ -3,6 +3,7 @@
 //   - toda janela nasce escondida e, ao "aparecer", fica fora da tela (x,y = -16000), sem ícone na barra de tarefas,
 //     sem pegar o foco (show vira showInactive; focus, moveTop e piscar o ícone não fazem nada). Não é -32000: o
 //     Windows usa essa posição para janela minimizada;
+//   - toda página muda (setAudioMuted), mesmo se o script esquecer o --mute-audio;
 //   - sem ícone na bandeja, sem o painel "quem está falando" por cima de jogos, sem avisos do Windows (notificações),
 //     sem abrir links no navegador e sem caixas de diálogo (respondem "cancelar");
 //   - a página continua visível para o Chromium (o main.js já desliga a desaceleração de janela coberta:
@@ -29,6 +30,9 @@ function hideWindow(w) {
 function install(app) {
   if (!on) return;
   app.on('browser-window-created', (_e, w) => hideWindow(w));
+  // som: toda página do app nasce muda, além do --mute-audio de cada script (teste nenhum toca som no PC). A medida do
+  // que iria para o alto-falante (scripts/audio-parado-smoke-test.mjs) é feita na página e não muda
+  app.on('web-contents-created', (_e, wc) => { try { wc.setAudioMuted(true); } catch { /* já fechada */ } });
   // nada de fora do app na tela: link não abre o navegador de quem usa o PC; caixa de diálogo responde "cancelar" sozinha
   let shell, dialog; try { ({ shell, dialog } = require('electron')); } catch { /* fora do Electron (teste de unidade) */ }
   if (shell) try { shell.openExternal = async (u) => { console.log('(teste oculto) não abre ' + u); }; } catch { /* só leitura */ }

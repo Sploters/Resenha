@@ -578,6 +578,6 @@ Como publicar (o que foi usado em cada PR):
 
 Medições e testes sem janela e sem som no PC do dono:
 - o navegador é headless, e o Puppeteer já põe `--mute-audio`;
-- o app de PC usa `LC_TEST_APPDATA` (fora da tela, `desktop/testhide.js`) e `--mute-audio` em cada script;
+- o app de PC usa `LC_TEST_APPDATA` (fora da tela, `desktop/testhide.js`) e `--mute-audio` em cada script; desde o #368, toda página do app também nasce muda nesse modo (`setAudioMuted`), mesmo se um script esquecer;
 - o que precisa de janela de verdade importa `scripts/comjanela.mjs` (agora também o `desktop-share-test`): é pulado no Windows e roda no CI;
-- o `testhide-unit-test` reprova script que abre o app ou o navegador com som, que abre navegador com janela sem o `comjanela.mjs` e que abre o app sem `LC_TEST_APPDATA` nem `comjanela.mjs`.
+- o `testhide-unit-test` reprova script (em `scripts/` e `spikes/`) que abre o app ou o navegador com som, que abre navegador com janela sem o `comjanela.mjs` e que abre o app sem `LC_TEST_APPDATA` nem `comjanela.mjs`. O `spikes/wgc-capture/run.mjs` (Edge em tela cheia) ganhou a trava e o mudo.
