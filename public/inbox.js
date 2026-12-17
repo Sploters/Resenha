@@ -10,7 +10,7 @@ import { openSettings, go, ctxSettings } from './nav.js';
 import { renderRail } from './rail.js';
 import { renderSide } from './side.js';
 import { navBusy } from './backclose.js';
-import { profile, initialsOf, openDM } from './usermenu.js';
+import { profile, initialsOf, openDM, blockUser } from './usermenu.js';
 import { msgEl } from './chat.js';
 import { jumpTo } from './msgactions.js';
 import { firedCount, whenText, dropReminder, openReminder } from './reminders.js';
@@ -217,7 +217,7 @@ function friendRequests(redraw, empty) {
       incoming ? h('div.ib-req-b',
         h('button.btn.green.sm', { title: 'Aceitar', onclick: (e) => act(e.currentTarget, tryApi('PUT', `/relationships/${u.id}`, {})) }, icon('check', 14), 'Aceitar'),
         h('button.btn.grey.sm', { title: 'Ignorar', onclick: (e) => act(e.currentTarget, tryApi('DELETE', `/relationships/${u.id}`)) }, 'Ignorar'),
-        h('button.ib-btn', { title: 'Mais', onclick: (e) => menu(e, [{ label: 'Mandar mensagem', fn: () => { closeFloating(); openDM(u.id); } }, { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${u.id}`, { type: 2 }).then(redraw) }]) }, icon('more', 16)))
+        h('button.ib-btn', { title: 'Mais', onclick: (e) => menu(e, [{ label: 'Mandar mensagem', fn: () => { closeFloating(); openDM(u.id); } }, { label: 'Bloquear', danger: true, fn: async () => { if (await blockUser(u.id)) redraw(); } }]) }, icon('more', 16)))
         : h('div.ib-req-b', h('button.btn.grey.sm', { onclick: (e) => act(e.currentTarget, tryApi('DELETE', `/relationships/${u.id}`)) }, 'Cancelar')));
   };
   const lost = friendLossRows(redraw);

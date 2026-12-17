@@ -715,12 +715,14 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .menu.ctx .it strong { font-weight: 700; }
 .menu.ctx .it .car { flex: none; display: flex; margin: 0 -4px 0 auto; }
 .menu.ctx .it .car .icon { fill: currentColor; }
-.menu.ctx .it .mic.red { color: #F23F43; opacity: 1; }
+.menu.ctx .it .mic.red { color: var(--red-txt); opacity: 1; }
 .menu.ctx:not(.as-sheet) .it:hover { background: none; color: var(--interactive); }
 .menu.ctx:not(.as-sheet) .it.danger:hover { color: var(--red-txt); }
 .menu.ctx:not(.as-sheet) .it:not(.off):is(:focus, [aria-expanded="true"]) { background: var(--bg-mod-hover, rgba(78,80,88,.6)); color: var(--header, #fff); }
-.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus { background: var(--red); color: var(--pop-ink); }
-.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus .mic.red { color: inherit; } /* vermelho sobre o fundo de destaque sumia */
+/* Bloquear: com o mouse (.bymouse), fundo neutro e desenho e texto no rosa; com o teclado, o fundo rosa marca o item e os dois ficam escuros */
+.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus { color: var(--red-txt); }
+.menu.ctx:not(.as-sheet):not(.bymouse) .it.danger:not(.off):focus { background: var(--red); color: var(--pop-ink); }
+.menu.ctx:not(.as-sheet):not(.bymouse) .it.danger:not(.off):focus .mic.red { color: inherit; }
 /* rótulo de grupo do menu (ex.: "Você", "Administração" no menu do servidor) */
 .menu .mhd { padding: 6px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: default; }
 .menu .it .cbx { flex: none; width: 20px; height: 20px; border-radius: 4px; box-sizing: border-box; margin-left: auto; border: 2px solid var(--interactive-muted, #80848e); display: grid; place-items: center; color: #fff; }
