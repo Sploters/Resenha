@@ -1,4 +1,5 @@
 // Electron (alice) transmite a tela REAL escolhida no seletor; Edge (bob) assiste. Muda qualidade ao vivo.
+import './comjanela.mjs'; // janela de verdade: no Windows só com TESTES_COM_JANELA=1
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

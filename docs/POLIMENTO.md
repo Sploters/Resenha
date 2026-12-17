@@ -576,4 +576,8 @@ Como publicar (o que foi usado em cada PR):
 3. `sh deploy/umbrel.sh umbrel@<servidor>`, **nunca** com `FORCAR=1`.
 4. Conferir `https://resenha.io/healthz` e o estado do container.
 
-Medições e testes sem janela na tela: o navegador é headless e o app de PC usa `LC_TEST_APPDATA`, fora da tela.
+Medições e testes sem janela e sem som no PC do dono:
+- o navegador é headless, e o Puppeteer já põe `--mute-audio`;
+- o app de PC usa `LC_TEST_APPDATA` (fora da tela, `desktop/testhide.js`) e `--mute-audio` em cada script;
+- o que precisa de janela de verdade importa `scripts/comjanela.mjs` (agora também o `desktop-share-test`): é pulado no Windows e roda no CI;
+- o `testhide-unit-test` reprova script que abre o app ou o navegador com som, que abre navegador com janela sem o `comjanela.mjs` e que abre o app sem `LC_TEST_APPDATA` nem `comjanela.mjs`.
