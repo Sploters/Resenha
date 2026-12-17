@@ -68,11 +68,13 @@ function fakeGpu() {
 // sala com SFU: entra, e no meio da espera pela placa sai (leave zera _sfuTok e channelId) ou troca de sala (_sfuTok novo)
 for (const [nome, mudar] of [['saiu', (v) => { v._sfuTok = null; v.channelId = null; }], ['trocou de sala', (v) => { v._sfuTok = {}; v.channelId = 'c2'; }]]) {
   const asks = fakeGpu(); clock = 0; const m = await load();
-  let created = 0; globalThis.__Device = class { constructor() { created++; } async load() { throw new Error('fim do teste'); } };
-  const v = new m.Voice({ send: () => { }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
+  // o aparelho da biblioteca é um só e pode ficar pronto (serve para a próxima entrada); conta as conexões e os pedidos
+  let created = 0, asked = 0; const tr = () => { created++; throw new Error('fim do teste'); };
+  globalThis.__Device = class { rtpCapabilities = { codecs: [], headerExtensions: [] }; async load() { } createSendTransport() { tr(); } createRecvTransport() { tr(); } };
+  const v = new m.Voice({ send: () => { asked++; }, myId: 'me', onUpdate() { }, prefs: {} }); v.channelId = 'c1';
   v.onJoined({ channel_id: 'c1', peers: [], sfu: { rtpCapabilities: {} } }); await tick();
-  mudar(v); asks[0].res({ supported: true }); await tick(); await tick(); await tick();
-  ok(created === 0 && !v.sfu, `SFU, ${nome} esperando a placa: a entrada antiga não cria conexão nem this.sfu`, { created, sfu: !!v.sfu });
+  mudar(v); asks[0].res({ supported: true }); for (let k = 0; k < 8; k++) await tick();
+  ok(created === 0 && asked === 0 && !v.sfu, `SFU, ${nome} esperando a placa: a entrada antiga não cria conexão, não pede nada nem cria this.sfu`, { created, asked, sfu: !!v.sfu });
 }
 { // P2P: entra numa sala com a e b; b sai durante a espera -> só conecta com a; e a mesma espera depois de sair não conecta ninguém
   const asks = fakeGpu(); clock = 0; const m = await load();
