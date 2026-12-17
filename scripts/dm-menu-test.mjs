@@ -1,0 +1,226 @@
+// Menu da linha da conversa direta (public/usermenu.js dmMenu): ordem exata dos itens e divisórias, marcar como lido, fixar,
+// nota (menu, perfil, outro aparelho, nunca para outra pessoa), estados da amizade, silenciar (som, aviso, número, título e
+// ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
+// FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
+import puppeteer from 'puppeteer-core';
+import { ownServer } from './test-server.mjs';
+import { createPushAlerts } from '../server/pushalerts.js';
+const BASE = await ownServer('dmmenu', 3476, 41960);
+const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium', FOTOS = process.env.FOTOS;
+let fails = 0; const ok = (c, m, x) => { console.log((c ? '  ok   ' : '  FAIL ') + m + (x !== undefined && (!c || process.env.V) ? '  ' + JSON.stringify(x) : '')); if (!c) fails++; };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const call = (u, m, p, b) => fetch(BASE + '/api' + p, { method: m, headers: { 'content-type': 'application/json', ...(u ? { authorization: 'Bearer ' + u.tok } : {}) }, body: b ? JSON.stringify(b) : undefined }).then(r => r.json().catch(() => ({})));
+const reg = async (n) => { const r = await call(null, 'POST', '/register', { username: n, password: 'Teste.senha-123' }); return { n, tok: r.token, id: (await call({ tok: r.token }, 'PATCH', '/me', {})).id }; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const browser = await puppeteer.launch({ executablePath: EXE, headless: 'new', args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const until = (p, fn, ...a) => p.waitForFunction(fn, { timeout: 8000, polling: 50 }, ...a).then(() => true, () => false);
+
+// celular: silenciada, a mensagem e a ligação não viram aviso (o mesmo código do servidor, sem rede)
+{
+  const sent = [], prefs = { b: {} };
+  const al = createPushAlerts({ push: { has: () => true, send: (u, k) => sent.push(k) }, prefsOf: (u) => prefs[u], all: () => [{ user_id: 'a' }, { user_id: 'b' }], get: () => null, userPub: () => ({ display_name: 'Ana' }),
+    looking: () => false, lookingGuild: () => false, inCall: () => null, canJoin: () => true, presenceVisible: () => true, isInvisible: () => false });
+  const both = (id) => { sent.length = 0; al.onDm({ author_id: 'a', content: 'oi' }, { id }); al.onVoiceJoin({ id }, 'a', 0); return sent.join(); };
+  ok(both('d1') === 'dm,call', 'aviso no celular: sem silenciar, mensagem e ligação avisam', sent);
+  prefs.b = { notifyCfg: { channels: { d2: true, d3: Date.now() + 6e4, d4: Date.now() - 1 } } };
+  ok(both('d2') === '' && both('d3') === '' && both('d4') === 'dm,call', 'aviso no celular: silenciada (sempre ou por um tempo) não avisa; passado o tempo, avisa');
+}
+try {
+  const [ana, beto, caio, duda, edu, fabi] = await Promise.all(['ana', 'beto', 'caio', 'duda', 'edu', 'fabi'].map(reg));
+  // beto: amigo; caio: ninguém; duda pediu amizade para a ana; a ana pediu para o edu; fabi: bloqueada mais adiante
+  await call(beto, 'POST', '/relationships', { username: 'ana' }); await call(ana, 'PUT', '/relationships/' + beto.id, {});
+  await call(duda, 'POST', '/relationships', { username: 'ana' }); await call(ana, 'POST', '/relationships', { username: 'edu' });
+  const g1 = await call(ana, 'POST', '/guilds', { name: 'Turma' }); await call(ana, 'POST', '/guilds', { name: 'Outra' });
+  for (const u of [beto, caio, duda, edu, fabi]) await call(u, 'POST', '/invites/' + (await call(ana, 'POST', `/guilds/${g1.id}/invites`, {})).code);
+  const dm = {}; for (const u of [beto, caio, duda, edu, fabi]) dm[u.n] = (await call(ana, 'POST', '/dms', { user_id: u.id })).id;
+  const say = (u, text) => call(u, 'POST', `/channels/${dm[u.n]}/messages`, { content: text });
+
+  const open = async (u, opt = {}) => {
+    const ctx = await browser.createBrowserContext(), p = await ctx.newPage(); p.ctx = ctx;
+    p.on('pageerror', e => { console.log('  PAGEERROR', e.message); fails++; });
+    if (opt.frames) { const c = await p.createCDPSession(); await c.send('Network.enable'); c.on('Network.webSocketFrameReceived', f => opt.frames.push(f.response.payloadData)); }
+    if (opt.phone) await p.emulate({ viewport: { width: 390, height: 780, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/143 Mobile Safari/537.36' });
+    else await p.setViewport({ width: 1280, height: 860 });
+    await p.evaluateOnNewDocument(() => { // conta sons e avisos
+      window.__sons = 0; window.__avisos = [];
+      const st = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__sons++; return st.apply(this, a); };
+      window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t) { window.__avisos.push(t); } close() { } };
+    });
+    await p.goto(BASE); await p.evaluate((t) => { localStorage.lc_token = t; }, u.tok); await p.reload(); await p.waitForSelector('#rail .rail-wrap');
+    await until(p, () => window.__lc?.S.synced);
+    await p.evaluate(() => { window.__lc.S.prefs.chPreview = 'off'; window.__lc.go('@me'); });
+    await p.waitForSelector('#side-list .dmrow'); await sleep(400);
+    await p.evaluate(() => document.querySelectorAll('.backdrop').forEach(b => b.remove()));
+    return p;
+  };
+  const row = (n) => `#side-list .dmrow[data-cid="${dm[n]}"]`;
+  // itens do menu de cima: texto, "---" na divisória, "[x]" no apagado e " >" no que tem submenu
+  const items = (p) => p.evaluate(() => {
+    const m = [...document.querySelectorAll('.menu:not(.leaving)')].at(-1); if (!m) return null;
+    return [...m.children].filter(c => !c.classList.contains('sh-grip')).map(c => c.classList.contains('sp') ? '---' : (c.getAttribute('aria-disabled') ? '[x] ' : '') + (c.querySelector('.itl span') || c.querySelector('.mlab') || c).textContent.trim() + (c.classList.contains('it') && c.querySelector('.car') ? ' >' : ''));
+  });
+  const fechado = (p) => until(p, () => !document.querySelector('.menu:not(.leaving)'));
+  const close = async (p) => { await p.keyboard.press('Escape'); await fechado(p); await sleep(140); };
+  const rclick = async (p, n) => { if (await p.$('.menu:not(.leaving)')) await close(p); await p.click(row(n), { button: 'right' }); await p.waitForSelector('.menu:not(.leaving)'); return items(p); };
+  const pick = async (p, label) => {
+    const did = await p.evaluate((l) => { const i = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(x => (x.querySelector('.itl span') || x.querySelector('.mlab') || x).textContent.trim() === l); i?.click(); return !!i; }, label);
+    if (!did) throw new Error('sem o item ' + label); await sleep(120);
+  };
+  const ultimo = async (p) => { await p.evaluate(() => [...document.querySelectorAll('.menu:not(.leaving) .it')].at(-1).click()); await sleep(80); };
+  const modalBtn = async (p, label) => { await p.waitForSelector('.modal'); await p.evaluate((l) => [...document.querySelectorAll('.backdrop:not(.leaving) .mf .btn')].find(b => b.textContent === l).click(), label); await until(p, () => !document.querySelector('.backdrop')); };
+  const foto = async (p, n) => { if (FOTOS) { await sleep(250); await p.screenshot({ path: `${FOTOS}/${n}.png` }); } };
+  const rel = (p, u, t) => until(p, (u, t) => (window.__lc.S.rels.get(u)?.type || 0) === t, u.id, t);
+  const pref = (p) => p.evaluate((c) => window.__lc.S.prefs.notifyCfg?.channels?.[c] ?? null, dm.beto);
+  // o: { read: há não lida, pin, note, rel: texto no lugar de Remover Amigo (null = bloqueada), muted, n: nome }
+  const ESPERADO = (o = {}) => [(o.read ? '' : '[x] ') + 'Marcar como Lido', '---', o.pin ? 'Desafixar' : 'Fixar', '---', 'Perfil', 'Iniciar Ligação', (o.note ? 'Editar' : 'Adicionar') + ' Nota', '---', 'Convidar para Servidor >',
+    ...(o.rel === null ? [] : [o.rel || 'Remover Amigo', 'Ignorar']), o.rel === null ? 'Desbloquear' : 'Bloquear', '---', o.muted ? `Reativar @${o.n || 'beto'}` : `Silenciar @${o.n || 'beto'} >`];
+
+  const A = await open(ana);
+  let got = await rclick(A, 'beto');
+  ok(same(got, ESPERADO()), 'amigo: itens e divisórias na ordem pedida, "Marcar como Lido" apagado', got);
+  await until(A, () => document.querySelector('.menu .mic svg path')); // o desenho do ícone chega logo depois da abertura
+  const look = await A.evaluate(() => {
+    const m = document.querySelector('.menu:not(.leaving)'), its = [...m.querySelectorAll('.it')], it = (t) => its.find(i => i.textContent.trim().startsWith(t)), cs = getComputedStyle;
+    return { sp: cs(m.querySelector('.sp')).margin, pin: !!it('Fixar').querySelector('.mic:first-child svg path'), icons: m.querySelectorAll('.mic').length, cars: m.querySelectorAll('.car svg').length, strong: it('Silenciar').querySelector('strong')?.textContent,
+      sub: it('Adicionar Nota').querySelector('small')?.textContent, red: cs(it('Bloquear')).color, rm: cs(it('Remover')).color, perfil: cs(it('Perfil')).color, role: m.getAttribute('role'), roles: its.every(i => i.getAttribute('role') === 'menuitem'), seps: [...m.querySelectorAll('.sp')].every(i => i.getAttribute('role') === 'separator'), label: m.getAttribute('aria-label') };
+  });
+  ok(look.sp === '8px 0px' && look.pin && look.icons === 1 && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, alfinete só em Fixar, seta nos dois submenus, nome em negrito, "Só você vê"', look);
+  ok(look.red !== look.perfil && look.rm === look.perfil, 'só Bloquear em vermelho', look);
+  ok(look.role === 'menu' && look.roles && look.seps && look.label === 'Ações da conversa', 'papéis para leitor de tela: menu, menuitem e separator', look);
+  await foto(A, 'escuro');
+  await A.evaluate(() => document.querySelector('.menu .it').click()); await sleep(80);
+  ok(!!await A.$('.menu:not(.leaving)'), 'clicar em "Marcar como Lido" apagado não faz nada e o menu fica');
+
+  // lido
+  await say(beto, 'oi'); await say(beto, 'tudo bem?'); await until(A, (c) => window.__lc.S.mentions[c] === 2, dm.beto);
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ read: 1 })), 'com mensagem nova, "Marcar como Lido" fica ativo', got);
+  await pick(A, 'Marcar como Lido');
+  ok(await until(A, (c) => !window.__lc.S.unread[c] && !window.__lc.S.mentions[c] && document.title === 'Resenha', dm.beto), 'marcou como lido: sai o número da lista e do título');
+
+  // fixar
+  await rclick(A, 'beto'); await pick(A, 'Fixar');
+  ok(await until(A, (c) => document.querySelector('#side-list .cat')?.textContent === 'Fixadas' && !!document.querySelector(`#side-list .dmrow[data-cid="${c}"] .dmpin`), dm.beto), 'Fixar leva a conversa para o topo');
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ pin: 1 })), 'fixada: o item vira Desafixar', got);
+  await pick(A, 'Desafixar'); ok(await until(A, () => !document.querySelector('#side-list .dmpin')), 'Desafixar tira do topo');
+
+  // nota
+  const SEGREDO = 'nota-so-da-ana-7788', nota = (p) => p.evaluate((u) => window.__lc.S.prefs.notes?.[u] || '', beto.id);
+  await rclick(A, 'beto'); await pick(A, 'Adicionar Nota'); await A.waitForSelector('.modal textarea');
+  ok(await A.evaluate(() => document.activeElement.tagName === 'TEXTAREA' && document.activeElement.maxLength === 256), 'Adicionar Nota abre o campo já com o cursor, até 256 letras');
+  await foto(A, 'nota'); await A.keyboard.type(SEGREDO); await modalBtn(A, 'Salvar');
+  ok(await nota(A) === SEGREDO, 'nota guardada nas preferências');
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ note: 1 })), 'com nota escrita: Editar Nota', got); await close(A);
+  await sleep(1400);
+  const frames = [], [A2, B] = await Promise.all([open(ana), open(beto, { frames })]); // A2: aparelho novo, começa sem nada e recebe da conta
+  got = await rclick(A2, 'beto'); ok(same(got, ESPERADO({ note: 1 })), 'a nota aparece em outro aparelho (entrando agora)', got);
+  await pick(A2, 'Editar Nota'); await A2.waitForSelector('.modal textarea');
+  ok(await A2.evaluate(() => document.querySelector('.modal textarea').value) === SEGREDO, 'Editar Nota traz o texto');
+  await A2.evaluate(() => { document.querySelector('.modal textarea').value = ''; }); await A2.keyboard.type(SEGREDO + ' v2'); await modalBtn(A2, 'Salvar');
+  ok(await until(A, (u, v) => window.__lc.S.prefs.notes[u] === v, beto.id, SEGREDO + ' v2'), 'editada no aparelho novo, muda sozinha no outro (o ajuste vai mesmo para a conta)', await nota(A));
+  await A.evaluate((u) => window.__lc.import('usermenu.js').then(m => m.openUserProfile(u)), beto.id); await A.waitForSelector('.upnote');
+  ok(await A.evaluate(() => document.querySelector('.upnote').value) === SEGREDO + ' v2', 'a mesma nota no perfil completo');
+  const perfil = JSON.stringify(await Promise.all([call(beto, 'GET', '/users/' + ana.id), call(beto, 'GET', '/users/' + beto.id), call(beto, 'GET', '/me/settings'), call(caio, 'GET', '/users/' + beto.id)]));
+  await B.reload(); await B.waitForSelector('#side-list .dmrow'); await sleep(500);
+  ok(frames.length > 3 && !frames.some(f => f.includes('nota-so-da-ana')) && perfil.includes(beto.id) && !perfil.includes('nota-so-da-ana'), 'a nota nunca vai para outra pessoa: nem no perfil (GET /users/:id) nem pela conexão dela', { frames: frames.length });
+  await A.evaluate(() => { const t = document.querySelector('.upnote'); t.value = ''; t.dispatchEvent(new Event('change')); document.querySelector('.upclose').click(); });
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO()), 'nota apagada no perfil: volta a Adicionar Nota', got); await close(A);
+  await A2.ctx.close();
+
+  // estados da amizade
+  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); ok(same(got, ESPERADO({ rel: l, n })), `no lugar de Remover Amigo: ${l}`, got); }
+  await rclick(A, 'duda'); await pick(A, 'Aceitar Amizade'); await rel(A, duda, 1);
+  got = await rclick(A, 'duda'); ok(got.includes('Remover Amigo'), 'Aceitar Amizade aceita e vira Remover Amigo', got);
+  await pick(A, 'Remover Amigo'); await A.waitForSelector('.modal');
+  ok(await A.evaluate(() => /Remover duda dos seus amigos/.test(document.querySelector('.modal').textContent)) && await A.evaluate((u) => window.__lc.S.rels.get(u)?.type === 1, duda.id), 'Remover Amigo pede confirmação antes');
+  await modalBtn(A, 'Remover'); ok(await rel(A, duda, 0), 'confirmou: removeu');
+  await rclick(A, 'edu'); await pick(A, 'Cancelar Pedido'); ok(await rel(A, edu, 0), 'Cancelar Pedido cancela');
+  await rclick(A, 'caio'); await pick(A, 'Adicionar Amigo'); ok(await rel(A, caio, 4), 'Adicionar Amigo manda o pedido');
+  await rclick(A, 'fabi'); await pick(A, 'Bloquear'); await rel(A, fabi, 2);
+  got = await rclick(A, 'fabi'); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })), 'bloqueada: Desbloquear, sem amizade nem Ignorar', got);
+  await pick(A, 'Desbloquear'); ok(await rel(A, fabi, 0), 'Desbloquear desbloqueia');
+  await rclick(A, 'fabi'); await pick(A, 'Ignorar'); got = await rclick(A, 'fabi'); ok(got.includes('Deixar de ignorar'), 'Ignorar vira Deixar de ignorar', got); await pick(A, 'Deixar de ignorar');
+
+  // convidar: só servidores em que a pessoa ainda não está (na Turma o beto já está)
+  await rclick(A, 'beto'); await pick(A, 'Convidar para Servidor'); got = await items(A);
+  ok(same(got, ['Outra']), 'Convidar para Servidor: só os servidores em que a pessoa não está', got);
+  await pick(A, 'Outra'); ok(await until(B, () => [...window.__lc.S.dms.values()].some(d => /\/invite\//.test(d.last_message?.content || ''))), 'o convite chega pela conversa');
+  await B.ctx.close();
+
+  // silenciar: som, aviso, número, título e ao reabrir
+  const zera = () => A.evaluate(() => { window.__sons = 0; window.__avisos.length = 0; });
+  const lido = () => A.evaluate((c) => window.__lc.import('unread.js').then(m => m.ack(c, true)), dm.beto);
+  const state = (p) => p.evaluate((c) => { const r = document.querySelector(`#side-list .dmrow[data-cid="${c}"]`); return { sons: window.__sons, avisos: window.__avisos.length, un: window.__lc.S.unread[c]?.count || 0, num: window.__lc.S.mentions[c] || 0, pill: r.querySelector('.pill')?.textContent || '', bold: r.classList.contains('unread'), rail: !!document.querySelector('#rail .dmnew'), title: document.title }; }, dm.beto);
+  await lido(); await zera(); await say(beto, 'sem silenciar'); await until(A, (c) => window.__lc.S.mentions[c], dm.beto); await sleep(250);
+  let st = await state(A); ok(st.sons > 0 && st.avisos === 1 && st.num === 1 && st.pill === '1' && st.title === '(1) Resenha', 'sem silenciar: som, aviso e número', st);
+  await rclick(A, 'beto'); await ultimo(A); got = await items(A);
+  ok(same(got, ['Por 15 minutos', 'Por 1 hora', 'Por 3 horas', 'Por 8 horas', 'Por 24 horas', 'Até eu reativar']), 'Silenciar: os mesmos tempos do canal', got);
+  await pick(A, 'Por 1 hora'); await sleep(150);
+  st = await state(A); ok(st.num === 0 && st.pill === '' && st.bold && st.title === 'Resenha', 'silenciou: o número que estava lá some, continua marcada como não lida', st);
+  await zera(); await say(beto, 'silenciada'); await say(beto, `ei <@${ana.id}>`); await until(A, (c) => window.__lc.S.unread[c]?.count >= 3, dm.beto); await sleep(250);
+  st = await state(A); ok(st.sons === 0 && st.avisos === 0 && st.num === 0 && st.pill === '' && st.bold && !st.rail && st.title === 'Resenha', 'silenciada: sem som, aviso, número nem título, e continua como não lida', st);
+  got = await rclick(A, 'beto'); const hint = await A.evaluate(() => { const i = [...document.querySelectorAll('.menu:not(.leaving) .it')].at(-1); return [i.querySelector('small')?.textContent, i.querySelector('strong')?.textContent]; });
+  ok(same(got, ESPERADO({ read: 1, muted: 1 })) && /^Silenciado até (amanhã )?\d\d:\d\d$/.test(hint[0]) && hint[1] === '@beto', 'silenciada: o item vira Reativar, com a hora em que acaba', { got, hint }); await close(A);
+  ok(await A.evaluate((u) => !window.__lc.S.prefs.mutedUsers?.[u], beto.id), 'não mexe no "Silenciar para mim" (a voz da pessoa)');
+  await sleep(1300);
+  const A3 = await open(ana); st = await state(A3); // o servidor manda a menção contada; o ajuste vem da conta
+  ok(st.un >= 3 && st.num === 0 && st.pill === '' && st.bold && st.title === 'Resenha', 'entrando em outro aparelho: não lida, sem número (nem o da menção)', st);
+  await A3.reload(); await A3.waitForSelector('#side-list .dmrow'); await sleep(500); st = await state(A3);
+  ok(st.un >= 3 && st.num === 0 && st.pill === '' && st.title === 'Resenha', 'recarregando: continua sem número', st);
+  await rclick(A, 'beto'); await pick(A, 'Reativar @beto'); await sleep(150); st = await state(A);
+  ok(st.num === st.un && st.num >= 3 && st.pill === String(st.num) && await pref(A) === null, 'Reativar: o número volta', st);
+  await zera(); await say(beto, 'voltou'); await sleep(400); st = await state(A); ok(st.sons > 0 && st.avisos === 1, 'reativada: som e aviso de novo', st);
+  await sleep(1200); await rclick(A3, 'beto'); await ultimo(A3); await pick(A3, 'Até eu reativar');
+  ok(await until(A, (c) => window.__lc.S.prefs.notifyCfg.channels[c] === true && !window.__lc.S.mentions[c] && document.title === 'Resenha', dm.beto), 'silenciada num aparelho, o número some no outro na hora');
+  await rclick(A, 'beto'); await pick(A, 'Reativar @beto'); await A3.ctx.close(); await lido();
+
+  // teclado
+  const foco = () => A.evaluate(() => { const a = document.activeElement; return a.classList.contains('it') ? (a.querySelector('.itl span') || a.querySelector('.mlab')).textContent.trim() : a.matches('.dmrow') ? 'linha ' + a.dataset.cid : a.tagName + '.' + a.className; });
+  const tecla = async (...ks) => { for (const k of ks) { await A.keyboard.press(k); await sleep(60); } return foco(); };
+  const abre = async (shift) => { await A.focus(row('beto')); if (shift) { await A.keyboard.down('Shift'); await A.keyboard.press('F10'); await A.keyboard.up('Shift'); } else await A.keyboard.press('ContextMenu'); return until(A, () => document.querySelector('.menu:not(.leaving)')); };
+  ok(await A.evaluate(() => document.querySelectorAll('#side-list .dmrow[tabindex="0"]').length === 1), 'a lista de conversas é uma parada só do Tab');
+  ok(await abre(false) && await foco() === 'Fixar', 'tecla Menu na linha: abre e já marca o 1º item que dá para usar', await foco());
+  ok(await tecla('ArrowUp') === 'Marcar como Lido' && await tecla('Enter') === 'Marcar como Lido', '↑ passa pelo item apagado e o Enter nele não faz nada');
+  ok(await tecla('ArrowUp') === 'Silenciar @beto' && await tecla('ArrowDown') === 'Marcar como Lido' && await tecla('End') === 'Silenciar @beto' && await tecla('Home') === 'Marcar como Lido', '↑ e ↓ dão a volta; Home e End vão às pontas');
+  ok(await tecla('End', 'ArrowRight') === 'Por 15 minutos' && await A.evaluate(() => document.querySelectorAll('.menu .it[aria-expanded="true"]').length === 1), '→ abre o submenu e entra nele');
+  ok(await tecla('ArrowLeft') === 'Silenciar @beto' && await until(A, () => document.querySelectorAll('.menu:not(.leaving)').length === 1), '← volta para o item de antes e fecha o submenu');
+  ok(await tecla('Escape') === 'linha ' + dm.beto && await fechado(A), 'Esc fecha tudo e o foco volta para a conversa', await foco());
+  ok(await abre(true), 'Shift+F10 também abre'); await tecla('End', 'Enter', 'ArrowDown', 'Enter');
+  ok(await pref(A) > Date.now() + 59 * 6e4 && await foco() === 'linha ' + dm.beto, 'Enter no submenu escolhe (Por 1 hora) e o foco volta para a conversa', [await pref(A), await foco()]);
+  await abre(); await tecla('End', 'Enter'); ok(await pref(A) === null, 'Enter em Reativar reativa');
+  await fechado(A); await A.focus(row('beto')); const ordem = await A.evaluate(() => [...document.querySelectorAll('#side-list .dmrow')].map(r => r.dataset.cid)), ib = ordem.indexOf(dm.beto), viz = ordem[ib + 1] || ordem[ib - 1];
+  ok(await tecla(ordem[ib + 1] ? 'ArrowDown' : 'ArrowUp') === 'linha ' + viz, 'as setas andam entre as conversas');
+  await tecla('Enter'); ok(await until(A, (c) => window.__lc.S.view.cid === c, viz), 'Enter na linha abre a conversa');
+  // mouse: o destaque segue o foco e o submenu abre ao passar
+  await rclick(A, 'beto'); const bx = await A.evaluate(() => { const r = [...document.querySelectorAll('.menu .it')].at(-1).getBoundingClientRect(); return [r.left + 30, r.top + 10]; });
+  await A.mouse.move(bx[0], bx[1] - 60); await A.mouse.move(...bx); await sleep(200);
+  ok((await items(A))[0] === 'Por 15 minutos' && await foco() === 'Silenciar @beto', 'passar o mouse abre o submenu, com um destaque só', [await items(A), await foco()]); await foto(A, 'escuro-submenu'); await close(A);
+
+  // outros lugares: o menu da pessoa continua o de antes
+  const outro = ['Fixar', 'Perfil', 'Iniciar Ligação', 'Avisar quando entrar numa call', 'Convidar para Servidor', 'Jogos e wishlist', 'Apelido para você…', 'Remover Amizade', 'Ignorar', 'Bloquear', 'Silenciar para mim', 'Apagar minhas mensagens na conversa…'];
+  const amigos = async () => { await A.evaluate(() => { window.__lc.go('@me'); }); await sleep(250); await A.evaluate(() => [...document.querySelectorAll('#topbar .tab, #home .tab')].find(t => /Todos/.test(t.textContent))?.click()); await A.waitForSelector('.frow'); await sleep(250); };
+  const noAmigo = async () => { await A.evaluate(() => { const f = [...document.querySelectorAll('.frow')].find(r => /beto/.test(r.textContent)), r = f.getBoundingClientRect(); f.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 80, clientY: r.top + 10 })); }); await sleep(200); return (await items(A)).filter(x => x !== '---'); };
+  await amigos(); got = await noAmigo(); ok(same(got, outro), 'na lista de amigos, o menu da pessoa sem mudança', got);
+  ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco'); await close(A);
+
+  // dentro de chamada: o mesmo menu
+  const sala = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 2)?.id, g1.id);
+  await A.evaluate((c) => { window.__lc.joinVoice(c); }, sala); await until(A, () => window.__lc.voice?.channelId); await amigos();
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO()), 'em chamada, o mesmo menu na conversa', got); await close(A);
+  got = await noAmigo(); ok(got.includes('Silenciar para mim') && got.includes('Silenciar Soundboard') && got.includes('Desativar Vídeo'), 'em chamada, na lista de amigos continua o menu de chamada', got); await close(A);
+  if (FOTOS) { await A.evaluate(() => { const l = window.__lc; l.S.prefs.theme = 'light'; return l.import('state.js').then(m => m.applyTheme()); }); await sleep(300); await rclick(A, 'beto'); await A.mouse.move(300, 300); await foto(A, 'claro'); await close(A); }
+  await A.ctx.close();
+
+  // celular: segurar abre a folha; o submenu troca, com "‹ voltar"
+  const P = await open(ana, { phone: true });
+  if (!await P.evaluate(() => document.getElementById('app').classList.contains('nav-open'))) { await P.evaluate(() => history.back()); await sleep(900); } // a tela de Amigos abre por cima da lista
+  const segura = async (n) => { const r = await P.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left + 60, b.top + 20]; }, row(n)); const t = await P.touchscreen.touchStart(...r); await sleep(650); await t.end(); await sleep(500); };
+  const toca = async (l) => { const r = await P.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent.trim().startsWith(l)).getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, l); await P.touchscreen.tap(...r); await sleep(500); };
+  await segura('beto'); got = await items(P);
+  ok(same(got, ESPERADO()) && !!await P.$('.menu.as-sheet'), 'celular: segurar abre a folha com os mesmos itens', got); await foto(P, 'celular');
+  const vao = await P.evaluate(() => { const m = document.querySelector('.menu .it .mic'); return Math.round(m.nextElementSibling.getBoundingClientRect().left - m.getBoundingClientRect().right); }); ok(vao <= 16, 'celular: "Fixar" fica junto do alfinete', vao);
+  await toca('Silenciar @beto'); got = await items(P); ok(got && same(got.slice(0, 3), ['‹ Silenciar @beto', '---', 'Por 15 minutos']), 'celular: o submenu troca, com "‹ Silenciar @beto" para voltar', got); await foto(P, 'celular-submenu');
+  await toca('‹'); got = await items(P); ok(same(got, ESPERADO()), 'celular: voltar mostra o menu de antes', got);
+  await toca('Marcar como Lido'); ok(!!await P.$('.menu.as-sheet:not(.leaving)'), 'celular: tocar no item apagado não faz nada');
+  await toca('Fixar'); ok(await until(P, () => document.querySelector('#side-list .dmpin')), 'celular: tocar em Fixar fixa');
+} catch (e) { console.log('  ERRO', e); fails++; } finally { await browser.close(); }
+console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);

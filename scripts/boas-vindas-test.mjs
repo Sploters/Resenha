@@ -57,7 +57,7 @@ try {
   const s1 = await P.evaluate(() => {
     const t = (q) => document.querySelector(q)?.textContent || '';
     return { hero: t('.onb-hero'), facts: t('.onb-facts'), inHero: !!document.querySelector('.onb-hero-in .onb-facts') && !document.querySelector('section.onb-facts, .wb-block .onb-facts'),
-      factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.onb-top2'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.707 2.293') || false,
+      factsH: Math.round(document.querySelector('.onb-facts')?.getBoundingClientRect().height || 0), games: t('.onb-top2'), res: document.querySelectorAll('.onb-res, #onb-res-h').length, home: document.querySelector('#topbar .hash path')?.getAttribute('d')?.startsWith('M12.71 2.29') || false,
       rules: !!document.querySelector('#onb-rules'), foot: !!document.querySelector('.onb-foot'), opts: document.querySelectorAll('.onb-opt').length,
       call: t('.onb-calls'), ev: t('.evcard'), invite: !!document.querySelector('.onb-invite'), join: !!document.querySelector('.onb-join'), ic: (() => { const i = document.querySelector('.onb-gicon')?.getBoundingClientRect(), hh = document.querySelector('.onb-hero')?.getBoundingClientRect(); return i && hh && { w: Math.round(i.width), left: Math.round(i.left - hh.left), bottom: Math.round(hh.bottom - i.bottom) }; })(), board: !!document.querySelector('.onb-board, [data-k="board"]') };
   });

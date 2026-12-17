@@ -45,7 +45,7 @@ import { myDesktopVersion, refreshDesktopVersion, latestDesktop } from './appupd
 import { musicOn } from './botmusic.js';
 import { warnOutdated, scanOutdated, outdatedModal } from './appver.js';
 import { onUiVersion } from './uiupdate.js';
-import { attention, updateTitle, ack, applyUnread, unreadHeld } from './unread.js';
+import { attention, updateTitle, ack, applyUnread, unreadHeld, dropMutedDMs } from './unread.js';
 import { openSettings, go, applyRoute, buildShell } from './nav.js';
 import { renderRail, joinInvite, joinPublicLink } from './rail.js';
 import { renderSide, inMessages, movedNotice, applyChannelOrder } from './side.js';
@@ -352,6 +352,7 @@ export function onEvent(t, d) {
       S.mentionFrom = {};
       for (const [c, u] of Object.entries(S.unread || {})) {
         const pol = notifPolicy(channelById(c)), n = (u.mentions || 0) + (pol.noEveryone ? 0 : u.everyone || 0);
+        if (pol.muted && S.dms.has(c)) continue; // conversa direta silenciada: não lida, sem número (como ao vivo)
         if (n && pol.level !== 'none') { S.mentions[c] = n; if (u.from?.length) S.mentionFrom[c] = u.from.slice(0, 4); }
       }
       for (const r of d.relationships) { S.rels.set(r.user.id, r); S.users.set(r.user.id, r.user); }
@@ -435,7 +436,7 @@ export function onEvent(t, d) {
         migrateClipKey();
         if (!Object.keys(r.settings || {}).length) { markNewsSeen(); savePrefs(); } else maybeShowNews(); pcNoticeCheck(); // conta nova não precisa da lista do que mudou
         renderSide();
-      }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; });
+      }).catch(() => { S.synced = true; }).finally(() => { S.syncing = null; dropMutedDMs(); });
       if (pendingInvite) { const c = pendingInvite, room = pendingRoom; pendingInvite = pendingRoom = null; history.replaceState({}, '', '/'); signupRoom(false); if (c.startsWith('s:')) joinPublicLink(c.slice(2)); else joinInvite(c, room, { auto: true }); } // no limite de convites, tenta de novo sozinho
       else signupRoom();
       // reconectou: o que chegou com a conexão caída não veio por evento. Os canais guardados (fora o aberto) são
@@ -747,6 +748,7 @@ function onSettingsSync(d) {
   if (mergeRemote(d.settings)) { prefsChanged(); if (voice) for (const uid of voice.peers.keys()) voice.applyVolume(uid); } // volumes mudados em outro aparelho
 }
 function prefsChanged() {
+  dropMutedDMs(); // conversa silenciada no outro aparelho
   applyTheme(); renderRail(); renderSide(); renderMembers();
 }
 S.onPrefsMerged = prefsChanged; // a resposta do envio trouxe mudanças de outro aparelho
