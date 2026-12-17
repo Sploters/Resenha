@@ -371,6 +371,28 @@ As coordenadas dos desenhos foram arredondadas para 2 casas (a grade é de 24 un
 
 No app logado o ganho é pequeno: os ícones eram 6% do total. O teste novo (`scripts/icones-test.mjs`) achou um ícone que não existia, o do botão "Baixar diagnóstico" na saúde do servidor, que aparecia em branco; consertado.
 
+## Etapa 4, item 10: entrar na voz mais rápido (17/12)
+
+Medido do clique em "Entrar" ao primeiro som de quem já está falando, com `scripts/voice-join-bench.mjs` (rede simulada de 50 ms até o servidor; a mídia vai direto). Onde o tempo ia embora:
+- **idas e voltas:** o app pedia cada coisa depois da outra (canais, lista de quem fala, cada voz, conectar, ligar). Eram 3 a mais do que precisa;
+- **caminhos testados um por vez:** o navegador testa um caminho a cada ~50 ms, para cada placa de rede do PC vezes cada endereço do servidor. Com VPN, Hyper-V ou Radmin instalados, o caminho certo podia ser o último da fila (~0,7 s).
+
+O que mudou:
+- a resposta da entrada já leva os canais de mídia, o que está no ar e as vozes da sala ligadas (`sfuPrepare`, `fastAsk`). App antigo com servidor novo, e o contrário, seguem passo a passo;
+- a biblioteca de voz se prepara junto com o pedido, e a conexão começa sem esperar a confirmação;
+- o caminho direto que funcionou da última vez vai primeiro;
+- app de PC: usa a placa de rede que o Windows escolhe para cada endereço, em vez de testar todas. Vai num PR separado, porque precisa de versão nova do app.
+
+| Do clique ao primeiro som (mediana) | Antes | Depois (site) | Depois (app de PC novo) |
+|---|---|---|---|
+| 1ª entrada, um endereço do servidor | 802 ms | 465 ms | — |
+| 2ª entrada, um endereço | 681 ms | 457 ms | — |
+| 1ª entrada, com um endereço que não responde na frente | 1129 ms | 954 ms | 265 ms |
+| 2ª entrada, idem | 1090 ms | 905 ms | 234 ms |
+| Sua voz no ar (2ª entrada) | 312 ms | 162 ms | 165 ms |
+
+Medido neste PC, que tem 5 placas de rede (com uma ou duas, o ganho do site é maior). Na produção, antes: no app de PC a etapa "conectar o áudio" levava mais de 0,5 s em 43% das entradas, e no celular, mais de 1 s em 68%.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
