@@ -705,6 +705,20 @@ html.anim .rail-wrap::before { transition: height .2s, margin-top .2s, opacity .
 .menu .it:hover { background: var(--bg-mod-hover, rgba(78,80,88,.6)); color: var(--header, #fff); }
 .menu .it.danger:hover { background: var(--red); color: var(--pop-ink); }
 .menu .sp { margin: 4px 0; }
+.menu .it.off, .menu .it.off:hover { background: none; color: var(--interactive); opacity: .45; cursor: default; }
+/* menu que também se usa pelo teclado (state.js opts.keys; hoje, o da conversa direta): grupos com divisória de 8 px, seta
+   desenhada no submenu e um destaque só, o do item com foco (o mouse leva o foco junto) */
+.menu.ctx { outline: none; }
+.menu.ctx .sp { margin: 8px 0; }
+.menu.ctx .it:focus-visible { outline-offset: -2px; } .menu.ctx.bymouse .it { outline: none; }
+.menu.ctx .mlab { flex: 1; min-width: 0; overflow-wrap: anywhere; } .menu.ctx:not(.as-sheet) .mlab { max-width: 260px; }
+.menu.ctx .it strong { font-weight: 700; }
+.menu.ctx .it .car { flex: none; display: flex; margin: 0 -4px 0 auto; }
+.menu.ctx .it .car .icon { fill: currentColor; }
+.menu.ctx:not(.as-sheet) .it:hover { background: none; color: var(--interactive); }
+.menu.ctx:not(.as-sheet) .it.danger:hover { color: var(--red-txt); }
+.menu.ctx:not(.as-sheet) .it:not(.off):is(:focus, [aria-expanded="true"]) { background: var(--bg-mod-hover, rgba(78,80,88,.6)); color: var(--header, #fff); }
+.menu.ctx:not(.as-sheet) .it.danger:not(.off):focus { background: var(--red); color: var(--pop-ink); }
 /* rótulo de grupo do menu (ex.: "Você", "Administração" no menu do servidor) */
 .menu .mhd { padding: 6px 8px 4px; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: default; }
 .menu .it .cbx { flex: none; width: 20px; height: 20px; border-radius: 4px; box-sizing: border-box; margin-left: auto; border: 2px solid var(--interactive-muted, #80848e); display: grid; place-items: center; color: #fff; }

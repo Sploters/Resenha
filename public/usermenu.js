@@ -3,7 +3,9 @@ import { openMyMessages } from './mymessages.js';
 import { fxInfo } from './voicefx.js';
 import { userGamesModal } from './games.js';
 import { h, icon, avatar, framePos, initials, imgUrl, publicOrigin } from './util.js';
-import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored, myNick, setMyNick } from './state.js';
+import { S, tryApi, user, botOf, guild, channelById, chVisible, member, can, outranks, PERM, dmPeer, relType, toast, modal, confirmBox, promptBox, menu, popout, lightbox, closeFloating, savePrefs, profileThemeOn, isIgnored, myNick, setMyNick, shownName, canInvite, channelMuted, MUTE_TIMES, muteValue } from './state.js';
+import { ack, dropMutedDMs, updateTitle } from './unread.js';
+import { muteHint } from './chmenu.js';
 import { volumeControl } from './quick.js';
 import { chName } from './chnames.js';
 import { canCallInvite, sendCallInvite } from './callinvite.js';
@@ -51,7 +53,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const m = gid && gid !== '@me' ? member(gid, uid) : null, g = m && guild(gid);
   const roles = g && m ? g.roles.filter(r => m.roles.includes(r.id)) : [];
   const tp = u.theme_primary, ta = u.theme_accent, themed = profileThemeOn(u), color = themed ? tp : u.banner_color || u.color || '#5865f2';
-  const rt = relType(uid), notes = (S.prefs.notes ||= {});
+  const rt = relType(uid);
   const date = (t) => new Date(+t || Date.now()).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' });
   const sec = (title, ...body) => h('section.upsec', h('h4', title), ...body);
   const bd = h('div.backdrop.upbd', { onmousedown: (e) => { if (e.target === bd) close(); } });
@@ -66,12 +68,12 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
     : rt === 3 ? h('button.btn.green', { onclick: async () => { await tryApi('PUT', `/relationships/${uid}`, {}); close(); } }, 'Aceitar amizade')
     : rt === 4 ? sent()
     : rt === 0 && h('button.btn.grey', { onclick: async (e) => { const b = e.currentTarget; if (await tryApi('POST', '/relationships', { username: u.username })) { toast('Pedido de amizade enviado'); b.replaceWith(sent()); } } }, 'Adicionar amigo');
-  // nota pessoal: fica só neste navegador, junto das preferências
+  // nota pessoal (setNote): vai com as preferências para a conta e aparece nos outros aparelhos da pessoa; ninguém mais recebe
   const note = h('textarea.upnote', { placeholder: 'Clique para adicionar uma nota', maxLength: 256, rows: 1 });
-  note.value = notes[uid] || '';
+  note.value = noteOf(uid);
   const grow = () => { note.style.height = '0'; note.style.height = note.scrollHeight + 'px'; };
   note.oninput = grow;
-  note.onchange = () => { const v = note.value.trim(); if (v) notes[uid] = v; else delete notes[uid]; savePrefs(); };
+  note.onchange = () => setNote(uid, note.value);
   const nick = h('input.upnick', { placeholder: 'Como você quer ver o nome dessa pessoa', maxLength: 32, value: myNick(uid), 'aria-label': 'Apelido para você' });
   nick.onchange = () => { setMyNick(uid, nick.value); nickChanged(); toast(nick.value.trim() ? 'Apelido salvo: só você vê' : 'Apelido removido'); };
   const emoji = u.status_emoji && /^<:/.test(u.status_emoji) ? null : u.status_emoji;
@@ -153,6 +155,18 @@ export async function togglePinDM(uid) {
   const list = pinnedDMs(), i = list.indexOf(uid);
   if (i >= 0) list.splice(i, 1); else { if (!await ensureDM(uid)) return; list.push(uid); }
   savePrefs(); renderSide(); renderRail(); toast(i >= 0 ? 'Conversa desafixada' : `Conversa com ${user(uid).display_name} fixada no topo`);
+}
+// nota pessoal sobre alguém (até 256 letras): S.prefs.notes[uid], a mesma no perfil completo, no cartão e no menu da conversa
+const NOTE_MAX = 256, noteOf = (uid) => S.prefs.notes?.[uid] || '';
+function setNote(uid, text) {
+  const v = text.trim().slice(0, NOTE_MAX); if (v === noteOf(uid)) return;
+  const all = { ...S.prefs.notes }; if (v) all[uid] = v; else delete all[uid];
+  S.prefs.notes = all; savePrefs();
+}
+function noteBox(uid) {
+  const had = noteOf(uid), t = h('textarea', { maxLength: NOTE_MAX, rows: 4, value: had, placeholder: 'Escreva uma nota' });
+  modal(`Nota sobre ${shownName(uid)}`, 'Só você vê. Aparece em todos os seus aparelhos.', h('label.f', 'Nota', t), [{ label: 'Cancelar', cls: 'link' },
+    { label: 'Salvar', fn: () => { setNote(uid, t.value); if (noteOf(uid) !== had) toast(noteOf(uid) ? 'Nota salva' : 'Nota apagada'); } }]);
 }
 // ligação: abre a DM e já entra na chamada dela
 async function callUser(uid) {
@@ -261,6 +275,44 @@ function callUserMenu(e, uid, gid) {
     g && can(gid, PERM.KICK) && outranks(gid, uid) && { label: 'Expulsar', danger: true, fn: async () => { if (await confirmBox('Expulsar membro', `Expulsar ${user(uid).display_name}?`, 'Expulsar')) tryApi('DELETE', `/guilds/${gid}/members/${uid}`); } },
     S.prefs.devMode && { label: 'Copiar ID do usuário', fn: () => navigator.clipboard?.writeText(uid) },
   ]);
+}
+// silenciar os avisos de uma conversa direta (som, aviso, número e celular; server/pushalerts.js lê o mesmo ajuste). Não é o
+// "Silenciar para mim", que cala a voz da pessoa nas chamadas
+function muteDM(dm, v) {
+  const c = ((S.prefs.notifyCfg ||= {}).channels ||= {}); if (v) c[dm.id] = v; else delete c[dm.id];
+  savePrefs();
+  if (v) dropMutedDMs(); else if (S.unread[dm.id]?.count) { S.mentions[dm.id] = S.unread[dm.id].count; renderRail(); updateTitle(); } // reativou: o número volta
+  renderSide();
+}
+// menu da linha da conversa (clique direito, segurar no celular, tecla Menu ou Shift+F10): é da conversa, então é o mesmo
+// dentro e fora de chamada. O userMenu, com jogos, apelido e moderação, continua em todos os outros lugares
+export function dmMenu(e, dm) {
+  const uid = dmPeer(dm).id; if (botOf(uid) || uid === S.me.id) return userMenu(e, uid);
+  const rt = relType(uid), at = '@' + shownName(uid), muted = channelMuted(dm.id), pinned = isPinnedDM(uid);
+  const servers = [...S.guilds.values()].filter(g => canInvite(g) && !g.members?.has(uid)), verb = (v) => ({ label: () => [v + ' ', h('strong', at)], text: v + ' ' + at });
+  // aberto pelo teclado: o evento vem sem botão do mouse (no Firefox, com a origem 6); o menu sai da linha, não do ponto que o navegador escolhe
+  const byKey = e.button < 0 || e.mozInputSource === 6, r = byKey && e.currentTarget.getBoundingClientRect();
+  if (byKey) { e.preventDefault(); e = { preventDefault() { }, target: e.currentTarget, clientX: r.left + 48, clientY: r.top + r.height / 2 }; }
+  menu(e, [
+    { label: 'Marcar como Lido', disabled: !S.unread[dm.id] && !S.mentions[dm.id], fn: () => ack(dm.id, true) },
+    '-',
+    { label: pinned ? 'Desafixar' : 'Fixar', icon: 'fixardm', fn: () => togglePinDM(uid) },
+    '-',
+    { label: 'Perfil', fn: () => profile(e.target, uid) },
+    { label: 'Iniciar Ligação', fn: () => callUser(uid) },
+    { label: noteOf(uid) ? 'Editar Nota' : 'Adicionar Nota', hint: 'Só você vê', fn: () => noteBox(uid) },
+    '-',
+    { label: 'Convidar para Servidor', sub: servers.length ? servers.map(g => ({ label: g.name, fn: () => sendServerInvite(g, uid) })) : [{ label: 'Nenhum servidor para convidar', disabled: true }] },
+    rt === 1 ? { label: 'Remover Amigo', fn: async () => { if (await confirmBox('Remover amizade', `Remover ${user(uid).display_name} dos seus amigos?`, 'Remover')) tryApi('DELETE', `/relationships/${uid}`); } }
+      : rt === 3 ? { label: 'Aceitar Amizade', fn: () => tryApi('PUT', `/relationships/${uid}`, {}) }
+      : rt === 4 ? { label: 'Cancelar Pedido', fn: () => tryApi('DELETE', `/relationships/${uid}`) }
+      : rt === 0 && { label: 'Adicionar Amigo', fn: () => tryApi('POST', '/relationships', { username: user(uid).username }).then(x => x && toast('Pedido enviado')) },
+    rt !== 2 && { ...ignoreItem(uid), hint: null },
+    rt !== 2 ? { label: 'Bloquear', danger: true, fn: () => tryApi('PUT', `/relationships/${uid}`, { type: 2 }) } : { label: 'Desbloquear', fn: () => tryApi('DELETE', `/relationships/${uid}`) },
+    '-',
+    muted ? { ...verb('Reativar'), hint: muteHint(S.prefs.notifyCfg.channels[dm.id]), fn: () => { muteDM(dm, null); toast(`Avisos de ${at} reativados`); } }
+      : { ...verb('Silenciar'), sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { muteDM(dm, muteValue(m)); toast(`Avisos de ${at} silenciados`); } })) },
+  ], { keys: true, byKey, label: 'Ações da conversa', back: () => document.querySelector(`#side-list .dmrow[data-cid="${dm.id}"]`) });
 }
 export function userMenu(e, uid, gid) {
   if (botOf(uid)) return botMenu(e, uid);

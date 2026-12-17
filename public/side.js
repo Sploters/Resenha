@@ -25,7 +25,7 @@ import { roomWatchMark, roomWatchItem } from './voicewatch.js';
 import { voicePanel, rejoinPanel, joinVoice, userbar } from './userbar.js';
 import { gamePanel } from './gamepanel.js';
 import { sync as syncMobileCall } from './mobilecall.js';
-import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu } from './usermenu.js';
+import { profile, pinnedDMs, togglePinDM, muteIco, openDM, userMenu, dmMenu } from './usermenu.js';
 import { renderVoiceUI } from './stage.js';
 import { watchOnly } from './share.js';
 import { isPhone } from './phone.js';
@@ -52,6 +52,7 @@ export function renderSide() {
       h('button.dm-sort', { type: 'button', 'aria-label': 'Ordenar conversas: ' + sortL, 'data-tn': 'Ordenar conversas', 'data-td': `Agora: ${sortL}. Clique para trocar (recentes, não lidas ou por nome)`, onclick: (e) => dmSortMenu(e) }, icon('sort', 18)));
     const all = gsActive() ? [] : sortedDMs();
     const pins = pinnedDMs(), pinned = pins.map(id => all.find(d => dmPeer(d)?.id === id)).filter(Boolean), rest = all.filter(d => !pinned.includes(d));
+    dmTab = all.some(d => d.id === S.view.cid) ? S.view.cid : (pinned[0] || rest[0])?.id;
     list = gsActive() ? h('div#side-list.dmlist.gs-on', { onkeydown: gsKeys }, ...searchResults()) : h('div#side-list.dmlist',
       pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Fixadas'), ...pinned.map(d => dmRow(d, true)),
       rest.length > 0 && pinned.length > 0 && h('div.cat', { style: { cursor: 'default' } }, 'Conversas'), ...dmRest(rest),
@@ -231,9 +232,19 @@ function dmRest(rest) {
   return [...shown.map(d => dmRow(d, false)), pad, open && dmRow(open, false)];
 }
 const dmObs = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting)) { dmLim.n += DM_STEP; renderSide(); } }, { rootMargin: '600px 0px' });
+// teclado: a lista é uma parada só do Tab (a conversa aberta, ou a primeira); ↑ e ↓ andam entre as conversas, Enter abre e a
+// tecla Menu (ou Shift+F10) abre o menu da conversa, pelo mesmo evento do clique direito
+let dmTab = null;
+function dmRowKeys(e) {
+  if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const rows = [...document.querySelectorAll('#side-list .dmrow')], to = rows[rows.indexOf(e.currentTarget) + (e.key === 'ArrowDown' ? 1 : -1)];
+  e.preventDefault(); to?.focus();
+}
 function dmRow(dm, pin) {
   const p = dmPeer(dm), u = user(p.id), un = S.mentions[dm.id];
-  return h('div.ch.dmrow' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] ? '.unread' : ''), { onclick: () => go('@me', dm.id), oncontextmenu: (e) => userMenu(e, p.id), ...previewHooks(dm) },
+  return h('div.ch.dmrow' + (S.view.cid === dm.id ? '.active' : '') + (S.unread[dm.id] ? '.unread' : ''), { onclick: () => go('@me', dm.id), oncontextmenu: (e) => dmMenu(e, dm), role: 'link', tabIndex: dm.id === dmTab ? 0 : -1, 'aria-haspopup': 'menu', onkeydown: dmRowKeys, ...previewHooks(dm) },
     avatar(u, 36, { ring: 'var(--bg-sec)' }), styleName(h('span.name', shownName(u.id)), u.name_style), un > 0 && h('span.pill', un),
     pin && h('button.dmpin', { type: 'button', title: 'Desafixar', 'aria-label': 'Desafixar conversa', onclick: (e) => { e.stopPropagation(); togglePinDM(p.id); } }, icon('fixardm', 22)));
 }
