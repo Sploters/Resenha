@@ -1,6 +1,6 @@
 // Rascunho entre aparelhos (server/drafts.js, public/composer.js): dois aparelhos da mesma conta no mesmo canal; o que
 // se escreve num aparece no campo do outro; enviar limpa nos dois; um aparelho que abre depois recebe o rascunho; desligar
-// a opção apaga do servidor. Uso: node scripts/drafts-test.mjs
+// a opção apaga do servidor. E o lido: aberto no PC, o celular tira a marca de não lida. Uso: node scripts/drafts-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
 const EXE = process.env.BROWSER || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
@@ -44,6 +44,16 @@ try {
   await call(r.token, 'PUT', `/drafts/${text.id}`, { t: 'de outro lugar' }); await sleep(600);
   ok(await PC.evaluate(() => document.querySelector('#composer textarea').value) === 'meu texto', 'quem está digitando não é atropelado');
   await PC.evaluate(() => { const t = document.querySelector('#composer textarea'); t.value = ''; t.dispatchEvent(new Event('input')); }); await sleep(800);
+  // lido num aparelho, lido no outro (READ_STATE): a bia escreve em outro canal; o PC abre e o celular perde a marca
+  { const bia = await call('', 'POST', '/register', { username: 'bia', password: 'Teste.senha-123' });
+    await call(bia.token, 'POST', '/invites/' + (await call(r.token, 'POST', `/guilds/${g.id}/invites`)).code);
+    const outro = await call(r.token, 'POST', `/guilds/${g.id}/channels`, { name: 'outro', type: 0 }); await sleep(600);
+    await call(bia.token, 'POST', `/channels/${outro.id}/messages`, { content: 'oi, ana' }); await sleep(900);
+    ok(await CEL.evaluate((c) => !!window.__lc.S.unread[c], outro.id), 'mensagem nova: o celular marca o canal como não lido');
+    const t0 = Date.now(); await PC.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, outro.id);
+    let ms = null; for (let i = 0; i < 60 && ms == null; i++) { if (await CEL.evaluate((c) => !window.__lc.S.unread[c], outro.id)) ms = Date.now() - t0; else await sleep(100); }
+    ok(ms != null && ms < 3000, 'lido no PC: o celular tira a marca sozinho', ms + ' ms');
+    await PC.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await PC.waitForSelector('#composer textarea'); }
   // desligar a opção apaga o que está guardado e para de mandar
   await PC.type('#composer textarea', 'outro rascunho'); await sleep(3800);
   ok((await call(r.token, 'GET', '/drafts')).length === 1, 'novo rascunho guardado');

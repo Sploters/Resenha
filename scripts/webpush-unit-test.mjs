@@ -90,6 +90,14 @@ prefs.u1 = { pushMentions: false, pushVoice: false };
 ok(!push.send('u1', 'mention', { title: 'm' }) && !push.send('u1', 'voice', { title: 'v' }) && webCalls.length === 2, 'interruptores desligados: nada');
 ok(!push.send('u2', 'mention', { title: 'm' }), 'sem tópico e sem aparelho: nada');
 
+// aviso em dobro: usando o Resenha no PC agora (ACTIVE), mensagem e menção não vibram o celular junto
+{ let using = true; const calls = [], pf = { u1: {} };
+  const px = createPush({ prefsOf: (u) => pf[u], isOnline: () => true, inUse: () => using, web: { has: () => true, send: async (uid, msg) => { calls.push(msg.title); return 1; } }, log: () => { }, fetchFn: async () => { throw new Error('ntfy'); } });
+  ok(!px.send('u1', 'dm', { title: 'd' }) && !px.send('u1', 'mention', { title: 'm' }) && !calls.length, 'outro aparelho em uso: DM e menção não vão para o celular');
+  ok(px.send('u1', 'call', { title: 'c' }) && calls.includes('c'), 'ligação continua tocando no celular');
+  using = false; ok(px.send('u1', 'dm', { title: 'd2' }) && calls.includes('d2'), 'parou de mexer no PC: o celular volta a avisar');
+  using = true; pf.u1 = { quietElsewhere: false }; ok(px.send('u1', 'dm', { title: 'd3' }) && calls.includes('d3'), '"Silenciar quando estiver em outro aparelho" desligado: avisa nos dois'); }
+
 srv.close();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(fails ? `\n${fails} falha(s)` : '\nwebpush: tudo ok');
