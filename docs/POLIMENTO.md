@@ -303,7 +303,7 @@ Cada tela foi aberta no computador e no celular, nos temas escuro e claro. Resul
 - os nós do DOM crescem cerca de 550 por volta (1.348 → 3.010);
 - os ouvintes de eventos crescem cerca de 80 por volta (370 → 610).
 
-Isso é um vazamento pequeno, ainda não consertado. Telas que deixam nós a cada visita, medindo da tela inicial de volta à tela inicial:
+Isso era um vazamento pequeno, consertado em 17/12 (sobra 2, abaixo). Telas que deixam nós a cada visita, medindo da tela inicial de volta à tela inicial:
 
 | Tela | Nós | Ouvintes |
 |---|---|---|
@@ -335,6 +335,26 @@ O `borderless-test` falhava no passo "jogo de volta" em 2 de 6 rodadas. Medindo 
 | `borderless-test` | falhava em 2 de 6 | 10 de 10 |
 | `screen-over-test` | 8 de 8 | 10 de 10 |
 
+## Etapa 3, item 7, sobra 2: telas saem da memória ao fechar (17/12)
+
+Contas vinculadas, conquistas, eventos e wishlist punham um ouvinte em `window` a cada visita e só o tiravam no próximo evento daquele tipo, que podia nunca vir. O ouvinte segurava a tela inteira. Agora ele sai junto com a tela (`listenWhile`, `public/markdown.js`). As boas-vindas e o resumo do servidor tinham o mesmo desenho e foram trocados também.
+
+Canal de texto, conversa direta, sala de voz e jogos **não vazavam**: o número da tabela acima era a 1ª visita enchendo caches, que não se repete.
+
+| Por visita, depois das duas primeiras | Antes | Depois |
+|---|---|---|
+| Contas vinculadas | 326 nós, 52 ouvintes | 0 |
+| Conquistas | 104 nós, 11 ouvintes | 0 |
+| Eventos | 78 nós, 8 ouvintes | 0 a 3 nós |
+| Wishlist | 49 nós, 9 ouvintes | 0 |
+
+| Voltas pelas 49 telas | 1ª | 2ª | 3ª | 4ª | 5ª |
+|---|---|---|---|---|---|
+| Nós, depois | 794 | 794 | 794 | 794 | 794 |
+| Ouvintes, depois | 289 | 289 | 289 | 289 | 289 |
+
+Antes, os nós iam de 1.348 a 3.010 em 4 voltas. O `scripts/vazamento-telas-test.mjs` guarda isso: sem o conserto, ele falha nas quatro telas.
+
 ## Onde parou (16/12, fim do dia) e pendências
 
 A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
@@ -353,10 +373,9 @@ Feito e publicado nesta rodada (main e servidor):
 | #351 | item 7: transmissão volta logo depois do jogo voltar para a frente; passada tela a tela |
 
 Pendências:
-1. **Vazamento pequeno de nós e ouvintes do DOM** ao passar pelas telas. Os números estão acima; para reproduzir, rode `scripts/passada-telas.mjs`.
-2. **Android, abrir e bateria parado:** precisa de um celular de verdade.
-3. **Contagem dos erros depois do item 5:** precisa de alguns dias de telemetria (`ux_daily`, eventos `error_shown` e `js_error`).
-4. **Sem rodar aqui:**
+1. **Android, abrir e bateria parado:** precisa de um celular de verdade.
+2. **Contagem dos erros depois do item 5:** precisa de alguns dias de telemetria (`ux_daily`, eventos `error_shown` e `js_error`).
+3. **Sem rodar aqui:**
    - os testes de música, porque falta o ffmpeg neste PC (rodam no CI);
    - o Firefox real;
    - o app de PC instalado contra o servidor real.
