@@ -91,37 +91,60 @@ try {
   ok(look.n === 9 && look.icons === 9 && look.boxes === 1, 'um desenho em cada item já na abertura, todos do mesmo tamanho e alinhados', look);
   ok(same(look.reds, ['Remover Amigo', 'Bloquear']) && !look.lixo, 'desenho rosa só em Remover Amigo e Bloquear; nenhum id nem classe dos SVGs na página', look);
   ok(look.sp === '8px 0px' && look.cars === 2 && look.strong === '@beto' && look.sub === 'Só você vê', 'visual: divisória de 8 px, seta nos dois submenus, nome em negrito, "Só você vê"', look);
-  ok(look.red !== look.perfil && look.rm === look.perfil, 'texto em rosa só em Bloquear', look);
+  ok(look.red !== look.perfil && look.rm === look.red, 'texto em rosa em Remover Amigo e Bloquear', look);
   ok(look.role === 'menu' && look.roles && look.seps && look.label === 'Ações da conversa', 'papéis para leitor de tela: menu, menuitem e separator', look);
   // cores de Bloquear e Remover Amigo: paradas, com o mouse em cima e com o foco do teclado
   const tema = (t) => A.evaluate((t) => { const l = window.__lc; l.S.prefs.theme = t; return l.import('state.js').then(m => m.applyTheme()); }, t);
   const cor = (l) => A.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent === l), c = getComputedStyle; return { ic: c(b.querySelector('.mic svg')).fill, txt: c(b).color, bg: c(b).backgroundColor, foco: b === document.activeElement, rosa: window.__rosa() }; }, l);
-  const passa = async (l) => { const r = await A.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent === l).getBoundingClientRect(); return [b.left + 60, b.top + b.height / 2]; }, l); await A.mouse.move(r[0] + 4, r[1]); await A.mouse.move(...r); await sleep(300); return cor(l); };
+  // passa o mouse em cada item do menu aberto (ou do submenu) e compara com "Convidar para Servidor": mesmo fundo, texto e desenho, um aceso por vez.
+  // Remover Amigo e Bloquear: rosa cheio com texto e desenho pretos. Apagado: sem destaque. Desbloquear: o desenho continua rosa
+  const PRETO = 'rgb(0, 0, 0)', brilho = async (p, onde, nivel = 0) => {
+    const ler = () => p.evaluate((nivel) => {
+      const cs = getComputedStyle, cor = (v) => { const i = document.createElement('i'); i.style.color = v; document.body.append(i); const c = cs(i).color; i.remove(); return c; };
+      return { red: cor('var(--red)'), rosa: cor('var(--red-txt)'), its: [...[...document.querySelectorAll('.menu:not(.leaving)')][nivel].querySelectorAll('.it')].map(b => { const r = b.getBoundingClientRect(), s = b.querySelector('.mic svg'); return { t: b.textContent, x: r.left + 50, y: r.top + r.height / 2, off: b.classList.contains('off'), bg: cs(b).backgroundColor, txt: cs(b).color, ic: s && cs(s).fill }; }) };
+    }, nivel);
+    const ini = (await ler()).its, ruins = [], vai = async (i) => { await p.mouse.move(ini[i].x + 3, ini[i].y); await p.mouse.move(ini[i].x, ini[i].y); await sleep(40); const l = await ler(); return { ...l, v: l.its[i], acesos: l.its.filter(x => x.bg !== ini[0].bg).map(x => x.t) }; };
+    const c = ini.findIndex(x => x.t === 'Convidar para Servidor'), ref = (await vai(c < 0 ? 0 : c)).v;
+    for (let i = 0; i < ini.length; i++) {
+      const { v, acesos, red, rosa } = await vai(i), perigo = /^(Remover Amigo|Bloquear)$/.test(v.t);
+      const certo = v.off ? !acesos.length && v.txt === ini[i].txt : same(acesos, [v.t]) && (perigo ? v.bg === red && v.txt === PRETO && v.ic === PRETO && ini[i].txt === rosa && ini[i].ic === rosa : v.bg === ref.bg && v.txt === ref.txt && (v.t === 'Desbloquear' ? v.ic === rosa : v.ic === ref.ic || !v.ic));
+      if (!certo) ruins.push({ v, acesos });
+    }
+    ok(!ruins.length && ref.bg !== ini[0].bg, `${onde}: cada opção acende com o mouse igual a Convidar para Servidor, uma por vez; Remover Amigo e Bloquear em rosa cheio com letra e desenho pretos`, { ref, ruins }); return vai;
+  };
   for (const t of ['dark', 'light']) {
     await close(A); await tema(t); await rclick(A, 'beto'); await sleep(250); const n = t === 'dark' ? 'escuro' : 'claro';
-    const b0 = await cor('Bloquear'), r0 = await cor('Remover Amigo'), r1 = await passa('Remover Amigo'), b1 = await passa('Bloquear');
-    ok([b0, b1].every(x => x.ic === x.rosa && x.txt === x.rosa) && [r0, r1].every(x => x.ic === x.rosa && x.txt !== x.rosa) && b1.foco && b1.bg === r1.bg && b1.bg !== b0.bg, `${n}: Bloquear com desenho e texto no mesmo rosa, parado e com o mouse (fundo neutro); Remover Amigo só o desenho`, { b0, b1, r0, r1 }); await foto(A, n + '-mouse');
+    const vai = await brilho(A, n); await vai(2); await foto(A, n + '-perfil'); await vai(6); await foto(A, n + '-remover');
+    // janela do app sem foco: o :focus não vale e só o item com submenu aberto acendia
+    const semFoco = async (i) => { await vai(i); await A.evaluate(() => document.activeElement.blur()); await sleep(40); return (await cor(i === 2 ? 'Perfil' : 'Bloquear')); };
+    const p0 = await cor('Fixar'), p1 = await semFoco(2), b2 = await semFoco(7);
+    ok(!p1.foco && p1.bg !== p0.bg && !b2.foco && b2.txt === PRETO && b2.ic === PRETO && b2.bg !== p1.bg, `${n}: sem o foco, o item debaixo do mouse continua aceso`, { p0, p1, b2 });
+    await vai(5); await A.waitForFunction(() => document.querySelectorAll('.menu:not(.leaving)').length === 2, { timeout: 3000 }); await sleep(250); await brilho(A, n + ', servidores do submenu', 1);
+    await vai(8); await sleep(300); await brilho(A, n + ', tempos de silenciar', 1);
+    const b1 = await cor('Perfil'); await vai(7);
     await A.keyboard.press('ArrowUp'); await A.keyboard.press('ArrowDown'); await sleep(300); const k = await cor('Bloquear');
-    ok(k.foco && k.ic === k.txt && k.bg !== b1.bg && k.txt !== k.bg, `${n}: no foco do teclado, destaque com desenho e texto na mesma cor`, k); await foto(A, n + '-teclado');
+    ok(k.foco && k.ic === PRETO && k.txt === PRETO && k.bg !== b1.bg, `${n}: no foco do teclado, o mesmo rosa cheio com letra e desenho pretos`, k); await foto(A, n + '-teclado');
     await A.keyboard.press('Enter'); await A.waitForSelector('.modal .btn.red'); await sleep(300); await A.mouse.move(6, 6); await sleep(250);
     const q = await A.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--red)'; document.body.append(i); const r = getComputedStyle(i).color, b = getComputedStyle(document.querySelector('.modal .btn.red')); i.remove(); return { bg: b.backgroundColor, txt: b.color, r }; });
     ok(q.bg === q.r && q.txt !== q.bg, `${n}: o botão de confirmar sai no rosa da paleta`, q); await foto(A, n + '-confirma'); await modalBtn(A, 'Cancelar'); await sleep(250);
   }
-  await close(A); await tema('dark'); await rclick(A, 'beto'); await A.evaluate(() => document.querySelector('.menu').focus());
+  await close(A); await tema('dark');
+  await A.evaluate((c) => window.__lc.go('@me', c), dm.beto); await A.waitForSelector('#composer textarea'); await A.focus('#composer textarea'); await rclick(A, 'beto'); await sleep(250); await brilho(A, 'conversa aberta, cursor no campo de mensagem');
+  await close(A); await A.evaluate(() => window.__lc.go('@me')); await sleep(300); await rclick(A, 'beto'); await A.evaluate(() => document.querySelector('.menu').focus());
   await foto(A, 'escuro');
   await A.evaluate(() => document.querySelector('.menu .it').click()); await sleep(80);
   ok(!!await A.$('.menu:not(.leaving)'), 'clicar em "Marcar como Lido" apagado não faz nada e o menu fica');
 
   // lido
   await say(beto, 'oi'); await say(beto, 'tudo bem?'); await until(A, (c) => window.__lc.S.mentions[c] === 2, dm.beto);
-  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ read: 1 })), 'com mensagem nova, "Marcar como Lido" fica ativo', got);
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ read: 1 })), 'com mensagem nova, "Marcar como Lido" fica ativo', got); await sleep(250); await brilho(A, 'com mensagem nova');
   await pick(A, 'Marcar como Lido');
   ok(await until(A, (c) => !window.__lc.S.unread[c] && !window.__lc.S.mentions[c] && document.title === 'Resenha', dm.beto), 'marcou como lido: sai o número da lista e do título');
 
   // fixar
   await rclick(A, 'beto'); await pick(A, 'Fixar');
   ok(await until(A, (c) => document.querySelector('#side-list .cat')?.textContent === 'Fixadas' && !!document.querySelector(`#side-list .dmrow[data-cid="${c}"] .dmpin`), dm.beto), 'Fixar leva a conversa para o topo');
-  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ pin: 1 })), 'fixada: o item vira Desafixar', got);
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ pin: 1 })), 'fixada: o item vira Desafixar', got); await sleep(250); await brilho(A, 'fixada');
   await pick(A, 'Desafixar'); ok(await until(A, () => !document.querySelector('#side-list .dmpin')), 'Desafixar tira do topo');
 
   // nota
@@ -130,7 +153,7 @@ try {
   ok(await A.evaluate(() => document.activeElement.tagName === 'TEXTAREA' && document.activeElement.maxLength === 256), 'Adicionar Nota abre o campo já com o cursor, até 256 letras');
   await foto(A, 'nota'); await A.keyboard.type(SEGREDO); await modalBtn(A, 'Salvar');
   ok(await nota(A) === SEGREDO, 'nota guardada nas preferências');
-  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ note: 1 })), 'com nota escrita: Editar Nota', got); await close(A);
+  got = await rclick(A, 'beto'); ok(same(got, ESPERADO({ note: 1 })), 'com nota escrita: Editar Nota', got); await sleep(250); await brilho(A, 'com nota'); await close(A);
   await sleep(1400);
   const frames = [], [A2, B] = await Promise.all([open(ana), open(beto, { frames })]); // A2: aparelho novo, começa sem nada e recebe da conta
   got = await rclick(A2, 'beto'); ok(same(got, ESPERADO({ note: 1 })), 'a nota aparece em outro aparelho (entrando agora)', got);
@@ -166,7 +189,7 @@ try {
 
   // estados da amizade
   const desenhos = () => A.evaluate(() => { const its = [...document.querySelectorAll('.menu:not(.leaving) .it')]; return { todos: its.every(i => i.querySelector('.mic svg path')), reds: its.filter(i => getComputedStyle(i.querySelector('.mic svg')).fill === window.__rosa()).map(i => i.textContent) }; });
-  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); const d = await desenhos(); ok(same(got, ESPERADO({ rel: l, n })) && d.todos && same(d.reds, ['Bloquear']), `no lugar de Remover Amigo: ${l}, com desenho e sem rosa`, [got, d]); }
+  for (const [n, l] of [['caio', 'Adicionar Amigo'], ['duda', 'Aceitar Amizade'], ['edu', 'Cancelar Pedido']]) { got = await rclick(A, n); const d = await desenhos(); ok(same(got, ESPERADO({ rel: l, n })) && d.todos && same(d.reds, ['Bloquear']), `no lugar de Remover Amigo: ${l}, com desenho e sem rosa`, [got, d]); await sleep(250); await brilho(A, l); }
   await rclick(A, 'duda'); await pick(A, 'Aceitar Amizade'); await rel(A, duda, 1);
   got = await rclick(A, 'duda'); ok(got.includes('Remover Amigo'), 'Aceitar Amizade aceita e vira Remover Amigo', got);
   await confirma('Remover Amigo', async () => { await rclick(A, 'duda'); await pick(A, 'Remover Amigo'); }, 'Remover', REM('duda'), ['DELETE']); ok(await rel(A, duda, 0), 'confirmou: removeu');
@@ -179,7 +202,7 @@ try {
   await rclick(A, 'edu'); await pick(A, 'Cancelar Pedido'); ok(await rel(A, edu, 0), 'Cancelar Pedido cancela');
   await rclick(A, 'caio'); await pick(A, 'Adicionar Amigo'); ok(await rel(A, caio, 4), 'Adicionar Amigo manda o pedido');
   await confirma('Bloquear', async () => { await rclick(A, 'fabi'); await pick(A, 'Bloquear'); }, 'Bloquear', BLOQ('fabi'), PUT2); ok(await rel(A, fabi, 2), 'confirmou: bloqueou');
-  got = await rclick(A, 'fabi'); let ds = await desenhos(); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })) && ds.todos && same(ds.reds, ['Desbloquear']), 'bloqueada: Desbloquear com o mesmo desenho rosa, sem amizade', [got, ds]);
+  got = await rclick(A, 'fabi'); let ds = await desenhos(); ok(same(got, ESPERADO({ rel: null, n: 'fabi' })) && ds.todos && same(ds.reds, ['Desbloquear']), 'bloqueada: Desbloquear com o mesmo desenho rosa, sem amizade', [got, ds]); await sleep(250); await brilho(A, 'bloqueada');
   await pick(A, 'Desbloquear'); ok(await rel(A, fabi, 0) && !await A.$('.modal'), 'Desbloquear desbloqueia sem perguntar');
   // caixa de entrada > Pedidos > Mais > Bloquear
   await call(fabi, 'POST', '/relationships', { username: 'ana' }); await rel(A, fabi, 3);
@@ -216,7 +239,7 @@ try {
   await zera(); await say(beto, 'silenciada'); await say(beto, `ei <@${ana.id}>`); await until(A, (c) => window.__lc.S.unread[c]?.count >= 3, dm.beto); await sleep(250);
   st = await state(A); ok(st.sons === 0 && st.avisos === 0 && st.num === 0 && st.pill === '' && st.bold && !st.rail && st.title === 'Resenha', 'silenciada: sem som, aviso, número nem título, e continua como não lida', st);
   got = await rclick(A, 'beto'); const hint = await A.evaluate(() => { const i = [...document.querySelectorAll('.menu:not(.leaving) .it')].at(-1); return [i.querySelector('small')?.textContent, i.querySelector('strong')?.textContent]; });
-  ok(same(got, ESPERADO({ read: 1, muted: 1 })) && /^Silenciado até (amanhã )?\d\d:\d\d$/.test(hint[0]) && hint[1] === '@beto', 'silenciada: o item vira Reativar, com a hora em que acaba', { got, hint }); await close(A);
+  ok(same(got, ESPERADO({ read: 1, muted: 1 })) && /^Silenciado até (amanhã )?\d\d:\d\d$/.test(hint[0]) && hint[1] === '@beto', 'silenciada: o item vira Reativar, com a hora em que acaba', { got, hint }); await sleep(250); await brilho(A, 'silenciada'); await close(A);
   ok(await A.evaluate((u) => !window.__lc.S.prefs.mutedUsers?.[u], beto.id), 'não mexe no "Silenciar para mim" (a voz da pessoa)');
   await sleep(1300);
   const A3 = await open(ana); st = await state(A3); // o servidor manda a menção contada; o ajuste vem da conta
@@ -276,6 +299,8 @@ try {
   const toca = async (l) => { const r = await P.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent.trim().startsWith(l)).getBoundingClientRect(); return [b.left + 40, b.top + b.height / 2]; }, l); await P.touchscreen.tap(...r); await sleep(500); };
   await segura('beto'); got = await items(P);
   ok(same(got, ESPERADO()) && !!await P.$('.menu.as-sheet'), 'celular: segurar abre a folha com os mesmos itens', got); await foto(P, 'celular');
+  const perigo = await P.evaluate(() => { const cs = getComputedStyle, its = [...document.querySelectorAll('.menu.as-sheet .it')], le = () => its.filter(i => /^(Remover Amigo|Bloquear)$/.test(i.textContent)).map(i => [cs(i).color === window.__rosa(), cs(i.querySelector('.mic svg')).fill === window.__rosa(), cs(i).backgroundColor]); const r = le(); its.find(i => i.textContent === 'Bloquear').focus(); return [...r, ...le()]; });
+  ok(perigo.length === 4 && perigo.every(x => x[0] && x[1] && x[2] === 'rgba(0, 0, 0, 0)'), 'celular: Remover Amigo e Bloquear com texto rosa, sem fundo', perigo);
   const vao = await P.evaluate(() => { const m = document.querySelector('.menu .it .mic'); return Math.round(m.nextElementSibling.getBoundingClientRect().left - m.getBoundingClientRect().right); }); ok(vao <= 16, 'celular: "Fixar" fica junto do alfinete', vao);
   await toca('Silenciar @beto'); got = await items(P); ok(got && same(got.slice(0, 3), ['‹ Silenciar @beto', '---', 'Por 15 minutos']), 'celular: o submenu troca, com "‹ Silenciar @beto" para voltar', got); await foto(P, 'celular-submenu');
   await toca('‹'); got = await items(P); ok(same(got, ESPERADO()), 'celular: voltar mostra o menu de antes', got);
