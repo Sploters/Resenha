@@ -32,7 +32,10 @@ export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, 
         return this.codecSwitch(true, `VP8 não ajudou (${t.before} → ${t.after} FPS): de volta à placa de vídeo.`);
       }
       if (!h264) return;
-      if (/OpenH264/i.test(enc)) return this.codecSwitch(false, 'O Chromium trocou a placa de vídeo pelo H.264 no processador (OpenH264): mudando para VP8.');
+      // placa e processador juntos ("OpenH264, MediaFoundation…Accelerator"): o navegador só pôs no processador a camada pequena
+      // demais para a placa (abaixo de 360p, janela pequena transmitida). Refazer o envio tirava a placa da imagem cheia e
+      // parava a transmissão por ~1 s; fica como está, e a conferência de placa lenta logo abaixo continua valendo
+      if (/OpenH264/i.test(enc) && !/Accelerator/i.test(enc)) return this.codecSwitch(false, 'O Chromium trocou a placa de vídeo pelo H.264 no processador (OpenH264): mudando para VP8.');
       if (top.powerEfficientEncoder !== true || t || (navigator.hardwareConcurrency || 0) < ENC.cpus) { slow.length = 0; return; }
       // só placa lenta por ela mesma (sem limite): com limite de CPU, ir para o processador pioraria; de banda, não é o codificador
       if (cap >= 10 && fps < want * 0.6 && (top.qualityLimitationReason || 'none') === 'none') slow.push(fps); else slow.length = 0; // tela parada (captura < 10) não conta

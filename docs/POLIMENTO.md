@@ -321,9 +321,23 @@ Parte disso é cache que se renova, já que a soma passa dos 550 por volta.
 
 **Produção.** O `freeze.log` registra 32 travadas em 7 dias, as mesmas da etapa 1. A última foi em 16/12 às 00:25 UTC.
 
+## Etapa 3, item 7, sobra 1: imagem volta logo depois do Alt+Tab (17/12)
+
+O `borderless-test` falhava no passo "jogo de volta" em 2 de 6 rodadas. Medindo pausas curtas seguidas (2,8 s, o tempo de um Alt+Tab), em 8 de 14 voltas a imagem **não chegava em 3,7 s**. Três causas, todas no app:
+
+1. **Nenhuma camada escolhida.** O mediasoup escolhe a camada de vídeo de cada um no instante do `resume`, quando nenhum pacote chegou ainda; camada sem banda medida não é opção, e ele só refaz a conta quando a estimativa de banda muda. Como nada saía, ela não mudava. Agora o servidor pede a conta de novo até a camada sair do zero (`wakeLayers`, `server/sfu.js`). Vale também para quem abre uma transmissão ou câmera.
+2. **1 s perdido por quadro-chave.** O Chromium ignora um pedido de quadro-chave feito menos de 300 ms depois do anterior, e o mediasoup só repete 1 s depois. Os pedidos agora saem com 350 ms de intervalo (`keyFrameRequestDelay`).
+3. **Envio refeito sem precisar.** Com a placa de vídeo na imagem cheia e só a camada pequena no processador ("OpenH264, MediaFoundation…"), o app entendia "a placa caiu", ia para o VP8 no processador e parava a transmissão por ~1 s. Agora só troca quando tudo foi para o processador (`encWatchStart`, `public/voicetela.js`).
+
+| | Antes | Depois |
+|---|---|---|
+| 1º quadro depois da volta (pausa de 2,8 s) | 0,8 a 1,7 s; em 8 de 14, mais de 3,7 s | 0,51 a 0,54 s em 12 de 12 |
+| `borderless-test` | falhava em 2 de 6 | 10 de 10 |
+| `screen-over-test` | 8 de 8 | 10 de 10 |
+
 ## Onde parou (16/12, fim do dia) e pendências
 
-A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi **pausada pelo dono**. Nenhum item foi começado.
+A etapa 4 (itens 8 a 17: ícones sob demanda, CSS, entrar na voz, voz em rede ruim, envio de arquivos, PC e celular, busca, textos, acessibilidade, rede de testes) foi pausada pelo dono no fim do dia 16/12 e **retomada em 17/12**.
 
 Feito e publicado nesta rodada (main e servidor):
 
@@ -336,14 +350,13 @@ Feito e publicado nesta rodada (main e servidor):
 | #348 | item 4: aviso de reconexão só depois de 3 s; reabrir no último canal e na mesma posição |
 | #349 | item 5: os erros mais vistos |
 | #350 | item 6: abrir no último canal; sem busca de mensagens antigas ao abrir |
-| (este) | item 7: transmissão volta logo depois do jogo voltar para a frente; passada tela a tela |
+| #351 | item 7: transmissão volta logo depois do jogo voltar para a frente; passada tela a tela |
 
 Pendências:
 1. **Vazamento pequeno de nós e ouvintes do DOM** ao passar pelas telas. Os números estão acima; para reproduzir, rode `scripts/passada-telas.mjs`.
-2. **`borderless-test` ainda instável no Windows** no passo "jogo de volta" (2 de 6).
-3. **Android, abrir e bateria parado:** precisa de um celular de verdade.
-4. **Contagem dos erros depois do item 5:** precisa de alguns dias de telemetria (`ux_daily`, eventos `error_shown` e `js_error`).
-5. **Sem rodar aqui:**
+2. **Android, abrir e bateria parado:** precisa de um celular de verdade.
+3. **Contagem dos erros depois do item 5:** precisa de alguns dias de telemetria (`ux_daily`, eventos `error_shown` e `js_error`).
+4. **Sem rodar aqui:**
    - os testes de música, porque falta o ffmpeg neste PC (rodam no CI);
    - o Firefox real;
    - o app de PC instalado contra o servidor real.

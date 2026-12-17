@@ -65,6 +65,10 @@ try {
     ok(/h264/i.test(await waitCodec(c.A, /h264/i, 10)), '1) começa no H.264 da placa', await codec(c.A));
     await sleep(2500);
     ok(/h264/i.test(await codec(c.A)), '1) placa enviando bem: continua no H.264');
+    // só a camada pequena no processador (janela transmitida pequena): a imagem cheia continua na placa, sem refazer o envio
+    await c.A.evaluate(() => { window.__fakeEnc = { H264: { encoderImplementation: 'SimulcastEncoderAdapter (OpenH264, MediaFoundationVideoEncodeAccelerator (AMDh264Encoder))', powerEfficientEncoder: true } }; });
+    await sleep(2500);
+    ok(/h264/i.test(await codec(c.A)), '1) placa e OpenH264 juntos (camada pequena): continua no H.264');
     await c.A.evaluate(() => { window.__fakeEnc = { H264: { encoderImplementation: 'OpenH264', powerEfficientEncoder: false } }; });
     const k = await waitCodec(c.A, /vp8/i, 10);
     ok(/vp8/i.test(k), '1) virou OpenH264: muda para VP8', k);
