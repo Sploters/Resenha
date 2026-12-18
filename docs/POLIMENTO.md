@@ -138,8 +138,12 @@ Também: as medições do app de PC apagam no fim o instalador (102 MB) que o ap
 Itens da etapa 2 que não têm conserto do nosso lado:
 - **Entrar na chamada logo ao abrir o app de PC (melhorado em 18/12, ver acima):** criar a conexão de voz já espera a placa de vídeo. O app pergunta à
   placa na abertura. Pular a espera pediria desligar a codificação por hardware da transmissão.
-- **Prévia do canal (`peek`, ~1 s):** espera o aparelho de quem transmite mandar a imagem, de propósito.
-- **Sugestões (1,9 s):** só a 1ª consulta à Steam; depois fica guardada.
+- **Prévia do canal (`peek`, ~1 s):** espera o aparelho de quem transmite mandar a imagem, de propósito. Em 18/12: enquanto
+  alguém olha, o aparelho deixa o quadro seguinte pronto antes do pedido (no teste, o aparelho passou de 38 ms para 1 ms
+  por pedido; no jogo, tirar o quadro pesa mais). O slow.log agora diz quanto foi no aparelho e quanto foi rede.
+- **Sugestões (1,9 s):** a conta completa vai 3 vezes seguidas à Steam, e o cache da memória sumia a cada atualização do
+  servidor. Em 18/12: a última lista de cada turma fica em `sugestoes.json`; a resposta sai na hora (sem o que a turma
+  passou a jogar) e a nova é feita por trás.
 
 ## Etapa 2, passo 2: a tela de entrar baixa só o CSS dela (16/12)
 

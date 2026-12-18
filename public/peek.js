@@ -27,7 +27,11 @@ async function post(path, body) {
 }
 
 // ---------- quem transmite ----------
-let shot = null; // { id, at, p }: o último quadro, reaproveitado por quem pedir nos próximos segundos
+// Tirar o quadro (pegar, diminuir, virar JPEG) é o que mais demora, ainda mais com o jogo ocupando a placa: o pedido
+// esperava ~1 s em produção. Quem olha pede de novo ~10 s depois de cada resposta; então, enquanto alguém olha, o próximo
+// quadro já fica pronto um pouco antes (PRE). Ninguém pedindo, para: no máximo um quadro a mais, que some em EVERY.
+let shot = null, pre = null; // { id, at, p }: o último quadro, reaproveitado por quem pedir nos próximos segundos
+const PRE = EVERY - 1500;
 const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('demorou')), ms))]);
 async function grab(track) {
   let src = null, vid = null;
@@ -44,23 +48,25 @@ async function grab(track) {
     return b && new Uint8Array(await b.arrayBuffer());
   } catch { return null; } finally { src?.close?.(); if (vid) vid.srcObject = null; }
 }
-function frameOf(track) {
+function frameOf(track, maxAge = EVERY - 1000) {
   if (!track || track.readyState !== 'live') return null;
-  if (shot?.id === track.id && Date.now() - shot.at < EVERY - 1000) return shot;
+  if (shot?.id === track.id && Date.now() - shot.at < maxAge) return shot;
   const s = shot = { id: track.id, at: Date.now(), p: grab(track) };
   setTimeout(() => { if (shot === s) shot = null; }, EVERY); // não fica guardado
   return s;
 }
 // pedido de alguém que está fora da sala (evento PEEK)
 export async function onPeek(d, voice) {
-  const say = (b) => post('/peek/' + d.id, b).catch(() => { });
+  const t0 = performance.now(), say = (b) => post('/peek/' + d.id, { ...b, ms: Math.round(performance.now() - t0) }).catch(() => { }); // ms: quanto levou aqui (vai para o slow.log)
   if (S.prefs.streamPeek === false || voice?.e2ee || !subtle) return say({ off: true });
-  const f = voice?.channelId === d.channel_id && frameOf(voice.screen?.getVideoTracks()[0]), img = f && await f.p;
+  const track = () => (voice?.channelId === d.channel_id ? voice.screen?.getVideoTracks()[0] : null);
+  const f = frameOf(track()), img = f && await f.p;
   if (!img || S.prefs.streamPeek === false) return say({ none: true });
   try {
     const kp = await newKeys(), iv = crypto.getRandomValues(new Uint8Array(12));
     await say({ pub: await pubOf(kp), iv: b64(iv), data: b64(await subtle.encrypt({ name: 'AES-GCM', iv }, await keyFor(kp, d.pub, d.channel_id), img)), age: Date.now() - f.at });
-  } catch { say({ none: true }); }
+  } catch { return say({ none: true }); }
+  clearTimeout(pre); pre = setTimeout(() => { pre = null; if (S.prefs.streamPeek !== false && !voice?.e2ee) frameOf(track(), 3000); }, PRE); // o próximo pedido já acha o quadro
 }
 
 // ---------- quem está fora da sala ----------

@@ -355,12 +355,32 @@ export function mountDiscover(app, { auth, dataDir }) {
       context: ctx(), data_request: { include_tag_count: 12 } });
     return (r?.response?.store_items || []).filter(x => x.appid && x.success !== 2).map(x => ({ appid: String(x.appid), name: x.name, tags: x.tagids || [], cats: x.categories?.supported_player_categoryids || [] }));
   });
-  async function suggest(seeds, exclude = new Set(), { limit = 8 } = {}) {
+  // Última lista de cada turma (slot = id do servidor), guardada em disco: a conta completa faz 3 idas seguidas à Steam
+  // (~1,8 s em produção) e o cache da memória some a cada atualização do servidor. Com a lista anterior, a resposta sai
+  // na hora (sem o que a turma passou a jogar) e a nova é feita por trás, para a próxima visita. Só jogos, nada de pessoa.
+  const SUG_TTL = 3600e3, SUG_KEEP = 300, lastFile = path.join(dataDir, 'sugestoes.json');
+  let lastSug = new Map(), lastSave = null;
+  try { lastSug = new Map(Object.entries(JSON.parse(fs.readFileSync(lastFile, 'utf8')) || {})); } catch { /* primeira vez */ }
+  const keepLast = (slot, items) => {
+    if (!items?.length || lastSug.get(slot)?.items === items) return; // lista vazia (Steam fora do ar) não apaga a boa
+    lastSug.delete(slot); lastSug.set(slot, { at: Date.now(), items });
+    while (lastSug.size > SUG_KEEP) lastSug.delete(lastSug.keys().next().value);
+    clearTimeout(lastSave); lastSave = setTimeout(() => fs.writeFile(lastFile, JSON.stringify(Object.fromEntries(lastSug)), () => { }), 2000); lastSave.unref?.();
+  };
+  async function suggest(seeds, exclude = new Set(), { limit = 8, slot = null } = {}) {
     seeds = seeds.filter(x => /^\d+$/.test(String(x.appid))).map(x => ({ ...x, appid: String(x.appid) })).sort((a, b) => b.weight - a.weight).slice(0, 5);
     if (!seeds.length) return [];
     let hx = 0; for (const ch of [...exclude].sort().join(',')) hx = (hx * 31 + ch.charCodeAt(0)) >>> 0; // o que excluir muda a resposta
-    const key = 'sug:' + seeds.map(x => x.appid).join(',') + ':' + hx.toString(36);
-    return cached(key, 3600e3, async () => {
+    const key = 'sug:' + seeds.map(x => x.appid).join(',') + ':' + hx.toString(36), c = cache.get(key);
+    const fresh = c && Date.now() - c.at < SUG_TTL, p = suggestFor(key, seeds, exclude, limit);
+    if (!slot) return p;
+    const done = p.then(v => { keepLast(slot, v); return v; }), old = !fresh && lastSug.get(slot);
+    if (!old) return done;
+    done.catch(() => { }); // a nova fica pronta por trás
+    return old.items.filter(x => !exclude.has(String(x.appid)));
+  }
+  function suggestFor(key, seeds, exclude, limit) {
+    return cached(key, SUG_TTL, async () => {
       const info = await itemTags(seeds.map(x => x.appid)), tagN = await Promise.race([tagNames().catch(() => ({})), new Promise(r => setTimeout(r, 2000, {}))]);
       const maxW = Math.max(...seeds.map(x => x.weight || 1)) || 1, cand = new Map();
       const groupy = seeds.some(x => (info[x.appid]?.tags || []).some(t => GROUP_TAGS.has(t)));
