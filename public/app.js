@@ -61,6 +61,7 @@ import './callrate.js';
 import './vrrfix.js';
 import './codecs.js';
 import './ux.js';
+import { arrivalStart } from './chegada.js';
 import { lazy } from './lazy.js';
 import { initForum } from './forum.js';
 import { initWatch, pendingWatch } from './watchgate.js';
@@ -151,7 +152,7 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
   // endereço oficial para os links que o app gera (util.js); aberto por um endereço antigo: convite para ir ao oficial
   loadPublicOrigin().then((pub) => inviteOfficial({ pub, S, api })).catch(() => { });
   await takeHandoff(S); // chegou do endereço antigo com #handoff=…: continua logado aqui (public/official.js)
-  if (!S.token) return showAuth(pendingInvite || sc ? 'register' : 'login');
+  if (!S.token) { if (m || sv || sc) arrivalStart(m ? 'convite' : sv ? 'publico' : 'cadastro'); return showAuth(pendingInvite || sc ? 'register' : 'login'); } // public/chegada.js
   // a conexão (WebSocket) pelo túnel leva de 0,3 s a 1,3 s para abrir: enquanto isso, os pedidos que o app sempre faz
   // depois do READY já saem (state.js prefetch) e a tela monta com o último READY guardado (public/bootcache.js)
   connect();

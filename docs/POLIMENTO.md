@@ -598,3 +598,18 @@ Medições e testes sem janela e sem som no PC do dono:
 - o app de PC usa `LC_TEST_APPDATA` (fora da tela, `desktop/testhide.js`) e `--mute-audio` em cada script; desde o #368, toda página do app também nasce muda nesse modo (`setAudioMuted`), mesmo se um script esquecer;
 - o que precisa de janela de verdade importa `scripts/comjanela.mjs` (agora também o `desktop-share-test`): é pulado no Windows e roda no CI;
 - o `testhide-unit-test` reprova script (em `scripts/` e `spikes/`) que abre o app ou o navegador com som, que abre navegador com janela sem o `comjanela.mjs` e que abre o app sem `LC_TEST_APPDATA` nem `comjanela.mjs`. O `spikes/wgc-capture/run.mjs` (Edge em tela cheia) ganhou a trava e o mudo.
+
+## Chegada de quem foi convidado (18/12)
+
+Onde a pessoa convidada para, do link até a primeira conversa. Só contagens no nosso servidor, sem serviço de fora e sem
+dado pessoal (`server/chegada.js`, `public/chegada.js`, teste `scripts/chegada-convite-test.mjs`).
+
+- **O que conta, por dia e tipo de link** (convite de servidor, código de cadastro, servidor público): abriu o link sem
+  estar logado, viu o cadastro, foi para "Entrar", apertou "Criar conta", erro (nome, senha, código, limite, rede, outro),
+  conta criada, entrou com conta antiga, entrou no servidor, convite não valeu, 1ª mensagem, entrou na voz.
+- **O que não guarda:** conta, nome, e-mail ou IP. O IP só limita envios, na memória. Cada passo conta uma vez por chegada
+  (marca no navegador, 7 dias). Some em 60 dias; `UX_TELEMETRY=0` desliga. Totais: `GET /api/chegada` (só o administrador).
+- **Antes da contagem (banco em 18/12, só totais):** 30 contas, todas desde outubro. 24 entraram num servidor e mandaram a
+  1ª mensagem no 1º dia; 6 não entraram em servidor nem mandaram nada. 22 entraram num servidor nos 10 min depois de
+  criar a conta. Convites de servidor: 24 criados, 8 usados, 15 entradas. Códigos de cadastro: 5, com 12 usos. O que
+  acontece antes da conta (quem abre o link e desiste) não era contado: é o que a contagem nova mostra.

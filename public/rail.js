@@ -10,6 +10,7 @@ import { myApplicationsBox } from './apply.js';
 import { sortable, reordering } from './reorder.js';
 import { setLfgGuild } from './lfg.js';
 import { track, flow } from './ux.js';
+import { arrivalStep, inviteErrKind } from './chegada.js';
 import { isRepMod, repModal, auditModal } from './mod.js';
 import { voice, $, deferRender, logout } from './gateway.js';
 import { ack } from './unread.js';
@@ -204,11 +205,13 @@ export async function joinInvite(code, room, o = {}) {
     const info = await api('GET', `/invites/${encodeURIComponent(code)}`);
     const r = await api('POST', `/invites/${encodeURIComponent(code)}`);
     if (r.apply) { import('./apply.js').then(m => m.applyForm(r.apply)); return true; } // "Pedir para entrar": o formulário
+    arrivalStep('no_servidor'); // chegou pelo link (public/chegada.js); sem a marca, não conta
     let cid; // os canais de um servidor novo chegam pelo gateway logo depois: espera até 3 s
     for (let i = 0; room && !cid && i < 30; i++) { const c = channelById(room); if (c?.guild_id === r.id && c.type === 2) { if (chVisible(c)) cid = c.id; break; } await new Promise((ok) => setTimeout(ok, 100)); }
     toast(cid ? `Você está em ${info.guild.name}. Clique em Entrar para falar na sala.` : `Você entrou em ${info.guild.name}!`); setTimeout(() => go(r.id, cid), 150);
     api('GET', `/guilds/${r.id}/discord-roles`).then(x => { if (x?.on) setTimeout(() => discordImpMod.call('welcomeFromDiscord', { id: r.id, name: info.guild.name }, x.name), 900); }).catch(() => { }); // veio do Discord: boas-vindas e os cargos
   } catch (e) {
+    if (o.auto) arrivalStep('convite_erro', inviteErrKind(e));
     if (e?.status === 429) {
       const s = Math.max(1, Math.ceil(+e.data?.retry_after || 60)), w = s >= 60 ? `${Math.ceil(s / 60)} min` : `${s} s`, again = o.auto && (o.tries || 0) < 3;
       toast(again ? `Muitas tentativas de convite. Tentamos de novo sozinhos em ${w}.` : `Muitas tentativas de convite. Tente de novo em ${w}.`, true);
@@ -222,7 +225,7 @@ export async function joinInvite(code, room, o = {}) {
 // link /s/<id> de servidor público: já é membro, abre; senão entra (como o link de convite) e abre
 export async function joinPublicLink(gid) {
   if (S.guilds.has(gid)) return go(gid);
-  try { await api('POST', `/public-guilds/${gid}/join`); toast('Você entrou no servidor!'); setTimeout(() => go(gid), 150); } catch (e) { toast(e.message, true); }
+  try { await api('POST', `/public-guilds/${gid}/join`); arrivalStep('no_servidor'); toast('Você entrou no servidor!'); setTimeout(() => go(gid), 150); } catch (e) { arrivalStep('convite_erro', inviteErrKind(e)); toast(e.message, true); }
 }
 
 const openRep = (gid) => repModal(gid, (m) => { go(gid, m.channel_id); setTimeout(() => jumpTo(m.id), 600); });
