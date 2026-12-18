@@ -1,0 +1,38 @@
+# Medição da transmissão de tela (não reprova nada): 1080p60 pelo processador, sem placa de vídeo, como quem transmite
+# pelo navegador ou pelo modo normal do app. O que quem assiste recebe (quadros por segundo, resolução) e por quê.
+# Mede vídeo e ocupa a CPU: roda aqui, no CI, nunca no PC de alguém. Uma rodada por vez, na mesma máquina.
+name: Medição — transmissão de tela
+
+on:
+  pull_request:
+    paths: ['public/voicetela.js', 'public/voice.js', 'public/screengov*.js', 'scripts/screen-cpu-bench.mjs', '.github/workflows/medir-transmissao.yml']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medir-transmissao-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BROWSER: /usr/bin/google-chrome
+      SECS: '60'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Como o app faz (camadas e controle)
+        run: LABEL=padrão node scripts/screen-cpu-bench.mjs
+      - name: Uma camada só (sem simulcast)
+        run: LABEL=uma-camada ONE=1 node scripts/screen-cpu-bench.mjs
+      - name: Resumo
+        if: always()
+        run: echo "Procure as linhas RESUMO nos passos acima."
