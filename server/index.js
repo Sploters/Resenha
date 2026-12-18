@@ -32,6 +32,7 @@ import { mountE2ee, isE2ee } from './e2ee.js';
 import { mountUploads } from './uploads.js';
 import { mountMedia } from './media.js';
 import { createReputation } from './reputation.js';
+import { createDmReports } from './dmreports.js';
 import { mountDesktopUpdate } from './desktopupdate.js';
 import { mountForum } from './forum.js';
 import { mountDocChannel } from './docchannel.js';
@@ -769,7 +770,10 @@ mountUploads(app, { auth, wrap, bad, clean, uploadDir: UPLOAD_DIR, maxUpload: MA
 // aba Arquivos (server/media.js): mídias, documentos e links de um servidor ou DM numa grade, com filtros
 mountMedia(app, { auth, wrap, bad, all, get, clean, maxUpload: MAX_UPLOAD });
 // reputação (server/reputation.js): marcações de spam/ofensa de várias pessoas viram um soft-mute até a moderação analisar
-reputation.mount(app, { auth, wrap, bad, channelFor });
+// denúncia em conversa direta (server/dmreports.js): vai para o administrador da instalação, só a mensagem denunciada
+const dmReports = createDmReports({ db, all, get, run, dispatch, reportAdmin });
+dmReports.mount(app, { auth, wrap, bad });
+reputation.mount(app, { auth, wrap, bad, channelFor, dmReport: dmReports.report });
 automod.mount(app, { auth, wrap, bad, outranks, ABOVE, clean }); // configuração do AutoMod e advertências
 // apagar as próprias mensagens em massa, com prévia e cópia antes (server/mymessages.js)
 mountE2ee(app, { auth, wrap, bad, all, get, run, db, dispatch }); // chaves da criptografia de ponta a ponta das DMs

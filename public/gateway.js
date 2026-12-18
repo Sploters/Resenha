@@ -599,7 +599,7 @@ export function onEvent(t, d) {
       toast('Resumo da semana: ' + d.titulo + ' Veja em Configurações → Estatísticas de uso.');
       notify('Resenha: resumo da semana', d.titulo, () => openSettings('uxstats', { voice, logout, go, gid: S.view.gid })); break;
     }
-    case 'ADMIN_ALERT': toast('⚠️ ' + d.text, true); notify('Resenha: servidor lento', d.text); break; // só o administrador recebe (server/perf.js)
+    case 'ADMIN_ALERT': toast('⚠️ ' + d.text, true); notify(d.title || 'Resenha: servidor lento', d.text); break; // só o administrador recebe (server/perf.js; denúncia em conversa direta: server/dmreports.js)
     case 'LFG_POST': case 'LFG_REQUEST': case 'LFG_ANSWER': case 'LFG_MESSAGE': case 'LFG_JOINED': case 'LFG_LEFT': onLfgEvent(t, d); break;
     case 'CLIP_STATS': clipsMod.ifLoaded('onClipStats', d); onFeedClipStats(d); break; // visualizações, curtidas, compartilhamentos e retenção mudaram
     case 'CLIP_COMMENT_CREATE': case 'CLIP_COMMENT_DELETE': clipsMod.ifLoaded('onClipComment', t, d); break; // só chega a quem vê o clipe

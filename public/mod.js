@@ -198,14 +198,18 @@ export function reportMessage(m, after) {
   const opts = h('div.rpt-opts', { role: 'radiogroup' });
   const draw = () => opts.replaceChildren(...REPORT_WHY.map(([k, l]) => h('button.rpt-opt' + (pick === k ? '.on' : ''), { type: 'button', role: 'radio', 'aria-checked': String(pick === k), onclick: () => { pick = k; draw(); } }, h('i.rpt-dot'), l)));
   draw();
-  const note = h('input', { type: 'text', maxLength: 240, placeholder: 'Detalhes para a moderação (opcional)' });
-  modal('Denunciar mensagem', 'Só a moderação do servidor vê o motivo. A mensagem fica escondida para você.', h('div.rpt', opts, h('label.f', 'Detalhes', note)),
+  // conversa direta: vai para o administrador do Resenha (server/dmreports.js), só esta mensagem
+  const dm = !channelById(m.channel_id)?.guild_id, who = dm ? 'o administrador do Resenha' : 'a moderação';
+  const note = h('input', { type: 'text', maxLength: 240, placeholder: `Detalhes para ${who} (opcional)` });
+  modal('Denunciar mensagem', dm ? 'Só o administrador do Resenha vê esta mensagem e o motivo; nada mais da conversa vai junto. A mensagem fica escondida para você.' : 'Só a moderação do servidor vê o motivo. A mensagem fica escondida para você.', h('div.rpt', opts, h('label.f', 'Detalhes', note)),
     [{ label: 'Cancelar', cls: 'link' }, { label: 'Denunciar', cls: 'red', fn: () => { if (!pick) { toast('Escolha o motivo da denúncia', true); return false; } const l = REPORT_WHY.find(x => x[0] === pick)[1]; flagMessage(m, 'toxic', after, l + (note.value.trim() ? ': ' + note.value.trim() : '')); } }]);
 }
 export async function flagMessage(m, kind, after, reason) {
-  const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/flag`, { kind, ...(reason ? { reason } : {}) }); if (!r) return;
+  // protegida (conversa direta): o servidor não lê; vai o texto como aparece aqui, só desta mensagem (server/dmreports.js)
+  const dm = !channelById(m.channel_id)?.guild_id, shown = dm && m.e2ee && typeof m.content === 'string' ? { shown: m.content.slice(0, 4000) } : {};
+  const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/flag`, { kind, ...(reason ? { reason } : {}), ...shown }); if (!r) return;
   flaggedMap.set(m.id, kind); saveFlagged(); after?.();
-  toast(kind === 'spam' ? 'Marcada como spam e escondida para você. Obrigado por avisar.' : 'Denúncia registrada e mensagem escondida para você. A moderação vai ver.');
+  toast(kind === 'spam' ? 'Marcada como spam e escondida para você. Obrigado por avisar.' : `Denúncia registrada e mensagem escondida para você. ${dm ? 'O administrador do Resenha' : 'A moderação'} vai ver.`);
 }
 export async function unflagMessage(m, after) {
   await tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}/flag`);
