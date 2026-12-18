@@ -5,11 +5,10 @@ export function accounts() {
   try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l.filter(a => a && typeof a.id === 'string' && typeof a.token === 'string') : []; } catch { return []; }
 }
 const store = (l) => { try { if (l.length) localStorage.setItem(KEY, JSON.stringify(l)); else localStorage.removeItem(KEY); } catch { /* sem armazenamento */ } };
-// a conta aberta entra (ou se atualiza) no topo da lista. Entrou de novo nela com outra sessão: a antiga deixa de valer
+// a conta aberta entra (ou se atualiza, com a sessão de agora) no topo da lista
 export function rememberAccount(me, token) {
   if (!me?.id || !token) return;
-  const l = accounts(), old = l.find(a => a.id === me.id);
-  if (old && old.token !== token) fetch('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + old.token } }).catch(() => { });
+  const l = accounts();
   store([{ id: me.id, username: me.username, display_name: me.display_name || me.username, avatar: me.avatar || null, color: me.color || null, token }, ...l.filter(a => a.id !== me.id)].slice(0, MAX));
 }
 export const forgetAccount = (id) => store(accounts().filter(a => a.id !== id));
