@@ -82,7 +82,7 @@ try {
   // 2) segue sobrecarregado: desce o fps antes da resolução
   ok(await until(A, () => window.__lc.voice.gov?.level === 1 && !window.__lc.voice.gov.applying, null, 15000), 'ainda no limite: desce um degrau');
   s = await state(A);
-  ok(s.lv.h === 1080 && s.lv.f === 48 && s.enc.every(e => e.fps === 48) && s.enc[2].scale === 1, '1080p mantido, fps 60 -> 48', s);
+  ok(s.lv.h === 1080 && s.lv.f === 48 && s.enc.map(e => e.fps).join() === '15,30,48' && s.enc[2].scale === 1, '1080p mantido, fps 60 -> 48 (camadas leves no teto delas: 15 e 30)', s);
 
   // 3) espectador com internet fraca aparece: camadas leves voltam, mesmo custando processador
   await A.evaluate(() => { window.__weak = [{ avail: 1_500_000, score: 10 }]; });
@@ -95,7 +95,7 @@ try {
   await A.evaluate(() => { window.__fake = { fps: 60, lim: 'none' }; });
   ok(await until(A, () => window.__lc.voice.gov?.level === 0 && !window.__lc.voice.gov.applying, null, 30000), 'com folga, volta ao degrau de cima');
   s = await state(A);
-  ok(s.enc.every(e => e.fps === 60) && s.deg === 'maintain-framerate', 'fps de volta a 60 e a preferência de sempre', s);
+  ok(s.enc.map(e => e.fps).join() === '15,30,60' && s.deg === 'maintain-framerate', 'fps de volta a 60 (leves em 15 e 30) e a preferência de sempre', s);
   // 5) subiu e não aguentou: desce de novo e espera o dobro antes da próxima subida
   await A.evaluate(() => { window.__fake = { fps: 35, lim: 'cpu' }; });
   ok(await until(A, () => (window.__lc.voice.gov?.level === 1 || window.__lc.voice.gov?.layersOff) && !window.__lc.voice.gov.applying, null, 15000), 'sobrecarga logo depois de subir: desce de novo');
@@ -114,7 +114,7 @@ try {
   await A.evaluate(() => window.__lc.voice.changeScreenQuality({ fps: 30 }));
   await until(A, () => { const v = window.__lc.voice, g = v.gov, prm = v.sfu.producers.screen.rtpSender.getParameters(); return g && g.ladder[0].f === 30 && !g.applying && prm.degradationPreference === 'maintain-framerate' && prm.encodings.every(e => e.active !== false && e.maxFramerate === 30); }, null, 8000);
   s = await state(A);
-  ok(s && s.level === 0 && !s.off && s.lv.f === 30 && s.enc.every(e => e.active !== false && e.fps === 30), 'trocar a qualidade recomeça o controle (1080p30, 3 camadas)', s);
+  ok(s && s.level === 0 && !s.off && s.lv.f === 30 && s.enc.every(e => e.active !== false) && s.enc.map(e => e.fps).join() === '15,30,30', 'trocar a qualidade recomeça o controle (1080p30, 3 camadas, a mais leve em 15)', s);
 
   // 7b) modo leve: o controle já começa sem as camadas pequenas (menos codificação no processador)
   await A.evaluate(() => { window.__lc.voice.prefs.lightMode = true; window.__lc.voice.govStart(); });
