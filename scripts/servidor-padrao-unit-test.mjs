@@ -412,7 +412,7 @@ if (!exists('public/official.js')) { ok(false, 'public/official.js existe'); } e
     ok(/digite chat\.exemplo\.com e clique em Conectar/.test(text), 'e o convite explica o que digitar na tela de escolha', text);
   }
   const app = read('public/app.js');
-  ok(/await takeHandoff\(S\);[^\n]*\n\s*if \(!S\.token\) return showAuth/.test(app) && /inviteOfficial\(\{ pub, S, api \}\)/.test(app), 'a página usa o código antes do login e convida depois de saber o endereço oficial');
+  ok(/await takeHandoff\(S\);[^\n]*\n\s*if \(!S\.token\) (return showAuth|\{[^\n]*return showAuth)/.test(app) && /inviteOfficial\(\{ pub, S, api \}\)/.test(app), 'a página usa o código antes do login e convida depois de saber o endereço oficial');
 }
 
 // ---------- convites: com PUBLIC_URL, os links saem com o endereço oficial ----------
