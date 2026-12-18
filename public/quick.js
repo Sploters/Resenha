@@ -202,7 +202,7 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
           h('button.mecopy', { title: 'Copiar nome de usuário', onclick: (e) => { navigator.clipboard?.writeText(me.username); toast('Nome de usuário copiado'); pulse(e.currentTarget); } }, icon('copyname', 16))),
         h('div.meun', me.username),
         h('div.megroup',
-          item(icon('edit', 16), 'Editar perfil', () => { closeFloating(); openSettings?.('profile'); }),
+          item(icon('msgeditar', 16), 'Editar perfil', () => { closeFloating(); openSettings?.('profile'); }), // desenho do usuário (o do Editar Mensagem), provisório
           item(h('i.sdot.' + cur[2]), h('span', 'Status: ' + cur[1], me.status === 'invisible' && h('span', { title: 'Seu status e sua atividade ficam ocultos quando você está invisível', style: { marginLeft: '6px', display: 'inline-flex', color: 'var(--yellow, #f0b232)' } }, icon('warn', 14))), () => openFly(body.querySelector('.meitem:nth-child(2)')), h('span.mearrow', '›'), true),
           // clique liga "até eu desligar" (ou desliga); passar o mouse abre os horários ao lado
           item(icon('dm', 16), h('span', 'Modo foco', h('small.melite', focusOn() ? focusLabel() : 'só mensagens diretas avisam')),
@@ -214,7 +214,7 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
         S.prefs.lightMode && h('div.megroup',
           item(icon('leaf', 16), h('span', 'Modo leve ativo', h('small.melite', 'neste computador')), () => { closeFloating(); openSettings?.('lite'); })),
         h('div.megroup',
-          h('div.meitem.danger', { role: 'menuitem', onclick: () => { closeFloating(); logout?.(); }, onmouseenter: closeFly }, h('span.mei', icon('logout', 16)), h('span.mel', 'Sair')))));
+          h('div.meitem.danger', { role: 'menuitem', onclick: () => { closeFloating(); logout?.(); }, onmouseenter: closeFly }, h('span.mei', icon('sair', 16)), h('span.mel', 'Sair')))));
   };
   draw();
   const el = popout(anchor, body, 'up'); el.classList.add('quick', 'mecard');

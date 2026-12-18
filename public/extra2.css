@@ -111,10 +111,10 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 @media (max-width: 900px) { #side { width: 200px; } }
 
 /* cartão do usuário (clique na barra do usuário) */
-.popout.mecard { width: 340px; padding: 0; overflow: hidden; border-radius: 10px; }
+.popout.mecard { width: 300px; padding: 0; overflow: hidden; border-radius: 10px; } /* mais estreito e mais alto (banner e itens) */
 .mepop .mehead { position: relative; }
-.mepop .mebanner { height: 105px; position: relative; overflow: hidden; } .mepop .mebanner img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mepop .meav { position: absolute; left: 16px; top: 65px; border: 6px solid var(--bg-float); border-radius: 50%; background: var(--bg-float); }
+.mepop .mebanner { height: 124px; position: relative; overflow: hidden; } .mepop .mebanner img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mepop .meav { position: absolute; left: 16px; top: 84px; border: 6px solid var(--bg-float); border-radius: 50%; background: var(--bg-float); }
 .mepop .mecs { margin: 8px 16px 0 112px; min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px dashed var(--divider); border-radius: 17px; color: var(--text-muted); font-size: 13px; cursor: pointer; }
 .mepop .mecs:hover { background: var(--bg-mod-hover); } .mepop .mecs .ph { font-style: italic; } .mepop .mecs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mepop .mecs.edit { cursor: default; border-style: solid; padding: 3px; } .mepop .mecs.edit input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); padding: 4px 8px; } .mepop .mecs.edit .btn { padding: 4px 10px; font-size: 12px; }
@@ -123,7 +123,7 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 .mepop .mecopy { background: none; border: 0; color: var(--interactive); cursor: pointer; padding: 2px; display: flex; } .mepop .mecopy:hover { color: var(--header); }
 .mepop .meun { color: var(--text-muted); font-size: 14px; margin-bottom: 12px; }
 .mepop .megroup { background: var(--bg-tert); border-radius: 8px; padding: 6px; margin-top: 8px; }
-.mepop .meitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 5px; cursor: pointer; color: var(--interactive); font-size: 14px; font-weight: 500; }
+.mepop .meitem { display: flex; align-items: center; gap: 10px; padding: 11px 10px; border-radius: 5px; cursor: pointer; color: var(--interactive); font-size: 14px; font-weight: 500; }
 .mepop .meitem:hover { background: var(--bg-mod-hover); color: var(--header); } .mepop .mei { width: 18px; display: flex; justify-content: center; } .mepop .mel { flex: 1; } .mepop .mearrow { opacity: .7; }
 
 .popout.mefly { width: 230px; padding: 6px; border-radius: 8px; }
