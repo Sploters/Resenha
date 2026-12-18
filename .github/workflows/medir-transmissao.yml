@@ -31,6 +31,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Como o app faz (camadas e controle)
         run: LABEL=padrão node scripts/screen-cpu-bench.mjs
+      - name: Camadas leves com teto de FPS (15 e 30)
+        run: LABEL=leves-15-30 LIGHTFPS=15,30 node scripts/screen-cpu-bench.mjs
       - name: Uma camada só (sem simulcast)
         run: LABEL=uma-camada ONE=1 node scripts/screen-cpu-bench.mjs
       - name: Resumo
