@@ -1,23 +1,15 @@
 // Ações em mensagens: encaminhar, menu da mensagem, spoiler, editar, responder e pular até uma mensagem.
-import { pearlMenuItem } from './nights.js';
-import { isGifMessage, toggleFav as toggleGifFav, isFav as isGifFav } from './gifs.js';
-import { favMenuItems } from './mediafavs.js';
-import { lazy } from './lazy.js';
-import { h, icon, avatar, sameDay, imgUrl, cleanLinks, publicOrigin, scrollInBox } from './util.js';
+import { h, icon, iconsReady, loadIcons, avatar, sameDay, imgUrl, cleanLinks, scrollInBox } from './util.js';
 import { S, api, tryApi, user, channelById, mentionText, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating, emojify } from './state.js';
 import { chName } from './chnames.js';
-import { flaggedMap, flagMessage, unflagMessage, reportMessage } from './mod.js';
-import { mentionUser } from './plugins.js';
-import { toggleTranslation, isTranslated } from './translate.js';
+import { flaggedMap, reportMessage } from './mod.js';
 import { $, mergeUser, detached } from './gateway.js';
 import { guildChOrder } from './gsearch.js';
 import { chIcon } from './side.js';
 import { loadChannel, renderMessages, msgEl, showNewFrom } from './chat.js';
 import { markUnread } from './unread.js';
 import { renderReplyBar } from './composer.js';
-import { reminderItem, saveItem } from './reminders.js';
 import { reactionFace } from './msgcards.js';
-const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // ---------- encaminhar mensagem ----------
 // copia o texto e os anexos (os mesmos arquivos, sem subir de novo) para até 5 conversas/canais, com um recado opcional
 // mandado logo depois. Vai pelo envio normal: numa DM protegida, o app cifra como qualquer mensagem. Protegidas, enquetes
@@ -58,6 +50,8 @@ function forwardModal(m) {
 }
 // destaque na Boas-vindas (moderação, server/highlights.js): 24 h, 3 dias ou 7 dias; S.hl guarda os destacados por servidor
 const HL = [[24, '24 horas'], [72, '3 dias'], [168, '7 dias']];
+// fora do menu da mensagem desde 2026-12-18 (pedido do usuário); fica aqui para voltar se ele pedir
+// eslint-disable-next-line no-unused-vars
 function highlightItem(m, gid) {
   // quem está em destaque chega pela Boas-vindas ou pelo aviso do servidor; sem isso ainda, busca agora. O submenu é montado
   // ao abrir (getter), então a resposta já vale nele
@@ -69,37 +63,35 @@ function highlightItem(m, gid) {
       on && '-', on && { label: 'Tirar o destaque', danger: true, fn: () => tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}/highlight`).then(r => { if (r) toast('Destaque tirado'); }) }].filter(Boolean);
   } };
 }
+// menu da mensagem (clique direito, botão Mais da barra e, no celular, a folha ao segurar): como o da conversa direta, com
+// o desenho de cada item à esquerda e o mesmo destaque. Pedido do usuário (2026-12-18): reações | editar, responder,
+// encaminhar | copiar, fixar, não lida | apagar (minha) ou reportar (dos outros). Mencionar, links, lembrete, salvar,
+// pérola, favoritos, GIF, traduzir, destaque, spoiler, importações e spam saíram daqui; as funções continuam no app
+let msgAsk = 0;
 export function msgMenu(e, m) {
-  const ch = channelById(m.channel_id), gid = ch.guild_id, mine = m.author_id === S.me.id, mod = gid && can(gid, PERM.MANAGE_MESSAGES) || (!gid && false);
-  // em grupos, com divisória entre eles (radar V22: eram 18 itens soltos): reagir | responder | copiar | guardar para
-  // depois | mostrar | marcar | apagar. No topo, as 3 reações rápidas (no celular é por aqui que se reage)
+  // desenhos ainda chegando (logo depois de abrir o app): espera por eles, para o menu não abrir em branco e piscar. Rede parada: abre assim mesmo
+  const ask = ++msgAsk, wait = !iconsReady() && loadIcons(); if (!wait) return openMsgMenu(e, m);
+  e.preventDefault(); Promise.race([wait, new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (ask === msgAsk) openMsgMenu(e, m); });
+}
+function openMsgMenu(e, m) {
+  const ch = channelById(m.channel_id), gid = ch.guild_id, mine = m.author_id === S.me.id, mod = gid && can(gid, PERM.MANAGE_MESSAGES);
+  // no topo, as 3 reações rápidas e a de escolher outra (no celular é por aqui que se reage)
   const rec = (Array.isArray(S.prefs.emojiRecent) ? S.prefs.emojiRecent : []).slice(0, 3), quick = [...rec, ...['👍', '😂', '🔥'].filter(x => !rec.includes(x))].slice(0, 3);
   const quickRow = m.type !== 1 && S.prefs.quickReacts !== false && { node: h('div.mq', quick.map(em => h('button.mq-r', { type: 'button', title: 'Reagir com ' + em, onclick: () => { const r = m.reactions?.find(x => x.emoji === em); react(m, em, !r?.users.includes(S.me.id)); closeFloating(); } }, reactionFace(em))),
-    h('button.mq-r.mq-more', { type: 'button', title: 'Outra reação', onclick: () => { closeFloating(); emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)); } }, icon('smile', 18))) };
+    h('button.mq-r.mq-more', { type: 'button', title: 'Outra reação', onclick: () => { closeFloating(); emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)); } }, icon('react', 18))) };
   const groups = [
-    [quickRow, !quickRow && { label: 'Adicionar reação', fn: () => emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)) }],
-    [{ label: 'Responder', fn: () => setReply(m) },
-      !mine && { label: 'Mencionar', fn: () => mentionUser(m.author_id) },
-      canForward(m) && { label: 'Encaminhar', hint: 'Para outras conversas e canais', fn: () => forwardModal(m) },
-      mine && !m.poll && !m.event && { label: 'Editar mensagem', fn: () => { S.editing = m.id; renderMessages(true); } }],
-    [m.content && { label: 'Copiar texto', fn: () => navigator.clipboard?.writeText(m.content) },
-      { label: 'Copiar link da mensagem', hint: 'Quem abrir vai direto para ela', fn: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${gid || '@me'}/${m.channel_id}/${m.id}`); toast('Link da mensagem copiado'); } },
-      S.prefs.devMode && { label: 'Copiar ID da mensagem', fn: () => navigator.clipboard?.writeText(m.id) }],
-    [reminderItem(m), saveItem(m), pearlMenuItem(m, gid),
-      m.type !== 1 && { label: 'Marcar como não lida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) },
-      ...favMenuItems(m),
-      isGifMessage(m.content) && { label: isGifFav(m.content.trim()) ? 'Tirar GIF dos favoritos' : 'Favoritar GIF', fn: () => toggleGifFav({ url: m.content.trim(), preview: m.content.trim() }).then(() => renderMessages(true)) }],
-    [m.content && !m.e2ee && { label: isTranslated(m) ? 'Mostrar original' : 'Traduzir', fn: () => toggleTranslation(m, refreshMsg) }, // protegida: traduzir mandaria o texto para fora
-      (mod || !gid) && { label: m.pinned ? 'Desafixar mensagem' : 'Fixar mensagem', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
-      mod && m.type !== 1 && highlightItem(m, gid),
-      ...(m.type === 1 ? [] : spoilerItems(m, mine, mod)),
-      m.imported && { label: 'Importações do Discord…', hint: 'Ver ou desfazer', fn: () => importerMod.call('undoImportModal', ch) }],
-    // reputação: sinal da comunidade (esconde para mim; várias pessoas em pouco tempo limitam o envio do autor)
-    !gid || mine || m.type === 1 ? [] : flaggedMap.has(m.id) ? [{ label: 'Desfazer marcação', fn: () => unflagMessage(m, () => { delete m._show; refreshMsg(m); }) }]
-      : [{ label: 'Marcar como spam', fn: () => flagMessage(m, 'spam', () => refreshMsg(m)) }, { label: 'Denunciar…', hint: 'Com o motivo, para a moderação', danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],
-    [(mine || mod) && { label: 'Apagar mensagem', danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } }],
+    [quickRow],
+    [mine && !m.poll && !m.event && { label: 'Editar Mensagem', icon: 'msgeditar', fn: () => { S.editing = m.id; renderMessages(true); } },
+      { label: 'Responder', icon: 'msgresponder', fn: () => setReply(m) },
+      canForward(m) && { label: 'Encaminhar', icon: 'msgencaminhar', fn: () => forwardModal(m) }],
+    [m.content && { label: 'Copiar Texto', icon: 'msgcopiar', fn: () => navigator.clipboard?.writeText(m.content) },
+      (mod || !gid) && { label: m.pinned ? 'Desafixar Mensagem' : 'Fixar Mensagem', icon: 'fixardm', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
+      m.type !== 1 && { label: 'Marcar Como Não Lida', icon: 'msgnaolida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) }],
+    // reportar: só em servidor (o servidor recusa na conversa direta) e uma vez (já reportada fica escondida para mim)
+    [mine ? { label: 'Apagar Mensagem', icon: 'msgapagar', iconRed: true, danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } }
+      : gid && m.type !== 1 && !flaggedMap.has(m.id) && { label: 'Reportar Mensagem', icon: 'msgreportar', iconRed: true, danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],
   ].map(g => g.filter(Boolean)).filter(g => g.length);
-  menu(e, groups.flatMap((g, i) => (i ? ['-', ...g] : g)));
+  menu(e, groups.flatMap((g, i) => (i ? ['-', ...g] : g)), { keys: true, label: 'Ações da mensagem' });
 }
 // ---------- spoiler em mensagens (inclusive de outras pessoas) ----------
 // para todos: o autor ou um moderador marca (servidor guarda; m.spoiler). Só para mim: fica nas preferências da conta
@@ -120,6 +112,8 @@ export function coverSpoiler(el, from, m) {
     h('div.mspoil-in', { 'aria-hidden': 'true', inert: '' }, ...parts), h('span.mspoil-tag', icon('eye', 16), h('b', 'SPOILER'), h('small', who)));
   el.append(box);
 }
+// fora do menu da mensagem desde 2026-12-18 (pedido do usuário); fica aqui para voltar se ele pedir
+// eslint-disable-next-line no-unused-vars
 function spoilerItems(m, mine, mod) {
   const forAll = mine || mod, ours = !!mySpoilers()[m.id];
   return [

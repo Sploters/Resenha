@@ -1,4 +1,4 @@
-// Denúncia com motivo (public/mod.js reportMessage, server/reputation.js): clique direito → Denunciar… → escolhe o motivo
+// Denúncia com motivo (public/mod.js reportMessage, server/reputation.js): clique direito → Reportar Mensagem → escolhe o motivo
 // e escreve detalhes; a mensagem some para quem denunciou e o motivo fica guardado para a moderação; spam continua sem
 // janela. Uso: node scripts/report-reason-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -24,7 +24,7 @@ try {
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await P.waitForSelector(`[data-mid="${m.id}"]`);
   const b = await P.evaluate((id) => { const r = document.querySelector(`[data-mid="${id}"]`).getBoundingClientRect(); return { x: r.x + 200, y: r.y + r.height / 2 }; }, m.id);
   await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
-  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /^Denunciar…/.test(i.textContent)); it?.click(); return !!it; }), 'clique direito: "Denunciar…"');
+  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => i.textContent.trim() === 'Reportar Mensagem'); it?.click(); return !!it; }), 'clique direito: "Reportar Mensagem"');
   await P.waitForSelector('.rpt-opts'); await sleep(200);
   ok(await P.evaluate(() => document.querySelectorAll('.rpt-opt').length === 5), 'cinco motivos para escolher');
   ok(await P.evaluate(() => !document.querySelector('.rpt-opt.on')), 'nenhum motivo marcado de início (radar V15)');

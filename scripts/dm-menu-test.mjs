@@ -4,6 +4,8 @@
 // outra pessoa), estados da amizade, deixar de ignorar pelo perfil (o menu da conversa não tem mais "Ignorar"), silenciar (som, aviso, número, título e
 // ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
 // Lista de amigos (friendMenu): os mesmos itens sem Marcar como Lido e Fixar e com Mensagem; silenciar quem não tem conversa.
+// Menu da mensagem (msgactions.js msgMenu): reações no topo, um desenho em cada item na ordem pedida, Apagar só na minha e Reportar só na
+// dos outros em servidor (rosa, como Bloquear), o mesmo brilho; pelo clique direito, pelo botão Mais e na folha do celular.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -100,7 +102,7 @@ try {
   const cor = (l) => A.evaluate((l) => { const b = [...document.querySelectorAll('.menu:not(.leaving) .it')].find(i => i.textContent === l), c = getComputedStyle; return { ic: c(b.querySelector('.mic svg')).fill, txt: c(b).color, bg: c(b).backgroundColor, foco: b === document.activeElement, rosa: window.__rosa() }; }, l);
   // passa o mouse em cada item do menu aberto (ou do submenu) e compara com "Convidar para Servidor": mesmo fundo, texto e desenho, um aceso por vez.
   // Remover Amigo e Bloquear: rosa cheio com texto e desenho pretos. Apagado: sem destaque. Desbloquear: o desenho continua rosa
-  const PRETO = 'rgb(0, 0, 0)', brilho = async (p, onde, nivel = 0) => {
+  const PRETO = 'rgb(0, 0, 0)', brilho = async (p, onde, nivel = 0, perigoRe = /^(Remover Amigo|Bloquear)$/, perigoNome = 'Remover Amigo e Bloquear') => {
     const ler = () => p.evaluate((nivel) => {
       const cs = getComputedStyle, cor = (v) => { const i = document.createElement('i'); i.style.color = v; document.body.append(i); const c = cs(i).color; i.remove(); return c; };
       return { red: cor('var(--red)'), rosa: cor('var(--red-txt)'), its: [...[...document.querySelectorAll('.menu:not(.leaving)')][nivel].querySelectorAll('.it')].map(b => { const r = b.getBoundingClientRect(), s = b.querySelector('.mic svg'); return { t: b.textContent, x: r.left + 50, y: r.top + r.height / 2, off: b.classList.contains('off'), bg: cs(b).backgroundColor, txt: cs(b).color, ic: s && cs(s).fill }; }) };
@@ -108,11 +110,11 @@ try {
     const ini = (await ler()).its, ruins = [], vai = async (i) => { await p.mouse.move(ini[i].x + 3, ini[i].y); await p.mouse.move(ini[i].x, ini[i].y); await sleep(40); const l = await ler(); return { ...l, v: l.its[i], acesos: l.its.filter(x => x.bg !== ini[0].bg).map(x => x.t) }; };
     const c = ini.findIndex(x => x.t === 'Convidar para Servidor'), ref = (await vai(c < 0 ? 0 : c)).v;
     for (let i = 0; i < ini.length; i++) {
-      const { v, acesos, red, rosa } = await vai(i), perigo = /^(Remover Amigo|Bloquear)$/.test(v.t);
+      const { v, acesos, red, rosa } = await vai(i), perigo = perigoRe.test(v.t);
       const certo = v.off ? !acesos.length && v.txt === ini[i].txt : same(acesos, [v.t]) && (perigo ? v.bg === red && v.txt === PRETO && v.ic === PRETO && ini[i].txt === rosa && ini[i].ic === rosa : v.bg === ref.bg && v.txt === ref.txt && (v.t === 'Desbloquear' ? v.ic === rosa : v.ic === ref.ic || !v.ic));
       if (!certo) ruins.push({ v, acesos });
     }
-    ok(!ruins.length && ref.bg !== ini[0].bg, `${onde}: cada opção acende com o mouse igual a Convidar para Servidor, uma por vez; Remover Amigo e Bloquear em rosa cheio com letra e desenho pretos`, { ref, ruins }); return vai;
+    ok(!ruins.length && ref.bg !== ini[0].bg, `${onde}: cada opção acende com o mouse igual a Convidar para Servidor, uma por vez; ${perigoNome} em rosa cheio com letra e desenho pretos`, { ref, ruins }); return vai;
   };
   for (const t of ['dark', 'light']) {
     await close(A); await tema(t); await rclick(A, 'beto'); await sleep(250); const n = t === 'dark' ? 'escuro' : 'claro';
@@ -329,6 +331,38 @@ try {
   ok(await A.evaluate(() => document.querySelector('.menu:not(.leaving)').getAttribute('role') === 'menu' && !document.querySelector('.menu.ctx:not(.leaving)') && !document.activeElement.closest('.menu')), 'os outros menus não pegam o foco');
   await pick(A, 'Bloquear'); await fechaPerfil(); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa: Bloquear pergunta antes'); await mais(); await pick(A, 'Remover Amizade'); await fechaPerfil(); ok(await pergunta(REM('beto')), 'menu da pessoa: Remover Amizade pergunta antes');
 
+  // menu da mensagem: ana é dona do servidor (moderadora); beto, membro e amigo
+  const MSG = (o = {}) => ['---', ...(o.minha ? ['Editar Mensagem'] : []), 'Responder', 'Encaminhar', '---', 'Copiar Texto', 'Fixar Mensagem', 'Marcar Como Não Lida', ...(o.minha ? ['---', 'Apagar Mensagem'] : o.dm ? [] : ['---', 'Reportar Mensagem'])];
+  const DES = (o = {}) => [...(o.minha ? ['msgeditar'] : []), 'msgresponder', 'msgencaminhar', 'msgcopiar', 'fixardm', 'msgnaolida', ...(o.minha ? ['msgapagar'] : o.dm ? [] : ['msgreportar'])];
+  const leMsg = (p) => p.evaluate(async () => {
+    const u = await window.__lc.import('util.js'), nomes = ['msgeditar', 'msgresponder', 'msgencaminhar', 'msgcopiar', 'fixardm', 'msgnaolida', 'msgapagar', 'msgreportar', 'react'];
+    const d = (s) => s?.querySelector('path')?.getAttribute('d'), nome = (s) => nomes.find(n => d(u.icon(n)) === d(s)) || null;
+    const m = [...document.querySelectorAll('.menu:not(.leaving)')].at(-1); if (!m) return null; const its = [...m.querySelectorAll('.it')];
+    return { itens: [...m.children].filter(c => !c.matches('.sh-grip, .mnode')).map(c => c.matches('.sp') ? '---' : c.querySelector('.mlab')?.textContent.trim()), topo: !!m.querySelector('.mnode .mq') && m.querySelectorAll('.mnode .mq-r').length,
+      desenhos: its.map(i => nome(i.querySelector('.mic svg'))), reds: its.filter(i => i.querySelector('.mic.red')).map(i => i.textContent), perigo: its.filter(i => i.matches('.danger')).map(i => i.textContent),
+      outra: nome(m.querySelector('.mq-more svg')), label: m.getAttribute('aria-label'), folha: m.matches('.as-sheet') };
+  });
+  const naMsg = async (p, id, mais) => {
+    if (await p.$('.menu:not(.leaving)')) await close(p);
+    await p.waitForSelector(`[data-mid="${id}"]`, { visible: true }); await sleep(150);
+    if (mais) { await p.hover(`[data-mid="${id}"]`); await p.click(`[data-mid="${id}"] .toolbar button[title="Mais"]`); } else await p.click(`[data-mid="${id}"]`, { button: 'right' });
+    await p.waitForSelector('.menu:not(.leaving) .it'); await sleep(150); return leMsg(p);
+  };
+  const certoMsg = (x, o, perigo) => x && same(x.itens, MSG(o)) && same(x.desenhos, DES(o)) && same(x.reds, perigo) && same(x.perigo, perigo) && x.topo === 4 && x.outra === 'react' && x.label === 'Ações da mensagem';
+  const geral = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 0)?.id, g1.id), em = {};
+  for (const [k, u, c] of [['sMinha', ana, geral], ['sDele', beto, geral], ['dMinha', ana, dm.beto], ['dDele', beto, dm.beto]]) em[k] = (await call(u, 'POST', `/channels/${c}/messages`, { content: 'mensagem ' + k })).id;
+  await close(A); await A.evaluate((g, c) => window.__lc.go(g, c), g1.id, geral);
+  got = await naMsg(A, em.sMinha); ok(certoMsg(got, { minha: true }, ['Apagar Mensagem']), 'mensagem minha: reações no topo, Editar, Responder, Encaminhar | Copiar, Fixar, Não Lida | Apagar, cada um com o seu desenho; Apagar em rosa', got);
+  await foto(A, 'mensagem-minha');
+  got = await naMsg(A, em.sDele); ok(certoMsg(got, {}, ['Reportar Mensagem']), 'mensagem dos outros (mesmo sendo moderadora): sem Editar, Reportar no lugar de Apagar, em rosa', got);
+  await foto(A, 'mensagem-dele'); await brilho(A, 'menu da mensagem', 0, /^(Apagar|Reportar) Mensagem$/, 'Reportar Mensagem');
+  got = await naMsg(A, em.sDele, true); ok(certoMsg(got, {}, ['Reportar Mensagem']), 'botão Mais da barra da mensagem: o mesmo menu', got);
+  await A.evaluate((c) => window.__lc.go('@me', c), dm.beto);
+  got = await naMsg(A, em.dDele); ok(certoMsg(got, { dm: true }, []), 'conversa direta, mensagem do amigo: sem Reportar (denúncia é só em servidor)', got);
+  got = await naMsg(A, em.dMinha); ok(certoMsg(got, { minha: true }, ['Apagar Mensagem']), 'conversa direta, mensagem minha: com Apagar', got);
+  await pick(A, 'Apagar Mensagem'); await A.waitForSelector('.modal .btn.red'); await modalBtn(A, 'Cancelar'); await sleep(300);
+  ok(await A.evaluate((id) => !!document.querySelector(`[data-mid="${id}"]`), em.dMinha), 'Apagar Mensagem pergunta antes e Cancelar não apaga');
+
   // dentro de chamada: os mesmos menus
   const sala = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 2)?.id, g1.id);
   await A.evaluate((c) => { window.__lc.joinVoice(c); }, sala); await until(A, () => window.__lc.voice?.channelId); await amigos();
@@ -357,5 +391,8 @@ try {
   await toca('‹'); got = await items(P); ok(same(got, ESPERADO()), 'celular: voltar mostra o menu de antes', got);
   await toca('Marcar como Lido'); ok(!!await P.$('.menu.as-sheet:not(.leaving)'), 'celular: tocar no item apagado não faz nada');
   await toca('Fixar'); ok(await until(P, () => document.querySelector('#side-list .dmpin')), 'celular: tocar em Fixar fixa');
+  await P.keyboard.press('Escape'); await sleep(300); await P.evaluate((c) => window.__lc.go('@me', c), dm.beto); await P.waitForSelector(`[data-mid="${em.dDele}"]`, { visible: true }); await sleep(500);
+  { const r = await P.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left + 120, b.top + b.height / 2]; }, `[data-mid="${em.dDele}"]`), t = await P.touchscreen.touchStart(...r); await sleep(650); await t.end(); await sleep(500); }
+  got = await leMsg(P); ok(certoMsg(got, { dm: true }, []) && got.folha, 'celular: segurar a mensagem abre a folha com o mesmo menu da mensagem', got); await foto(P, 'celular-mensagem');
 } catch (e) { console.log('  ERRO', e); fails++; } finally { await browser.close(); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);

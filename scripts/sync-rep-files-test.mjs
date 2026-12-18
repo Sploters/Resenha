@@ -164,8 +164,10 @@ try {
   const extra = await send(a.tok, text, 'mensagem qualquer da alice'); await sleep(400);
   await BR.evaluate((mid) => { const el = document.querySelector(`[data-mid="${mid}"]`); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 400 })); }, extra.id);
   await sleep(200);
-  await BR.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Marcar como spam').click()); await sleep(600);
-  ok(await BR.evaluate((mid) => !!document.querySelector(`.msg.flagged[data-mid="${mid}"]`), extra.id), 'marcar como spam esconde a mensagem para quem marcou');
+  // "Marcar como spam" saiu do menu da mensagem (pedido do usuário, 2026-12-18): a marcação pela tela é a denúncia (Reportar Mensagem)
+  await BR.waitForSelector('.menu .it'); await BR.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Reportar Mensagem').click());
+  await BR.waitForSelector('.rpt-opts'); await BR.evaluate(() => { document.querySelector('.rpt-opt').click(); [...document.querySelectorAll('.modal .btn')].find(x => x.textContent === 'Denunciar').click(); }); await sleep(600);
+  ok(await BR.evaluate((mid) => !!document.querySelector(`.msg.flagged[data-mid="${mid}"]`), extra.id), 'reportar esconde a mensagem para quem reportou');
   // dono resolve como falso alarme
   await PC.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(300);
   const r = await call(a.tok, 'POST', `/guilds/${g.id}/reputation/${t.id}/resolve`, { action: 'clear' });

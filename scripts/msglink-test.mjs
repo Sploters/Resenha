@@ -1,4 +1,4 @@
-// Link de mensagem: clique direito → "Copiar link da mensagem"; o link (endereço/#/servidor/canal/mensagem) colado no chat
+// Link de mensagem: o link (endereço/#/servidor/canal/mensagem) colado no chat (o "Copiar link" saiu do menu da mensagem em 2026-12-18)
 // abre dentro do app (não numa aba nova), troca de canal e rola até a mensagem, mesmo uma antiga que não estava carregada.
 // Uso: node scripts/msglink-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -28,14 +28,6 @@ try {
   }
   await P.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, text.id); await sleep(800);
   ok(await P.evaluate((id) => !document.querySelector(`[data-mid="${id}"]`), first.id), 'a mensagem antiga não está carregada (só as últimas)');
-  // copiar o link pelo menu
-  const last = await P.evaluate(() => [...document.querySelectorAll('#msgs [data-mid]')].at(-1).dataset.mid);
-  const b = await P.evaluate((id) => { const r = document.querySelector(`[data-mid="${id}"]`).getBoundingClientRect(); return { x: r.x + 200, y: r.y + r.height / 2 }; }, last);
-  await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
-  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Copiar link da mensagem/.test(i.textContent)); it?.click(); return !!it; }), 'clique direito: "Copiar link da mensagem"');
-  await sleep(300);
-  const copied = await P.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-  ok(!copied || copied.endsWith(`/#/${g.id}/${text.id}/${last}`), 'o link copiado aponta para servidor/canal/mensagem', copied);
   // colar o link da antiga em outro canal e clicar
   const link = `${BASE}/#/${g.id}/${text.id}/${first.id}`;
   await call(r.token, 'POST', `/channels/${other.id}/messages`, { content: 'olha isso: ' + link });
