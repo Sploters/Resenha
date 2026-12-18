@@ -9,6 +9,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
 import cluster from 'node:cluster';
+import { escutar, soltarSobras, fecharPresas } from './portas.js';
 import { execFileSync } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { db, all, get, run, newId, UPLOAD_DIR, DATA_DIR, closeDb, dbProblem } from './db.js';
@@ -962,15 +963,11 @@ app.get(/^\/(?!api|files|gateway).*/, (req, res) => (ui ? ui.sendIndex(req, res)
 app.use(errorHandler); // por último: erro de qualquer rota, sem pilha nem caminhos do servidor na resposta (server/httperror.js)
 
 // ---------- Gateway (WebSocket) ----------
-// Troca sem queda (server/supervisor.js): o app novo (LC_TROCA=1) já escuta nas portas enquanto o velho encerra, mas
-// segura os pedidos e as conexões que chegarem até assumir (ligar na voz e retomar as salas); depois atende todos
+// Troca sem queda (server/supervisor.js): este app só carrega depois que o anterior saiu; as conexões que chegaram nesse
+// meio-tempo ficaram guardadas pelo server/arranque.js e são adotadas no listenAll (server/portas.js escutar)
 const SWAP = cluster.isWorker && process.env.LC_TROCA === '1';
-let serving = !SWAP, serveNow = null;
-const servingP = new Promise((r) => { serveNow = r; });
-const held = (fn) => (...a) => (serving ? fn(...a) : void servingP.then(() => fn(...a)));
-const heldUp = (fn) => held((req, socket, head) => (socket.destroyed ? undefined : fn(req, socket, head)));
 const listening = []; // as portas abertas: no encerramento todas param de aceitar (não só a principal)
-const server = http.createServer(held(app));
+const server = http.createServer(app);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 3443);
 // mensagens do WebSocket comprimidas a partir de 1 KB (a abertura, READY, tinha ~600 KB sem compressão num servidor com
 // 250 pessoas); janela menor para gastar pouca memória por conexão
@@ -989,7 +986,7 @@ const onUpgrade = (req, socket, head) => {
   if (url.pathname === '/voz-tunel') { const vc = currentVoice(s.user_id); return void pipeTunnel(req, socket, head, s.user_id, { noVideo: !!(vc && voice.get(vc)?.get(s.user_id)?.noVideo) }).catch(() => socket.destroy()); } // voz pelo túnel (server/tunnelproxy.js)
   wss.handleUpgrade(req, socket, head, ws => { ws.uid = s.user_id; ws.tokenHash = s.hash; ws.tab = String(url.searchParams.get('tab') || '').slice(0, 40) || null; ws.resume = url.searchParams.get('resume') === '1'; wss.emit('connection', ws); });
 };
-server.on('upgrade', heldUp(onUpgrade));
+server.on('upgrade', onUpgrade);
 
 // READY já em texto: as partes guardadas (servidores e perfis) entram prontas; o resto é calculado agora
 // Servidor grande (a partir de READY_LARGE membros, padrão 1.000): o READY leva só quem está online, a própria pessoa e o
@@ -1870,11 +1867,6 @@ async function restoreVoice() {
   }
 }
 
-// troca sem queda: escuta já (segurando os pedidos), avisa que está pronto e espera o velho soltar a voz
-if (SWAP) {
-  listenAll();
-  await new Promise((r) => { process.on('message', (m) => { if (m?.lc === 'assumir') r(); }); process.send({ lc: 'pronto' }); });
-}
 await startSfu();
 await restoreVoice();
 voiceRestored = true;
@@ -1882,34 +1874,38 @@ voiceRestored = true;
 for (const cid of sfuStaleRooms()) migrateRoom(cid).catch((e) => console.log('  Voz: troca da sala falhou', e.message));
 activity.start();
 refreshCf(); // TURN da Cloudflare (server/turn.js): credenciais prontas antes do primeiro READY
-if (SWAP) { serving = true; serveNow(); process.send({ lc: 'no-ar' }); } else listenAll();
+listenAll();
 function listenAll() {
-server.listen(PORT, HOST, () => {
+escutar(server, PORT, HOST, () => {
   console.log(`\n  Resenha rodando`);
   const tls = process.env.HTTPS === '0' ? null : loadTls();
   const addrs = Object.entries(os.networkInterfaces()).flatMap(([n, l]) => (l || []).filter(i => i.family === 'IPv4' && !i.internal).map(i => [n, i.address]));
   for (const [n, a] of addrs) console.log(`   http://${a}:${PORT}   (${n})`);
   if (tls) {
-    const hs = https.createServer(tls, held(app)); listening.push(hs);
-    hs.on('upgrade', heldUp(onUpgrade));
-    hs.listen(HTTPS_PORT, HOST, () => {
+    const hs = https.createServer(tls, app); listening.push(hs);
+    hs.on('upgrade', onUpgrade);
+    escutar(hs, HTTPS_PORT, HOST, () => {
       console.log('   --- HTTPS (use este para voz/vídeo/tela; aceite o aviso do certificado) ---');
       for (const [n, a] of addrs) console.log(`   https://${a}:${HTTPS_PORT}   (${n})`);
       console.log('');
     });
     hs.on('error', (e) => console.error('HTTPS erro:', e.message));
     // VPN e rede de casa com o IP de quem acessa (server/vpnproxy.js -> porta interna; server/clientip.js)
-    if (Number(process.env.VPN_PROXY_PORT || 0) > 0) listening.push(startVpnProxyIn({ port: Number(process.env.VPN_PROXY_PORT), host: HOST, httpsPort: HTTPS_PORT }));
+    if (Number(process.env.VPN_PROXY_PORT || 0) > 0) listening.push(startVpnProxyIn({ port: Number(process.env.VPN_PROXY_PORT), host: HOST, httpsPort: HTTPS_PORT, escutar }));
   }
   // porta interna só do Cloudflare Tunnel (TUNNEL_PORT; deploy/servidor.sh: rede Docker privada, porta não publicada):
   // só nas conexões que chegam por ela vale o IP de quem acessa mandado pelo Cloudflare (server/clientip.js)
   const TUNNEL_PORT = Number(process.env.TUNNEL_PORT || 0);
   if (TUNNEL_PORT > 0) {
-    const ts = http.createServer(held(app)); listening.push(ts);
-    ts.on('upgrade', heldUp(onUpgrade));
+    const ts = http.createServer(app); listening.push(ts);
+    ts.on('upgrade', onUpgrade);
     ts.on('error', (e) => console.error('porta do túnel erro:', e.message));
-    ts.listen(TUNNEL_PORT, HOST, () => console.log(`   porta interna do Cloudflare Tunnel: ${TUNNEL_PORT}`));
+    escutar(ts, TUNNEL_PORT, HOST, () => console.log(`   porta interna do Cloudflare Tunnel: ${TUNNEL_PORT}`));
   }
+  soltarSobras();
+  if (SWAP) process.send({ lc: 'no-ar' }); // server/supervisor.js: a troca terminou
+  // ensaio do código novo (server/supervisor.js, num banco vazio à parte): subiu até aqui, então pode trocar
+  if (process.env.LC_ENSAIO === '1') { process.send?.({ lc: 'ensaio-ok' }); setTimeout(() => process.exit(0), 50); }
 });
 }
 
@@ -1934,8 +1930,7 @@ function shutdown(sig) {
   // voz num processo próprio: o retrato final das salas vai para lá (o app novo continua de onde este parou)
   const snapP = sfuSplit ? Promise.race([sfuSnapshot(voiceSnapshot()).catch(() => { }), new Promise(r => setTimeout(r, 800))]) : null;
   server.close(); for (const s of listening) try { s.close(); } catch { }
-  // troca sem queda (server/supervisor.js): o retrato das salas já foi para a voz e a música parou; o novo pode assumir
-  if (cluster.isWorker) Promise.resolve(snapP).then(() => { try { process.send({ lc: 'soltou' }); } catch { } });
+  fecharPresas(); // portas adotadas na troca sem queda (server/portas.js)
   // espera os avisos saírem (até 0,5 s; antes o processo saía na hora e os apps só viam a conexão cair)
   const t0 = Date.now(), end = async () => { await snapP; closeDb(); process.exit(0); };
   const tick = () => ([...wss.clients].every(c => c.readyState === 3) || Date.now() - t0 > 500 ? end() : setTimeout(tick, 25));
