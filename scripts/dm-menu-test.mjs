@@ -364,6 +364,40 @@ try {
   await pick(A, 'Apagar Mensagem'); await A.waitForSelector('.modal .btn.red'); await modalBtn(A, 'Cancelar'); await sleep(300);
   ok(await A.evaluate((id) => !!document.querySelector(`[data-mid="${id}"]`), em.dMinha), 'Apagar Mensagem pergunta antes e Cancelar não apaga');
 
+  // menu do canal (clique direito na barra lateral): Marcar Como Lido | Favoritos, Convidar Pessoas, Silenciar | Editar, Duplicar,
+  // Apagar Minhas Mensagens, Importar do Discord | Excluir Canal em rosa. Como dona (ana em g1) vê tudo; como membro comum
+  // (ana no servidor do beto) os de administração somem, e a divisória que ficaria vazia some junto
+  const CANAL = (adm) => ['Marcar Como Lido', '---', 'Adicionar aos Favoritos', 'Convidar Pessoas', 'Silenciar Canal', '---', ...(adm ? ['Editar Canal', 'Duplicar Canal'] : []), 'Apagar Minhas Mensagens', ...(adm ? ['Importar do Discord', '---', 'Excluir Canal'] : [])];
+  const DCANAL = (adm) => ['dmlido', 'favorito', 'upamigo', 'dmsilenciar', ...(adm ? ['msgeditar', 'msgcopiar'] : []), 'msgapagar', ...(adm ? ['dl', 'msgapagar'] : [])];
+  const leCanal = (p) => p.evaluate(async () => {
+    const u = await window.__lc.import('util.js'), nomes = ['dmlido', 'favorito', 'upamigo', 'dmsilenciar', 'msgeditar', 'msgcopiar', 'msgapagar', 'dl'];
+    const d = (s) => s?.querySelector('path')?.getAttribute('d'), nome = (s) => nomes.find(n => d(u.icon(n)) === d(s)) || null;
+    const m = [...document.querySelectorAll('.menu:not(.leaving)')].at(-1); if (!m) return null; const its = [...m.querySelectorAll('.it')];
+    return { itens: [...m.children].filter(c => !c.matches('.sh-grip, .mnode')).map(c => c.matches('.sp') ? '---' : c.querySelector('.mlab')?.textContent.trim()),
+      desenhos: its.map(i => nome(i.querySelector('.mic svg'))), reds: its.filter(i => i.querySelector('.mic.red')).map(i => i.textContent), perigo: its.filter(i => i.matches('.danger')).map(i => i.textContent), label: m.getAttribute('aria-label') };
+  });
+  const noCanal = async (p, nome) => {
+    if (await p.$('.menu:not(.leaving)')) await close(p);
+    const el = await p.waitForFunction((n) => [...document.querySelectorAll('.ch')].find(x => x.querySelector('.name')?.textContent === n), { timeout: 10000 }, nome);
+    await el.asElement().click({ button: 'right' }); await p.waitForSelector('.menu:not(.leaving) .it'); await sleep(150); return leCanal(p);
+  };
+  const certoCanal = (x, adm) => x && same(x.itens, CANAL(adm)) && same(x.desenhos, DCANAL(adm)) && same(x.reds, adm ? ['Excluir Canal'] : []) && same(x.perigo, adm ? ['Excluir Canal'] : []) && x.label === 'Ações do canal';
+  const cm = await call(ana, 'POST', `/guilds/${g1.id}/channels`, { name: 'canal-menu', type: 0 }); await call(beto, 'POST', `/channels/${cm.id}/messages`, { content: 'novidade' });
+  await close(A); await A.evaluate((g, c) => window.__lc.go(g, c), g1.id, geral); await until(A, (c) => !!window.__lc.S.unread[c], cm.id);
+  got = await noCanal(A, 'canal-menu'); ok(certoCanal(got, true), 'menu do canal como dona: a ordem pedida, cada item com o seu desenho, Excluir Canal em rosa', got);
+  await foto(A, 'canal-dona'); await brilho(A, 'menu do canal', 0, /^Excluir Canal$/, 'Excluir Canal');
+  await pick(A, 'Excluir Canal'); await A.waitForSelector('.modal .btn.red'); await modalBtn(A, 'Cancelar'); await sleep(300);
+  ok(await A.evaluate((g, c) => !!window.__lc.S.guilds.get(g)?.channels.some(x => x.id === c), g1.id, cm.id), 'Excluir Canal pergunta antes e Cancelar não exclui');
+  await noCanal(A, 'canal-menu'); await pick(A, 'Convidar Pessoas'); ok(!!await A.waitForSelector('.inv-chlink', { timeout: 8000 }).catch(() => null), 'Convidar Pessoas abre o convite, com o link do canal junto');
+  await A.keyboard.press('Escape'); await sleep(300);
+  const gb = await call(beto, 'POST', '/guilds', { name: 'Do Beto' }), conv = await call(beto, 'POST', `/guilds/${gb.id}/invites`, {}); await call(ana, 'POST', `/invites/${conv.code}`);
+  const cb = await call(beto, 'POST', `/guilds/${gb.id}/channels`, { name: 'canal-beto', type: 0 }); await call(beto, 'POST', `/channels/${cb.id}/messages`, { content: 'oi' });
+  await until(A, (g) => !!window.__lc.S.guilds.get(g)?.channels?.length, gb.id);
+  await A.evaluate((g) => window.__lc.go(g, window.__lc.S.guilds.get(g).channels.find(c => c.type === 0 && c.name !== 'canal-beto').id), gb.id); await until(A, (c) => !!window.__lc.S.unread[c], cb.id);
+  got = await noCanal(A, 'canal-beto'); ok(certoCanal(got, false), 'menu do canal como membro comum: sem os de administração e sem a divisória vazia', got);
+  await foto(A, 'canal-membro'); await brilho(A, 'menu do canal (membro)', 0, /^$/, 'nenhum');
+  await close(A);
+
   // dentro de chamada: os mesmos menus
   const sala = await A.evaluate((g) => window.__lc.S.guilds.get(g).channels.find(c => c.type === 2)?.id, g1.id);
   await A.evaluate((c) => { window.__lc.joinVoice(c); }, sala); await until(A, () => window.__lc.voice?.channelId); await amigos();
