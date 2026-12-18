@@ -40,7 +40,7 @@ export function publicSearch(onJoined) {
 // painel de admin do site (Servidores): denúncias de mensagens em conversa direta (server/dmreports.js). Só a mensagem
 // denunciada, quem escreveu, quem denunciou e o motivo; nada mais da conversa
 export function dmReportsBox() {
-  const box = h('div.pub-reports', h('h3', 'Denúncias de mensagens diretas'), h('p.au-muted', 'Carregando…'));
+  const box = h('div.pub-reports.dm-reports', h('h3', 'Denúncias de mensagens diretas'), h('p.au-muted', 'Carregando…'));
   const draw = async () => {
     const list = await tryApi('GET', '/admin/dm-reports'); if (!list || !box.isConnected) return;
     const open = list.filter(r => !r.resolved_at);
