@@ -8,7 +8,7 @@ import { onMediaFavs } from './mediafavs.js';
 import { onEventUpdate, onEventReminder } from './events.js';
 import { onGamesUpdate, onGameDeal, onDealsSeen, loadDeals } from './games.js';
 import { reconnectDelay } from './backoff.js';
-import { h, icon, inviteText } from './util.js';
+import { h, icon, inviteText, noteStep } from './util.js';
 import { S, wsTicket, isIgnored, api, guild, channelById, mentionText, member, nameOf, shownName, toast, warmEmojis, notify, closeNotifs, quietHere, tabId, notifPolicy, desktop, applyTheme, savePrefs, relite, alertAllowed, prefsDirty, prefsBase, setPrefsBase, mergeRemote, pushPrefsNow, restoreDevicePrefs, resolveDevices, DEVICE_PREF_KEYS, keepLoginDevice, canViewGuild } from './state.js';
 import { Voice, prewarmVoice } from './voice.js';
 import { playSound, presenceSound, resetPresenceSounds } from './sounds.js';
@@ -134,7 +134,7 @@ let inEvent = false, evQ = null;
 const queuedRenders = new Set();
 export const deferRender = (fn) => {
   if (!inEvent) return false;
-  if (!queuedRenders.has(fn)) { queuedRenders.add(fn); requestAnimationFrame(() => { queuedRenders.delete(fn); fn(); }); }
+  if (!queuedRenders.has(fn)) { queuedRenders.add(fn); requestAnimationFrame(() => { queuedRenders.delete(fn); const t0 = performance.now(); try { fn(); } finally { noteStep('redesenho ' + (fn.name || '?'), t0); } }); }
   return true;
 };
 
@@ -258,7 +258,7 @@ export async function connect() {
   const sock = ws;
   ws.onmessage = (e) => {
     if (sock !== ws) return;
-    const { t, d } = JSON.parse(e.data), run = () => { inEvent = true; try { onEvent(t, d); } catch (err) { console.error(t, err); } finally { inEvent = false; } };
+    const { t, d } = JSON.parse(e.data), run = () => { inEvent = true; const t0 = performance.now(); try { onEvent(t, d); } catch (err) { console.error(t, err); } finally { inEvent = false; noteStep('evento ' + t, t0); } };
     // mensagem protegida (public/e2ee.js): abre antes de tratar; os eventos seguintes esperam na fila para não trocar de ordem
     const enc = e.data.includes('"e2ee:1:');
     if (t === 'READY') saveSnap(S.token, e.data); // a próxima abertura monta a tela com ele (public/bootcache.js)

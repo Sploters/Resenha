@@ -112,6 +112,9 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
     for (const f of Array.isArray(b.freezes) ? b.freezes.slice(0, 30) : []) {
       if (!f || !ok(f.ms, 600e3)) continue;
       const x = { em: new Date().toISOString(), user: req.uid, device: dev, ms: Math.round(f.ms), bloqueio_ms: ok(f.blocking_ms, 600e3) ? Math.round(f.blocking_ms) : null, layout_ms: ok(f.layout_ms, 600e3) ? Math.round(f.layout_ms) : null,
+        pintura_ms: ok(f.render_ms, 600e3) ? Math.round(f.render_ms) : null, // a pintura/entrega do quadro (antes chegava e era descartada)
+        passos: (Array.isArray(f.steps) ? f.steps.slice(0, 6) : []).map(s => ({ ms: ok(s?.ms, 600e3) ? Math.round(s.ms) : null, nome: str(s?.name, 80) })), // o que o app fazia (public/util.js noteStep)
+        prioridade: str(f.prio, 12) || undefined, // app de PC: prioridade dos processos na hora (desktop/main.js, em chamada)
         tela: str(f.view, 40), chamada: !!f.call, camera: !!f.cam, tela_compartilhada: !!f.screen, ruido: str(f.noise, 20), escondida: !!f.hidden, elementos: ok(f.dom, 1e7) ? f.dom : null,
         scripts: (Array.isArray(f.scripts) ? f.scripts.slice(0, 5) : []).map(s => ({ ms: ok(s?.ms, 600e3) ? Math.round(s.ms) : null, layout_ms: ok(s?.layout_ms, 600e3) ? Math.round(s.layout_ms) : null, invoker: str(s?.invoker, 120), fn: str(s?.fn, 80), src: str(s?.src, 80) })) };
       rum.add(`${dev} travada`, x.ms); freezes.push(x); if (freezes.length > 60) freezes.shift();

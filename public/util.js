@@ -19,9 +19,22 @@ function busyHandler(el, fn) {
     return busy(el, fn.call(this, e));
   };
 }
+// Passos lentos do próprio app (≥ 50 ms): o registro de travadas (public/rum.js) diz qual foi. O navegador só aponta o
+// despachante abaixo, igual para todo clique, ou nada, quando a página nem chegou a rodar. Só nome do passo e tempo.
+export const slowSteps = [];
+export function noteStep(name, t0) {
+  const t1 = performance.now(); if (t1 - t0 < 50) return;
+  slowSteps.push({ at: t0, ms: Math.round(t1 - t0), name: String(name).replace(/\d{6,}/g, '#').slice(0, 80) }); if (slowSteps.length > 30) slowSteps.shift();
+}
+// elemento em poucas palavras, sem texto da tela (nomes de pessoas): tag, 1ª classe e a ação (data-k)
+const elName = (el) => (el?.tagName ? el.tagName.toLowerCase() + (el.classList?.[0] ? '.' + el.classList[0] : '') + (el.dataset?.k ? `[${el.dataset.k}]` : '') : '?');
 // ouvintes do h(): um despachante por tipo e a função em el.__on, para o morph() poder trocar a função de um elemento
 // reaproveitado pela do elemento novo (com os dados novos)
-function dispatchOn(e) { const f = this.__on?.[e.type]; return f ? f.call(this, e) : undefined; }
+function dispatchOn(e) {
+  const f = this.__on?.[e.type]; if (!f) return undefined;
+  const t0 = performance.now();
+  try { return f.call(this, e); } finally { noteStep(e.type + ' ' + elName(this), t0); }
+}
 // rodinha/toque: os handlers dos h() podem chamar preventDefault (volume do Assistir Junto na rodinha), então ficam
 // "não passivos" — mas declarado, senão o Chrome avisa "Added non-passive event listener to a scroll-blocking event"
 const BLOCKING = /^(wheel|mousewheel|touchstart|touchmove)$/;

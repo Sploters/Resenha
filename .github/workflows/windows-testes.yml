@@ -118,3 +118,14 @@ jobs:
             console.log("nativos do build: " + build + "\nnativos instalados: " + inst);
             if (build !== inst) { console.error("diferentes: a assinatura do app.asar não serviria para nenhuma instalação"); process.exit(1); }
           ' "$RUNNER_TEMP/ResenhaCI/resources"
+
+      # Travadas do app em chamada com um "jogo" ocupando a CPU, antes e depois da prioridade de chamada
+      # (desktop/main.js setCallPriority). Só mede e mostra os números; não reprova o PR.
+      - name: Medição — app em chamada com a CPU ocupada (prioridade de chamada)
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          BROWSER: C:\Program Files\Google\Chrome\Application\chrome.exe
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/desktop-starve-bench.mjs
