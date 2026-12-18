@@ -29,12 +29,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Como o app faz (camadas e controle)
-        run: LABEL=padrão node scripts/screen-cpu-bench.mjs
-      - name: Camadas leves com teto de FPS (15 e 30)
-        run: LABEL=leves-15-30 LIGHTFPS=15,30 node scripts/screen-cpu-bench.mjs
-      - name: Uma camada só (sem simulcast)
-        run: LABEL=uma-camada ONE=1 node scripts/screen-cpu-bench.mjs
+      # alternadas: a máquina do GitHub varia muito de uma vez para outra; comparar dentro da mesma rodada
+      - name: Como o app faz (1ª)
+        run: LABEL=padrão-1 node scripts/screen-cpu-bench.mjs
+      - name: Camadas leves com teto de FPS 15 e 30 (1ª)
+        run: LABEL=leves-1 LIGHTFPS=15,30 node scripts/screen-cpu-bench.mjs
+      - name: Como o app faz (2ª)
+        run: LABEL=padrão-2 node scripts/screen-cpu-bench.mjs
+      - name: Camadas leves com teto de FPS 15 e 30 (2ª)
+        run: LABEL=leves-2 LIGHTFPS=15,30 node scripts/screen-cpu-bench.mjs
       - name: Resumo
         if: always()
         run: echo "Procure as linhas RESUMO nos passos acima."
