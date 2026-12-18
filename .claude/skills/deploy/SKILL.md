@@ -13,7 +13,7 @@ commitado), manda por SSH para o servidor e faz o menor reinício possível (det
 | Mudou | O que acontece | Espera por |
 |---|---|---|
 | só `public/` | nada reinicia; cada página recarrega quando não atrapalha | nada |
-| `server/` | só o app reinicia (~2 s); chamadas, transmissões, bot de música e "assistir junto" continuam | nada |
+| `server/` | troca sem queda (`server/supervisor.js`): o app novo sobe ao lado e o velho só sai quando ele está pronto; as páginas voltam em menos de 1,5 s; chamadas, transmissões, bot de música e "assistir junto" continuam. Se o novo não subir, o velho continua e o deploy avisa | nada |
 | `Dockerfile`, `package*.json` | troca só o container do app (~3 s); igual à linha de cima | nada |
 | voz (`Dockerfile.voz`, `voz/package*.json`, `server/voz.js`, `server/sfu.js`…) | troca azul-verde: a voz nova (`resenha-voz` ou `resenha-voz-b`) sobe ao lado, as salas passam para ela sem cair (som ~0,2 s, imagem parada ~0,4 s) e a velha sai quando esvazia | nada, depois da primeira troca azul-verde que deu certo no servidor; antes dela, qualquer pessoa em chamada (inclusive transmissão) |
 
@@ -53,6 +53,8 @@ FORCAR=1 sh deploy/umbrel.sh
 ## Explicar o resultado (em português simples, sem jargão)
 
 - "Só a interface mudou": entrou sem reiniciar nada; ninguém percebeu. As páginas abertas recarregam sozinhas quando não atrapalhar.
+- "troca feita em N ms": o app novo entrou sem o site sair do ar; quem estava em chamada continuou na chamada.
+- "AVISO: o app novo não entrou": o código novo não subiu (erro); o de antes continua no ar. Mostre `docker logs resenha` e pare.
 - "reiniciando só o app": o servidor reiniciou em ~2 s; quem estava em chamada continuou na chamada.
 - "Voz nova no ar…" / "A velha esvaziou": troca azul-verde; quem estava em chamada continuou, sem cair (no máximo um
   instante de imagem parada).

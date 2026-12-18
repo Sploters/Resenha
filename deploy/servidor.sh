@@ -11,7 +11,8 @@
 # Quatro níveis:
 # 1. Só a interface mudou (public/): troca os arquivos dentro do container do app e manda SIGHUP. Nada reinicia; as
 #    páginas recebem a versão nova e recarregam quando não atrapalha (public/uiupdate.js).
-# 2. O app mudou (server/): troca o código dentro do container do app e o reinicia (~2 s). As chamadas continuam no
+# 2. O app mudou (server/): troca o código dentro do container do app e troca o app sem queda (server/supervisor.js: o
+#    novo sobe ao lado e o velho só sai quando ele está pronto; container sem o supervisor: reinicia, ~2 s). As chamadas continuam no
 #    container da voz e cada app retoma a sessão; bot de música e "assistir junto" passam para o app novo e continuam do
 #    mesmo ponto (sessoes-retomar.json, server/music.js e server/watch.js). Não espera nada.
 # 3. A imagem do app mudou (Dockerfile, package.json, túnel, domínio, chaves): troca só o container do app (~3 s), igual
@@ -66,6 +67,8 @@ hash_imagem() {
   [ "$TUNEL" != 0 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
   # as portas publicadas também são do container: fechar a 3000 (achado 1 do pentest) troca o container
   H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
+  # o app pelo server/supervisor.js (troca sem queda): o comando é do container, então a 1ª vez troca o container
+  H=$(echo "$H supervisor=1" | sha1sum | cut -c1-40)
   # o endereço oficial também é variável do container: passar a ter (ou mudar de) domínio troca o container
   D=$(dominio_oficial); [ -n "$D" ] && H=$(echo "$H oficial=$D" | sha1sum | cut -c1-40)
   # chaves do IGDB (~/resenha-igdb.env, capas de jogos): também só valem com o container novo
@@ -165,7 +168,7 @@ preparar_app() {
 iniciar_app() {
   docker run -d --name resenha --init --restart=always $P3443 \
     -v "$HOME/resenha-data:/data" -v "$BK:/deploy-backups" -e DEPLOY_BACKUP_DIR=/deploy-backups -e TLS_SAN=IP:$IP -e RTC_ANNOUNCED_IP=$IP \
-    -e LC_VOZ_SOCK=/data/voz/voz.sock $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha node server/index.js >/dev/null
+    -e LC_VOZ_SOCK=/data/voz/voz.sock $COOKIES $STEAM $VOZ $IGDB $TUN $PUB resenha node server/supervisor.js >/dev/null
   docker network connect resenha-int resenha
   [ "$TUNEL" != 0 ] && docker network connect resenha-tunel resenha
   return 0
@@ -346,6 +349,15 @@ reiniciar_app() { # $1 = hash do app
   docker cp "$HOME/resenha/PRIVACIDADE.md" resenha:/app/PRIVACIDADE.md
   docker cp "$HOME/resenha/SECURITY.md" resenha:/app/SECURITY.md
   docker cp "$HOME/resenha/scripts/reset-password.mjs" resenha:/app/scripts/reset-password.mjs
+  # app pelo server/supervisor.js: troca sem queda (SIGUSR2). O app novo sobe ao lado e o velho só sai quando ele está
+  # pronto; se o novo não subir, o velho continua e o deploy avisa (fica sem gravar rodando-app: o próximo tenta de novo)
+  if voz_separada && docker inspect -f '{{join .Config.Cmd " "}}' resenha 2>/dev/null | grep -q supervisor.js; then
+    T0=$(date +%s); docker kill -s USR2 resenha >/dev/null
+    R=; for _ in $(seq 1 100); do R=$(docker logs --since "$T0" resenha 2>&1 | grep -E 'troca (feita|falhou)' | tail -1); [ -n "$R" ] && break; sleep 1; done
+    echo "${R:-troca: sem resposta do app em 100 s}" | sed 's/^ *//'
+    if echo "$R" | grep -q 'troca feita'; then echo "$1" > "$EST/rodando-app"; else echo "AVISO: o app novo não entrou; o de antes continua no ar (veja docker logs resenha)."; fi
+    return 0
+  fi
   # voz no container dela: o app é o processo principal do container, reinicia o container (o código copiado acima fica
   # na camada dele). Container antigo (voz e app juntos, até a primeira troca): SIGUSR2 para o server/voz.js
   if voz_separada; then docker restart -t 10 resenha >/dev/null; else docker kill -s USR2 resenha >/dev/null; fi
