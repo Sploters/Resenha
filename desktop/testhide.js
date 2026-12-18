@@ -12,6 +12,10 @@
 // No Linux (CI, com xvfb) nada muda. LC_TEST_SHOW=1 mostra as janelas (só para depurar à mão).
 const OFF = -16000;
 const on = process.platform === 'win32' && !!process.env.LC_TEST_APPDATA && process.env.LC_TEST_SHOW !== '1';
+// trava: no Windows, o app sem instalar (o Electron de desktop/node_modules, que neste PC só testes e medições abrem) nem
+// começa sem LC_TEST_APPDATA, porque a janela apareceria na tela de quem usa o PC. O app instalado (isPackaged) e o CI
+// (Linux) não mudam; TESTES_COM_JANELA=1 (a mesma do scripts/comjanela.mjs) abre com janela mesmo assim.
+const semTrava = process.platform === 'win32' && !process.env.LC_TEST_APPDATA && process.env.TESTES_COM_JANELA !== '1';
 
 function hideWindow(w) {
   const keep = () => {
@@ -27,7 +31,11 @@ function hideWindow(w) {
   w.on('move', keep);
 }
 
-function install(app) {
+function install(app, exit = (c) => process.exit(c)) {
+  if (semTrava && !app.isPackaged) {
+    console.error('app sem instalar no Windows: só abre escondido (LC_TEST_APPDATA, ver desktop/testhide.js); com janela, TESTES_COM_JANELA=1');
+    return exit(1); // antes de qualquer janela: o main.js chama install() logo no começo
+  }
   if (!on) return;
   app.on('browser-window-created', (_e, w) => hideWindow(w));
   // som: toda página do app nasce muda, além do --mute-audio de cada script (teste nenhum toca som no PC). A medida do
