@@ -67,12 +67,29 @@ export const testWebPush = () => api('POST', '/push/app/test');
 // chegavam. Agora, uma vez por aparelho, o app já pede a permissão (Android 13+) e registra. Quem negar não é perguntado
 // de novo (dá para ativar em Configurações). Já registrado: só confirma o registro no servidor, como ao abrir as
 // Configurações (o registro pode ter mudado, ou outra conta entrou neste aparelho)
-const ASKED = 'lc_app_push_pedido';
+// Até 18/12 a marca "já pedi" era gravada ANTES de tentar e o erro era engolido: uma falha qualquer (Firebase sem resposta,
+// internet caindo na hora) deixava o aparelho sem registro para sempre, sem aviso nenhum. Agora a marca só fica quando a
+// pessoa respondeu à permissão; falhou depois disso, tenta de novo na próxima abertura (no máximo 1 vez por dia), e a
+// etapa que parou vai para o registro do servidor (POST /api/push/app/diag), para a próxima leitura dizer a causa.
+const ASKED = 'lc_app_push_pedido', FAILED = 'lc_app_push_falhou';
+const diag = (etapa, e) => api('POST', '/push/app/diag', { etapa, erro: String(e?.message || e || '') }).catch(() => { });
 export async function autoAppPush() {
   if (autoAppPush.done) return; autoAppPush.done = true;
-  if (saved()) return refreshWebPush().catch(() => { });
-  try { if (localStorage.getItem(ASKED)) return; } catch { return; }
-  if (!(await webPushOk())) return; // APK sem o Firebase ou servidor sem a credencial: não oferece nada
-  try { localStorage.setItem(ASKED, '1'); } catch { /* sem armazenamento */ }
-  await enableWebPush().catch(() => { });
+  if (saved()) return refreshWebPush().catch((e) => diag('confirmar', e));
+  try { if (localStorage.getItem(ASKED) || Date.now() - (+localStorage.getItem(FAILED) || 0) < 864e5) return; } catch { return; }
+  if (!(await nativeOk())) return diag('apk', 'APK antigo ou sem o Firebase (google_app_id)');
+  if (!(await api('GET', '/push/app').then(r => !!r?.on, () => false))) return diag('servidor', 'servidor sem a credencial');
+  let step = 'permissao';
+  try {
+    const p = await call('requestPermissions');
+    if (p?.receive === 'granted' || p?.receive === 'denied') try { localStorage.setItem(ASKED, '1'); } catch { /* sem armazenamento */ }
+    if (p?.receive !== 'granted') return diag('permissao', p?.receive || 'sem resposta');
+    await channel(); step = 'registro';
+    const tok = await register(); step = 'salvar';
+    await save(tok); step = 'bateria';
+    try { cap().nativePromise('AvisosApp', 'bateria', {}).catch(() => { }); } catch { /* APK sem o método */ }
+  } catch (e) {
+    try { localStorage.removeItem(ASKED); localStorage.setItem(FAILED, String(Date.now())); } catch { /* sem armazenamento */ }
+    diag(step, e);
+  }
 }
