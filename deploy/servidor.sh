@@ -67,8 +67,9 @@ hash_imagem() {
   [ "$TUNEL" != 0 ] && H=$(echo "$H tunel=$TUNEL_PORTA" | sha1sum | cut -c1-40)
   # as portas publicadas também são do container: fechar a 3000 (achado 1 do pentest) troca o container
   H=$(echo "$H portas=sem-3000" | sha1sum | cut -c1-40)
-  # o app pelo server/supervisor.js (troca sem queda): o comando é do container, então a 1ª vez troca o container
-  H=$(echo "$H supervisor=1" | sha1sum | cut -c1-40)
+  # o app pelo server/supervisor.js (troca sem queda): o comando é do container, então a 1ª vez troca o container. O
+  # supervisor fica de pé entre as trocas: mudar o código dele também só vale com o container novo
+  H=$(echo "$H supervisor=1 $(hash_de server/supervisor.js)" | sha1sum | cut -c1-40)
   # o endereço oficial também é variável do container: passar a ter (ou mudar de) domínio troca o container
   D=$(dominio_oficial); [ -n "$D" ] && H=$(echo "$H oficial=$D" | sha1sum | cut -c1-40)
   # chaves do IGDB (~/resenha-igdb.env, capas de jogos): também só valem com o container novo

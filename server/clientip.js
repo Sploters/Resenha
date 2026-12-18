@@ -33,7 +33,7 @@ export function viaTunnelPort(req) {
 // pela porta de origem dessa ligação. Sem VPN_PROXY_PORT, nada muda.
 const viaVpn = new Map(); // porta de origem da ligação interna (127.0.0.1 -> HTTPS) -> IP de quem acessa
 let vpnHttpsPort = 0;
-export function startVpnProxyIn({ port, host, httpsPort }) {
+export function startVpnProxyIn({ port, host, httpsPort, escutar = (srv, p, h, cb) => srv.listen(p, h, cb) }) {
   const from = new Set(String(process.env.VPN_PROXY_FROM || '').split(',').map(strip).filter((a) => net.isIP(a)));
   if (!(port > 0) || !from.size) { console.error('VPN_PROXY_PORT sem VPN_PROXY_FROM: a porta interna da VPN não foi aberta'); return null; }
   vpnHttpsPort = httpsPort;
@@ -62,7 +62,7 @@ export function startVpnProxyIn({ port, host, httpsPort }) {
     c.on('data', onData); c.on('error', () => c.destroy());
   });
   s.on('error', (e) => console.error('porta interna da VPN erro:', e.message));
-  s.listen(port, host, () => console.log(`   porta interna da VPN (IP de quem acessa pela 3443): ${port}`));
+  escutar(s, port, host, () => console.log(`   porta interna da VPN (IP de quem acessa pela 3443): ${port}`));
   return s;
 }
 export function clientIp(req) {
