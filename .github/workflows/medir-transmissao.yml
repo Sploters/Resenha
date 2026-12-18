@@ -30,13 +30,13 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       # alternadas: a máquina do GitHub varia muito de uma vez para outra; comparar dentro da mesma rodada
-      - name: Antes: camadas leves sem teto (1ª)
+      - name: "Antes: camadas leves sem teto (1ª)"
         run: LABEL=antes-1 OLD=1 node scripts/screen-cpu-bench.mjs
-      - name: Depois: como o app faz agora (1ª)
+      - name: "Depois: como o app faz agora (1ª)"
         run: LABEL=depois-1 node scripts/screen-cpu-bench.mjs
-      - name: Antes: camadas leves sem teto (2ª)
+      - name: "Antes: camadas leves sem teto (2ª)"
         run: LABEL=antes-2 OLD=1 node scripts/screen-cpu-bench.mjs
-      - name: Depois: como o app faz agora (2ª)
+      - name: "Depois: como o app faz agora (2ª)"
         run: LABEL=depois-2 node scripts/screen-cpu-bench.mjs
       - name: Resumo
         if: always()
