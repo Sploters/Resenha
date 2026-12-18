@@ -12,10 +12,10 @@
 # O resultado aparece no commit (✅/❌), no pull request e na página da execução, com uma tabela de cada teste e o fim
 # da saída dos que falharam. Cada teste que falha também vira um aviso (anotação) com o nome e as linhas FAIL, no topo da
 # página da execução e nos checks do pull request, já quando a parte dele termina.
-# Pull request juntado ou fechado: a verificação dele é cancelada (evento "closed", job cancelar-pr). Antes, juntar logo
-# depois de abrir rodava as 16 partes duas vezes (no PR e na main) e uma fila esperava a outra: o resultado da main
-# levava 15–25 min. Só a concorrência não bastou: a execução do "closed" ficava esperando a antiga em vez de cancelá-la
-# (#216/#217), então ela roda num grupo próprio e cancela a antiga pela API.
+# Pull request fechado sem juntar: a verificação dele é cancelada (evento "closed", job cancelar-pr), num grupo próprio
+# que cancela a antiga pela API (#216/#217: só a concorrência deixava a do "closed" esperando a antiga). Pull request
+# JUNTADO: a verificação dele vai até o fim (pedido do usuário, 18/12). A publicação não espera por ela; se falhar, a
+# correção vem logo depois. Antes ela era cancelada no merge, e as falhas só apareciam na main, depois de publicar.
 name: Testes
 
 on:
@@ -35,10 +35,10 @@ permissions:
   pull-requests: read # lista de arquivos do pull request (job decidir)
 
 jobs:
-  # PR juntado ou fechado: cancela as verificações dele que ainda rodam (liberam as máquinas para a da main)
+  # PR fechado sem juntar: cancela as verificações dele que ainda rodam. Juntado: elas vão até o fim
   cancelar-pr:
     name: Cancelar a verificação do PR fechado
-    if: github.event.action == 'closed'
+    if: github.event.action == 'closed' && !github.event.pull_request.merged
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
