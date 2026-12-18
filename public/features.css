@@ -448,6 +448,8 @@ html.ct-top #chtabs #lc-upd { margin: 0 0 0 6px; flex: none; }
 .inv-foot small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 8px; }
 /* validade e limite do link (invopts.js): o texto e "Editar link de convite"; aberto, os dois seletores e "Gerar novo link" */
 .inv-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; } .inv-meta small { flex: 1; min-width: 160px; } .inv-editbtn { padding: 0; }
+/* menu do canal > Convidar Pessoas: o link direto do canal, para quem já está no servidor */
+.inv-chlink { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bg-mod, rgba(127,127,127,.2)); } .inv-chlink small { flex: 1; min-width: 160px; } .inv-chlink .btn { padding: 0; }
 .inv-edit { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; } .inv-edit > .btn { align-self: flex-start; }
 .inv-opts { display: flex; gap: 12px; flex-wrap: wrap; } .inv-opt { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .inv-opt select { width: 100%; }

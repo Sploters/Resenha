@@ -287,7 +287,7 @@ export function guildMenu(e, g, opts = {}) {
   ], { cls: 'gmenu', width: opts.width && Math.max(220, opts.width) });
 }
 // convidar para o servidor: amigos com botão "Convidar" (vai por DM) e o link para copiar embaixo
-export async function inviteModal(g) {
+export async function inviteModal(g, ch) {
   let inv = await tryApi('POST', `/guilds/${g.id}/invites`); if (!inv) return;
   let link = `${publicOrigin()}/invite/${inv.code}`;
   const land = g.channels.filter(c => c.type === 0).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))[0];
@@ -324,12 +324,15 @@ export async function inviteModal(g) {
     inv = r2; link = `${publicOrigin()}/invite/${inv.code}`; inp.value = link; paintDesc(); panel.classList.add('hidden'); editBtn.setAttribute('aria-expanded', 'false'); toast('Novo link de convite criado');
   } }, 'Gerar novo link');
   panel.append(invPickers(st, { skip: can(g.id, PERM.KICK) && g.access_mode === 'apply' }), regen); paintDesc();
+  // vindo do menu do canal: o link direto do canal, para quem já está no servidor (public/chmenu.js)
+  const chLink = ch && h('div.inv-chlink', h('small', 'Quem já está no servidor abre direto em ', h('b', ch.type === 2 ? ch.name : '#' + chName(ch))),
+    h('button.btn.link.sm', { type: 'button', onclick: () => { navigator.clipboard?.writeText(`${publicOrigin().replace(/\/+$/, '')}/#/${g.id}/${ch.id}`); toast('Link do canal copiado'); } }, 'Copiar link do canal'));
   const dlg = modal(`Convidar amigos para ${g.name}`, null,
     h('div.inv',
       land && h('p.inv-land', 'Os convidados vão cair em ', h('span', icon('hash', 14), chName(land))),
       h('label.inv-search', icon('search', 16), q),
       h('div.inv-scroll', sec, list),
-      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('div.inv-meta', desc, editBtn), panel)), []);
+      h('div.inv-foot', h('label', 'Ou envie um link de convite para um amigo'), share, h('div.inv-copy', inp, copy), h('div.inv-meta', desc, editBtn), panel, chLink)), []);
   dlg.el.querySelector('.modal')?.classList.add('invmodal');
   dlg.el.querySelector('.mh')?.append(h('button.inv-x', { title: 'Fechar', onclick: dlg.close }, icon('x', 20)));
   draw(); if (phone) document.activeElement?.blur(); else q.focus(); // no celular o teclado cobriria a lista (modal() foca o 1º campo)

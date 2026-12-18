@@ -1,7 +1,7 @@
 // Menus e configurações de canal: criar, duplicar, sincronizar permissões e editar.
 import { openMyMessages } from './mymessages.js';
 import { lazy } from './lazy.js';
-import { h, icon, publicOrigin } from './util.js';
+import { h, icon, publicOrigin, iconsReady, loadIcons } from './util.js';
 import { S, tryApi, can, canInvite, PERM, toast, modal, confirmBox, promptBox, menu, channelMuted, serverMuted, setChannelUnmuted, savePrefs, MUTE_TIMES, muteValue, CH, CH_LABELS, CH_KINDS, isChatCh } from './state.js';
 import { chName } from './chnames.js';
 import { ack } from './unread.js';
@@ -75,7 +75,46 @@ export function channelModal(g, type, parent) {
   modal(type === 4 ? 'Criar categoria' : 'Criar canal', '', h('div', typeSel && h('div.f', h('span', 'Tipo de canal'), typeSel), h('label.f', 'Nome', name)),
     [{ label: 'Cancelar', cls: 'link' }, { label: 'Criar', fn: async () => { const r = await tryApi('POST', `/guilds/${g.id}/channels`, { name: name.value, type: t, parent_id: parent }); if (!r) return false; if (t !== 4) setTimeout(() => go(g.id, r.id), 100); } }]);
 }
+// Menu do canal (clique direito, toque longo): ícone à esquerda em cada item, como o da conversa direta e o da mensagem.
+// Marcar Como Lido | Favoritos, Convidar Pessoas (com o link do canal), Silenciar | Editar, Duplicar, Apagar Minhas
+// Mensagens, Importar do Discord | Excluir Canal (rosa). Os de administração somem para quem não pode, e a divisória vazia
+// some junto. Saíram daqui: entrar na voz, chamar pra jogar, faltam pessoas, assistir junto, times, nova aba, grupo de
+// favoritos, transformar em anúncios e copiar ID. A categoria tem o menu de antes (categoryMenu)
+let chAsk = 0;
 export function channelMenu(e, g, c) {
+  if (c.type === 4) return categoryMenu(e, g, c);
+  // desenhos ainda chegando (logo depois de abrir o app): espera por eles, como no menu da mensagem. Rede parada: abre assim mesmo
+  const ask = ++chAsk, wait = !iconsReady() && loadIcons(); if (!wait) return openChannelMenu(e, g, c);
+  e.preventDefault(); Promise.race([wait, new Promise(ok => setTimeout(ok, 1500))]).then(() => { if (ask === chAsk) openChannelMenu(e, g, c); });
+}
+export const channelLink = (g, c) => `${publicOrigin().replace(/\/+$/, '')}/#/${g.id}/${c.id}`;
+function openChannelMenu(e, g, c) {
+  const admin = can(g.id, PERM.MANAGE_CHANNELS), nm = c.type === 2 ? c.name : '#' + chName(c), ic = 'dmsilenciar';
+  const copyLink = () => { navigator.clipboard?.writeText(channelLink(g, c)); toast('Link do canal copiado: quem já está no servidor abre direto nele'); };
+  // servidor silenciado: o canal pode voltar a avisar sem tirar o silêncio do resto (e depois voltar a seguir o servidor)
+  const mute = serverMuted(g.id) && !channelMuted(c.id)
+    ? (S.prefs.notifyCfg?.chUnmute?.[c.id]
+      ? { label: 'Silenciar Canal', hint: 'Volta a seguir o servidor silenciado', icon: ic, fn: () => { setChannelUnmuted(c.id, false); renderSide(); toast(`${nm} voltou a seguir o servidor silenciado`); } }
+      : { label: 'Reativar Canal', hint: 'O servidor continua silenciado', icon: ic, fn: () => { setChannelUnmuted(c.id, true); renderSide(); toast(`${nm} reativado: o resto do servidor continua silenciado`); } })
+    : channelMuted(c.id)
+      ? { label: 'Reativar Canal', hint: muteHint(S.prefs.notifyCfg?.channels?.[c.id]), icon: ic, fn: () => { delete S.prefs.notifyCfg.channels[c.id]; savePrefs(); renderSide(); } }
+      : { label: 'Silenciar Canal', icon: ic, sub: MUTE_TIMES.map(([m, l]) => ({ label: l, fn: () => { ((S.prefs.notifyCfg ||= {}).channels ||= {})[c.id] = muteValue(m); savePrefs(); renderSide(); } })) };
+  const groups = [
+    [{ label: 'Marcar Como Lido', icon: 'dmlido', disabled: !S.unread[c.id], fn: () => ack(c.id, true) }],
+    [{ label: isFav(c.id) ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos', icon: 'favorito', fn: () => toggleFav(c) },
+      // um item só para convidar e para o link do canal: quem pode convidar abre o convite (com o link do canal embaixo);
+      // quem não pode copia o link do canal, como o "Copiar link do canal" de antes
+      { label: 'Convidar Pessoas', icon: 'upamigo', fn: () => (canInvite(g) ? inviteModal(g, c) : copyLink()) },
+      mute],
+    [admin && { label: 'Editar Canal', icon: 'msgeditar', fn: () => channelSettings(g, c) },
+      admin && { label: 'Duplicar Canal', icon: 'msgcopiar', fn: () => duplicateChannel(g, c) }, // desenho provisório (o de copiar texto)
+      isChatCh(c) && { label: 'Apagar Minhas Mensagens', icon: 'msgapagar', fn: () => openMyMessages({ places: [c.id], title: nm }) },
+      isChatCh(c) && admin && { label: 'Importar do Discord', icon: 'dl', fn: () => importerMod.call('importModal', c) }], // desenho provisório
+    [admin && { label: 'Excluir Canal', icon: 'msgapagar', iconRed: true, danger: true, fn: async () => { if (await confirmBox(`Excluir ${nm}`, 'Isto não pode ser desfeito.', 'Excluir')) tryApi('DELETE', `/channels/${c.id}`); } }],
+  ].map(x => x.filter(Boolean)).filter(x => x.length);
+  menu(e, groups.flatMap((x, i) => (i ? ['-', ...x] : x)), { keys: true, label: 'Ações do canal' });
+}
+function categoryMenu(e, g, c) {
   menu(e, [
     c.type === 2 && { label: 'Entrar no canal de voz', fn: () => { go(g.id, c.id); joinVoice(c.id); } },
     c.type === 2 && { label: 'Chamar pra jogar', fn: () => playInviteModal(c.id) },
