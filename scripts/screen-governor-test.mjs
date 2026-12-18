@@ -82,7 +82,9 @@ try {
   // 2) segue sobrecarregado: desce o fps antes da resolução
   ok(await until(A, () => window.__lc.voice.gov?.level === 1 && !window.__lc.voice.gov.applying, null, 15000), 'ainda no limite: desce um degrau');
   s = await state(A);
-  ok(s.lv.h === 1080 && s.lv.f === 48 && s.enc.every(e => e.fps === 48) && s.enc[2].scale === 1, '1080p mantido, fps 60 -> 48', s);
+  // camadas leves com teto próprio (#384: 1/4 a 15 e 1/2 a 30 quadros); a principal segue o degrau
+const noDegrau = (s, f) => s.enc.every(e => e.fps === Math.min(f, { 4: 15, 2: 30 }[e.scale] ?? f));
+ok(s.lv.h === 1080 && s.lv.f === 48 && noDegrau(s, 48) && s.enc[2].scale === 1, '1080p mantido, fps 60 -> 48 (camadas leves no teto delas)', s);
 
   // 3) espectador com internet fraca aparece: camadas leves voltam, mesmo custando processador
   await A.evaluate(() => { window.__weak = [{ avail: 1_500_000, score: 10 }]; });
@@ -95,7 +97,7 @@ try {
   await A.evaluate(() => { window.__fake = { fps: 60, lim: 'none' }; });
   ok(await until(A, () => window.__lc.voice.gov?.level === 0 && !window.__lc.voice.gov.applying, null, 30000), 'com folga, volta ao degrau de cima');
   s = await state(A);
-  ok(s.enc.every(e => e.fps === 60) && s.deg === 'maintain-framerate', 'fps de volta a 60 e a preferência de sempre', s);
+  ok(noDegrau(s, 60) && s.deg === 'maintain-framerate', 'fps de volta a 60 e a preferência de sempre', s);
   // 5) subiu e não aguentou: desce de novo e espera o dobro antes da próxima subida
   await A.evaluate(() => { window.__fake = { fps: 35, lim: 'cpu' }; });
   ok(await until(A, () => (window.__lc.voice.gov?.level === 1 || window.__lc.voice.gov?.layersOff) && !window.__lc.voice.gov.applying, null, 15000), 'sobrecarga logo depois de subir: desce de novo');
