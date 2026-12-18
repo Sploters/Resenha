@@ -29,7 +29,8 @@ db.exec(`PRAGMA foreign_keys = ON; CREATE TABLE users(id TEXT PRIMARY KEY); INSE
   CREATE TABLE dm_participants(channel_id TEXT, user_id TEXT); INSERT INTO dm_participants VALUES ('d1', 'u1'), ('d1', 'u2'), ('d2', 'u1'), ('d2', 'u2');`);
 const all = (s, ...a) => db.prepare(s).all(...a), get = (s, ...a) => db.prepare(s).get(...a), run = (s, ...a) => db.prepare(s).run(...a);
 let t = 1e12; const out = [];
-const fcm = createFcm({ db, all, get, run, dataDir: dir, now: () => t, log: () => { }, fetchFn: async (url, o) => {
+const logs = [];
+const fcm = createFcm({ db, all, get, run, dataDir: dir, now: () => t, log: (l) => logs.push(String(l)), fetchFn: async (url, o) => {
   if (url.startsWith('https://oauth2.googleapis.com/')) return { status: 200, ok: true, json: async () => ({ access_token: 'ya29.x', expires_in: 3599 }) };
   out.push(JSON.parse(o.body).message); return { status: 200, ok: true, json: async () => ({ name: 'projects/x/messages/1' }) };
 } });
@@ -41,6 +42,10 @@ const srv = app.listen(0), base = `http://127.0.0.1:${srv.address().port}/api`;
 const tok = 'fYk3:APA91b' + 'y'.repeat(140);
 const reg = await fetch(base + '/push/app', { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': 'u2' }, body: JSON.stringify({ token: tok }) });
 ok(reg.status === 200 && fcm.has('u2') && !fcm.has('u1'), 'registro do aparelho: a pessoa passa a receber pelo app');
+// o app conta onde o registro parou (sem o registro do aparelho no log), no máximo 5 por pessoa por dia
+for (let i = 0; i < 7; i++) await fetch(base + '/push/app/diag', { method: 'POST', headers: { 'content-type': 'application/json', 'x-uid': 'u1' }, body: JSON.stringify({ etapa: 'registro', erro: 'falhou ' + tok }) });
+const diags = logs.filter(l => l.includes('registro do aparelho parou'));
+ok(diags.length === 5 && diags[0].includes('"registro"') && !diags.some(l => l.includes(tok.slice(0, 40))), 'app conta onde o registro parou, sem o registro do aparelho e com limite', diags);
 srv.close();
 
 const prefs = { u1: {}, u2: {} }; let online = false;

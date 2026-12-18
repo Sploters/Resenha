@@ -76,6 +76,7 @@ export function createFcm({ db, all, get, run, dataDir, log = console.log, now =
     if (r.status === 401) access = null; // o token de acesso venceu antes da hora: a nova tentativa pede outro
     throw Object.assign(new Error(`Firebase respondeu ${r.status}${code ? ' ' + code : ''}`), { status: r.status === 401 ? 503 : r.status });
   }
+  const diagSeen = new Map(); // pessoa -> horários dos relatos de registro que parou (POST /api/push/app/diag)
   const devicesOf = (uid) => all('SELECT token FROM app_push_devices WHERE user_id=?', uid).map(x => x.token);
   // devolve quantos aparelhos aceitaram. onFail(token, erro): o aparelho que falhou (server/pushqueue.js tenta de novo só esse)
   async function send(uid, msg, opts, onFail) {
@@ -97,6 +98,13 @@ export function createFcm({ db, all, get, run, dataDir, log = console.log, now =
         run(`INSERT INTO app_push_devices(token, user_id, created_at) VALUES(?,?,?)
           ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id, created_at=excluded.created_at`, token, req.uid, now());
         run(`DELETE FROM app_push_devices WHERE user_id=? AND token NOT IN (SELECT token FROM app_push_devices WHERE user_id=? ORDER BY created_at DESC LIMIT ${MAX_DEVICES})`, req.uid, req.uid);
+        res.json({ ok: true });
+      }));
+      // o app conta onde o registro do aparelho parou (public/avisosapp.js): em 18/12 nenhum aparelho estava registrado e
+      // nada dizia por quê. Só a etapa e a mensagem curta do erro (sem o registro do aparelho), no máximo 5 por pessoa por dia
+      app.post('/api/push/app/diag', auth, wrap((req, res) => {
+        const t = now(), k = req.uid, l = (diagSeen.get(k) || []).filter(x => t - x < 864e5);
+        if (l.length < 5) { l.push(t); diagSeen.set(k, l); log(`[celular] registro do aparelho parou em "${String(req.body?.etapa || '?').slice(0, 20)}": ${String(req.body?.erro || '').replace(/[\w:.-]{40,}/g, '…').slice(0, 160)}`); }
         res.json({ ok: true });
       }));
       app.post('/api/push/app/off', auth, wrap((req, res) => { run('DELETE FROM app_push_devices WHERE token=? AND user_id=?', String(req.body?.token || ''), req.uid); res.json({ ok: true }); }));
