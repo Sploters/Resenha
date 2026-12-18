@@ -438,7 +438,9 @@ export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, 
     // maxFramerate no simulcast, o resto (taxa e preferência) já ficou aplicado acima
     try {
       const fps = +this.screenOpts?.fps || 30;
-      if (p.rtpSender.getParameters().encodings?.some(e => e.maxFramerate !== fps)) await setSender(p.rtpSender, (prm) => prm.encodings.forEach(e => { e.maxFramerate = fps; }));
+      // camadas leves com o teto delas (LIGHT_FPS): antes, aqui, todas voltavam ao fps cheio no começo de cada transmissão
+      const want = (i, n) => lightFps(this, i, n, fps) ?? fps;
+      if (p.rtpSender.getParameters().encodings?.some((e, i, a) => e.maxFramerate !== want(i, a.length))) await setSender(p.rtpSender, (prm) => prm.encodings.forEach((e, i) => { e.maxFramerate = want(i, prm.encodings.length); }));
     } catch { }
     this.govStart(); // qualidade nova escolhida (ou transmissão nova): o controle recomeça do topo
   },
