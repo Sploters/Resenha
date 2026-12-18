@@ -705,7 +705,23 @@ if (process.platform === 'win32') appAudio.watchWindows(async (list) => {
   if (st && k !== lastSrcState) { lastSrcState = k; win.webContents.send('source-state', st); }
 });
 ipcMain.on('set-badge', (_e, n) => setBadge(n));
-ipcMain.on('call-buttons', (_e, st) => thumbar.set(st)); // { muted, deafened } em chamada; null fora dela
+// Em chamada, os processos do app sobem para "acima do normal" (Windows) e voltam ao normal ao sair. O registro de
+// travadas (freeze.log) mostrou o app parado 1 a 5 s em chamada, quase sempre transmitindo um jogo, com código que leva
+// milissegundos (um aviso de botão, a própria medição) "levando" mais de 1 s: a página não ganhava vez na CPU. Jogo
+// costuma rodar as threads dele acima do normal, e o Windows só dá vez às threads normais que esperam há uns 4 s. No
+// mesmo nível, elas se revezam. LC_NO_CALL_PRIORITY=1 desliga (medição de antes/depois, scripts/desktop-starve-bench.mjs).
+const callPrio = { on: false, timer: null };
+function applyCallPriority() {
+  const os = require('node:os'), p = callPrio.on ? os.constants.priority.PRIORITY_ABOVE_NORMAL : os.constants.priority.PRIORITY_NORMAL;
+  for (const m of app.getAppMetrics()) if (['Browser', 'Tab', 'GPU', 'Utility'].includes(m.type)) try { os.setPriority(m.pid, p); } catch { /* processo já fechou */ }
+}
+function setCallPriority(on) {
+  if (process.platform !== 'win32' || process.env.LC_NO_CALL_PRIORITY === '1' || on === callPrio.on) return;
+  callPrio.on = on; applyCallPriority(); clearInterval(callPrio.timer);
+  if (on) callPrio.timer = setInterval(applyCallPriority, 10e3); // processo que nasce na chamada (captura de tela, áudio) também sobe
+  if (win && !win.isDestroyed()) win.webContents.send('call-priority', on ? 'acima' : 'normal');
+}
+ipcMain.on('call-buttons', (_e, st) => { thumbar.set(st); setCallPriority(!!st); }); // { muted, deafened } em chamada; null fora dela
 // menção ou mensagem direta com a janela em segundo plano: o ícone pisca na barra de tarefas até a Resenha voltar para a frente
 ipcMain.on('flash-frame', () => { if (win && !win.isFocused()) win.flashFrame(true); });
 // painel "quem está falando" por cima do jogo (desktop/speakoverlay.js, native/lc-audio/src/overlay.rs): some com a Resenha na frente

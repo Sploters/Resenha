@@ -3,6 +3,7 @@
 // (TTFB) e as chamadas à API que passaram de 300 ms. O administrador vê em GET /api/perf (server/perf.js), separado
 // por app desktop, celular e computador.
 import { S } from './state.js';
+import { slowSteps } from './util.js';
 
 const v = { cls: 0, inp: 0 };
 const observe = (type, fn, opts = {}) => { try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, buffered: true, ...opts }); } catch { } };
@@ -18,7 +19,8 @@ const freezes = []; let freezeT = 0, freezeSent = 0;
 function ctx() {
   const vc = window.__lc?.voice;
   return { view: (S.view?.cid ? 'canal' : S.view?.gid ? 'servidor' : 'home') + (document.querySelector('#stage') ? '+palco' : ''), call: !!vc?.channelId, cam: !!vc?.cam, screen: !!vc?.screen,
-    noise: S.prefs?.noiseMode || 'standard', hidden: document.visibilityState === 'hidden', dom: document.getElementsByTagName('*').length };
+    noise: S.prefs?.noiseMode || 'standard', hidden: document.visibilityState === 'hidden', dom: document.getElementsByTagName('*').length,
+    prio: window.lcDesktop?.callPriority?.() || '' }; // app de PC em chamada: 'acima' (desktop/main.js setCallPriority)
 }
 function sendFreezes() {
   freezeT = 0; if (!S.token || S.demo || !freezes.length) return;
@@ -30,7 +32,9 @@ observe('long-animation-frame', (e) => {
   // blockingDuration 0: nenhuma tarefa longa nem pintura pesada (aba em segundo plano, volta do cache de navegação): não é travada
   if (e.duration < 1000 || !e.blockingDuration || freezeSent + freezes.length >= 30) return;
   const r = Math.round, scripts = [...e.scripts].sort((a, b) => b.duration - a.duration).slice(0, 5).map(x => ({ ms: r(x.duration), layout_ms: r(x.forcedStyleAndLayoutDuration), invoker: String(x.invoker).slice(0, 120), fn: x.sourceFunctionName || '', src: (x.sourceURL || '').split('/').pop().split('?')[0] + ':' + x.sourceCharPosition }));
-  const f = { at: r(e.startTime), ms: r(e.duration), blocking_ms: r(e.blockingDuration), render_ms: e.renderStart ? r(e.startTime + e.duration - e.renderStart) : 0, layout_ms: e.styleAndLayoutStart ? r(e.startTime + e.duration - e.styleAndLayoutStart) : 0, scripts, ...ctx() };
+  // passos do app (util.js noteStep) que começaram dentro da travada: o despachante de cliques vira "click button.x[ação]"
+  const steps = slowSteps.filter(s => s.at >= e.startTime - 50 && s.at <= e.startTime + e.duration).sort((a, b) => b.ms - a.ms).slice(0, 6).map(s => ({ ms: s.ms, name: s.name }));
+  const f = { at: r(e.startTime), ms: r(e.duration), blocking_ms: r(e.blockingDuration), render_ms: e.renderStart ? r(e.startTime + e.duration - e.renderStart) : 0, layout_ms: e.styleAndLayoutStart ? r(e.startTime + e.duration - e.styleAndLayoutStart) : 0, scripts, steps, ...ctx() };
   freezes.push(f); console.warn('[travada]', f.ms + ' ms', f);
   if (!freezeT) freezeT = setTimeout(sendFreezes, 5000); // várias travadas seguidas vão juntas
 });

@@ -1,7 +1,7 @@
 // Palco da chamada: quadros (câmera, tela, avatar), layouts, visibilidade e qualidade dos vídeos, e clipes.
 import { fxBadge } from './fxui.js';
 import { speakOverlaySync } from './speakoverlay.js';
-import { h, icon, avatar, parsePos, imgUrl } from './util.js';
+import { h, icon, avatar, parsePos, imgUrl, noteStep } from './util.js';
 import { S, user, channelById, nameOf, toast, menu, popout, closeFloating, desktop, savePrefs, CH, chCan, guild, canInvite } from './state.js';
 import { callOnWhatsApp } from './whatsapp.js';
 import { playSound } from './sounds.js';
@@ -319,7 +319,7 @@ export function voiceUpdate(speakOnly) {
   if (!speakOnly) { syncGlobalPtt(voice); trackLastCall(); speakOverlaySync(() => voice); syncCallButtons(voice); syncMobileCall(); syncReplay(voice); } // botões da miniatura na barra de tarefas (public/thumbar.js) // painel por cima do jogo (I1): liga/desliga junto com a chamada // entrou/saiu da chamada: liga/desliga o push-to-talk global (só avisa o app se mudou)
   const want = speakOnly ? 1 : 2; if (vuiQ >= want) return;
   const first = !vuiQ; vuiQ = want;
-  if (first) queueMicrotask(() => { const k = vuiQ; vuiQ = 0; renderVoiceUI(k === 1); if (k !== 1) { applyCamFlow(); watchVoiceChanged(); } }); // câmera nova com a sala fora da tela também pausa
+  if (first) queueMicrotask(() => { const k = vuiQ, t0 = performance.now(); vuiQ = 0; renderVoiceUI(k === 1); if (k !== 1) { applyCamFlow(); watchVoiceChanged(); } noteStep(k === 1 ? 'voz: quem fala' : 'voz: palco e lista', t0); }); // câmera nova com a sala fora da tela também pausa
 }
 // aba/janela escondida: quem está falando não é desenhado (ninguém vê); ao voltar, um redesenho põe em dia
 let speakStale = false;

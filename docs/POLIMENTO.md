@@ -89,6 +89,18 @@ Uma travada é a página parada mais de 1 s.
   - mensagem do gateway (WebSocket): 6;
   - timers: 6.
 
+**Causa, lida no freeze.log em 18/12 (desde 4/12):**
+- Celular: 34 travadas, todas do mesmo aparelho; 22 em chamada.
+- App de PC em chamada: 15, sendo 10 transmitindo a tela, de 3 pessoas. Código de milissegundos aparece "levando" mais
+  de 1 s: a medição de travadas (1,4 s), o aviso de um botão (1,5 s, só posicionar) e 4 sem script nenhum. A página não
+  ganhava vez na CPU: jogo costuma rodar as threads acima do normal, e o Windows só dá vez às normais que esperam há
+  uns 4 s (travadas de 1 a 5 s).
+- Correção: em chamada, os processos do app sobem para "acima do normal" (desktop/main.js setCallPriority) e voltam
+  ao sair. A medição no CI do Windows (scripts/desktop-starve-bench.mjs) roda um processo ocupado por núcleo, acima
+  do normal, por 30 s, com e sem a prioridade.
+- O registro passa a dizer o passo do próprio app que travou (clique em qual botão, qual evento do servidor, qual
+  redesenho), a pintura do quadro e a prioridade do app na hora. Antes, todo clique aparecia como o mesmo despachante.
+
 ## Respostas lentas do servidor (produção, `slow.log`, últimos 7 dias)
 
 694 respostas passaram de 500 ms.

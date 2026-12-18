@@ -12,6 +12,7 @@ try {
 // warmVideoEncoders, que pergunta só depois do login). Perguntar já aqui, antes de a página carregar, adianta a resposta;
 // é a mesma pergunta, e a resposta fica guardada para a página
 try { navigator.mediaCapabilities?.encodingInfo({ type: 'webrtc', video: { contentType: 'video/VP8', width: 1280, height: 720, bitrate: 2e6, framerate: 30 } }).catch(() => { }); } catch { /* sem a pergunta, a página pergunta depois */ }
+let callPrio = ''; ipcRenderer.on('call-priority', (_e, v) => { callPrio = String(v || ''); }); // desktop/main.js setCallPriority
 
 contextBridge.exposeInMainWorld('lcDesktop', {
   isDesktop: true,
@@ -36,7 +37,8 @@ contextBridge.exposeInMainWorld('lcDesktop', {
   appAudioScreen: true, // sabe o modo 'screen' (áudio só dos programas da tela transmitida)
   setBadge: (n) => ipcRenderer.send('set-badge', n),
   flashFrame: () => ipcRenderer.send('flash-frame'), // ícone piscando na barra de tarefas (desde a 1.0.40)
-  setCallButtons: (st) => ipcRenderer.send('call-buttons', st ? { muted: !!st.muted, deafened: !!st.deafened } : null), // botões na miniatura da barra de tarefas (desktop/thumbar.js)
+  setCallButtons: (st) => ipcRenderer.send('call-buttons', st ? { muted: !!st.muted, deafened: !!st.deafened } : null), // botões na miniatura da barra de tarefas (desktop/thumbar.js); em chamada também sobe a prioridade
+  callPriority: () => callPrio, // 'acima' em chamada no Windows, 'normal' fora; vai junto no registro de travadas (public/rum.js)
   clipFlash: (o) => ipcRenderer.send('clip-flash', o), // aviso de clipe por cima do jogo (desde a 1.0.24)
   // painel "quem está falando" por cima do jogo (I1): estado da sala, avatar (PNG base64) e se o programa nativo sabe desenhar
   speakOverlay: (s) => ipcRenderer.send('speak-overlay', s),
