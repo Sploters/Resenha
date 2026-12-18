@@ -64,11 +64,10 @@ try {
   if (process.env.SHOTS) { await p.evaluate((id) => document.querySelector(`[data-mid="${id}"]`).scrollIntoView({ block: 'center' }), m1.id); await p.screenshot({ path: OUT + '/spoiler.png' }); }
   await p.click(`[data-mid="${m1.id}"] .mspoil`); await sleep(200);
   ok(await p.evaluate((id) => !document.querySelector(`[data-mid="${id}"] .mspoil`) && /morre/.test(document.querySelector(`[data-mid="${id}"]`).textContent), m1.id), 'clicar revela');
-  // "só para mim" numa conversa direta, pelo menu da mensagem
+  // "só para mim" numa conversa direta: saiu do menu da mensagem (pedido do usuário, 2026-12-18); a marcação guardada na conta continua valendo
   await p.evaluate((cid) => window.__lc.go('@me', cid), dmD.id); await p.waitForSelector(`[data-mid="${md.id}"]`); await sleep(300);
-  const b = await p.$(`[data-mid="${md.id}"]`); await b.click({ button: 'right' }); await sleep(200);
-  await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /spoiler só para mim/.test(i.textContent))?.click()); await sleep(400);
-  ok(await p.evaluate((id) => !!document.querySelector(`[data-mid="${id}"] .mspoil`) && /Você marcou/.test(document.querySelector(`[data-mid="${id}"] .mspoil-tag`).textContent) && !!window.__lc.S.prefs.mySpoilers?.[id], md.id), '"Marcar como spoiler só para mim" cobre a mensagem e fica guardado na conta');
+  await p.evaluate((id) => { const l = window.__lc; (l.S.prefs.mySpoilers ||= {})[id] = Date.now(); l.savePrefs(); l.renderMessages(true); }, md.id); await sleep(400);
+  ok(await p.evaluate((id) => !!document.querySelector(`[data-mid="${id}"] .mspoil`) && /Você marcou/.test(document.querySelector(`[data-mid="${id}"] .mspoil-tag`).textContent) && !!window.__lc.S.prefs.mySpoilers?.[id], md.id), 'spoiler "só para mim" guardado na conta cobre a mensagem');
   ok((await call(dani.tok, 'GET', `/channels/${dmD.id}/messages?limit=5`)).find(x => x.id === md.id)?.spoiler !== true, '…sem mudar nada para o Dani');
 
   // ---------- caixa de entrada → Pedidos ----------

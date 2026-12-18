@@ -1,4 +1,4 @@
-// "Marcar como não lida" (POST /api/channels/:id/unread, public/unread.js): clique direito numa mensagem → a conta volta
+// "Marcar Como Não Lida" (POST /api/channels/:id/unread, public/unread.js): clique direito numa mensagem → a conta volta
 // a não lida a partir dela (contando as dos outros), a linha "Novas" vai para ela, o outro aparelho recebe na hora
 // (UNREAD_STATE), continuar no canal não marca como lido de novo, trocar de canal e voltar marca.
 // Uso: node scripts/mark-unread-test.mjs  (captura em .testshots/naolida.png)
@@ -34,7 +34,7 @@ try {
   await sleep(600);
   const b = await P.evaluate((id) => { const r = document.querySelector(`[data-mid="${id}"]`).getBoundingClientRect(); return { x: r.x + 200, y: r.y + r.height / 2 }; }, ms[1].id);
   await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
-  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Marcar como não lida'); it?.click(); return !!it; }), 'clique direito: "Marcar como não lida"');
+  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Marcar Como Não Lida'); it?.click(); return !!it; }), 'clique direito: "Marcar Como Não Lida"');
   await sleep(600);
   const u = await P.evaluate((cid) => window.__lc.S.unread[cid], text.id);
   ok(u?.count === 3 && u.first_id === ms[1].id, 'não lida a partir da segunda: 3 mensagens', u);

@@ -129,19 +129,15 @@ try {
     ok(opened, `${w} px: tocar no cartão abre o #geral`);
     await p.close();
   }
-  // menu da mensagem: "Destacar na Boas-vindas" só para a moderação
-  for (const [u, want] of [[mod, true], [bia, false]]) {
+  // menu da mensagem: o destaque saiu dele (pedido do usuário, 2026-12-18), para a moderação e para os outros; a API continua
+  for (const u of [mod, bia]) {
     const p = await page(u, 1280, 800);
     await p.evaluate((id, c) => window.__lc.go(id, c), g.id, geral); await p.waitForSelector(`[data-mid="${m2.id}"]`, { timeout: 8000 }).catch(() => { });
     await sleep(400);
-    await p.evaluate((mid) => { const el = document.querySelector(`[data-mid="${mid}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 10 })); }, m2.id); await sleep(300);
+    await p.evaluate((mid) => { const el = document.querySelector(`[data-mid="${mid}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 60, clientY: r.top + 10 })); }, m2.id);
+    await p.waitForSelector('.menu .it', { timeout: 3000 }).catch(() => { });
     const items = await p.evaluate(() => [...document.querySelectorAll('.menu .it')].map(x => x.textContent.trim()));
-    ok(items.some(t => /Destaque na Boas-vindas|Destacar na Boas-vindas/.test(t)) === want, `menu da mensagem: ${want ? 'a moderação tem' : 'membro comum não tem'} o destaque`, items.slice(0, 20));
-    if (want) {
-      await p.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(x => /Boas-vindas/.test(x.textContent)); it.dispatchEvent(new MouseEvent('mouseenter')); it.click(); }); await sleep(300);
-      const sub = await p.evaluate(() => [...document.querySelectorAll('.menu .it')].map(x => x.textContent.trim()));
-      ok(sub.some(t => /24 horas/.test(t)) && sub.some(t => /3 dias/.test(t)) && sub.some(t => /7 dias/.test(t)) && sub.some(t => /Tirar o destaque/.test(t)), 'submenu: 24 horas, 3 dias, 7 dias e Tirar o destaque (m2 já está em destaque)', sub);
-    }
+    ok(items.includes('Responder') && !items.some(t => /Boas-vindas/.test(t)), `menu da mensagem: ${u === mod ? 'a moderação' : 'membro comum'} não tem mais o destaque`, items.slice(0, 20));
     await p.close();
   }
 } finally {
