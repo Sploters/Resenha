@@ -1,4 +1,4 @@
-// Sino na sala de voz na interface: Ana clica com o botão direito na sala → Me avise quando… → Tiver 2+ pessoas; o
+// Sino na sala de voz na interface: Ana passa o mouse na sala → sino → Tiver 2+ pessoas (saiu do clique direito); o
 // sininho aparece ao lado da sala; Beto e Caio entram (pelo gateway) e a Ana recebe o aviso com Entrar; o sininho some.
 // No clique direito do Beto, "Avisar quando entrar numa call" marca e desmarca.
 // Uso: node scripts/voicewatch-ui-test.mjs  (capturas em .testshots/vwatch-*.png)
@@ -37,11 +37,15 @@ try {
   await sleep(200);
   ok(await A.evaluate(() => [...document.querySelectorAll('.menu .it')].some(i => /Tiver 3\+ pessoas/.test(i.textContent))), 'o sino abre os horários');
   await A.keyboard.press('Escape'); await A.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(200);
+  // "Me avise quando…" saiu do clique direito na sala (pedido do dono): fica o sino ao passar o mouse
   await A.mouse.click(rowBox.x, rowBox.y, { button: 'right' }); await A.waitForSelector('.menu .it');
-  const item = await A.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Me avise quando/.test(i.textContent)); if (!it) return null; it.dispatchEvent(new MouseEvent('mouseenter')); return it.textContent; });
-  ok(/Me avise quando/.test(item || '') && /Uma vez só, até (amanhã )?\d\d:\d\d/.test(item || ''), 'clique direito na sala: "Me avise quando…" (uma vez só, até a hora)', item);
-  await sleep(250); await A.screenshot({ path: `${SH}/vwatch-menu.png` });
-  await A.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].find(i => /Tiver 2\+/.test(i.textContent)).click());
+  const its = await A.evaluate(() => [...document.querySelectorAll('.menu .it')].map(i => i.textContent));
+  ok(its.length > 0 && !its.some(t => /Me avise quando/.test(t)), 'clique direito na sala sem "Me avise quando…"', its);
+  await A.keyboard.press('Escape'); await A.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))); await sleep(200);
+  await A.mouse.move(rowBox.x, rowBox.y); await sleep(200);
+  await A.evaluate(() => document.querySelector('#side-list .vwatch-hover').click()); await sleep(250);
+  await A.screenshot({ path: `${SH}/vwatch-menu.png` });
+  await A.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Tiver 2\+/.test(i.textContent)).click());
   await A.waitForSelector('#side-list .vwatchmark', { timeout: 4000 }).catch(() => { });
   ok(await A.$('#side-list .vwatchmark') !== null, 'o sininho aparece ao lado da sala');
   await sleep(300); await A.screenshot({ path: `${SH}/vwatch-sino.png` });

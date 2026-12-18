@@ -45,11 +45,11 @@ try {
   await A.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(500);
   const room = await A.evaluate(() => { const c = [...window.__lc.S.guilds.values()][0].channels.find(c => c.type === 2); return { id: c.id, name: c.name }; });
   const rowBox = await A.evaluate((name) => { const el = [...document.querySelectorAll('#side-list .ch')].find(e => e.textContent.includes(name) && e.querySelector('.chic')); const r = el?.getBoundingClientRect(); return r && { x: r.x + 30, y: r.y + r.height / 2 }; }, room.name);
-  await A.mouse.click(rowBox.x, rowBox.y, { button: 'right' }); await A.waitForSelector('.menu .it');
-  await A.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => /Me avise quando/.test(i.textContent))?.dispatchEvent(new MouseEvent('mouseenter')));
-  await sleep(250);
-  const sempre = await A.evaluate(() => { const it = [...document.querySelectorAll('.menu[data-depth="1"] .it')].find(i => /Sempre que alguém entrar/.test(i.textContent)); it?.click(); return !!it; });
-  ok(sempre, 'clique direito na sala → Me avise quando… → "Sempre que alguém entrar"');
+  // "Me avise quando…" saiu do clique direito na sala (pedido do dono): fica o sino ao passar o mouse
+  await A.mouse.move(rowBox.x, rowBox.y); await sleep(200);
+  await A.evaluate(() => document.querySelector('#side-list .vwatch-hover')?.click()); await sleep(250);
+  const sempre = await A.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Sempre que alguém entrar/.test(i.textContent)); it?.click(); return !!it; });
+  ok(sempre, 'sino da sala → "Sempre que alguém entrar"');
   await A.waitForSelector('#side-list .vwatchmark', { timeout: 4000 }).catch(() => { });
   const w = await A.evaluate((id) => window.__lc.S.vwatch.get('room:' + id), room.id);
   ok(w?.always === true && await A.$('#side-list .vwatchmark') !== null, 'pedido "sempre" criado e o sininho aparece', w);
