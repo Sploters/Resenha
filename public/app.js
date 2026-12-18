@@ -165,3 +165,16 @@ window.__lc = { S, updateTitle: () => updateTitle(), savePrefs, onEvent: (t, d) 
 // celular sem zoom (pedido do usuário): o Safari do iPhone ignora user-scalable=no do viewport (index.html); a pinça é barrada
 // aqui. O toque duplo sai pelo touch-action: manipulation (style.css)
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+// Versão web: sem o menu do navegador no clique direito (Voltar, Recarregar, Salvar como, Imprimir…), pedido do usuário.
+// Os menus do Resenha abrem como sempre (eles mesmos chamam preventDefault). Fica o do navegador só em campo de digitação
+// (colar, corretor), quando o Resenha não tem menu ali. App de PC (o Electron não mostra menu nenhum) e toque longo no
+// celular (menu do Android em link e imagem, seleção de texto) ficam como estavam.
+const TYPING = 'textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file], [type=image])';
+let lastPointer = { type: '', at: 0 };
+addEventListener('pointerdown', (e) => { lastPointer = { type: e.pointerType, at: Date.now() }; }, { capture: true, passive: true });
+if (!window.lcDesktop) document.addEventListener('contextmenu', (e) => {
+  if (e.defaultPrevented) return;
+  const touch = e.pointerType === 'touch' || e.pointerType === 'pen' || (lastPointer.type !== 'mouse' && lastPointer.type && Date.now() - lastPointer.at < 2000);
+  if (touch || (e.target instanceof Element && e.target.closest(TYPING))) return;
+  e.preventDefault();
+});

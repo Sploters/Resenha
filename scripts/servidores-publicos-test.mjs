@@ -96,7 +96,7 @@ try {
       await A.keyboard.press('Escape'); await sleep(300);
       await A.evaluate(async () => { const m = await window.__lc.import('nav.js'); m.openSettings('servers'); });
       await A.waitForSelector('.pub-reprow', { timeout: 6000 }).catch(() => null);
-      ok(/Spam de links/.test(await A.evaluate(() => document.querySelector('.pub-reports')?.textContent || '')), tag('painel de admin: a denúncia aparece em Servidores'));
+      ok(/Spam de links/.test(await A.evaluate(() => document.querySelector('.pub-reports:not(.dm-reports)')?.textContent || '')), tag('painel de admin: a denúncia aparece em Servidores'));
       await A.screenshot({ path: `${SH}/denuncias-admin-${w}.png` });
     }
     await A.close();
