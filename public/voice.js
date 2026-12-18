@@ -130,6 +130,12 @@ export const NATIVE_SENT_MS = 6000, NATIVE_LIVE_MAX_MS = 25000, NATIVE_UDP_TRIES
 const SSRC_LOUD = .015, SSRC_HOLD_MS = 400, SSRC_FRESH_MS = 250;
 export const MUSIC_VOL_PADRAO = 10; // volume do bot de música (%) para quem nunca ajustou
 export const FSE_TICK = 3000, FSE_CONFIRM_TICKS = 2, FSE_FROZEN_TICKS = 4; // aviso de tela cheia exclusiva: a cada 3 s; 2 leituras com as duas evidências; 12 s sem quadro = "congelada"
+// Camadas leves da transmissão (simulcast) com teto de FPS: são a reserva de quem tem internet fraca (270p a 15, 540p a
+// 30), e cada uma é mais uma codificação da tela inteira. A toda velocidade, no processador, elas tiravam quadros da
+// camada cheia nos primeiros ~15 s (até o controle desligá-las): medido no CI (medir-transmissao.yml), de ~43 para ~49 FPS
+// nesse começo. voice.lightCap = false volta ao de antes (a medição compara os dois). undefined = sem teto (camada cheia)
+export const LIGHT_FPS = [15, 30];
+export function lightFps(v, i, n, f) { if (v.lightCap === false || i >= n - 1) return undefined; const c = LIGHT_FPS[i - (n - 1 - LIGHT_FPS.length)]; return c ? Math.min(c, f) : undefined; }
 export const GOV_TICK = 2000, GOV_BAD = 3, GOV_VIEWERS_MS = 10e3, GOV_TRIAL_READS = 5; // controle da transmissão (govTick): leitura a cada 2 s, 6 s ruins para descer
 // codificador real da transmissão pelo Chromium (encWatchStart): leitura a cada 2 s; 15 leituras (30 s) com a placa enviando
 // menos de 60% do capturado para testar o VP8; 10 leituras (20 s) de teste; só com 8 núcleos ou mais (o VP8 é no processador)
@@ -1153,11 +1159,11 @@ export class Voice {
       { rid: 'r2', scaleResolutionDownBy: 1, maxBitrate: 2_000_000 }];
     if (source === 'screen') {
       const top = bitrateFor(o.res || 1080, o.fps || 30, o.bitrate, isGameShare(o));
-      // fps vem da restrição da trilha (prioridade/fps por camada não são aceitos pelo Chromium no simulcast)
+      // fps da camada cheia vem da restrição da trilha; as leves têm teto próprio (maxFramerate, LIGHT_FPS: o Chromium aceita, medido no CI)
       // 3 camadas: quem tem internet fraca recebe a pequena, o resto a cheia; L1T3 deixa o servidor reduzir só os fps antes da resolução
-      const t = temporal ? { scalabilityMode: 'L1T3' } : {};
-      return [{ rid: 'r0', scaleResolutionDownBy: 4, maxBitrate: Math.round(top * .12), ...t },
-        { rid: 'r1', scaleResolutionDownBy: 2, maxBitrate: Math.round(top * .38), ...t },
+      const t = temporal ? { scalabilityMode: 'L1T3' } : {}, cap = (i) => (lightFps(this, i, 3, o.fps || 30) ? { maxFramerate: lightFps(this, i, 3, o.fps || 30) } : {});
+      return [{ rid: 'r0', scaleResolutionDownBy: 4, maxBitrate: Math.round(top * .12), ...cap(0), ...t },
+        { rid: 'r1', scaleResolutionDownBy: 2, maxBitrate: Math.round(top * .38), ...cap(1), ...t },
         { rid: 'r2', scaleResolutionDownBy: 1, maxBitrate: top, ...t }];
     }
     return undefined;
@@ -2113,7 +2119,7 @@ export class Voice {
   }
 }
 // os métodos da transmissão de tela (public/voicetela.js) voltam para a classe como se estivessem nela (não enumeráveis)
-for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(screenMethods({ playSound, captureMode, capFps, setSender, ENC, isGameShare, bitrateFor, NATIVE_RESTARTS, GOV_BAD, gameCoversMon, TUNNEL_FITS, NATIVE_NOUDP_MS, GOV_TICK, FSE_TICK, CAP_HIST_MAX, nativeWhy, frameMax, NATIVE_UDP_TRIES, NATIVE_SENT_MS, NATIVE_RESTART_WIN, NATIVE_RESTART_DELAY, NATIVE_NOUDP_SHORT_MS, NATIVE_NOPUNCH_MS, NATIVE_MIN_FPS, NATIVE_LIVE_MS, NATIVE_LIVE_MAX_MS, NATIVE_FATAL, GOV_VIEWERS_MS, GOV_TRIAL_READS, FSE_FROZEN_TICKS, FSE_CONFIRM_TICKS, CAPTURE_METHODS })))) Object.defineProperty(Voice.prototype, k, { ...d, enumerable: false });
+for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(screenMethods({ playSound, captureMode, capFps, setSender, ENC, isGameShare, bitrateFor, NATIVE_RESTARTS, GOV_BAD, gameCoversMon, TUNNEL_FITS, NATIVE_NOUDP_MS, GOV_TICK, FSE_TICK, CAP_HIST_MAX, nativeWhy, frameMax, NATIVE_UDP_TRIES, NATIVE_SENT_MS, NATIVE_RESTART_WIN, NATIVE_RESTART_DELAY, NATIVE_NOUDP_SHORT_MS, NATIVE_NOPUNCH_MS, NATIVE_MIN_FPS, NATIVE_LIVE_MS, NATIVE_LIVE_MAX_MS, NATIVE_FATAL, GOV_VIEWERS_MS, GOV_TRIAL_READS, FSE_FROZEN_TICKS, FSE_CONFIRM_TICKS, CAPTURE_METHODS, lightFps })))) Object.defineProperty(Voice.prototype, k, { ...d, enumerable: false });
 
 // sons de interface (entrar/sair/chamada) sintetizados — sem arquivos
 export function playTone(kind, volume = .15) {
