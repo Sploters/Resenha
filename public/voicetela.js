@@ -3,7 +3,7 @@
 // janela do jogo, áudio do app, qualidade, e o controle durante a transmissão (codificador, tela cheia exclusiva, tela
 // preta, sobreposição, saúde da captura e o governador de qualidade).
 // sem import de voice.js (import circular): voice.js entrega o que estes métodos usam
-export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, isGameShare, bitrateFor, NATIVE_RESTARTS, GOV_BAD, gameCoversMon, TUNNEL_FITS, NATIVE_NOUDP_MS, GOV_TICK, FSE_TICK, CAP_HIST_MAX, nativeWhy, frameMax, NATIVE_UDP_TRIES, NATIVE_SENT_MS, NATIVE_RESTART_WIN, NATIVE_RESTART_DELAY, NATIVE_NOUDP_SHORT_MS, NATIVE_NOPUNCH_MS, NATIVE_MIN_FPS, NATIVE_LIVE_MS, NATIVE_LIVE_MAX_MS, NATIVE_FATAL, GOV_VIEWERS_MS, GOV_TRIAL_READS, FSE_FROZEN_TICKS, FSE_CONFIRM_TICKS, CAPTURE_METHODS }) {
+export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, isGameShare, bitrateFor, NATIVE_RESTARTS, GOV_BAD, gameCoversMon, TUNNEL_FITS, NATIVE_NOUDP_MS, GOV_TICK, FSE_TICK, CAP_HIST_MAX, nativeWhy, frameMax, NATIVE_UDP_TRIES, NATIVE_SENT_MS, NATIVE_RESTART_WIN, NATIVE_RESTART_DELAY, NATIVE_NOUDP_SHORT_MS, NATIVE_NOPUNCH_MS, NATIVE_MIN_FPS, NATIVE_LIVE_MS, NATIVE_LIVE_MAX_MS, NATIVE_FATAL, GOV_VIEWERS_MS, GOV_TRIAL_READS, FSE_FROZEN_TICKS, FSE_CONFIRM_TICKS, CAPTURE_METHODS, lightFps }) {
   return {
   // Codificador real do H.264 durante toda a transmissão (antes: uma olhada só, aos 3,5 s). Relatórios de 06/12 (AMD RX 5500 XT,
   // Windows 10, pelo Chromium): a placa capturava 57 FPS e enviava 13–36 a ~20 ms por quadro, sem limite de CPU; descer até
@@ -412,7 +412,7 @@ export function screenMethods({ playSound, captureMode, capFps, setSender, ENC, 
     g.applying = true; // os parâmetros mudam em duas etapas (passando por 'balanced'); quem lê o estado espera terminar
     const lv = g.ladder[g.level], capH = this.screen?.getVideoTracks()[0]?.getSettings?.().height || lv.h, s = Math.max(1, capH / lv.h);
     try {
-      const layers = (prm) => { const n = prm.encodings.length; prm.encodings.forEach((e, i) => { e.scaleResolutionDownBy = s * 2 ** (n - 1 - i); e.maxFramerate = lv.f; if (i < n - 1) e.active = !g.layersOff; }); };
+      const layers = (prm) => { const n = prm.encodings.length; prm.encodings.forEach((e, i) => { e.scaleResolutionDownBy = s * 2 ** (n - 1 - i); e.maxFramerate = lightFps(this, i, n, lv.f) ?? lv.f; if (i < n - 1) e.active = !g.layersOff; }); }; // camadas leves com teto (voice.js LIGHT_FPS)
       // engajado: a resolução fica com este controle (o codificador derruba quadros, não a imagem)
       // passar por 'balanced' zera as restrições que o próprio WebRTC acumulou (ex.: fps cortado por CPU em 1080p). Sem
       // isso, depois de descer para 720p o fps ficava preso nos ~34 da restrição antiga (medido: 720p fixo desde o

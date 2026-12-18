@@ -1,7 +1,7 @@
 // Benchmark (não é teste da suíte: o resultado depende do processador da máquina). ana transmite 1080p60 pelo Chromium
 // (conteúdo que muda todo quadro, codificador por software no Linux sem GPU), beto assiste. A cada 3 s: o que o controle
 // da transmissão decidiu (public/voice.js govTick), o que chega ao espectador e cada camada enviada (fps, kbps, limite).
-// Uso: node scripts/screen-cpu-bench.mjs   (SECS=45, LABEL=nome no RESUMO). No CI: .github/workflows/medir-transmissao.yml
+// Uso: node scripts/screen-cpu-bench.mjs   (SECS=45, LABEL=nome no RESUMO, OLD=1 camadas leves sem teto de FPS). No CI: .github/workflows/medir-transmissao.yml
 //   ONE=1    uma camada só desde o início (sem simulcast)
 //   OFF=1    desliga as camadas leves 3 s depois de começar (active:false), como o controle faz
 //   FIX=1.5,60,maintain-resolution   desliga o controle e fixa escala, fps e preferência de degradação
@@ -43,10 +43,9 @@ const vch = await A.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.fin
 for (const p of [A, B]) { await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, vch.id); await sleep(500); await p.evaluate(() => [...document.querySelectorAll('#stage .btn')].find(b => /Entrar/.test(b.textContent))?.click()); }
 await sleep(3000);
 await A.evaluate((one) => { if (one) { const v = window.__lc.voice, f = v.sfuEncodings.bind(v); v.sfuEncodings = (src, t) => src === 'screen' ? [f(src, t)[2]].map(({ rid, scaleResolutionDownBy, ...e }) => e) : f(src, t); } }, !!process.env.ONE);
+if (process.env.OLD) await A.evaluate(() => { window.__lc.voice.lightCap = false; }); // OLD=1: camadas leves sem teto de FPS (como era até 18/12)
 await A.evaluate(() => window.__lc.voice.toggleScreen({ res: 1080, fps: 60, audio: false, hint: 'motion' }));
 if (process.env.DEG) await A.evaluate(async (d) => { const v = window.__lc.voice; await new Promise(r => setTimeout(r, 1200)); const s = v.sfu.producers.screen.rtpSender, prm = s.getParameters(); prm.degradationPreference = d; await s.setParameters(prm); v.sfuTuneScreen = async () => { }; }, process.env.DEG);
-// LIGHTFPS=15,30: teto de FPS das camadas leves (r0, r1), para medir quanto do processador elas levam
-if (process.env.LIGHTFPS) console.log('camadas leves', await A.evaluate(async (lf) => { const v = window.__lc.voice; await new Promise(r => setTimeout(r, 1000)); const s = v.sfu.producers.screen.rtpSender, p = s.getParameters(), f = lf.split(',').map(Number); p.encodings.forEach((e, i) => { if (i < f.length) e.maxFramerate = f[i]; }); try { await s.setParameters(p); } catch (e) { return 'recusado: ' + e.message; } return s.getParameters().encodings.map(e => e.rid + ':' + (e.maxFramerate ?? '-')).join(' '); }, process.env.LIGHTFPS));
 await sleep(1500);
 await B.evaluate((uid) => { const v = window.__lc.voice; v.openStream?.(uid); }, aid);
 if (process.env.OFF) { await sleep(3000); console.log('off', await A.evaluate(async () => { const s = window.__lc.voice.sfu.producers.screen.rtpSender, p = s.getParameters(); p.encodings.forEach((e, i) => { if (i < p.encodings.length - 1) e.active = false; }); await s.setParameters(p); return s.getParameters().encodings.map(e => e.active); })); }
@@ -65,7 +64,7 @@ for (let t = 0; t <= SECS; t += 3) {
 const tail = rows.filter(r => r.t > SECS / 3 && r.recv), fps = tail.map(r => +(/@([\d.]+)/.exec(r.recv)?.[1] || 0)).sort((x, y) => x - y);
 const mode = (a) => [...a.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
 const all = rows.filter(r => r.t > 3 && r.recv).map(r => +(/@([\d.]+)/.exec(r.recv)?.[1] || 0));
-console.log('RESUMO ' + JSON.stringify({ rotulo: process.env.LABEL || 'padrão', fps_mediana: fps[fps.length >> 1] ?? null, fps_min: fps[0] ?? null, fps_media_tudo: all.length ? Math.round(all.reduce((x, y) => x + y, 0) / all.length) : null, leituras_abaixo_50: `${all.filter(x => x < 50).length} de ${all.length}`, resolucao: mode(tail.map(r => r.recv.split('@')[0])), limite: mode(tail.map(r => (r.send.match(/\b(cpu|bandwidth|none|other)\b/) || [])[1] || '-')), controle: mode(tail.map(r => r.gov)) }));
+console.log('RESUMO ' + JSON.stringify({ rotulo: process.env.LABEL || 'padrão', fps_mediana: fps[fps.length >> 1] ?? null, fps_min: fps[0] ?? null, fps_media_tudo: all.length ? Math.round(all.reduce((x, y) => x + y, 0) / all.length) : null, leituras_abaixo_50: `${all.filter(x => x < 50).length} de ${all.length}`, fps_inicio: (() => { const b = rows.filter(r => r.t <= 15 && r.recv).map(r => +(/@([\d.]+)/.exec(r.recv)?.[1] || 0)); return b.length ? Math.round(b.reduce((x, y) => x + y, 0) / b.length) : null; })(), resolucao: mode(tail.map(r => r.recv.split('@')[0])), limite: mode(tail.map(r => (r.send.match(/\b(cpu|bandwidth|none|other)\b/) || [])[1] || '-')), controle: mode(tail.map(r => r.gov)) }));
 await browser.close(); srv.kill(); rmRetry(DATA);
 const sfuLines = srvLog.join('').split('\n').filter(l => /bwe|SFU/i.test(l)).slice(-20); if (sfuLines.length) console.log(sfuLines.join('\n'));
 process.exit(0);
