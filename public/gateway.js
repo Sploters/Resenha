@@ -68,6 +68,7 @@ import { initVoiceRooms, onRoomDenied, onTeamEvent } from './voicerooms.js';
 import { wsPings, wsPing, lastPing } from './ping.js';
 import { incomingCall, startGameDetect, migrateClipKey, setupDesktop } from './desktopsetup.js';
 import { loadSnap, saveSnap, clearSnap } from './bootcache.js';
+import { rememberAccount, forgetAccount, forgetToken, wipeAccountData } from './accounts.js';
 import { renderSlowBar } from './slowmode.js';
 const rpgMod = lazy('rpg', () => import('./rpg.js')); // carregado só quando usado (lazy.js)
 const clipsMod = lazy('clips', () => import('./clipsgallery.js')); // carregado só quando usado (lazy.js)
@@ -195,16 +196,53 @@ export function showAuth(mode = 'login') {
   renderAuth(a, mode, { landing: !pendingInvite && !qrCode && !signupCode, invited: !!pendingInvite, inviteCode: pendingInvite && !pendingInvite.startsWith('s:') ? pendingInvite : null, qrPending: !!qrCode, signupCode, onToken: (token) => { try { sessionStorage.removeItem('lc_signup'); } catch { /* idem */ } S.token = token; localStorage.setItem('lc_token', token); document.activeElement?.blur(); a.classList.add('hidden'); a.replaceChildren(); connect(); } })
     .finally(dropPreAuth); // o auth.js vem sob demanda: os estilos da casca só saem com a tela de verdade já montada
 }
-export async function logout() {
-  // avisos do Web Push (e do app Android, public/avisosapp.js) deste aparelho eram desta conta: saem junto (no máximo 1,5 s de espera)
+const upTo = (p, ms = 1500) => Promise.race([Promise.resolve(p).catch(() => { }), new Promise(r => setTimeout(r, ms))]);
+// avisos do Web Push (e do app Android, public/avisosapp.js) deste aparelho eram da conta aberta: saem junto (no máximo 1,5 s)
+function pushOff() {
   const off = navigator.serviceWorker?.getRegistration?.().then(r => r?.pushManager?.getSubscription()).then(s => s && api('POST', '/push/web/off', { endpoint: s.endpoint }).finally(() => s.unsubscribe())).catch(() => { });
   const appTok = localStorage.getItem('lc_app_push'); localStorage.removeItem('lc_app_push');
   const offApp = appTok && api('POST', '/push/app/off', { token: appTok }).catch(() => { });
-  await Promise.race([Promise.all([off, offApp]), new Promise(r => setTimeout(r, 1500))]);
-  api('POST', '/logout').catch(() => { });
-  localStorage.removeItem('lc_token'); S.token = null; voice?.leave(); ws?.close(); location.hash = '';
-  clearSnap().finally(() => location.reload());
+  return upTo(Promise.all([off, offApp]));
 }
+// Deixa a conta aberta neste aparelho, sem nada dela para a próxima: ajustes pendentes vão para a conta, os avisos push
+// saem, a chamada e a conexão fecham e o que ficou dela no navegador (rascunhos, abas, cópia da última abertura…) é apagado.
+// A tela recarrega em seguida: mensagens, avisos e o resto da memória da página vão junto
+async function leaveHere() {
+  await upTo(pushPrefsNow());
+  await pushOff();
+  voice?.leave(); ws?.close(); S.token = null; // ao fechar a página, nada mais sai em nome dela
+  wipeAccountData(DEVICE_PREF_KEYS); await clearSnap();
+}
+// lc_acc_switch avisa as outras abas deste navegador, que recarregam na conta nova (senão continuariam mostrando a anterior).
+// Abre o endereço sem a rota (#/servidor/canal da conta anterior) numa navegação só: o hash vazio antes do reload era uma
+// navegação a mais na mesma página
+const reloadAs = (token) => { if (token) localStorage.setItem('lc_token', token); else localStorage.removeItem('lc_token'); try { localStorage.setItem('lc_acc_switch', String(Date.now())); } catch { } location.replace(location.pathname + location.search); };
+// Sair: encerra a sessão no servidor e tira a conta deste aparelho. Volta à tela de entrar, que oferece as outras contas
+// guardadas aqui (sem senha)
+export async function logout() {
+  await pushOff();
+  await upTo(api('POST', '/logout'));
+  if (S.me?.id) forgetAccount(S.me.id);
+  voice?.leave(); ws?.close(); S.token = null;
+  wipeAccountData(DEVICE_PREF_KEYS); await clearSnap();
+  reloadAs(null);
+}
+// Trocar de Conta (public/quick.js): a sessão guardada ainda vale? Então troca sem senha; senão sai da lista
+export async function switchAccount(a) {
+  if (!a?.token || a.id === S.me?.id) return;
+  const st = await fetch('/api/auth/check', { headers: { authorization: 'Bearer ' + a.token } }).then(r => r.status, () => 0);
+  if (st === 401) { forgetAccount(a.id); toast(`A sessão de ${a.display_name || a.username} acabou: entre de novo nela em "Adicionar conta"`); return false; }
+  await leaveHere(); reloadAs(a.token); return true;
+}
+// Adicionar conta: a tela de entrar, sem encerrar a sessão da conta aberta (ela fica na lista, com "Voltar" na tela de entrar)
+export async function addAccount() { await leaveHere(); reloadAs(null); }
+// Remover da lista: encerra a sessão dela no servidor (com o token dela) e a tira deste aparelho; a conta continua existindo
+export async function removeAccount(a) {
+  if (!a?.token) return;
+  await upTo(fetch('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + a.token } }));
+  forgetAccount(a.id);
+}
+addEventListener('storage', (e) => { if (e.key === 'lc_acc_switch' && e.newValue) location.reload(); });
 
 // =============== Gateway ===============
 // (tabId, o id desta aba/janela, vem de state.js: vai no gateway e no cabeçalho X-LC-Tab das chamadas à API)
@@ -296,7 +334,7 @@ export async function connect() {
     clearTimeout(connect.t); connect.t = setTimeout(connect, wait);
     // sessão encerrada (senha trocada, saiu em outro aparelho): volta ao login. Em paralelo e sem esperar: numa queda de
     // rede este pedido pode ficar pendurado por minutos, e antes a reconexão só era agendada depois dele
-    api('GET', '/auth/check').catch((e) => { if (e.status === 401 && S.token) { clearTimeout(connect.t); clearTimeout(connect.open); banner.clear(); localStorage.removeItem('lc_token'); S.token = null; showAuth(); } });
+    api('GET', '/auth/check').catch((e) => { if (e.status === 401 && S.token) { clearTimeout(connect.t); clearTimeout(connect.open); banner.clear(); forgetToken(S.token); localStorage.removeItem('lc_token'); S.token = null; showAuth(); } });
   };
 }
 
@@ -352,7 +390,7 @@ export function onEvent(t, d) {
       const wasReady = ready && !afterSnap; // conexão nova depois de uma que caiu (não a primeira abertura)
       if (d.now) S.clockOff = d.now - Date.now(); // relógio do servidor - o deste aparelho (cronômetro da chamada vem com a hora do servidor)
       if (!fromSnap && !wasReady) import('./apply.js').then(m => m.checkNotices()); // avisos que chegaram com o app fechado
-      if (!fromSnap) keepLoginDevice(d.user.username); // código do aparelho para o login (public/state.js)
+      if (!fromSnap) { keepLoginDevice(d.user.username); rememberAccount(d.user, S.token); } // código do aparelho para o login (public/state.js); a conta na lista de Trocar de Conta (public/accounts.js)
       S.me = d.user; S.users.set(d.user.id, d.user); S.ice = d.ice; S.unread = d.unread; S.mentions = {}; S.devices = []; S.desktopMin = d.desktop_min || null;
       if (!fromSnap) onUiVersion(d.ui); // interface nova no servidor desde que esta página abriu? (public/uiupdate.js)
       latestDesktop().then(v => { if (v && v !== S.desktopLatest) { S.desktopLatest = v; renderSide(); if (voice?.active) renderVoiceUI(); scanOutdated(); } });

@@ -111,10 +111,10 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 @media (max-width: 900px) { #side { width: 200px; } }
 
 /* cartão do usuário (clique na barra do usuário) */
-.popout.mecard { width: 340px; padding: 0; overflow: hidden; border-radius: 10px; }
+.popout.mecard { width: 300px; padding: 0; overflow: hidden; border-radius: 10px; } /* mais estreito e mais alto (banner e itens) */
 .mepop .mehead { position: relative; }
-.mepop .mebanner { height: 105px; position: relative; overflow: hidden; } .mepop .mebanner img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mepop .meav { position: absolute; left: 16px; top: 65px; border: 6px solid var(--bg-float); border-radius: 50%; background: var(--bg-float); }
+.mepop .mebanner { height: 124px; position: relative; overflow: hidden; } .mepop .mebanner img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mepop .meav { position: absolute; left: 16px; top: 84px; border: 6px solid var(--bg-float); border-radius: 50%; background: var(--bg-float); }
 .mepop .mecs { margin: 8px 16px 0 112px; min-height: 34px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px dashed var(--divider); border-radius: 17px; color: var(--text-muted); font-size: 13px; cursor: pointer; }
 .mepop .mecs:hover { background: var(--bg-mod-hover); } .mepop .mecs .ph { font-style: italic; } .mepop .mecs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mepop .mecs.edit { cursor: default; border-style: solid; padding: 3px; } .mepop .mecs.edit input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); padding: 4px 8px; } .mepop .mecs.edit .btn { padding: 4px 10px; font-size: 12px; }
@@ -123,13 +123,17 @@ html, body, button, input, textarea, select { font-family: var(--font, "Geist", 
 .mepop .mecopy { background: none; border: 0; color: var(--interactive); cursor: pointer; padding: 2px; display: flex; } .mepop .mecopy:hover { color: var(--header); }
 .mepop .meun { color: var(--text-muted); font-size: 14px; margin-bottom: 12px; }
 .mepop .megroup { background: var(--bg-tert); border-radius: 8px; padding: 6px; margin-top: 8px; }
-.mepop .meitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 5px; cursor: pointer; color: var(--interactive); font-size: 14px; font-weight: 500; }
+.mepop .meitem { display: flex; align-items: center; gap: 10px; padding: 11px 10px; border-radius: 5px; cursor: pointer; color: var(--interactive); font-size: 14px; font-weight: 500; }
 .mepop .meitem:hover { background: var(--bg-mod-hover); color: var(--header); } .mepop .mei { width: 18px; display: flex; justify-content: center; } .mepop .mel { flex: 1; } .mepop .mearrow { opacity: .7; }
 
 .popout.mefly { width: 230px; padding: 6px; border-radius: 8px; }
 .mefly .mflyhead { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--bg-mod-hover); }
 .mefly .mflyhead b { color: var(--header); font-size: 14px; } .mefly .mflyhead small { color: var(--text-muted); font-size: 12px; line-height: 1.3; }
 .mefly .stat > svg { flex: none; opacity: .8; } .mefly .stat.off { color: var(--red-txt); }
+/* Trocar de Conta: foto, nome e Remover; a conta aberta marcada */
+.popout.mefly.meacc { width: 270px; } .mefly .acc { gap: 10px; } .mefly .acc .avatar { flex: none; } .mefly .acc .acc-t { flex: 1; min-width: 0; } .mefly .acc .acc-t > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mefly .acc small { color: var(--text-muted); font-size: 12px; } .mefly .acc.on { background: var(--bg-mod-selected, var(--bg-mod-hover)); cursor: default; } .mefly .acc.busy { opacity: .6; pointer-events: none; }
+.mefly .acc-rm { flex: none; padding: 2px 6px; font-size: 12px; color: var(--text-muted); } .mefly .acc-rm:hover { color: var(--red-txt); }
 
 .mepop .meav { cursor: pointer; } .mepop .meav:hover .avatar { filter: brightness(.85); }
 .menu.sbvolmenu { z-index: 97; width: 240px; padding: 8px; }
@@ -416,6 +420,9 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 #auth .auth-go:hover:not(:disabled) { background: var(--brand); transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #000; } #auth .auth-go:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
 #auth .auth-switch { margin: 24px 0 0; font-size: 15px; line-height: 20px; color: var(--text-muted); text-align: center; }
 /* "Primeira vez? Criar uma conta" */
+/* tela de entrar vinda de "Adicionar conta": as contas deste aparelho voltam sem senha (public/auth.js) */
+#auth .auth-accs { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; } #auth .auth-accs .auth-hint { text-align: center; }
+#auth .auth-acc { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-width: 0; } #auth .auth-acc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #auth .auth-new { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 6px; font-size: 15px; line-height: 24px; color: var(--text-muted); }
 #auth .auth-newbtn { padding: 0; font-weight: 700; color: var(--header); text-decoration: underline; text-underline-offset: 3px; } #auth .auth-newbtn:hover { color: var(--interactive-hover); }
 /* "ou entre com": Discord, Google (só os que o servidor ligou; public/oauth.js) e Celular (o QR Code) discretos numa linha só */

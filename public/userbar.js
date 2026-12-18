@@ -21,7 +21,7 @@ import { NOISE_INFO, hotkey, comboLabel } from './ui.js';
 import { styleName } from './themes.js';
 import { STATUS_TXT } from './card.js';
 import { swapIcon } from './motion.js';
-import { voice, ready, live, whenLive, $, logout } from './gateway.js';
+import { voice, ready, live, whenLive, $, logout, switchAccount, addAccount, removeAccount } from './gateway.js';
 import { musicOn } from './botmusic.js';
 import { activityLauncher, watchLauncherEntry, quickActivitiesHover } from './watchgate.js';
 import { openGameNight } from './games.js';
@@ -240,7 +240,7 @@ function joinNow(cid) {
 let pbHoldUntil = 0, pbHoldT = 0;
 export function userbar() {
   const me = S.me, ctx = () => ({ voice, logout, go });
-  const status = () => openStatusPanel((!$('#app.hide-side') && $('#userbar .me')) || $('.pb-av'), { openSettings: (k) => openSettings(k, ctx()), openFullProfile, logout });
+  const status = () => openStatusPanel((!$('#app.hide-side') && $('#userbar .me')) || $('.pb-av'), { openSettings: (k) => openSettings(k, ctx()), openFullProfile, logout, switchAccount, addAccount, removeAccount });
   const off = voice?.muted || voice?.deafened;
   const av = h('button.pb-av', { type: 'button', 'aria-label': 'Status e perfil', title: `${me.display_name} — ${me.custom_status || STATUS_TXT[me.status]}`,
     onclick: () => status(),
