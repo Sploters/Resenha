@@ -6,6 +6,7 @@
 // Lista de amigos (friendMenu): os mesmos itens sem Marcar como Lido e Fixar e com Mensagem; silenciar quem não tem conversa.
 // Menu da mensagem (msgactions.js msgMenu): reações no topo, um desenho em cada item na ordem pedida, Apagar só na minha e Reportar só na
 // dos outros em servidor (rosa, como Bloquear), o mesmo brilho; pelo clique direito, pelo botão Mais e na folha do celular.
+// Perfil completo: desenhos do usuário em Mensagem e Amigos; o avatar grande ganha a borda de "falando" e perde ao parar, sem sair do lugar.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -370,6 +371,23 @@ try {
   got = await noAmigo(); ok(same(got, AMIGO()), 'em chamada, o mesmo menu na lista de amigos', got); await close(A);
   got = await mais(); ok(['Avisar quando entrar numa call', 'Ignorar', 'Silenciar para mim', 'Silenciar Soundboard', 'Desativar Vídeo'].every(x => got.includes(x)), 'em chamada, perfil completo > Mais é o menu de chamada', got);
   await pick(A, 'Bloquear'); await fechaPerfil(); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa em chamada: Bloquear pergunta antes');
+  // perfil completo: Mensagem e Amigos com os desenhos do usuário (Mais como antes); o avatar grande acende como os outros quando a
+  // pessoa fala (o mesmo caminho de stage.js renderVoiceUI) e apaga quando ela para, sem mudar de lugar nem sair do anel
+  await A.evaluate((u) => window.__lc.import('usermenu.js').then(m => m.openUserProfile(u)), beto.id); await A.waitForSelector('.upav .avatar'); await sleep(300);
+  const upPerfil = (fala) => A.evaluate(async (u, fala) => {
+    const ut = await window.__lc.import('util.js'), st = await window.__lc.import('stage.js'), v = window.__lc.voice;
+    if (fala !== null) { if (fala) v.speaking.add(u); else v.speaking.delete(u); st.renderVoiceUI(true); }
+    const d = (s) => s?.querySelector('path')?.getAttribute('d'), av = document.querySelector('.upav .avatar'), r = av.getBoundingClientRect(), o = av.parentElement.getBoundingClientRect();
+    const azul = (() => { const i = document.createElement('i'); i.style.color = 'var(--pop-blue)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; })();
+    return { msg: d(document.querySelector('.upbtns .btn:not(.grey) svg')) === d(ut.icon('upmensagem')), amigo: d(document.querySelector('.upbtns .upico[title="Amigos"] svg')) === d(ut.icon('upamigo')),
+      mais: d(document.querySelector('.upbtns .upico[title="Mais"] svg')) === d(ut.icon('more')), fala: av.classList.contains('speaking'), sombra: getComputedStyle(av).boxShadow, azul,
+      pos: [r.left, r.top, r.width, r.height].map(Math.round).join(), folga: Math.round(r.left - o.left) };
+  }, beto.id, fala);
+  const p0 = await upPerfil(null), p1 = await upPerfil(true), p2 = await upPerfil(false);
+  ok(p0.msg && p0.amigo && p0.mais, 'perfil completo: Mensagem e Amigos com os desenhos do usuário, Mais como antes', p0);
+  ok(!p0.fala && p1.fala && p1.sombra.includes(p1.azul) && /0px 0px 0px 2px/.test(p1.sombra) && p1.pos === p0.pos && p1.folga >= 2 && !p2.fala && p2.sombra === p0.sombra,
+    'perfil completo: o avatar grande ganha a borda azul de "falando" dentro do anel, sem mudar de lugar, e perde quando a pessoa para', { p0, p1, p2 });
+  await foto(A, 'perfil'); await fechaPerfil();
   if (FOTOS) { await A.evaluate(() => { const l = window.__lc; l.S.prefs.theme = 'light'; return l.import('state.js').then(m => m.applyTheme()); }); await sleep(300); await rclick(A, 'beto'); await A.mouse.move(300, 300); await foto(A, 'claro'); await close(A); }
   await A.ctx.close();
 
