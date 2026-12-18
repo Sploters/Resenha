@@ -21,6 +21,11 @@ try {
   await sleep(300);
   if (!await p.$('.mepop .meitem')) { await p.click('#userbar .me').catch(() => { }); }
   await p.waitForSelector('.mepop .meitem', { timeout: 5000 });
+  // cartão mais alto e mais estreito (300 px) e os ícones provisórios de Editar perfil (desenho do usuário) e Sair
+  await p.waitForFunction(() => document.querySelector('.mepop .meitem .mei svg')?.getAttribute('viewBox') === '0 0 32 32', { timeout: 4000 }).catch(() => { });
+  const card = await p.evaluate(() => { const its = [...document.querySelectorAll('.mepop .meitem')], sv = (t) => its.find(i => i.textContent.trim().startsWith(t))?.querySelector('.mei svg'), r = document.querySelector('.popout.mecard').getBoundingClientRect();
+    return { w: Math.round(r.width), edit: sv('Editar perfil')?.getAttribute('viewBox'), editP: sv('Editar perfil')?.querySelectorAll('path').length, sair: sv('Sair')?.getAttribute('viewBox'), sairP: sv('Sair')?.querySelectorAll('path').length, trocar: its.some(i => /Trocar de Conta/.test(i.textContent)) }; });
+  ok(card.w === 300 && card.edit === '0 0 32 32' && card.editP > 0 && card.sair === '0 0 32 32' && card.sairP === 2, 'cartão com 300 px e ícones em Editar perfil e Sair', card);
   const focusRow = () => p.evaluateHandle(() => [...document.querySelectorAll('.mepop .meitem')].find(e => e.textContent.includes('Modo foco')));
   // clique: liga até eu desligar, cartão continua aberto
   await (await focusRow()).click(); await sleep(300);
