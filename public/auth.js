@@ -9,6 +9,7 @@ import { nativeApp } from './pwa.js';
 import { showRecoveryCodes, recoverDialog } from './recovery.js';
 import { oauthButtons, resumeOAuth } from './oauth.js';
 import { arrivalStep, signupErrKind } from './chegada.js';
+import { accounts, forgetAccount } from './accounts.js';
 
 // mark: o asterisco de obrigatório, só no cadastro (lá há campo opcional; para entrar, os dois são)
 const req = (label, input, extra, mark) => h('label.f.auth-f', h('span.auth-l', label, mark && h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
@@ -193,6 +194,16 @@ export function renderAuth(root, mode, o) {
   if (!o.qrPending) oauthButtons(o, () => code.value.trim()).then((l) => { if (l && oa.isConnected) { line.prepend(...l); oa.classList.remove('soqr', 'vazio'); } }, () => { });
   if (mode === 'login' && !renderAuth.resumed) { renderAuth.resumed = true; resumeOAuth(o).catch(() => { }); } // voltou do provedor (/?oauth=…)
   const title = login ? 'Entrar' : 'Criar uma conta';
+  // veio de "Adicionar conta" (ou saiu de uma): as outras contas deste aparelho voltam sem senha, se a sessão ainda vale
+  const saved = login && !o.qrPending ? accounts() : [];
+  const backTo = async (a, btn) => {
+    btn.disabled = true; err.textContent = '';
+    const st = await fetch('/api/auth/check', { headers: { authorization: 'Bearer ' + a.token } }).then(r => r.status, () => 0);
+    if (st === 401) { forgetAccount(a.id); btn.remove(); err.textContent = `A sessão de ${a.display_name || a.username} acabou: entre com a senha.`; return; }
+    localStorage.setItem('lc_token', a.token); location.hash = ''; location.reload();
+  };
+  const accBox = saved.length > 0 && h('div.auth-accs', h('small.auth-hint', 'Ou volte para uma conta deste aparelho:'),
+    ...saved.map(a => h('button.btn.grey.auth-acc', { type: 'button', title: 'Entrar como ' + (a.display_name || a.username) + ', sem senha', onclick: (e) => backTo(a, e.currentTarget) }, avatar({ ...a, display_name: a.display_name || a.username }, 24), h('span', a.display_name || a.username))));
   const kids = [
     h('p.sub', login ? 'Sua turma está te esperando.' : 'Junte-se ao servidor dos seus amigos.'),
     o.invited && inviteCard(o.inviteCode),
@@ -202,7 +213,7 @@ export function renderAuth(root, mode, o) {
     !login && h('label.f.auth-f', h('span.auth-l', 'Nome de exibição'), dn, h('small.auth-hint', 'O nome que aparece para os outros, pode ter espaço e acento. Dá para mudar depois.')),
     req('Senha', pw, login ? h('a.auth-link.auth-forgot-l', { href: '#', 'aria-label': 'Esqueceu? Recuperar a senha', onclick: (e) => { e.preventDefault(); forgotHelp(u.value.trim(), o.onToken); } }, 'Esqueceu?') : h('small.auth-hint', 'Pelo menos 8 caracteres. Evite senhas comuns (como 12345678) e o seu nome de usuário.'), !login),
     !login && codeBox, // por último: a ordem dos outros campos fica a de sempre
-    err, go, oa,
+    err, go, accBox, oa,
     login ? h('div.auth-new', h('span', 'Primeira vez?'), h('button.auth-newbtn', { type: 'button', onclick: swap }, 'Criar uma conta'))
       : h('p.auth-switch', 'Já tem uma conta? ', h('a.auth-link', { href: '#', onclick: swap }, 'Entrar'))];
   const brand = h('div.auth-brand', h('img', { src: '/icons/icon-192.png', alt: '' }), h('span', 'Resenha'));

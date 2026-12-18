@@ -5,6 +5,7 @@ import { openNews } from './changelog.js';
 import { styleName } from './themes.js';
 import { S, user, tryApi, toast, savePrefs, setDevice, popout, closeFloating, focusOn, setFocus } from './state.js';
 import { toggle, noiseCards } from './ui.js';
+import { accounts } from './accounts.js';
 
 const STATUS = [['online', 'Online', 's-online', ''], ['idle', 'Ausente', 's-idle', ''], ['dnd', 'Não perturbe', 's-dnd', 'Silencia notificações'], ['invisible', 'Invisível', 's-offline', 'Aparece offline']];
 
@@ -149,7 +150,7 @@ export const focusLabel = () => (S.prefs.focusUntil === true ? 'ligado até voc�
 export const FOCUS_TIMES = [['1 hora', 60], ['3 horas', 180], ['8 horas', 480], ['24 horas', 1440], ['Até eu desligar', true]];
 export const focusUntilOf = (v) => (v === true ? true : Date.now() + v * 60000);
 const FOCUS_TIP = 'Só mensagens diretas e chamadas avisam. Servidores ficam em silêncio.';
-export function openStatusPanel(anchor, { openSettings, openFullProfile, logout } = {}) {
+export function openStatusPanel(anchor, { openSettings, openFullProfile, logout, switchAccount, addAccount, removeAccount } = {}) {
   const body = h('div.mepop');
   let editing = false, fly = null, flyTimer = 0;
   const closeFly = () => { clearTimeout(flyTimer); fly?.remove(); fly = null; };
@@ -167,9 +168,28 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
       ...FOCUS_TIMES.map(([l, v]) => h('div.stat' + (v === true && cur === true ? '.on' : ''), { onclick: () => pick(focusUntilOf(v)) }, icon(v === true ? 'dm' : 'clock', 16), h('div', h('div', l)))),
       focusOn() && h('div.stat.off', { onclick: () => pick(null) }, icon('x', 16), h('div', h('div', 'Desligar modo foco')))];
   };
+  // Trocar de Conta: as contas que entraram neste aparelho (public/accounts.js; trocar, adicionar e remover: gateway.js)
+  const MAX_ACC = 5;
+  const accountRows = () => {
+    const me = S.me, list = accounts();
+    if (!list.some(a => a.id === me.id)) list.unshift({ id: me.id, username: me.username, display_name: me.display_name, avatar: me.avatar, color: me.color });
+    const redrawFly = () => fly?.replaceChildren(...accountRows());
+    return [h('div.mflyhead', h('b', 'Trocar de Conta'), h('small', 'Contas que entraram neste aparelho. Trocar não pede a senha.')),
+      ...list.map((a) => {
+        const cur = a.id === me.id, nm = a.display_name || a.username;
+        return h('div.stat.acc' + (cur ? '.on' : ''), { 'data-acc': a.id, title: cur ? 'Conta aberta agora' : 'Trocar para ' + nm,
+          onclick: async (e) => { if (cur) return closeFly(); e.currentTarget.classList.add('busy'); if (await switchAccount?.(a) === false) redrawFly(); } },
+          avatar({ ...a, display_name: nm }, 32),
+          h('div.acc-t', h('div', nm), h('small', cur ? a.username + ' · aberta' : a.username)),
+          !cur && h('button.btn.link.acc-rm', { type: 'button', title: 'Tira a conta deste aparelho e encerra a sessão dela aqui. A conta não é apagada.',
+            onclick: async (e) => { e.stopPropagation(); await removeAccount?.(a); toast(nm + ' saiu deste aparelho'); redrawFly(); } }, 'Remover'));
+      }),
+      h('div.stat.acc-add', { onclick: () => { if (list.length >= MAX_ACC) return toast(`Até ${MAX_ACC} contas neste aparelho: remova uma antes`); closeFly(); closeFloating(); addAccount?.(); } },
+        icon('plus', 16), h('div', h('div', 'Adicionar conta')))];
+  };
   const openFly = (row, kind = 'status') => {
     clearTimeout(flyTimer); if (fly && flyKind === kind) return; closeFly(); flyKind = kind;
-    fly = h('div.popout.mefly', { onmouseenter: () => clearTimeout(flyTimer), onmouseleave: later }, kind === 'focus' ? focusRows() : statusRows());
+    fly = h('div.popout.mefly' + (kind === 'accounts' ? '.meacc' : ''), { onmouseenter: () => clearTimeout(flyTimer), onmouseleave: later }, kind === 'focus' ? focusRows() : kind === 'accounts' ? accountRows() : statusRows());
     document.getElementById('layer').append(fly);
     const rr = row.getBoundingClientRect(), card = body.closest('.popout').getBoundingClientRect(), fb = fly.getBoundingClientRect();
     const right = card.right + 6, left = card.left - fb.width - 6;
@@ -214,6 +234,8 @@ export function openStatusPanel(anchor, { openSettings, openFullProfile, logout 
         S.prefs.lightMode && h('div.megroup',
           item(icon('leaf', 16), h('span', 'Modo leve ativo', h('small.melite', 'neste computador')), () => { closeFloating(); openSettings?.('lite'); })),
         h('div.megroup',
+          // seta e passar o mouse abrem as contas ao lado (no celular, o toque)
+          item(icon('trocarconta', 16), 'Trocar de Conta', (e) => openFly(e.currentTarget, 'accounts'), h('span.mearrow', '›'), 'accounts'),
           h('div.meitem.danger', { role: 'menuitem', onclick: () => { closeFloating(); logout?.(); }, onmouseenter: closeFly }, h('span.mei', icon('sair', 16)), h('span.mel', 'Sair')))));
   };
   draw();

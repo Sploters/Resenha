@@ -4,6 +4,10 @@
 // registro fica só com os dados, a miniatura e o número do arquivo (c.file no lugar de c.blob): use clipVideo(c).
 import { clipFiles, writeClipFile, readClipFile } from './clipfolder.js';
 import { stemsIn } from './clipstems.js';
+import { accounts } from './accounts.js';
+// cada clipe é da conta que gravou (várias contas no mesmo aparelho: Trocar de Conta). A conta aberta é a 1ª da lista de
+// contas do aparelho (public/accounts.js, atualizada a cada abertura). Clipe de antes, sem dono: fica com a 1ª conta que o listar
+const ownerNow = () => accounts()[0]?.id || null;
 const DB = 'resenha-clips', ST = 'clips';
 let dbp = null;
 function db() {
@@ -62,7 +66,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 // clip: { blob, title, secs, streamerId, who, game, hasAudio, guildId, channelId, mix (volume por faixa, clipmix.js) }
 // stems: o vídeo tem as faixas separadas
 export async function addLocalClip(clip) {
-  const rec = { id: newId(), created: Date.now(), ...clip, size: clip.blob.size, thumb: null, stems: stemsIn(new Uint8Array(await clip.blob.slice(0, 65536).arrayBuffer())).length > 0 };
+  const rec = { id: newId(), created: Date.now(), owner: ownerNow(), ...clip, size: clip.blob.size, thumb: null, stems: stemsIn(new Uint8Array(await clip.blob.slice(0, 65536).arrayBuffer())).length > 0 };
   await tx('readwrite', (s) => s.put(rec));
   setClipFlag(rec.id, { n: 1 }); changed(); moveClips();
   makeThumb(clip.blob).then((thumb) => thumb && updateLocalClip(rec.id, { thumb })).catch(() => { });
@@ -70,7 +74,11 @@ export async function addLocalClip(clip) {
 }
 export const getLocalClip = (id) => tx('readonly', (s) => req(s.get(id)));
 // a lista vem sem os vídeos na memória: o IndexedDB entrega o Blob como referência ao arquivo em disco
-export const listLocalClips = async () => (await tx('readonly', (s) => req(s.getAll()))).sort((a, b) => b.created - a.created);
+export const listLocalClips = async () => {
+  const me = ownerNow(), all = await tx('readonly', (s) => req(s.getAll()));
+  if (me) for (const c of all) if (!c.owner) { c.owner = me; tx('readwrite', (s) => s.put(c)).catch(() => { }); }
+  return all.filter(c => !me || c.owner === me).sort((a, b) => b.created - a.created);
+};
 // vídeo novo (editor): fica no IndexedDB até virar arquivo; o arquivo antigo (old) só sai depois que o novo foi conferido
 export async function updateLocalClip(id, patch) {
   let file = null;
