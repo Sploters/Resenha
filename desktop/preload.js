@@ -8,6 +8,11 @@ try {
   if (s && typeof s === 'object') for (const [k, v] of Object.entries(s)) if (typeof v === 'string' && localStorage.getItem(k) === null) localStorage.setItem(k, v);
 } catch { /* nada para trazer */ }
 
+// voz logo depois de abrir: a 1ª conexão de mídia espera a placa de vídeo dizer quais codificadores tem (public/voice.js
+// warmVideoEncoders, que pergunta só depois do login). Perguntar já aqui, antes de a página carregar, adianta a resposta;
+// é a mesma pergunta, e a resposta fica guardada para a página
+try { navigator.mediaCapabilities?.encodingInfo({ type: 'webrtc', video: { contentType: 'video/VP8', width: 1280, height: 720, bitrate: 2e6, framerate: 30 } }).catch(() => { }); } catch { /* sem a pergunta, a página pergunta depois */ }
+
 contextBridge.exposeInMainWorld('lcDesktop', {
   isDesktop: true,
   getSources: () => ipcRenderer.invoke('get-sources'),

@@ -38,6 +38,7 @@ Script: `scripts/medir-etapa1.mjs`; a linha "em chamada" sai de `scripts/perf-sw
 **Entrar na chamada no app de PC.** Logo ao abrir, leva 12,7 s neste PC. Esperando 20 s depois de abrir, leva 276 ms.
 - A demora vem da placa de vídeo: ela leva cerca de 14 s para dizer ao Chromium quais codificadores de vídeo tem, e a entrada espera essa resposta.
 - A tela não trava enquanto isso (maior trava: 169 ms).
+- **18/12:** agora leva 5,3 s (antes 12,7 s; `scripts/desktop-firstjoin-bench.mjs`, entrando logo ao abrir, uma rodada de cada). Duas mudanças no app de PC: ele não pergunta mais pelo codificador HEVC, que o Resenha não usa, e com isso a placa responde em 7 s em vez de mais de 10 s; e a pergunta sai já no `preload`, antes de a página carregar e do login. O que sobra é a placa respondendo pelo H.264, que a transmissão usa. Sem essa resposta, cada passo da conexão de voz trava a tela por até 3 s, então a entrada continua esperando por ela.
 
 ## Memória e CPU
 
@@ -135,7 +136,7 @@ fica dentro da variação: o que mais pesa é o RNNoise e a soma dos nós de áu
 Também: as medições do app de PC apagam no fim o instalador (102 MB) que o app de teste baixa para a pasta temporária (`scripts/tmpsetup.mjs`): a página pede a atualização mesmo com `LC_TEST_NO_UPDATE`, e mudar `desktop/` soltaria uma versão nova do app para todos.
 
 Itens da etapa 2 que não têm conserto do nosso lado:
-- **Entrar na chamada logo ao abrir o app de PC:** criar a conexão de voz já espera a placa de vídeo. O app pergunta à
+- **Entrar na chamada logo ao abrir o app de PC (melhorado em 18/12, ver acima):** criar a conexão de voz já espera a placa de vídeo. O app pergunta à
   placa na abertura. Pular a espera pediria desligar a codificação por hardware da transmissão.
 - **Prévia do canal (`peek`, ~1 s):** espera o aparelho de quem transmite mandar a imagem, de propósito.
 - **Sugestões (1,9 s):** só a 1ª consulta à Steam; depois fica guardada.
