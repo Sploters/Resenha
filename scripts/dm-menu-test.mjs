@@ -368,9 +368,9 @@ try {
   // Apagar Minhas Mensagens, Importar do Discord | Excluir Canal em rosa. Como dona (ana em g1) vê tudo; como membro comum
   // (ana no servidor do beto) os de administração somem, e a divisória que ficaria vazia some junto
   const CANAL = (adm) => ['Marcar Como Lido', '---', 'Adicionar aos Favoritos', 'Convidar Pessoas', 'Silenciar Canal', '---', ...(adm ? ['Editar Canal', 'Duplicar Canal'] : []), 'Apagar Minhas Mensagens', ...(adm ? ['Importar do Discord', '---', 'Excluir Canal'] : [])];
-  const DCANAL = (adm) => ['dmlido', 'favorito', 'upamigo', 'dmsilenciar', ...(adm ? ['msgeditar', 'msgcopiar'] : []), 'msgapagar', ...(adm ? ['dl', 'msgapagar'] : [])];
+  const DCANAL = (adm) => ['dmlido', 'favorito', 'chconvidar', 'dmsilenciar', ...(adm ? ['msgeditar', 'chduplicar'] : []), 'msgapagar', ...(adm ? ['chimportar', 'msgapagar'] : [])];
   const leCanal = (p) => p.evaluate(async () => {
-    const u = await window.__lc.import('util.js'), nomes = ['dmlido', 'favorito', 'upamigo', 'dmsilenciar', 'msgeditar', 'msgcopiar', 'msgapagar', 'dl'];
+    const u = await window.__lc.import('util.js'), nomes = ['dmlido', 'favorito', 'chconvidar', 'dmsilenciar', 'msgeditar', 'chduplicar', 'msgapagar', 'chimportar', 'upamigo', 'msgcopiar', 'dl'];
     const d = (s) => s?.querySelector('path')?.getAttribute('d'), nome = (s) => nomes.find(n => d(u.icon(n)) === d(s)) || null;
     const m = [...document.querySelectorAll('.menu:not(.leaving)')].at(-1); if (!m) return null; const its = [...m.querySelectorAll('.it')];
     return { itens: [...m.children].filter(c => !c.matches('.sh-grip, .mnode')).map(c => c.matches('.sp') ? '---' : c.querySelector('.mlab')?.textContent.trim()),

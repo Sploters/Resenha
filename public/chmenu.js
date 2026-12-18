@@ -104,12 +104,12 @@ function openChannelMenu(e, g, c) {
     [{ label: isFav(c.id) ? 'Remover dos Favoritos' : 'Adicionar aos Favoritos', icon: 'favorito', fn: () => toggleFav(c) },
       // um item só para convidar e para o link do canal: quem pode convidar abre o convite (com o link do canal embaixo);
       // quem não pode copia o link do canal, como o "Copiar link do canal" de antes
-      { label: 'Convidar Pessoas', icon: 'upamigo', fn: () => (canInvite(g) ? inviteModal(g, c) : copyLink()) },
+      { label: 'Convidar Pessoas', icon: 'chconvidar', fn: () => (canInvite(g) ? inviteModal(g, c) : copyLink()) },
       mute],
     [admin && { label: 'Editar Canal', icon: 'msgeditar', fn: () => channelSettings(g, c) },
-      admin && { label: 'Duplicar Canal', icon: 'msgcopiar', fn: () => duplicateChannel(g, c) }, // desenho provisório (o de copiar texto)
+      admin && { label: 'Duplicar Canal', icon: 'chduplicar', fn: () => duplicateChannel(g, c) },
       isChatCh(c) && { label: 'Apagar Minhas Mensagens', icon: 'msgapagar', fn: () => openMyMessages({ places: [c.id], title: nm }) },
-      isChatCh(c) && admin && { label: 'Importar do Discord', icon: 'dl', fn: () => importerMod.call('importModal', c) }], // desenho provisório
+      isChatCh(c) && admin && { label: 'Importar do Discord', icon: 'chimportar', fn: () => importerMod.call('importModal', c) }],
     [admin && { label: 'Excluir Canal', icon: 'msgapagar', iconRed: true, danger: true, fn: async () => { if (await confirmBox(`Excluir ${nm}`, 'Isto não pode ser desfeito.', 'Excluir')) tryApi('DELETE', `/channels/${c.id}`); } }],
   ].map(x => x.filter(Boolean)).filter(x => x.length);
   menu(e, groups.flatMap((x, i) => (i ? ['-', ...x] : x)), { keys: true, label: 'Ações do canal' });
