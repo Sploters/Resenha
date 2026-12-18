@@ -62,9 +62,12 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
   const banner = h('div.upbanner', { style: { background: color } });
   if (u.banner) banner.append(framePos(h('img', { src: imgUrl(u.banner, 960), alt: '', draggable: false }), u.banner_pos));
   const av = avatar(u, 120, { ring: themed ? 'var(--ring)' : 'var(--bg-float)' });
+  // falando numa chamada: a mesma borda dos outros avatares (stage.js renderVoiceUI acende e apaga todo .avatar[data-uid]); fica
+  // dentro do anel do .upav, sem cortar nem mover
+  av.dataset.uid = uid; if (voice?.speaking.has(uid)) av.classList.add('speaking');
   if (u.avatar) { av.classList.add('zoomable'); av.title = 'Ver foto de perfil'; av.onclick = () => { bd.style.display = 'none'; lightbox(u.avatar, { onClose: () => { bd.style.display = ''; } }); }; }
   const sent = () => h('button.btn.grey', { disabled: true }, 'Pedido enviado');
-  const friendBtn = rt === 1 ? h('button.btn.grey.upico', { title: 'Amigos', onclick: (e) => menu(e, [{ label: 'Remover amizade', danger: true, fn: async () => { if (await removeFriend(uid)) close(); } }]) }, icon('check', 18))
+  const friendBtn = rt === 1 ? h('button.btn.grey.upico', { title: 'Amigos', onclick: (e) => menu(e, [{ label: 'Remover amizade', danger: true, fn: async () => { if (await removeFriend(uid)) close(); } }]) }, icon('upamigo', 18))
     : rt === 3 ? h('button.btn.green', { onclick: async () => { await tryApi('PUT', `/relationships/${uid}`, {}); close(); } }, 'Aceitar amizade')
     : rt === 4 ? sent()
     : rt === 0 && h('button.btn.grey', { onclick: async (e) => { const b = e.currentTarget; if (await tryApi('POST', '/relationships', { username: u.username })) { toast('Pedido de amizade enviado'); b.replaceWith(sent()); } } }, 'Adicionar amigo');
@@ -84,7 +87,7 @@ export async function openUserProfile(uid, gid, tab = 0) { // tab: 0 atividade, 
       h('div.un', u.username + (u.pronouns ? ' • ' + u.pronouns : '') + (u.status && u.status !== 'offline' ? ' • ' + STATUS_TXT[u.status] : '')),
       (u.custom_status || emoji) && h('p.cstat', emoji && h('span', emoji + ' '), u.custom_status),
       h('div.upbtns',
-        h('button.btn', { onclick: () => { close(); openDM(uid); } }, icon('dm', 16), 'Mensagem'),
+        h('button.btn', { onclick: () => { close(); openDM(uid); } }, icon('upmensagem', 16), 'Mensagem'),
         friendBtn,
         h('button.btn.grey.upico', { title: 'Mais', onclick: (e) => userMenu(e, uid, gid) }, icon('more', 18))),
       u.bio && sec('Sobre mim', h('p', { style: { whiteSpace: 'pre-wrap' } }, u.bio)),
