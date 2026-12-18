@@ -94,5 +94,12 @@ for (const [nome, mudar] of [['saiu', (v) => { v._sfuTok = null; v.channelId = n
   const s3 = v3.onSignal({ from: 'e', data: {} }).catch(() => { }); v3._entryN = (v3._entryN || 0) + 1; asks3[0].res({ supported: true }); await s3;
   ok(conn3.length === 0, 'P2P: saiu (entrada nova) durante a espera: sinal antigo não cria conexão', conn3);
 }
+// app de PC: a pergunta sai já no preload (antes da página e do login) e sem o HEVC, que atrasava a resposta da placa
+{
+  const pre = fs.readFileSync(new URL('../desktop/preload.js', import.meta.url), 'utf8'), main = fs.readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
+  const cedo = pre.indexOf('mediaCapabilities?.encodingInfo('), ponte = pre.indexOf('contextBridge.exposeInMainWorld(');
+  ok(cedo > 0 && cedo < ponte && /type: 'webrtc', video: \{ contentType: 'video\/VP8'/.test(pre), 'app de PC: o preload pergunta à placa logo no começo, com a mesma pergunta da página');
+  ok(/offFeatures\.add\('PlatformHEVCEncoderSupport'\)/.test(main) && main.indexOf("offFeatures.add('PlatformHEVCEncoderSupport')") < main.indexOf("appendSwitch('disable-features'"), 'app de PC: sem a sondagem do HEVC (entra antes de --disable-features)');
+}
 console.log(fails ? `\n${fails} FALHA(S)` : '\nencwarm-unit-test: tudo ok');
 process.exit(fails ? 1 : 0);

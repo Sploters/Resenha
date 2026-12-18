@@ -79,6 +79,11 @@ if (wgcBorder) offFeatures.add('AllowWgcScreenCapturer');
 // sabe em qual monitor o jogo está (dois monitores), quando o jogo está em janela sem o nativo, ou quando o nativo cai.
 // Sem a WGC, o Chromium recorta a janela da tela (DXGI) enquanto ela está na frente, sem tocar no cursor do jogo.
 if (wgcBorder) offFeatures.add('AllowWgcWindowCapturer');
+// Voz logo depois de abrir: a 1ª conexão de mídia espera a placa de vídeo dizer quais codificadores tem (public/voice.js
+// warmVideoEncoders). Perguntar também pelo HEVC fazia a placa AMD do PC de testes levar mais de 10 s para responder; sem
+// ele, 7 s (medido com o app mínimo de sondagem, 18/12). O Resenha não codifica em HEVC: a transmissão é VP8 ou H.264 e o
+// clipe é H.264, VP9 ou VP8. Tocar vídeo HEVC continua igual (é outra opção, a de decodificar)
+offFeatures.add('PlatformHEVCEncoderSupport');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 // teto do cache de disco (imagens, vídeos, miniaturas): o Chromium apaga os mais antigos sozinho ao passar disso.
 // Configurações → Armazenamento (0 = sem teto, o padrão do Chromium)
