@@ -1,6 +1,6 @@
 // "Me lembre disso" (server/reminders.js, public/reminders.js). Parte 1 pela API: validações, quem pode, trocar o
 // horário da mesma mensagem, o aviso na hora (gateway), celular com o app fechado e mensagem apagada. Parte 2 no
-// navegador: clique direito na mensagem → Me lembre disso (horários prontos), aviso na tela com "Ir para a mensagem"
+// navegador: o menu da mensagem não tem mais "Me lembre disso" (pedido do usuário, 2026-12-18), aviso na tela com "Ir para a mensagem"
 // e a aba Lembretes da Caixa de entrada. Uso: node scripts/reminders-test.mjs  (capturas em .testshots/lembrete-*.png)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -77,15 +77,9 @@ try {
   await P.waitForSelector(`[data-mid="${msg.id}"]`);
   const b = await P.evaluate((id) => { const r = document.querySelector(`[data-mid="${id}"]`).getBoundingClientRect(); return { x: r.x + 200, y: r.y + r.height / 2 }; }, msg.id);
   await P.mouse.click(b.x, b.y, { button: 'right' }); await P.waitForSelector('.menu .it');
-  ok(await P.evaluate(() => { const it = [...document.querySelectorAll('.menu .it')].find(i => /Me lembre disso/.test(i.textContent)); it?.dispatchEvent(new MouseEvent('mouseenter')); return !!it; }), 'clique direito na mensagem: "Me lembre disso"');
-  await sleep(250);
-  const subs = await P.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].map(i => i.textContent));
-  ok(subs.includes('Em 20 minutos') && subs.includes('Em 1 hora') && subs.some(s => /(Amanhã|Hoje) de manhã/.test(s)) && subs.includes('Escolher data e hora…'), 'horários prontos e "Escolher data e hora…"', subs);
-  await P.screenshot({ path: `${SH}/lembrete-menu.png` });
-  await P.evaluate(() => [...document.querySelectorAll('.menu[data-depth="1"] .it')].find(i => i.textContent === 'Em 1 hora').click());
-  await sleep(500);
-  ok(await P.evaluate((id) => window.__lc.S.reminders.some(r => r.message_id === id && !r.fired_at), msg.id), 'escolher "Em 1 hora" cria o lembrete');
-  // trocar para daqui a pouco (API) e ver o aviso chegar
+  ok(await P.evaluate(() => { const t = [...document.querySelectorAll('.menu .it')].map(i => i.textContent.trim()); return t.includes('Responder') && !t.some(x => /Me lembre disso/.test(x)); }), 'clique direito na mensagem: sem "Me lembre disso" (saiu do menu)');
+  await P.keyboard.press('Escape'); await sleep(200);
+  // lembrete para daqui a pouco (API) e ver o aviso chegar
   await call(ana.tok, 'POST', '/reminders', { message_id: msg.id, due_at: soon() });
   await P.waitForSelector('#remind-banner', { timeout: 6000 }).catch(() => { });
   const ban = await P.evaluate(() => document.querySelector('#remind-banner')?.textContent || '');
