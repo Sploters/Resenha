@@ -77,7 +77,7 @@ export async function autoAppPush() {
   if (autoAppPush.done) return; autoAppPush.done = true;
   if (saved()) return refreshWebPush().catch((e) => diag('confirmar', e));
   try { if (localStorage.getItem(ASKED) || Date.now() - (+localStorage.getItem(FAILED) || 0) < 864e5) return; } catch { return; }
-  if (!(await nativeOk())) return diag('apk', 'APK sem o Firebase (google_app_id)');
+  if (!(await nativeOk())) return diag('apk', 'APK antigo ou sem o Firebase (google_app_id)');
   if (!(await api('GET', '/push/app').then(r => !!r?.on, () => false))) return diag('servidor', 'servidor sem a credencial');
   let step = 'permissao';
   try {
