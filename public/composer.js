@@ -7,6 +7,7 @@ import { h, icon, avatar, sameDay, bytes, SHORT, cleanLinks } from './util.js';
 import { S, api, newNonce, savePrefs, tabId, user, guild, channelById, nameOf, toast, promptBox, closeFloating, allEmojis, CH, chCan, customEmojiCodes, refreshEmojis } from './state.js';
 import { toneHold } from './tone.js';
 import { timing } from './ux.js';
+import { arrivalStep } from './chegada.js';
 import { recordVoiceMessage } from './voicemsg.js';
 import { addMention, resolveMentions, emojiShown } from './plugins.js';
 import { translateOutgoing } from './translate.js';
@@ -296,7 +297,7 @@ async function sendMsg(ta, ch, tone = null) {
   const ghost = optimistic(ch.id, body); // aparece na hora, "enviando"; a definitiva entra quando o servidor confirma
   try {
     const t0 = performance.now(), r = await api('POST', `/channels/${ch.id}/messages`, body); freePending(sent); dropGhost(ghost);
-    timing('msg_send', performance.now() - t0); // telemetria: do Enter até o servidor confirmar
+    timing('msg_send', performance.now() - t0); arrivalStep('primeira_msg'); // telemetria: do Enter até o servidor confirmar; chegada (public/chegada.js)
     slowSent(ch);
     if (r?.slow_wait && ch.guild_id) { (S.slowUntil ||= {})[ch.guild_id] = Date.now() + r.slow_wait * 1000; renderSoftmute(); } // limitado: mostra quando pode mandar a próxima
   }

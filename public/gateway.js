@@ -32,6 +32,7 @@ import { initCallRating } from './callrate.js';
 import { initVrrFix } from './vrrfix.js';
 import { reportVideoCaps } from './codecs.js';
 import { track, watchClicks, stopTimer, cancelTimer, timing } from './ux.js';
+import { arrivalStep } from './chegada.js';
 import { onForumEvent, onPostReply } from './forum.js';
 // alguém clipou a sua transmissão: aviso com "Ver" (só para clipes postados; os guardados no aparelho não chegam ao servidor)
 const clipOfMe = (c) => toast(h('span', { style: { display: 'inline-flex', alignItems: 'center' } }, `${c.author.display_name || 'Alguém'} clipou você`, h('button.btn.grey.sm', { style: { marginLeft: '10px' }, onclick: () => { document.getElementById('toast')?.remove(); clipsMod.call('openClip', c.id); } }, 'Ver')), false, 8000);
@@ -625,7 +626,7 @@ export function onEvent(t, d) {
     case 'WATCH_STATE': case 'WATCH_SYNC': case 'WATCH_MEMBERS': case 'WATCH_END': case 'WATCH_RES': case 'WATCH_ASK': onWatchEvent(t, d); break;
     case 'SOUNDS_UPDATE': { const g = guild(d.guild_id); if (g) { g.sounds = d.sounds; document.dispatchEvent(new Event('sb-changed')); } break; }
     case 'EMOJIS_UPDATE': { const g = guild(d.guild_id); if (g) { g.emojis = d.emojis; renderMessages(true); } break; }
-    case 'VOICE_JOINED': voice.onJoined(d); if (!d.sfu) stopTimer('voice_connect', d.channel_id); break;
+    case 'VOICE_JOINED': voice.onJoined(d); if (!d.sfu) stopTimer('voice_connect', d.channel_id); arrivalStep('primeira_voz'); break;
     case 'VOICE_MODERATED': { // a moderação moveu ou desconectou você (server: PATCH /api/guilds/:id/voice/:uid)
       const by = d.by ? nameOf(d.by, channelById(d.channel_id)?.guild_id) : 'A moderação';
       if (d.action === 'move' && voice?.channelId === d.from) { const to = channelById(d.channel_id); movedNotice(by, to); joinVoice(d.channel_id, { moved: true }); }

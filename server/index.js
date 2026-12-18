@@ -46,6 +46,7 @@ import { mountHandoff } from './handoff.js';
 import { createWsTickets, legacyTokenUntil } from './wsticket.js';
 import { mountPerf } from './perf.js';
 import { mountUx, uxSeen, uxFirst } from './ux.js';
+import { mountArrival } from './chegada.js';
 import { mountLfg, GAMES as LFG_GAMES } from './lfg.js';
 import { mountRadar } from './radar.js';
 import { mountRivalries } from './rivalries.js';
@@ -578,6 +579,7 @@ mountPerf(app, { auth, wrap, bad, dataDir: DATA_DIR, isAdmin: (uid) => reportAdm
 // métricas sociais (server/social.js): encontros, retornos e convites; mesma regra de privacidade da telemetria
 const social = createSocial({ db, all, get, run, optedOut: (uid) => { try { return JSON.parse(getUser(uid)?.settings || '{}')?.uxStats === false; } catch { return false; } }, isOnline: (uid) => conns.has(uid) });
 mountSocial(app, { auth, wrap, bad, isAdmin: (uid) => reportAdmin()?.id === uid, social });
+mountArrival(app, { auth, wrap, bad, isAdmin: (uid) => reportAdmin()?.id === uid }); // chegada de quem foi convidado (server/chegada.js)
 mountUx(app, { auth, wrap, bad, isAdmin: (uid) => reportAdmin()?.id === uid, prefsOf: (uid) => { const s = getUser(uid)?.settings; return s ? JSON.parse(s) : {}; },
   sendDigest: (d) => { // resumo da semana: no app do administrador e, com webhook, no celular (ntfy ou canal do Discord)
     const a = reportAdmin(); if (a) dispatch([a.id], 'ADMIN_DIGEST', { titulo: d.titulo, texto: d.texto });

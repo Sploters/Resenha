@@ -8,6 +8,7 @@ import { isPhone } from './phone.js';
 import { nativeApp } from './pwa.js';
 import { showRecoveryCodes, recoverDialog } from './recovery.js';
 import { oauthButtons, resumeOAuth } from './oauth.js';
+import { arrivalStep, signupErrKind } from './chegada.js';
 
 // mark: o asterisco de obrigatório, só no cadastro (lá há campo opcional; para entrar, os dois são)
 const req = (label, input, extra, mark) => h('label.f.auth-f', h('span.auth-l', label, mark && h('span.auth-req', { 'aria-hidden': 'true' }, ' *')), input, extra);
@@ -132,6 +133,7 @@ function landingPanel() {
 export function renderAuth(root, mode, o) {
   const pre = takePre(root);
   const login = mode === 'login', err = h('div.err', { role: 'alert' });
+  arrivalStep(login ? 'login_visto' : 'cadastro_visto'); // chegou por um convite (public/chegada.js): até onde foi
   const u = plain(h('input', { autocomplete: 'username', maxLength: 32, required: true, 'aria-required': 'true' }));
   // aria-label: o rótulo em volta também tem o olho, e o leitor de tela lia "Senha Mostrar senha". autocapitalize e
   // autocorrect: com a senha à mostra (o olho), o teclado do celular não põe maiúscula nem corrige
@@ -164,21 +166,24 @@ export function renderAuth(root, mode, o) {
   const go = h('button.btn.block.auth-go', { type: 'submit' }, login ? 'Entrar' : 'Continuar');
   const submit = async (e) => {
     e?.preventDefault(); err.textContent = '';
+    if (!login) arrivalStep('cadastro_enviado');
+    const miss = (kind) => { if (!login) arrivalStep('cadastro_erro', kind); };
     if (!u.value.trim()) { err.textContent = 'Digite seu nome de usuário'; return u.focus(); }
     if (!p.value) { err.textContent = 'Digite a senha'; return p.focus(); }
-    if (!login && p.value.length < 8) { err.textContent = 'Senha muito curta (mínimo 8 caracteres)'; return p.focus(); }
-    if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; return code.focus(); }
+    if (!login && p.value.length < 8) { err.textContent = 'Senha muito curta (mínimo 8 caracteres)'; miss('senha'); return p.focus(); }
+    if (!login && regMode === 'invite' && !code.value.trim()) { err.textContent = 'Digite o código de convite'; miss('codigo'); return code.focus(); }
     go.disabled = true;
     try {
       const r = await api('POST', login ? '/login' : '/register', { username: u.value, password: p.value, display_name: dn.value, ...(login ? { device: loginDevice(u.value) } : {}), ...(!login && code.value.trim() ? { code: code.value.trim() } : {}) });
       // convite com servidor: o app abre direto nele, na sala onde a turma está (public/gateway.js, signupRoom)
       if (!login && r.guild_id) try { sessionStorage.setItem('lc_after_signup', r.guild_id); } catch { /* sem armazenamento: abre no início */ }
+      arrivalStep(login ? 'entrou' : 'conta_criada'); if (!login && r.guild_id) arrivalStep('no_servidor'); // código de cadastro com servidor: já entrou nele
       // conta nova: os códigos de recuperação aparecem uma vez, antes de entrar (public/recovery.js). Testes automáticos
       // não ganham a janela no meio (como o tour do celular, mobile.js), a não ser que peçam (scripts/recuperacao-ui-test.mjs)
       if (!login && r.recovery_codes?.length && (!navigator.webdriver || window.__forceRecovery)) await showRecoveryCodes(r.recovery_codes, u.value.trim());
       o.onToken(r.token);
     }
-    catch (x) { err.textContent = x.message; go.disabled = false; }
+    catch (x) { err.textContent = x.message; go.disabled = false; miss(signupErrKind(x)); }
   };
   const swap = (e) => { e.preventDefault(); renderAuth(root, login ? 'register' : 'login', o); };
   // Entrar com Discord / Google (public/oauth.js): só os que o servidor ligou; no cadastro leva o código de convite digitado
