@@ -291,7 +291,9 @@ export async function connect() {
       document.body.append(h('div#reconnect', { style: { position: 'fixed', top: 0, left: 0, right: 0, background: '#f0b232', color: '#000', textAlign: 'center', padding: '4px', zIndex: 300, fontWeight: 600 } }, restarting ? 'Servidor atualizando. Volta em alguns segundos…' : 'Conexão perdida. Reconectando…')); }, 3000);
     // com sorteio: num reinício, não voltam todos juntos. Em chamada, no máximo ~2 s entre tentativas (o servidor segura a
     // sala por 20 s, VOICE_GRACE_MS: com 10 s entre tentativas, a rede voltava aos 14 s e a próxima tentativa vinha aos ~25 s, tarde demais)
-    clearTimeout(connect.t); connect.t = setTimeout(connect, reconnectDelay(retry++, voice?.channelId ? 2000 : 10000));
+    // servidor atualizando (1012): o app novo já está de pé (server/supervisor.js), a 1ª tentativa sai logo (0,15 a 0,6 s)
+    const wait = e?.code === 1012 && !retry ? 150 + Math.round(Math.random() * 450) : reconnectDelay(retry, voice?.channelId ? 2000 : 10000); retry++;
+    clearTimeout(connect.t); connect.t = setTimeout(connect, wait);
     // sessão encerrada (senha trocada, saiu em outro aparelho): volta ao login. Em paralelo e sem esperar: numa queda de
     // rede este pedido pode ficar pendurado por minutos, e antes a reconexão só era agendada depois dele
     api('GET', '/auth/check').catch((e) => { if (e.status === 401 && S.token) { clearTimeout(connect.t); clearTimeout(connect.open); banner.clear(); localStorage.removeItem('lc_token'); S.token = null; showAuth(); } });
