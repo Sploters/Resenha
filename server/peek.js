@@ -5,7 +5,7 @@
 //   2. o servidor confere, a cada pedido, se a pessoa pode entrar na sala agora (as mesmas regras de entrar: membro,
 //      permissão de conectar, castigo, regras aceitas, senha e lotação) e se a transmissão está mesmo no ar;
 //   3. o pedido vai para o aparelho de quem transmite (evento PEEK, sem dizer quem pediu), que tira o quadro na hora,
-//      diminui e cifra para aquela chave;                            POST /api/peek/:id { pub, iv, data, age } | { off }
+//      diminui e cifra para aquela chave;                            POST /api/peek/:id { pub, iv, data, age, ms } | { off, ms }
 //   4. a resposta cifrada vai direto para o pedido que estava esperando, conferindo a permissão de novo.
 // Nada em disco, log ou cache. Ninguém olhando = nenhum pedido = nenhum quadro. App antigo ou aparelho travado não
 // responde: o pedido vence em WAIT_MS e a tela fica como sempre foi.
@@ -31,7 +31,7 @@ export function mountPeek(app, { auth, wrap, bad, canEnter, streamer, sendTo, no
     if (recent.length >= PER_STREAM) return res.json({ none: true });
     last.set(k, t); recent.push(t); load.set(uid, recent);
     const id = randomBytes(12).toString('hex');
-    const end = (out) => { const p = pend.get(id); if (!p) return; pend.delete(id); clearTimeout(p.timer); if (!res.writableEnded && !res.destroyed) res.json(out); };
+    const end = (out, dev) => { const p = pend.get(id); if (!p) return; pend.delete(id); clearTimeout(p.timer); if (dev != null) res.locals.slowNote = `(aparelho de quem transmite: ${dev}ms)`; if (!res.writableEnded && !res.destroyed) res.json(out); };
     pend.set(id, { viewer, uid, cid, end, timer: setTimeout(() => end({ none: true }), WAIT_MS) });
     res.on('close', () => end(null)); // fechou a tela: ninguém mais espera
     sendTo(st, 'PEEK', { id, channel_id: cid, pub });
@@ -41,10 +41,11 @@ export function mountPeek(app, { auth, wrap, bad, canEnter, streamer, sendTo, no
     res.set('Cache-Control', 'no-store');
     const p = pend.get(String(req.params.id)), b = req.body || {};
     if (!p || p.uid !== req.uid) return bad(res, 'Pedido encerrado', 404); // só quem transmite responde
-    if (b.off === true) p.end({ off: true });
-    else if (!b64ok(b.pub, 88, 88) || !b64ok(b.iv, 16, 16) || !b64ok(b.data, 24, MAX_DATA)) p.end({ none: true });
+    const dev = Number.isInteger(b.ms) && b.ms >= 0 && b.ms <= WAIT_MS ? b.ms : null; // quanto o aparelho levou: separa aparelho de rede no slow.log
+    if (b.off === true) p.end({ off: true }, dev);
+    else if (!b64ok(b.pub, 88, 88) || !b64ok(b.iv, 16, 16) || !b64ok(b.data, 24, MAX_DATA)) p.end({ none: true }, dev);
     else if (!canEnter(p.viewer, p.cid) || !streamer(p.cid, p.uid)) p.end({ none: true }); // perdeu a permissão ou acabou enquanto esperava
-    else p.end({ pub: b.pub, iv: b.iv, data: b.data, age: Math.min(60e3, Math.max(0, b.age | 0)) });
+    else p.end({ pub: b.pub, iv: b.iv, data: b.data, age: Math.min(60e3, Math.max(0, b.age | 0)) }, dev);
     res.json({ ok: true });
   }));
 }

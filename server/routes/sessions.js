@@ -284,7 +284,7 @@ export function mountVoiceSessions(app, d) {
     if (!seeds.length) seeds = [...owned].sort((a, b) => b.mins - a.mins).slice(0, 5).filter(x => x.mins > 0).map(x => ({ appid: String(x.appid), title: x.title, weight: Math.sqrt(x.mins / 60) + x.n }));
     const ownN = new Map(owned.map(x => [String(x.appid), x.n]));
     const exclude = new Set([...played.map(sid).filter(Boolean).map(String), ...owned.filter(x => x.n >= 2).map(x => String(x.appid))]);
-    const items = await discover.suggest(seeds, exclude, { limit: 8 }).catch(() => []);
+    const items = await discover.suggest(seeds, exclude, { limit: 8, slot: gid }).catch(() => []); // com lista anterior da turma, sai na hora (server/discover.js)
     res.set('Cache-Control', 'private, max-age=600').json({ seeds: seeds.map(x => ({ appid: x.appid, title: x.title })), items: items.map(x => ({ ...x, owners: ownN.get(String(x.appid)) || 0 })) });
   } catch (e) { console.error(e); if (!res.headersSent) res.status(500).json({ error: 'Erro interno do servidor. Tente de novo em instantes.' }); } });
   return { sinceFor };

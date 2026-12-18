@@ -1,6 +1,7 @@
 // Espiar a transmissão antes de entrar na sala, na interface (public/peek.js), com dois navegadores de verdade: quem está
 // fora vê a imagem pequena com "Ao vivo", o jogo e "Assistir"; o que passa pelo servidor é cifrado; desligar em
-// Configurações > Transmissão apaga a imagem; parar de transmitir some com tudo; e "Assistir" entra na sala.
+// Configurações > Transmissão apaga a imagem; parar de transmitir some com tudo; e "Assistir" entra na sala. Com alguém
+// olhando, o quadro seguinte já está pronto quando o pedido chega.
 // Uso: node scripts/peek-ui-test.mjs  (BROWSER=caminho do Chromium)
 import puppeteer from 'puppeteer-core';
 import { ownServer } from './test-server.mjs';
@@ -22,7 +23,7 @@ try {
   };
   const P = await page(tok), Q = await page(tok2); // P = ana (transmite), Q = bia (fora da sala)
   const net = []; Q.on('response', async (r) => { if (/\/peek\//.test(r.url())) net.push({ st: r.status(), body: await r.text().catch(() => '') }); });
-  let asks = 0; P.on('request', (r) => { if (/\/api\/peek\//.test(r.url())) asks++; });
+  let asks = 0; const answers = []; P.on('request', (r) => { if (/\/api\/peek\//.test(r.url())) { asks++; try { answers.push(JSON.parse(r.postData())); } catch { /* sem corpo */ } } });
   const room = await P.evaluate((gid) => window.__lc.S.guilds.get(gid).channels.find(c => c.type === 2).id, g.id);
   await P.evaluate((gid, r) => { window.__lc.go(gid, r); window.__lc.joinVoice(r); }, g.id, room); await P.waitForFunction(() => window.__lc.voice?.active, { timeout: 15000 });
   await P.evaluate(() => window.__lc.voice.toggleScreen({ res: 360, fps: 30, audio: false, hint: 'motion' }));
@@ -39,6 +40,12 @@ try {
   ok(t.live === 'Ao vivo' && /^imagem de/.test(t.age) && t.go === 'Assistir' && !!t.who, 'selo "Ao vivo", idade da imagem, nome e "Assistir"', t);
   const sent = net.find(n => n.body.includes('"data"')), raw = sent && Buffer.from(JSON.parse(sent.body).data, 'base64');
   ok(raw && raw.length < 48 * 1024 && raw.subarray(0, 3).toString('hex') !== 'ffd8ff' && !raw.includes('JFIF'), 'pelo servidor só passa a imagem cifrada', raw?.length);
+
+  // enquanto alguém olha, o próximo quadro fica pronto antes do pedido seguinte (o pedido não espera tirar o quadro)
+  const imgs = () => answers.filter(x => x.data), n1 = imgs().length;
+  for (let i = 0; i < 80 && imgs().length <= n1; i++) await sleep(250);
+  const [a1, a2] = imgs().slice(n1 - 1);
+  ok(a2 && a2.age >= 1000 && a2.age < 9000, 'o pedido seguinte acha o quadro já pronto', { antes: a1 && { ms: a1.ms, idade: a1.age }, depois: a2 && { ms: a2.ms, idade: a2.age } });
 
   // desliga em Configurações > Transmissão: a imagem some no pedido seguinte
   await P.evaluate(() => { window.__lc.S.prefs.streamPeek = false; });

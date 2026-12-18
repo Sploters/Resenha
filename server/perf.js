@@ -89,7 +89,7 @@ export function mountPerf(app, { auth, wrap, bad, isAdmin, dataDir, notifyAdmin 
     res.on('finish', () => {
       const ms = Number(process.hrtime.bigint() - t0) / 1e6, r = req.method + ' ' + routeOf(req.originalUrl);
       routes.add(r, ms);
-      if (ms > SLOW_MS && !/\/(files|download)\b/.test(r)) logSlow(`${Math.round(ms)}ms ${r} ${res.statusCode}`);
+      if (ms > SLOW_MS && !/\/(files|download)\b/.test(r)) logSlow(`${Math.round(ms)}ms ${r} ${res.statusCode}${res.locals?.slowNote ? ' ' + res.locals.slowNote : ''}`); // slowNote: detalhe da rota (server/peek.js)
       if (ms > ALERT_MS && !ALERT_IGNORE.test(r)) alert(r, `${r} respondeu em ${fmt(ms)} (limite ${fmt(ALERT_MS)}).`);
     });
     next();
