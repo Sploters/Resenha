@@ -54,8 +54,8 @@ try {
   ok((await order()).join() === 'Beta,Gama,Alfa' && (await P.$$eval('#rail .raildm', w => w.length)) === 2, 'grupos não se misturam');
   // abas
   await P.evaluate(() => window.__lc.go([...window.__lc.S.guilds.keys()][0])); await P.waitForSelector('#side-list .catblk .ch'); await sleep(300);
-  await P.evaluate(() => { const el = document.querySelector('#side-list .catblk .ch'); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 200 })); }); await sleep(200);
-  await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400);
+  // "Abrir em nova aba" saiu do menu do canal (pedido do dono): o "+" da faixa abre as abas
+  await P.evaluate(() => document.querySelector('#chtabs .ct-add').click()); await sleep(400);
   await P.evaluate(() => document.querySelector('#chtabs .ct-add').click()); await sleep(300);
   await P.evaluate(() => window.__lc.go('@me')); await sleep(400);
   const tabs = () => P.$$eval('#chtabs .ct-tab', ts => ts.map(t => t.dataset.id));

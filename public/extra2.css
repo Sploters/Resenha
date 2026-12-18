@@ -7,7 +7,7 @@
 #settings .nsearch { -webkit-appearance: none; appearance: none; } #settings .nsearch::-webkit-search-cancel-button, #settings .nsearch::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
 #settings .ni { padding: 7px 10px; border-radius: 4px; margin-bottom: 2px; }
 #settings .nfoot { margin: 18px 10px 0; font-size: 12px; color: var(--text-muted); }
-#settings .content { flex: 1; min-width: 0; overflow-y: auto; display: flex; justify-content: flex-start; }
+#settings .content { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; display: flex; justify-content: flex-start; } /* aba que rola e aba que não rola: mesma largura */
 #settings .pane { flex: 0 1 820px; width: 100%; max-width: 820px; padding: 48px 48px 120px 40px; position: relative; overflow: visible; }
 #settings .pane h2 { margin: 0 0 20px; font-size: 22px; }
 #settings .close { position: fixed; top: 28px; right: 36px; width: 40px; height: 40px; flex-direction: column; gap: 0; z-index: 4; }
@@ -964,7 +964,6 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
   #settings .pane { flex-basis: 860px; max-width: 860px; }
   #settings > .close { position: static; align-self: flex-start; flex: none; margin: 28px 0 0 8px; }
   #settings::after { content: ''; flex: 1 0 0; min-width: 0; }
-  #settings .content:has(> .pane .pgrid, > .pane .profile-ed) { flex-basis: 1220px; } /* perfil: prévia ao lado (ux.css) */
 }
 /* campos das configurações com borda à vista (antes: retângulo escuro sem borda sobre um cartão quase do mesmo tom) */
 #settings .pane label.f input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), #settings .pane label.f textarea, #settings .pane label.f select { border: 1px solid var(--divider); background: var(--bg-input, var(--bg-tert)); }

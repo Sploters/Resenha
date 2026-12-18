@@ -38,7 +38,7 @@ try {
   ok(await A.evaluate(() => !!document.querySelector('.modal .cf-sw')), 'Criar categoria abre a janela da pasta');
   await A.keyboard.press('Escape'); await sleep(200);
   const a2 = await rclick(A, '#side-list .catblk .ch');
-  ok(a2.some(t => /Editar canal/.test(t)) && !a2.some(t => /Criar categoria/.test(t)), 'num canal continua o menu do canal', a2);
+  ok(a2.some(t => /Editar Canal/.test(t)) && !a2.some(t => /Criar categoria/.test(t)), 'num canal continua o menu do canal', a2);
   const B = await open(beto);
   const b1 = await rclick(B);
   ok(!b1.some(t => /Criar/.test(t)), 'membro sem gerenciar canais não vê Criar canal/categoria', b1);

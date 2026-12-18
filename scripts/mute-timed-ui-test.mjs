@@ -1,4 +1,4 @@
-// Silenciar por um tempo: clique direito no canal → Silenciar canal → Por 1 hora; clique direito no servidor →
+// Silenciar por um tempo: clique direito no canal → Silenciar Canal → Por 1 hora; clique direito no servidor →
 // Silenciar servidor → Por 15 minutos; os dois mostram "Reativar" com a hora; prazo vencido volta a avisar sozinho.
 // Uso: node scripts/mute-timed-ui-test.mjs  (capturas em .testshots/mute-*.png)
 import puppeteer from 'puppeteer-core';
@@ -25,7 +25,7 @@ try {
   const rightClick = async (sel) => { const b = await A.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel); await A.mouse.click(b.x, b.y, { button: 'right' }); await A.waitForSelector('.menu .it'); };
   const chSel = `#side-list .ch.active`;
   await rightClick(chSel);
-  ok(await pick(A, /^Silenciar canal/), 'clique direito no canal: Silenciar canal (abre os tempos)');
+  ok(await pick(A, /^Silenciar Canal/), 'clique direito no canal: Silenciar Canal (abre os tempos)');
   await sleep(200);
   const subs = await items(A, 1);
   ok(subs.includes('Por 1 hora') && subs.includes('Até eu reativar'), 'tempos: 15 min, 1 h, 3 h, 8 h, 24 h, até reativar', subs);
@@ -34,11 +34,11 @@ try {
   const v = await A.evaluate((id) => window.__lc.S.prefs.notifyCfg.channels[id], ch.id);
   ok(typeof v === 'number' && Math.abs(v - Date.now() - 3600e3) < 60e3, 'canal silenciado por 1 hora (até um horário)', v);
   await rightClick(chSel);
-  const it1 = (await items(A)).find(t => /Reativar canal/.test(t));
+  const it1 = (await items(A)).find(t => /Reativar Canal/.test(t));
   // depois das 23 h o prazo de 1 hora cai no dia seguinte e o texto vira "até amanhã 00:31" (o CI roda em UTC)
-  ok(/Silenciado até (amanhã )?\d\d:\d\d/.test(it1 || ''), 'o menu mostra "Reativar canal" com a hora', it1);
-  await pick(A, /Reativar canal/); await sleep(200);
-  ok(await A.evaluate((id) => !window.__lc.S.prefs.notifyCfg.channels[id], ch.id), 'Reativar canal tira o silêncio');
+  ok(/Silenciado até (amanhã )?\d\d:\d\d/.test(it1 || ''), 'o menu mostra "Reativar Canal" com a hora', it1);
+  await pick(A, /Reativar Canal/); await sleep(200);
+  ok(await A.evaluate((id) => !window.__lc.S.prefs.notifyCfg.channels[id], ch.id), 'Reativar Canal tira o silêncio');
   // servidor
   await rightClick(`#rail .rail-item[data-gid="${g.id}"]`);
   ok(await pick(A, /Silenciar servidor/), 'clique direito no servidor: Silenciar servidor');
