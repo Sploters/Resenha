@@ -85,7 +85,6 @@ html, body { overscroll-behavior: none; }
   .pgrid { grid-template-columns: minmax(0, 1fr); }
   .pgrid > .col:last-child { position: static; }
   .pgrid > .col:last-child > .preview > .popout.static { min-height: 0; }
-  #settings .pane:has(> div > .pgrid), #settings .pane:has(.profile-ed) { padding-right: 16px; }
 }
 
 /* ---------- tablet (até 1024) ---------- */

@@ -1,5 +1,6 @@
 import { h, icon, avatar, framePos, parsePos, whenGone, soundEmoji, cleanLinks, logoImg } from './util.js';
 import { onboardingPage } from './welcome.js';
+import { pulse } from './motion.js';
 import { recoveryCard } from './recovery.js';
 import { identitiesCard, createPasswordForm, noPassword, ownerBody, ownerNote } from './oauth.js';
 import { QUIET_DEFAULT, quietNow } from './quiet.js';
@@ -163,7 +164,14 @@ export function openSettings(kind, ctx) {
   const close = (how) => { settingsPage(null, { closing: true }); if (secBack) { const b = secBack; secBack = null; b(how === 'swap'); } if (how !== 'back') unBack(how === 'swap'); cleanups.forEach(f => f()); cleanups.length = 0; root.remove(); document.removeEventListener('keydown', esc); document.removeEventListener('lite-changed', onLite); document.dispatchEvent(new Event('settings-closed')); };
   // (antes o ouvinte de "modo leve mudou" só saía quando o modo leve mudava: segurava a tela inteira na memória a cada abertura)
   const onLite = () => drawNav();
-  const esc = (e) => { if (e.key === 'Escape' && !document.getElementById('tedit') && !document.querySelector('.backdrop:not(.leaving)') && !pane.querySelector('.capturing') && !document.querySelector('.popout,.menu,.emoji-picker')) close(); };
+  // Esc fecha, menos com algo aberto por cima (janela, menu, seletor de emoji: o Esc fecha só ele). A prévia do perfil é um
+  // cartão .popout.static fixo na página: contava como popup aberto e o Esc nunca fechava em "Editar perfil". Alteração
+  // não salva (barra "Cuidado — você tem alterações não salvas!"): não fecha, a barra pisca
+  const esc = (e) => {
+    if (e.key !== 'Escape' || document.getElementById('tedit') || document.querySelector('.backdrop:not(.leaving)') || pane.querySelector('.capturing') || document.querySelector('.popout:not(.static),.menu,.emoji-picker')) return;
+    const unsaved = pane.querySelector('.savebar:not(.hidden)'); if (unsaved) return pulse(unsaved);
+    close();
+  };
   const isServer = kind === 'server', gid = ctx?.gid;
   const R = {
     account: () => accountPage(close), profile: () => profilePage(), privacy: (r) => privacyPage(r), connections: (r) => connectionsPage(r), appearance: () => appearancePage(), accessibility: () => accessibilityPage(),
