@@ -217,9 +217,13 @@ try {
     const found = await p.waitForFunction(() => [...document.querySelectorAll('#side-list .ch')].some(x => x.textContent.includes('geral')), { timeout: 6000 }).then(() => true, () => false);
     ok(found, `${w} px: #geral na lista de canais`, found || await p.evaluate(() => ({ gid: window.__lc.S.view, list: document.querySelector('#side-list')?.textContent.slice(0, 200) })));
     await p.evaluate(() => { const el = [...document.querySelectorAll('#side-list .ch')].find(x => x.textContent.includes('geral')), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 })); }); await sleep(250);
-    ok(await pick(p, /Transformar em canal de anúncios/), `${w} px: menu do canal de texto tem "Transformar em canal de anúncios"`);
-    await sleep(300); ok(await modalBtn(p, /^Transformar em anúncios$/), `${w} px: confirmação clara`); await sleep(700);
-    ok(await p.evaluate((id) => window.__lc.S.guilds.get(window.__lc.S.view.gid).channels.find(c => c.id === id)?.type, geral) === 5, `${w} px: virou anúncios na hora`);
+    // "Transformar em canal de anúncios" saiu do menu do canal (pedido do dono: só os itens da lista dele)
+    await p.waitForSelector('.menu .it', { timeout: 3000 }).catch(() => { });
+    const mt = await menuText(p);
+    ok(mt.length > 0 && !mt.some(t => /Transformar em canal de anúncios/.test(t)), `${w} px: o menu do canal não tem mais "Transformar em canal de anúncios"`, mt);
+    await p.keyboard.press('Escape'); await sleep(200);
+    await raw(dono.tok, 'PATCH', `/channels/${geral}`, { type: 5 });
+    ok(await p.waitForFunction((id) => window.__lc.S.guilds.get(window.__lc.S.view.gid).channels.find(c => c.id === id)?.type === 5, { timeout: 4000 }, geral).then(() => true, () => false), `${w} px: virou anúncios na hora`);
     await raw(dono.tok, 'PATCH', `/channels/${geral}`, { type: 0 });
     await p.keyboard.press('Escape');
     await p.evaluate(async (gid) => { const m = await window.__lc.import('nav.js'); m.openSettings('server', { gid }); }, g.id); await sleep(800);

@@ -55,7 +55,7 @@ try {
   // ---- favoritos ----
   const fav = async (gid, cid) => { await P.evaluate((gid, cid) => window.__lc.go(gid, cid), gid, cid); await sleep(400);
     await P.evaluate((cid) => { const row = [...document.querySelectorAll('#side-list .ch')].find(r => r.classList.contains('active')); row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 })); }, cid); await sleep(150);
-    await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Adicionar aos favoritos').click()); await sleep(200); };
+    await P.evaluate(() => [...document.querySelectorAll('.menu .it')].find(i => i.textContent === 'Adicionar aos Favoritos').click()); await sleep(200); };
   await fav(g1.id, c1.id); await fav(g2.id, c2.id);
   ok(await P.evaluate(() => !!document.querySelector('#rail .fav-btn')), 'estrela de favoritos aparece na barra dos servidores');
   await P.evaluate(() => document.querySelector('#rail .fav-btn').click()); await sleep(500);

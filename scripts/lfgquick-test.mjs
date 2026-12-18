@@ -1,6 +1,6 @@
 // Anúncio de LFG em dois toques (I15): o formulário abre com o jogo aberto no PC, a sala atual e "faltam N" pelo limite da
 // sala; na frente só Jogo/Modo/Vagas/Quando/Recado, o resto em "Mais opções" (que lembra a última escolha por jogo).
-// Clique direito na sala → "Faltam pessoas" publica direto. O jogo aberto e quem está na sala são simulados na página.
+// "Faltam pessoas" publica direto (saiu do clique direito na sala a pedido do dono; a função continua). O jogo aberto e quem está na sala são simulados na página.
 // Uso: node scripts/lfgquick-test.mjs
 import { rmRetry } from './rmretry.mjs';
 import puppeteer from 'puppeteer-core';
@@ -44,13 +44,14 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Criar anúncio').click()); await sleep(800);
   ok(/entrada direta/.test(await p.$eval('.lfgmore-sum', e => e.textContent)), 'próximo anúncio do mesmo jogo lembra "entrada direta"');
   await p.keyboard.press('Escape'); await sleep(300);
-  // clique direito na sala → Faltam pessoas
+  // clique direito na sala: "Faltam pessoas" saiu do menu (pedido do dono); a publicação direta continua
   await p.evaluate((gid) => window.__lc.go(gid), g.id); await sleep(800);
   const el = await p.evaluateHandle((cid) => [...document.querySelectorAll('.ch')].find(e => e.textContent.includes('Ranked')), vc.id);
   if (el.asElement()) await el.asElement().click({ button: 'right' }); else console.log('  (sem elemento da sala)');
   await sleep(300);
-  ok(await p.$$eval('.it', els => els.some(e => e.textContent.startsWith('Faltam pessoas'))), 'menu da sala tem "Faltam pessoas"');
-  await p.evaluate(() => [...document.querySelectorAll('.it')].find(e => e.textContent.startsWith('Faltam pessoas')).click()); await sleep(1200);
+  ok(await p.$$eval('.menu .it', els => els.length > 0 && !els.some(e => e.textContent.startsWith('Faltam pessoas'))), 'menu da sala sem "Faltam pessoas"');
+  await p.keyboard.press('Escape'); await sleep(200);
+  await p.evaluate(async (cid) => (await window.__lc.import('lfg.js')).quickPost(cid), vc.id); await sleep(1200);
   const l2 = (await call(A.token, 'GET', '/lfg/posts')); const all = l2.posts || l2;
   const q = all.find(x => x.channel?.id === vc.id && !x.closed);
   ok(q && q.slots === 3 && q.join_mode === 'open', 'publicou direto: sala Ranked, faltam 3 (5 − 2), com a última escolha', q && { slots: q.slots, join: q.join_mode, ch: q.channel?.name });

@@ -65,6 +65,14 @@ try {
   await A.evaluate(() => { window.__still = false; });
   let back = ''; for (let i = 0; i < 16; i++) { await sleep(500); back = await label(B, aid); const f = +(/ · (\d+) fps$/.exec(back)?.[1] || 0); if (f >= 10) break; }
   ok(+(/ · (\d+) fps$/.exec(back)?.[1] || 0) >= 10, '2) os quadros voltam: o FPS volta', back);
+  // diagnóstico (instável no CI em 18/12: às vezes os quadros não voltavam em 8 s): o que chega a quem assiste e quanto demora
+  if (+(/ · (\d+) fps$/.exec(back)?.[1] || 0) < 10) {
+    const inb = () => B.evaluate(async (aid) => { const e = [...(window.__lc.voice?.sfu?.consumers?.values() || [])].find(x => x.uid === aid && x.source === 'screen'); if (!e) return null; let o; (await e.c.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') o = r; }); return o && { rx: o.framesReceived, dec: o.framesDecoded, key: o.keyFramesDecoded, pli: o.pliCount, fir: o.firCount, w: o.frameWidth, kb: Math.round((o.bytesReceived || 0) / 1024), paused: e.c.paused, layers: e.c.currentLayers ?? null }; }, aid);
+    const out = () => A.evaluate(async () => { const v = window.__lc.voice, pr = v?.sfu?.producers ? [...v.sfu.producers.values()].find(x => x.source === 'screen' || x.kind === 'video') : null, pc = pr?.p || pr?.producer || pr; if (!pc?.getStats) return null; const l = []; (await pc.getStats()).forEach(r => { if (r.type === 'outbound-rtp' && r.kind === 'video') l.push({ rid: r.rid, sent: r.framesSent, key: r.keyFramesEncoded, act: r.active, lim: r.qualityLimitationReason, w: r.frameWidth }); }); return l; });
+    const t0 = Date.now(), d0 = { in: await inb(), out: await out() };
+    let lb = back; while (Date.now() - t0 < 30000 && +(/ · (\d+) fps$/.exec(lb)?.[1] || 0) < 10) { await sleep(500); lb = await label(B, aid); }
+    console.log('    diag: quadros parados 8 s depois de voltar', JSON.stringify(d0), '| depois:', JSON.stringify({ in: await inb(), out: await out() }), '| o rótulo voltou', +(/ · (\d+) fps$/.exec(lb)?.[1] || 0) >= 10 ? `em mais ${((Date.now() - t0) / 1000).toFixed(1)} s` : 'não, em 30 s', lb);
+  }
   // 2b) o palco redesenhando a cada 0,3 s (QA, #68): ainda cai a 0 e volta
   await B.evaluate(() => { window.__rr = setInterval(() => document.dispatchEvent(new Event('voice-rerender')), 300); });
   const before = await B.evaluate(() => document.querySelector('.tile.screen .sinfo')); await sleep(700);

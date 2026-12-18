@@ -1,7 +1,7 @@
 // Só toque x computador (public/mobile.css "só toque", public/mobile.js 10, public/phone.js touchOnly):
 // 1) 390x844 com toque: Configurações sem o "ESC" do fechar e sem a seção Atalhos.
 // 2) Horário à vista em toda mensagem (antes só com o mouse em cima).
-// 3) Segurar um canal abre a folha do canal (com "Editar canal"); segurar a categoria abre o menu dela; o toque que
+// 3) Segurar um canal abre a folha do canal (com "Editar Canal"); segurar a categoria abre o menu dela; o toque que
 //    abriu não entra no canal.
 // 4) Computador 1440x900 (mouse): "ESC" e Atalhos continuam; horário das mensagens agrupadas só com o mouse em cima.
 // 5) Aviso do sistema onde new Notification dá erro (Chrome do Android): sai pelo service worker e o toque nele faz o
@@ -46,7 +46,7 @@ try {
     await p.touchscreen.touchStart(c3.x, c3.y); await sleep(700); await p.touchscreen.touchEnd(); await sleep(500);
     await p.screenshot({ path: `${SH}/mtouch-1-canal.png` });
     const m3 = await menuText(p);
-    ok(/Editar canal/.test(m3), '3) segurar o canal abre a folha do canal', m3.slice(0, 160));
+    ok(/Editar Canal/.test(m3), '3) segurar o canal abre a folha do canal', m3.slice(0, 160));
     ok(await p.evaluate(() => location.hash) === before, '3) o toque que abriu não entrou no canal');
     if (m3) { await p.evaluate(() => history.back()); await sleep(600); }
   }

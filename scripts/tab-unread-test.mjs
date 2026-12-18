@@ -36,8 +36,7 @@ try {
   // mensagem antes de abrir o canal: não lida; abrir marca como lida
   await api(b.tok, 'POST', `/channels/${ch}/messages`, { content: 'antes de abrir' }); await sleep(500);
   await p.evaluate((gid, cid) => window.__lc.go(gid, cid), g.id, ch); await sleep(300);
-  await chMenu(p, ch);
-  await p.evaluate(() => [...document.querySelectorAll('.menu .it')].find(e => e.textContent.trim() === 'Abrir em nova aba').click()); await sleep(400);
+  // a aba ativa acompanha a navegação (o "Abrir em nova aba" saiu do menu do canal a pedido do dono)
   await p.waitForSelector('#chtabs .ct-tab.active'); await sleep(800);
   const tabBadges = () => p.evaluate(() => [...document.querySelectorAll('#chtabs .ct-tab')].map(t => ({ active: t.classList.contains('active'), title: t.title, badge: t.querySelector('.ct-pill, .ct-dot')?.className || null })));
   const t1 = await tabBadges();
