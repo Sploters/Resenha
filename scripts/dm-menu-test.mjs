@@ -4,8 +4,8 @@
 // outra pessoa), estados da amizade, deixar de ignorar pelo perfil (o menu da conversa não tem mais "Ignorar"), silenciar (som, aviso, número, título e
 // ao reabrir), o mesmo menu dentro de chamada, o menu da pessoa dos outros lugares sem mudança, teclado e toque.
 // Lista de amigos (friendMenu): os mesmos itens sem Marcar como Lido e Fixar e com Mensagem; silenciar quem não tem conversa.
-// Menu da mensagem (msgactions.js msgMenu): reações no topo, um desenho em cada item na ordem pedida, Apagar só na minha e Reportar só na
-// dos outros em servidor (rosa, como Bloquear), o mesmo brilho; pelo clique direito, pelo botão Mais e na folha do celular.
+// Menu da mensagem (msgactions.js msgMenu): reações no topo, um desenho em cada item na ordem pedida, Apagar só na minha e Reportar na dos
+// outros, também na conversa direta (rosa, como Bloquear), o mesmo brilho; pelo clique direito, pelo botão Mais e na folha do celular.
 // Perfil completo: desenhos do usuário em Mensagem e Amigos; o avatar grande ganha a borda de "falando" e perde ao parar, sem sair do lugar.
 // FOTOS=<pasta>: salva o menu no claro, no escuro e no celular. V=1: mostra os valores. Uso: node scripts/dm-menu-test.mjs
 import puppeteer from 'puppeteer-core';
@@ -333,8 +333,8 @@ try {
   await pick(A, 'Bloquear'); await fechaPerfil(); ok(await pergunta(BLOQ('beto', true)), 'menu da pessoa: Bloquear pergunta antes'); await mais(); await pick(A, 'Remover Amizade'); await fechaPerfil(); ok(await pergunta(REM('beto')), 'menu da pessoa: Remover Amizade pergunta antes');
 
   // menu da mensagem: ana é dona do servidor (moderadora); beto, membro e amigo
-  const MSG = (o = {}) => ['---', ...(o.minha ? ['Editar Mensagem'] : []), 'Responder', 'Encaminhar', '---', 'Copiar Texto', 'Fixar Mensagem', 'Marcar Como Não Lida', ...(o.minha ? ['---', 'Apagar Mensagem'] : o.dm ? [] : ['---', 'Reportar Mensagem'])];
-  const DES = (o = {}) => [...(o.minha ? ['msgeditar'] : []), 'msgresponder', 'msgencaminhar', 'msgcopiar', 'fixardm', 'msgnaolida', ...(o.minha ? ['msgapagar'] : o.dm ? [] : ['msgreportar'])];
+  const MSG = (o = {}) => ['---', ...(o.minha ? ['Editar Mensagem'] : []), 'Responder', 'Encaminhar', '---', 'Copiar Texto', 'Fixar Mensagem', 'Marcar Como Não Lida', ...(o.minha ? ['---', 'Apagar Mensagem'] : ['---', 'Reportar Mensagem'])];
+  const DES = (o = {}) => [...(o.minha ? ['msgeditar'] : []), 'msgresponder', 'msgencaminhar', 'msgcopiar', 'fixardm', 'msgnaolida', ...(o.minha ? ['msgapagar'] : ['msgreportar'])];
   const leMsg = (p) => p.evaluate(async () => {
     const u = await window.__lc.import('util.js'), nomes = ['msgeditar', 'msgresponder', 'msgencaminhar', 'msgcopiar', 'fixardm', 'msgnaolida', 'msgapagar', 'msgreportar', 'react'];
     const d = (s) => s?.querySelector('path')?.getAttribute('d'), nome = (s) => nomes.find(n => d(u.icon(n)) === d(s)) || null;
@@ -359,7 +359,7 @@ try {
   await foto(A, 'mensagem-dele'); await brilho(A, 'menu da mensagem', 0, /^(Apagar|Reportar) Mensagem$/, 'Reportar Mensagem');
   got = await naMsg(A, em.sDele, true); ok(certoMsg(got, {}, ['Reportar Mensagem']), 'botão Mais da barra da mensagem: o mesmo menu', got);
   await A.evaluate((c) => window.__lc.go('@me', c), dm.beto);
-  got = await naMsg(A, em.dDele); ok(certoMsg(got, { dm: true }, []), 'conversa direta, mensagem do amigo: sem Reportar (denúncia é só em servidor)', got);
+  got = await naMsg(A, em.dDele); ok(certoMsg(got, { dm: true }, ['Reportar Mensagem']), 'conversa direta, mensagem do amigo: Reportar em rosa (vai para o administrador da instalação)', got);
   got = await naMsg(A, em.dMinha); ok(certoMsg(got, { minha: true }, ['Apagar Mensagem']), 'conversa direta, mensagem minha: com Apagar', got);
   await pick(A, 'Apagar Mensagem'); await A.waitForSelector('.modal .btn.red'); await modalBtn(A, 'Cancelar'); await sleep(300);
   ok(await A.evaluate((id) => !!document.querySelector(`[data-mid="${id}"]`), em.dMinha), 'Apagar Mensagem pergunta antes e Cancelar não apaga');
@@ -411,6 +411,6 @@ try {
   await toca('Fixar'); ok(await until(P, () => document.querySelector('#side-list .dmpin')), 'celular: tocar em Fixar fixa');
   await P.keyboard.press('Escape'); await sleep(300); await P.evaluate((c) => window.__lc.go('@me', c), dm.beto); await P.waitForSelector(`[data-mid="${em.dDele}"]`, { visible: true }); await sleep(500);
   { const r = await P.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left + 120, b.top + b.height / 2]; }, `[data-mid="${em.dDele}"]`), t = await P.touchscreen.touchStart(...r); await sleep(650); await t.end(); await sleep(500); }
-  got = await leMsg(P); ok(certoMsg(got, { dm: true }, []) && got.folha, 'celular: segurar a mensagem abre a folha com o mesmo menu da mensagem', got); await foto(P, 'celular-mensagem');
+  got = await leMsg(P); ok(certoMsg(got, { dm: true }, ['Reportar Mensagem']) && got.folha, 'celular: segurar a mensagem abre a folha com o mesmo menu da mensagem', got); await foto(P, 'celular-mensagem');
 } catch (e) { console.log('  ERRO', e); fails++; } finally { await browser.close(); }
 console.log(fails ? `\n${fails} falha(s)` : '\ntudo certo'); process.exit(fails ? 1 : 0);

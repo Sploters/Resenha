@@ -87,9 +87,10 @@ function openMsgMenu(e, m) {
     [m.content && { label: 'Copiar Texto', icon: 'msgcopiar', fn: () => navigator.clipboard?.writeText(m.content) },
       (mod || !gid) && { label: m.pinned ? 'Desafixar Mensagem' : 'Fixar Mensagem', icon: 'fixardm', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
       m.type !== 1 && { label: 'Marcar Como Não Lida', icon: 'msgnaolida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) }],
-    // reportar: só em servidor (o servidor recusa na conversa direta) e uma vez (já reportada fica escondida para mim)
+    // reportar: uma vez (já reportada fica escondida para mim). No servidor vai para a moderação dele; na conversa direta,
+    // para o administrador da instalação (server/dmreports.js)
     [mine ? { label: 'Apagar Mensagem', icon: 'msgapagar', iconRed: true, danger: true, fn: async () => { if (await confirmBox('Apagar mensagem', 'Tem certeza?', 'Apagar')) tryApi('DELETE', `/channels/${m.channel_id}/messages/${m.id}`); } }
-      : gid && m.type !== 1 && !flaggedMap.has(m.id) && { label: 'Reportar Mensagem', icon: 'msgreportar', iconRed: true, danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],
+      : m.type !== 1 && !flaggedMap.has(m.id) && { label: 'Reportar Mensagem', icon: 'msgreportar', iconRed: true, danger: true, fn: () => reportMessage(m, () => refreshMsg(m)) }],
   ].map(g => g.filter(Boolean)).filter(g => g.length);
   menu(e, groups.flatMap((g, i) => (i ? ['-', ...g] : g)), { keys: true, label: 'Ações da mensagem' });
 }

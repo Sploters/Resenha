@@ -37,6 +37,24 @@ export function publicSearch(onJoined) {
   setTimeout(() => q.focus(), 50);
   return h('div.pub', h('label.pub-search', icon('search', 16), q), h('small.addsrv-hint', 'Servidores abertos: entra direto quem tem conta de 3 dias ou mais.'), list, more);
 }
+// painel de admin do site (Servidores): denúncias de mensagens em conversa direta (server/dmreports.js). Só a mensagem
+// denunciada, quem escreveu, quem denunciou e o motivo; nada mais da conversa
+export function dmReportsBox() {
+  const box = h('div.pub-reports', h('h3', 'Denúncias de mensagens diretas'), h('p.au-muted', 'Carregando…'));
+  const draw = async () => {
+    const list = await tryApi('GET', '/admin/dm-reports'); if (!list || !box.isConnected) return;
+    const open = list.filter(r => !r.resolved_at);
+    box.replaceChildren(h('h3', `Denúncias de mensagens diretas${open.length ? ` (${open.length} abertas)` : ''}`),
+      !list.length ? h('p.au-muted', 'Nenhuma denúncia.') : h('div.pub-replist', list.map(r => h('div.pub-reprow.dmrep' + (r.resolved_at ? '.done' : ''),
+        h('div', h('b', `Mensagem de @${r.author || '?'}`), h('small', ` · ${r.channel_type === 1 ? 'conversa direta' : 'grupo'} · denunciada por @${r.reporter || '?'} · ${new Date(r.created_at).toLocaleString('pt-BR')}`),
+          r.reason && h('p', 'Motivo: ' + r.reason), h('blockquote.dmrep-msg', r.content || (r.attachments.length ? '' : '(sem texto)')),
+          r.attachments.length > 0 && h('small', 'Anexos: ' + r.attachments.map(a => a.name).join(', ')),
+          r.protected && h('small.dmrep-prot', 'Conversa protegida: o texto é o que apareceu para quem denunciou.')),
+        !r.resolved_at && h('button.btn.grey.sm', { type: 'button', onclick: async () => { if (await tryApi('POST', `/admin/dm-reports/${r.id}/resolve`)) draw(); } }, 'Marcar como resolvida')))));
+  };
+  draw();
+  return box;
+}
 // painel de admin do site (Servidores): denúncias de servidores públicos
 export function guildReportsBox() {
   const box = h('div.pub-reports', h('h3', 'Denúncias de servidores'), h('p.au-muted', 'Carregando…'));

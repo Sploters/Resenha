@@ -3705,6 +3705,8 @@ body:has(#call-banner) #remind-banner, body:has(#intent-banner) #remind-banner, 
 @media (max-width: 420px) { .pub-row { flex-wrap: wrap; } .pub-acts { flex-direction: row; width: 100%; justify-content: space-between; align-items: center; } }
 .pub-reports { margin: 12px 0 18px; } .pub-reports h3 { margin: 0 0 8px; font-size: 16px; } .pub-replist { display: flex; flex-direction: column; gap: 8px; }
 .pub-reprow { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px; border-radius: 10px; background: var(--bg-sec); } .pub-reprow p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; } .pub-reprow small { color: var(--text-muted); } .pub-reprow.done { opacity: .6; }
+/* denúncia de mensagem direta (publicsrv.js dmReportsBox): a mensagem denunciada em destaque */
+.dmrep-msg { margin: 6px 0 2px; padding: 6px 10px; border-left: 3px solid var(--red-txt); background: var(--bg-tert); border-radius: 0 6px 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .dmrep small { display: block; } .dmrep > div > small:first-of-type { display: inline; }
 
 /* Modelos do Resenha (public/templates.js) */
 .tpl-card { display: flex; flex-direction: column; gap: 10px; }
