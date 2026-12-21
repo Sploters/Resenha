@@ -205,6 +205,7 @@ pub fn esquecer() {
     cofre::apagar(SESSAO);
     cofre::apagar(APARELHOS);
     cofre::apagar(PENDENTES);
+    cofre::apagar(crate::historico::COFRE); // o histórico que ficar na pasta de dados não abre mais
 }
 
 impl Conta {

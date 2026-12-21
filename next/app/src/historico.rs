@@ -6,11 +6,17 @@
 // Uma conta por vez: entrar com outra conta ou sair da conta apaga tudo. Limites: CANAL mensagens por canal (as mais novas)
 // e TETO bytes no arquivo (sai primeiro o canal usado há mais tempo). Sem o arquivo (disco cheio, sem permissão), o chat
 // funciona igual, só sem abrir na hora.
+// Cifrado no disco (#297): cada mensagem e a conta vão cifradas (ChaCha20-Poly1305) com uma chave guardada no cofre do
+// Windows, como a sessão. No arquivo, em claro, ficam só os números (conta, canais e mensagens). "Sair" e desinstalar
+// apagam a chave; sem ela, o que sobrou no arquivo não abre mais e é apagado na próxima vez.
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+use base64::Engine;
+use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use ring::rand::{SecureRandom, SystemRandom};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
@@ -18,7 +24,9 @@ use serde_json::Value;
 /// PC são todas conferidas de uma vez.
 pub const CANAL: usize = 100;
 const TETO: i64 = 32 << 20;
-const VERSAO: i64 = 1;
+const VERSAO: i64 = 2; // 2: cifrado (o arquivo da versão 1, em claro, é apagado)
+/// Nome da chave do histórico no cofre do Windows.
+pub const COFRE: &str = "historico";
 
 /// O que mudou nos canais desde a última vez que o histórico foi guardado (chat::Chat junta; conexao.rs grava).
 #[derive(Debug, Default, PartialEq)]
@@ -39,6 +47,7 @@ struct Banco {
     con: Connection,
     dono: String,
     caminho: PathBuf,
+    chave: LessSafeKey,
 }
 
 struct Estado {
@@ -51,6 +60,7 @@ static ESTADO: Mutex<Estado> = Mutex::new(Estado { banco: None });
 #[cfg(test)]
 thread_local! {
     static TESTE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static TESTE_CHAVE: std::cell::RefCell<Option<[u8; 32]>> = const { std::cell::RefCell::new(None) }; // no lugar do cofre
 }
 /// Sobe a cada "Sair": o que a conexão antiga ainda mandar guardar depois disso é jogado fora.
 static GERACAO: AtomicU64 = AtomicU64::new(0);
@@ -80,7 +90,47 @@ fn agora() -> i64 {
     crate::chat::agora_ms()
 }
 
-fn abrir(caminho: &Path, dono: &str) -> rusqlite::Result<Connection> {
+/// A chave do histórico, do cofre do Windows. Sem ela (primeira vez, ou o cofre perdeu), cria outra: `nova` = true, e o
+/// que estava no arquivo é apagado (não abre mais). Sem o cofre, o histórico fica desligado (nunca grava em claro).
+fn chave_do_cofre() -> Option<([u8; 32], bool)> {
+    #[cfg(test)]
+    let guardada = TESTE_CHAVE.with(|k| *k.borrow());
+    #[cfg(not(test))]
+    let guardada = crate::cofre::ler(COFRE).and_then(|s| base64::engine::general_purpose::STANDARD.decode(s).ok()).and_then(|v| <[u8; 32]>::try_from(v).ok());
+    if let Some(k) = guardada {
+        return Some((k, false));
+    }
+    let mut k = [0u8; 32];
+    SystemRandom::new().fill(&mut k).ok()?;
+    #[cfg(test)]
+    TESTE_CHAVE.with(|t| *t.borrow_mut() = Some(k));
+    #[cfg(not(test))]
+    if let Err(m) = crate::cofre::guardar(COFRE, "Resenha", &base64::engine::general_purpose::STANDARD.encode(k)) {
+        crate::log::line(&format!("histórico desligado: {m}"));
+        return None;
+    }
+    Some((k, true))
+}
+
+/// `onde`: o lugar da linha (canal e mensagem, ou a conta). Vai junto na cifra: trocar linhas de lugar no arquivo não abre.
+fn cifrar(k: &LessSafeKey, onde: &str, texto: &str) -> Option<Vec<u8>> {
+    let mut n = [0u8; NONCE_LEN];
+    SystemRandom::new().fill(&mut n).ok()?;
+    let mut b = texto.as_bytes().to_vec();
+    k.seal_in_place_append_tag(Nonce::assume_unique_for_key(n), Aad::from(onde.as_bytes()), &mut b).ok()?;
+    let mut v = n.to_vec();
+    v.append(&mut b);
+    Some(v)
+}
+
+fn decifrar(k: &LessSafeKey, onde: &str, b: &[u8]) -> Option<String> {
+    let (n, c) = b.split_at_checked(NONCE_LEN)?;
+    let mut c = c.to_vec();
+    let t = k.open_in_place(Nonce::try_assume_unique_for_key(n).ok()?, Aad::from(onde.as_bytes()), &mut c).ok()?;
+    String::from_utf8(t.to_vec()).ok()
+}
+
+fn abrir(caminho: &Path, dono: &str, nova: bool) -> rusqlite::Result<Connection> {
     if let Some(p) = caminho.parent() {
         let _ = std::fs::create_dir_all(p);
     }
@@ -89,18 +139,19 @@ fn abrir(caminho: &Path, dono: &str) -> rusqlite::Result<Connection> {
     let versao: i64 = con.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if versao != VERSAO {
         // arquivo novo ou de outra versão: começa do zero (é só um atalho; tudo volta do servidor)
+        con.query_row("PRAGMA journal_mode = DELETE", [], |_| Ok(()))?; // o -wal antigo (em claro) sai junto
         con.execute_batch("DROP TABLE IF EXISTS msg; DROP TABLE IF EXISTS canal; DROP TABLE IF EXISTS meta; PRAGMA auto_vacuum = INCREMENTAL; VACUUM;")?;
     }
     con.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
     con.execute_batch(&format!(
         "PRAGMA synchronous = NORMAL;
-         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v NOT NULL);
          CREATE TABLE IF NOT EXISTS canal(id TEXT PRIMARY KEY, usado INTEGER NOT NULL);
-         CREATE TABLE IF NOT EXISTS msg(canal TEXT NOT NULL, chave TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(canal, chave)) WITHOUT ROWID;
+         CREATE TABLE IF NOT EXISTS msg(canal TEXT NOT NULL, chave TEXT NOT NULL, dado BLOB NOT NULL, PRIMARY KEY(canal, chave)) WITHOUT ROWID;
          PRAGMA user_version = {VERSAO};"
     ))?;
     let era: Option<String> = con.query_row("SELECT v FROM meta WHERE k = 'dono'", [], |r| r.get(0)).optional()?;
-    if era.as_deref() != Some(dono) {
+    if era.as_deref() != Some(dono) || nova {
         con.execute_batch("DELETE FROM msg; DELETE FROM canal; DELETE FROM meta WHERE k = 'conta';")?;
         con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('dono', ?1)", params![dono])?;
         con.execute_batch("PRAGMA incremental_vacuum;")?;
@@ -109,7 +160,7 @@ fn abrir(caminho: &Path, dono: &str) -> rusqlite::Result<Connection> {
 }
 
 /// O banco da conta `eu`, aberto na primeira vez. Arquivo estragado: apaga e começa de novo, uma vez.
-fn banco<'a>(e: &'a mut Estado, eu: &str) -> Option<&'a Connection> {
+fn banco<'a>(e: &'a mut Estado, eu: &str) -> Option<&'a Banco> {
     // o id vem do servidor e entra no arquivo: só números
     if eu.is_empty() || !eu.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -119,24 +170,26 @@ fn banco<'a>(e: &'a mut Estado, eu: &str) -> Option<&'a Connection> {
         e.banco = None;
     }
     if e.banco.is_none() {
-        let con = abrir(&caminho, eu).or_else(|erro| {
+        let (k, nova) = chave_do_cofre()?;
+        let chave = LessSafeKey::new(UnboundKey::new(&CHACHA20_POLY1305, &k).ok()?);
+        let con = abrir(&caminho, eu, nova).or_else(|erro| {
             crate::log::line(&format!("histórico: {erro}; começando de novo"));
             apagar_arquivos(&caminho);
-            abrir(&caminho, eu)
+            abrir(&caminho, eu, nova)
         });
         match con {
-            Ok(con) => e.banco = Some(Banco { con, dono: eu.to_string(), caminho }),
+            Ok(con) => e.banco = Some(Banco { con, dono: eu.to_string(), caminho, chave }),
             Err(erro) => {
                 crate::log::line(&format!("histórico desligado: {erro}"));
                 return None;
             }
         }
     }
-    e.banco.as_ref().map(|b| &b.con)
+    e.banco.as_ref()
 }
 
 /// O banco de quem for o arquivo (o dono gravado nele), sem saber a conta antes: para abrir o app sem internet.
-fn banco_do_arquivo(e: &mut Estado) -> Option<&Connection> {
+fn banco_do_arquivo(e: &mut Estado) -> Option<&Banco> {
     let caminho = arquivo()?;
     let dono = match &e.banco {
         Some(b) if b.caminho == caminho => b.dono.clone(),
@@ -152,8 +205,9 @@ pub fn guardar_conta(ger: u64, eu: &str, ready: &Value) {
     if ger != geracao() {
         return;
     }
-    let Some(con) = banco(&mut e, eu) else { return };
-    if let Err(erro) = con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('conta', ?1)", params![ready.to_string()]) {
+    let Some(b) = banco(&mut e, eu) else { return };
+    let Some(dado) = cifrar(&b.chave, "conta", &ready.to_string()) else { return };
+    if let Err(erro) = b.con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('conta', ?1)", params![dado]) {
         crate::log::line(&format!("histórico: guardando a conta: {erro}"));
     }
 }
@@ -164,13 +218,14 @@ pub fn conta_guardada(ger: u64) -> Option<Value> {
     if ger != geracao() {
         return None;
     }
-    let s: String = banco_do_arquivo(&mut e)?.query_row("SELECT v FROM meta WHERE k = 'conta'", [], |r| r.get(0)).ok()?;
-    serde_json::from_str(&s).ok()
+    let b = banco_do_arquivo(&mut e)?;
+    let dado: Vec<u8> = b.con.query_row("SELECT v FROM meta WHERE k = 'conta'", [], |r| r.get(0)).ok()?;
+    serde_json::from_str(&decifrar(&b.chave, "conta", &dado)?).ok()
 }
 
 /// Tem conta guardada no PC? (sem ler ela toda)
 pub fn tem_conta() -> bool {
-    banco_do_arquivo(&mut preso()).is_some_and(|con| con.query_row("SELECT 1 FROM meta WHERE k = 'conta'", [], |_| Ok(())).is_ok())
+    banco_do_arquivo(&mut preso()).is_some_and(|b| b.con.query_row("SELECT 1 FROM meta WHERE k = 'conta'", [], |_| Ok(())).is_ok())
 }
 
 fn apagar_arquivos(caminho: &Path) {
@@ -187,12 +242,14 @@ pub fn ler(ger: u64, eu: &str, canal: &str) -> Vec<Value> {
     if ger != geracao() {
         return Vec::new();
     }
-    let Some(con) = banco(&mut e, eu) else {
+    let Some(b) = banco(&mut e, eu) else {
         return Vec::new();
     };
+    let con = &b.con;
     let r = (|| -> rusqlite::Result<Vec<Value>> {
-        let mut q = con.prepare_cached("SELECT json FROM msg WHERE canal = ?1 ORDER BY chave DESC LIMIT ?2")?;
-        let mut v: Vec<Value> = q.query_map(params![canal, CANAL as i64], |r| r.get::<_, String>(0))?.filter_map(|s| s.ok().and_then(|s| serde_json::from_str(&s).ok())).collect();
+        let mut q = con.prepare_cached("SELECT chave, dado FROM msg WHERE canal = ?1 ORDER BY chave DESC LIMIT ?2")?;
+        let abre = |(k, d): (String, Vec<u8>)| decifrar(&b.chave, &format!("{canal}/{k}"), &d).and_then(|s| serde_json::from_str(&s).ok());
+        let mut v: Vec<Value> = q.query_map(params![canal, CANAL as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?)))?.filter_map(|x| x.ok().and_then(&abre)).collect();
         v.reverse();
         if !v.is_empty() {
             con.execute("UPDATE canal SET usado = ?2 WHERE id = ?1", params![canal, agora()])?;
@@ -216,16 +273,16 @@ pub fn guardar(ger: u64, pegar: impl FnOnce() -> (String, Lote)) {
     if l.vazio() {
         return;
     }
-    let Some(con) = banco(&mut e, &eu) else {
+    let Some(b) = banco(&mut e, &eu) else {
         return;
     };
-    if let Err(erro) = gravar(con, l) {
+    if let Err(erro) = gravar(b, l) {
         crate::log::line(&format!("histórico: gravando: {erro}"));
     }
 }
 
-fn gravar(con: &Connection, l: Lote) -> rusqlite::Result<()> {
-    let t = con.unchecked_transaction()?;
+fn gravar(b: &Banco, l: Lote) -> rusqlite::Result<()> {
+    let t = b.con.unchecked_transaction()?;
     let agora = agora();
     {
         let mut tira = t.prepare_cached("DELETE FROM msg WHERE canal = ?1 AND chave = ?2")?;
@@ -245,14 +302,16 @@ fn gravar(con: &Connection, l: Lote) -> rusqlite::Result<()> {
             esquece.execute(params![c])?;
             esquece_canal.execute(params![c])?;
         }
-        let mut poe = t.prepare_cached("INSERT OR REPLACE INTO msg(canal, chave, json) VALUES(?1, ?2, ?3)")?;
+        let mut poe = t.prepare_cached("INSERT OR REPLACE INTO msg(canal, chave, dado) VALUES(?1, ?2, ?3)")?;
         let mut usa = t.prepare_cached("INSERT OR REPLACE INTO canal(id, usado) VALUES(?1, ?2)")?;
         for (canal, msgs) in &l.canais {
             esquece.execute(params![canal])?;
             let inicio = msgs.len().saturating_sub(CANAL);
             for m in &msgs[inicio..] {
                 let Some(id) = m["id"].as_str() else { continue };
-                poe.execute(params![canal, chave(id), m.to_string()])?;
+                let k = chave(id);
+                let Some(dado) = cifrar(&b.chave, &format!("{canal}/{k}"), &m.to_string()) else { continue };
+                poe.execute(params![canal, k, dado])?;
             }
             if msgs.is_empty() {
                 esquece_canal.execute(params![canal])?;
@@ -291,6 +350,10 @@ pub fn apagar_tudo() {
     let mut e = preso();
     GERACAO.fetch_add(1, Ordering::SeqCst);
     e.banco = None; // fecha o arquivo antes de apagar (no Windows, aberto não sai)
+    #[cfg(not(test))]
+    crate::cofre::apagar(COFRE);
+    #[cfg(test)]
+    TESTE_CHAVE.with(|k| *k.borrow_mut() = None);
     if let Some(p) = arquivo() {
         apagar_arquivos(&p);
     }
@@ -309,6 +372,7 @@ pub mod tests {
         apagar_arquivos(&p);
         preso().banco = None;
         TESTE.with(|t| *t.borrow_mut() = Some(p));
+        TESTE_CHAVE.with(|k| *k.borrow_mut() = None);
         g
     }
 
@@ -380,6 +444,48 @@ pub mod tests {
         assert!(!tem_conta() && conta_guardada(geracao()).is_none(), "sair apaga");
         guardar_conta(ger, "2", &ready);
         assert!(!tem_conta(), "a conexão antiga não grava mais depois de sair");
+    }
+
+    /// Cifrado no disco (#297): o texto das mensagens e da conta não aparece no arquivo; sem a chave, nada abre e o
+    /// arquivo começa de novo; uma linha copiada para outro lugar não abre.
+    #[test]
+    fn cifrado_no_disco() {
+        let _g = arquivo_de_teste("cifrado");
+        let ger = geracao();
+        guardar_conta(ger, "1", &json!({ "user": { "id": "1", "username": "segredo-da-conta" } }));
+        guardar(ger, || ("1".into(), Lote { canais: vec![("20".into(), vec![m("5", "segredo-da-mensagem")])], ..Lote::default() }));
+        preso().banco = None; // fecha: tudo no arquivo
+        let p = arquivo().unwrap();
+        let mut bruto = std::fs::read(&p).unwrap();
+        for fim in ["-wal", "-shm"] {
+            bruto.extend(std::fs::read(format!("{}{fim}", p.display())).unwrap_or_default());
+        }
+        let tem = |s: &str| bruto.windows(s.len()).any(|w| w == s.as_bytes());
+        assert!(!tem("segredo") && !tem("content"), "nada em claro no disco");
+        assert_eq!(ids(&ler(ger, "1", "20")), ["5"], "com a chave, abre");
+        // linha copiada para outro canal: não abre
+        preso().banco.as_ref().unwrap().con.execute("INSERT INTO msg(canal, chave, dado) SELECT '21', chave, dado FROM msg WHERE canal = '20'", []).unwrap();
+        assert!(ler(ger, "1", "21").is_empty());
+        // o cofre perdeu a chave: o que estava no arquivo é apagado
+        preso().banco = None;
+        TESTE_CHAVE.with(|k| *k.borrow_mut() = None);
+        assert!(ler(ger, "1", "20").is_empty() && !tem_conta());
+        assert_eq!(preso().banco.as_ref().unwrap().con.query_row("SELECT count(*) FROM msg", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    /// O arquivo da versão 1 (em claro) é apagado ao abrir.
+    #[test]
+    fn versao_em_claro_some() {
+        let _g = arquivo_de_teste("v1");
+        let p = arquivo().unwrap();
+        {
+            let con = Connection::open(&p).unwrap();
+            con.execute_batch("CREATE TABLE msg(canal TEXT, chave TEXT, json TEXT); INSERT INTO msg VALUES('20', '5', '{\"content\":\"segredo-antigo\"}'); PRAGMA user_version = 1;").unwrap();
+        }
+        assert!(ler(geracao(), "1", "20").is_empty());
+        preso().banco = None;
+        let bruto = std::fs::read(&p).unwrap();
+        assert!(!bruto.windows(7).any(|w| w == b"segredo"), "o texto antigo saiu do disco");
     }
 
     #[test]
