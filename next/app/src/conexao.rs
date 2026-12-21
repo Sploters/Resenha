@@ -20,7 +20,7 @@ use tungstenite::{Error as Ws, Message, WebSocket};
 use crate::api::{self, Erro};
 use crate::chat::{Acao, Enviando, POR_VEZ};
 use crate::dados::Dados;
-use crate::{historico, ident};
+use crate::{historico, ident, voz};
 
 const ABRIR: Duration = Duration::from_secs(8); // por endereço: a rede que some sem avisar não segura a próxima tentativa
 const BATIDA: Duration = Duration::from_secs(25); // tanto tempo calado: pergunta se o servidor ainda está aí
@@ -59,6 +59,7 @@ pub struct Conexao {
     cair: AtomicBool,
     avisar: Box<dyn Fn() + Send + Sync>,
     ger: u64, // do histórico no PC: depois de "Sair", esta conexão não grava mais
+    voz: voz::Voz,
 }
 
 fn preso<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -145,6 +146,7 @@ impl Conexao {
             cair: AtomicBool::new(false),
             avisar,
             ger: historico::geracao(),
+            voz: voz::Voz::default(),
         }))
     }
 
@@ -172,6 +174,7 @@ impl Conexao {
     }
 
     pub fn desligar(&self) {
+        self.voz.encerrar();
         self.parar.store(true, Ordering::SeqCst);
         let _ = self.acorda.notify();
     }
@@ -309,7 +312,31 @@ impl Conexao {
                 }
             }
             Acao::Devolvido(canal) => preso(&self.dados).chat.h(&canal).devolver = None,
+            Acao::Voz(voz::Pedido::Entrar(canal)) => self.entrar_na_voz(canal, Box::new(voz::Som::do_pc)),
+            Acao::Voz(p) => self.voz.pedir(p),
         }
+    }
+
+    /// O que a tela mostra da chamada.
+    pub fn painel_voz(&self) -> voz::Painel {
+        self.voz.painel()
+    }
+
+    /// Entra numa sala de voz (sai da que estava). `som`: abre o microfone e o alto-falante, já na linha da chamada.
+    pub fn entrar_na_voz(self: &Arc<Self>, canal: String, som: Box<dyn FnOnce() -> voz::Som + Send>) {
+        let (a, b) = (Arc::downgrade(self), Arc::downgrade(self));
+        let mandar: voz::Mandar = Arc::new(move |t: &str, d: Value| {
+            if let Some(c) = a.upgrade() {
+                c.mandar(t, d);
+            }
+        });
+        let avisar: voz::Avisar = Arc::new(move || {
+            if let Some(c) = b.upgrade() {
+                (c.avisar)();
+            }
+        });
+        let eu = preso(&self.dados).eu.clone();
+        self.voz.entrar(canal, eu, mandar, avisar, som);
     }
 
     /// As últimas mensagens do canal (antes, as guardadas no PC, que aparecem enquanto o servidor responde), ou as de antes
@@ -537,6 +564,9 @@ impl Conexao {
             let (servidor, canal) = preso(&self.vendo).clone();
             self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": canal }));
             self.mandar("ACTIVE", json!({ "active": false, "kind": "desktop" }));
+        }
+        if t == "READY" || t.starts_with("VOICE_") || t.starts_with("SFU_") {
+            self.voz.recado(t, &d); // depois do READY marcar a conexão como ligada: a voz já pode mandar recados
         }
         if mudou {
             (self.avisar)();

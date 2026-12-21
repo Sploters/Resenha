@@ -22,10 +22,12 @@ mod install;
 mod log;
 mod mensagens;
 mod navegar;
+mod som;
 #[cfg(test)]
 mod telas;
 mod ui;
 mod update;
+mod voz;
 mod win;
 
 fn arg_after(a: &[String], k: &str) -> Option<String> {

@@ -17,6 +17,7 @@ Quando a mesma biblioteca oferece mais de uma licença ("MIT OR Apache-2.0"), o 
 - **OFL-1.1** e **Ubuntu Font Licence 1.0** (fontes padrão do egui): https://openfontlicense.org e https://ubuntu.com/legal/font-licence
 - **Unlicense** e **0BSD**: https://unlicense.org e https://opensource.org/license/0bsd
 - **SQLite** (vai dentro do `libsqlite3-sys`, para o histórico das conversas no PC): domínio público, https://sqlite.org/copyright.html
+- **libopus** (vai dentro do `opusic-sys`, para a voz): BSD-3-Clause, Copyright Xiph.Org Foundation, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo e outros; texto completo em https://opus-codec.org/license/
 
 ### MIT
 
