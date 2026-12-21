@@ -399,6 +399,13 @@ fn caber(m: Vec2, caixa: Vec2) -> Vec2 {
     m * (caixa.x / m.x).min(caixa.y / m.y).min(1.0)
 }
 
+/// Pedaço do meio da imagem que enche um quadrado, como frações dela: várias imagens juntas ficam do mesmo tamanho.
+fn recorte(m: Vec2) -> egui::Rect {
+    let m = m.max(Vec2::splat(1.0));
+    let lado = Vec2::new((m.y / m.x).min(1.0), (m.x / m.y).min(1.0));
+    egui::Rect::from_center_size(egui::pos2(0.5, 0.5), lado)
+}
+
 /// Uma imagem da mensagem. Um clique abre a original no navegador; com spoiler, só aparece depois de um clique.
 fn figura(ui: &mut egui::Ui, cx: &mut Caixa, m: &Mensagem, i: usize, a: &Anexo, caixa: Vec2) {
     let chave = (m.id.clone(), i);
@@ -415,12 +422,18 @@ fn figura(ui: &mut egui::Ui, cx: &mut Caixa, m: &Mensagem, i: usize, a: &Anexo, 
         (_, Some((x, y))) => Vec2::new(x, y),
         _ => Vec2::new(240.0, 160.0),
     };
-    // janela estreita: cabe na largura que há
-    let tam = caber(medida, Vec2::new(caixa.x.min(ui.max_rect().width()).max(40.0), caixa.y));
+    // janela estreita: cabe na largura que há. Várias juntas: quadrados do mesmo tamanho, com o meio de cada imagem
+    let largura = caixa.x.min(ui.max_rect().width()).max(40.0);
+    let varias = caixa == VARIAS;
+    let tam = if varias { Vec2::splat(largura.min(caixa.y)) } else { caber(medida, Vec2::new(largura, caixa.y)) };
     match vista {
         Vista::Pronta(t) => {
             let nome = if a.alt.is_empty() { a.nome.as_str() } else { a.alt.as_str() };
-            let r = ui.add(egui::Image::from_texture(&t).fit_to_exact_size(tam).corner_radius(8.0).sense(Sense::click()).alt_text(nome));
+            let mut img = egui::Image::from_texture(&t).fit_to_exact_size(tam);
+            if varias {
+                img = img.uv(recorte(medida)).maintain_aspect_ratio(false);
+            }
+            let r = ui.add(img.corner_radius(8.0).sense(Sense::click()).alt_text(nome));
             if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(nome).clicked()
                 && let Some(u) = endereco(a)
             {
@@ -857,6 +870,29 @@ mod tests {
         let r = h.get_by_label("praia.png").rect();
         assert!((r.width() - 400.0).abs() < 1.0 && (r.height() - 225.0).abs() < 1.0, "{r:?}");
         assert!((h.get_by_label("minha mensagem").rect().top() - antes).abs() < 1.0, "a conversa não pula quando a imagem chega");
+    }
+
+    #[test]
+    fn quatro_imagens_do_mesmo_tamanho() {
+        let mut h = tela(false);
+        let tams = [[480, 270], [270, 480], [300, 300], [900, 200]];
+        let fotos: Vec<String> = (0..4).map(|i| format!("/files/0123456789abcdef0123456{i}.png/f{i}.png")).collect();
+        h.state_mut().d.chat.h("22").msgs[0].anexos = fotos
+            .iter()
+            .enumerate()
+            .map(|(i, u)| Anexo { nome: format!("f{i}.png"), url: u.clone(), imagem: true, tam: Some((tams[i][0] as f32, tams[i][1] as f32)), ..Anexo::default() })
+            .collect();
+        h.run_steps(3);
+        for (u, t) in fotos.iter().zip(tams) {
+            chegou(&h, u, VARIAS.x, t);
+        }
+        h.run_steps(3);
+        for i in 0..4 {
+            let r = h.get_by_label(&format!("f{i}.png")).rect();
+            assert!((r.width() - 200.0).abs() < 1.0 && (r.height() - 200.0).abs() < 1.0, "f{i}: {r:?}");
+        }
+        assert_eq!(recorte(Vec2::new(400.0, 200.0)), egui::Rect::from_min_max(egui::pos2(0.25, 0.0), egui::pos2(0.75, 1.0)));
+        assert_eq!(recorte(Vec2::new(100.0, 400.0)), egui::Rect::from_min_max(egui::pos2(0.0, 0.375), egui::pos2(1.0, 0.625)));
     }
 
     #[test]

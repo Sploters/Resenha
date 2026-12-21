@@ -43,6 +43,14 @@ fn selftest(out: &str) {
 }
 
 fn main() {
+    // o app não tem console: se algo quebrar, o motivo fica no registro (só o texto do erro e o lugar no código)
+    let padrao = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        let msg = p.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let onde = p.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        log::line(&format!("falha: {} ({onde})", msg.chars().take(300).collect::<String>()));
+        padrao(p);
+    }));
     let a: Vec<String> = std::env::args().collect();
     let has = |k: &str| a.iter().any(|x| x == k);
     if let Some(out) = arg_after(&a, "--selftest") {
