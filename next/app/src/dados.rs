@@ -131,6 +131,8 @@ pub struct Dados {
     pub aberto: Option<String>,
     /// chegou o READY: o histórico do PC fica só com os canais que a pessoa ainda vê
     podar: bool,
+    /// a conta veio do PC (abriu sem internet): o READY de verdade ainda não chegou
+    pub do_pc: bool,
 }
 
 fn txt(v: &Value) -> String {
@@ -436,6 +438,15 @@ impl Dados {
     }
 
     /// Aplica um evento do servidor. Devolve se ele mudou algo que a tela mostra.
+    /// A conta guardada no PC (o último READY, historico.rs), para abrir sem internet: não poda o histórico, e o READY de
+    /// verdade troca tudo quando a conexão volta.
+    pub fn guardada(v: &Value) -> Dados {
+        let mut d = Dados::default();
+        d.pronto(v);
+        (d.podar, d.do_pc) = (false, true);
+        d
+    }
+
     pub fn aplicar(&mut self, t: &str, d: &Value) -> bool {
         let mudou = self.evento(t, d);
         if matches!(t, "GUILD_UPDATE" | "ROLE_UPDATE" | "ROLE_DELETE" | "ROLE_MEMBERS_ADD" | "MEMBER_UPDATE") {

@@ -3542,6 +3542,7 @@ dependencies = [
  "polling",
  "qrcodegen",
  "raw-window-handle",
+ "ring",
  "rusqlite",
  "serde_json",
  "sha2",

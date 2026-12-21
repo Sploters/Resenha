@@ -56,9 +56,15 @@ fn fotos() {
         ("servidor-canais", grande, Vista::Servidor("10".into())),
         ("servidor-menor", Vec2::new(640.0, 440.0), Vista::Servidor("10".into())),
         ("servidor-sem-canais", grande, Vista::Servidor("11".into())),
+        ("servidor-privado", grande, Vista::Servidor("12".into())),
+        ("servidor-privado-menor", Vec2::new(640.0, 440.0), Vista::Servidor("12".into())),
+        ("amigos-pendentes", grande, Vista::Amigos),
     ] {
         let (d, mut nav) = (d.clone(), Nav::default());
         nav.vista = vista;
+        if nome == "amigos-pendentes" {
+            nav.aba = navegar::Aba::Pendentes;
+        }
         let mut pronta = false;
         foto(nome, tam, move |u| {
             if !std::mem::replace(&mut pronta, true) {
@@ -67,8 +73,9 @@ fn fotos() {
             navegar::tela(u, &d, &mut nav);
         });
     }
-    foto("faixa-conexao", Vec2::new(960.0, 120.0), |u| {
-        ui::faixa(u, Ligacao::Caida);
-        ui::faixa(u, Ligacao::Reiniciando);
+    foto("faixa-conexao", Vec2::new(960.0, 160.0), |u| {
+        ui::faixa(u, Ligacao::Caida, false);
+        ui::faixa(u, Ligacao::Caida, true);
+        ui::faixa(u, Ligacao::Reiniciando, false);
     });
 }

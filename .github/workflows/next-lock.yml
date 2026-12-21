@@ -1,0 +1,46 @@
+# Resenha Next: atualiza o next/Cargo.lock e o next/app/avisos.txt de um ramo que ganhou biblioteca nova no Cargo.toml e
+# devolve os dois como artefato "lock", para entrarem no mesmo ramo por um commit normal (o PC do dono não compila Rust).
+# Só lê o repositório: nada é publicado nem gravado. Run workflow com o nome do ramo.
+name: Resenha Next — Cargo.lock
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Ramo'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  lock:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cargo.lock e avisos de licença
+        working-directory: next
+        run: |
+          cargo metadata --format-version 1 --manifest-path Cargo.toml > /dev/null
+          node avisos.mjs
+          git diff --stat
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lock
+          path: |
+            next/Cargo.lock
+            next/app/avisos.txt
+          retention-days: 3

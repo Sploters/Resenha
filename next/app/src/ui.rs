@@ -82,6 +82,12 @@ struct App {
     notices: bool,
     nav: navegar::Nav,
     escondida: bool, // janela só na bandeja: o servidor não precisa mandar a presença de nenhum servidor
+    teto: f32,       // maior lado da janela já pedido ao Windows, em pontos
+}
+
+/// Maior lado da janela, em pontos: a placa de vídeo não desenha uma tela maior que `lado` pixels (o wgpu fecharia o app).
+pub fn teto_da_janela(lado: usize, pontos_por_pixel: f32) -> f32 {
+    (lado as f32 / pontos_por_pixel.max(0.25)).floor()
 }
 
 pub fn bold() -> FontFamily {
@@ -252,7 +258,7 @@ impl App {
             )
         };
         conta.abrir();
-        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false, nav: navegar::Nav::default(), escondida: false }
+        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false, nav: navegar::Nav::default(), escondida: false, teto: 0.0 }
     }
 
     fn restart_to_update(&mut self, ctx: &egui::Context, setup: &PathBuf) {
@@ -304,9 +310,11 @@ pub fn deixar_pedido(a: &crate::chat::Acao, em_foco: bool) -> bool {
     em_foco || !matches!(a, crate::chat::Acao::Lido(_))
 }
 
-/// Faixa no topo enquanto a conexão está caída (a mesma do site). Devolve se a pessoa pediu para tentar agora.
-pub fn faixa(ui: &mut egui::Ui, l: Ligacao) -> bool {
+/// Faixa no topo enquanto a conexão está caída (a mesma do site). `do_pc`: abriu sem internet, com o que ficou guardado
+/// neste PC. Devolve se a pessoa pediu para tentar agora.
+pub fn faixa(ui: &mut egui::Ui, l: Ligacao, do_pc: bool) -> bool {
     let t = match l {
+        Ligacao::Caida if do_pc => "Sem conexão. Mostrando o que ficou guardado neste PC.",
         Ligacao::Caida => "Conexão perdida. Reconectando…",
         Ligacao::Reiniciando => "Servidor atualizando. Volta em alguns segundos…",
         Ligacao::Conectando | Ligacao::Ligada => return false,
@@ -350,6 +358,12 @@ impl eframe::App for App {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // janela muito alta ou larga (ou a escala da tela mudou): o Windows não deixa passar do que a placa desenha
+        let teto = teto_da_janela(ctx.input(|i| i.max_texture_side), ctx.pixels_per_point());
+        if teto != self.teto {
+            self.teto = teto;
+            ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(egui::Vec2::splat(teto)));
+        }
         if self.sh.show.swap(false, Ordering::SeqCst) {
             self.escondida = false;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -438,7 +452,7 @@ impl App {
         let conexao = self.conta.conexao();
         let ligacao = conexao.as_ref().map_or(Ligacao::Caida, |c| c.ligacao());
         if matches!(ligacao, Ligacao::Caida | Ligacao::Reiniciando) {
-            let tentar = egui::Panel::top("conexao").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| faixa(ui, ligacao)).inner;
+            let tentar = egui::Panel::top("conexao").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| faixa(ui, ligacao, conexao.as_ref().is_some_and(|c| c.ver(|d| d.do_pc)))).inner;
             if let (true, Some(c)) = (tentar, &conexao) {
                 c.tentar_agora();
             }
@@ -558,5 +572,12 @@ mod tests {
     fn resumo_da_conta() {
         assert_eq!(resumo(&Dados::default()), "0 servidores · 0 amigos online · 0 mensagens não lidas · 0 pessoas em chamada");
         assert_eq!(quantos(1, "servidor", "servidores"), "1 servidor");
+    }
+
+    #[test]
+    fn janela_nao_passa_do_que_a_placa_desenha() {
+        assert_eq!(teto_da_janela(8192, 1.0), 8192.0);
+        assert_eq!(teto_da_janela(8192, 1.5), 5461.0);
+        assert!(teto_da_janela(8192, 2.0) * 2.0 <= 8192.0);
     }
 }
