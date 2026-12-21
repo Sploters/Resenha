@@ -102,6 +102,7 @@ import { mountInvites } from './routes/invites.js';
 import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
 import { mountPolls } from './routes/polls.js';
+import { mountFollows } from './follows.js';
 import { mountClips } from './routes/clips.js';
 import { createSlowMode } from './slowmode.js';
 import { createAutoMod } from './automod.js';
@@ -440,6 +441,7 @@ function messageObj(m) {
     content: m.content, type: m.type || 0, created_at: m.created_at, edited_at: m.edited_at, pinned: !!m.pinned,
     ...(m.spoiler_by ? { spoiler: true, spoiler_by_mod: m.spoiler_by !== m.author_id } : {}),
     ...(m.fwd ? { forwarded: JSON.parse(m.fwd) } : {}),
+    ...(m.xpost ? { crosspost: JSON.parse(m.xpost) } : {}), // veio de um canal de anúncios seguido (server/follows.js)
     ...(m.tone ? { tone: m.tone } : {}), // 📢 gritar / 🤫 baixinho (public/tone.js)
     ...(m.imp ? { imported: { ...JSON.parse(m.imp), batch: m.imp_batch } } : {}), // importada do Discord (server/importer.js)
     attachments: withPosterSize(JSON.parse(m.attachments || '[]')),
@@ -734,7 +736,7 @@ const push = createPush({ prefsOf: prefsOfUser, isOnline: (uid) => conns.has(uid
 app.post('/api/me/push-test', auth, wrap((req, res) => { push.test(req.uid, String(req.body?.topic || '')).then(() => res.json({ ok: true, server: push.server() }), (e) => { if (!res.headersSent) res.status(400).json({ error: e.message }); }); }));
 const { callInv } = mountInvites(app, { ...core, postDm: (a, b, c) => postDm(a, b, c), ensureDm: (a, b) => ensureDm(a, b), get activity() { return activity; }, push }); // convites do servidor e da chamada (server/routes/invites.js)
 mountEmojis(app, core); // emojis e soundboard (server/routes/emojis.js)
-const messagesApi = mountMessages(app, { ...core, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; }, get pushAlerts() { return pushAlerts; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
+const messagesApi = mountMessages(app, { ...core, get follows() { return follows; }, get forum() { return forum; }, get clips() { return clips; }, get onb() { return onbSvc; }, get pushAlerts() { return pushAlerts; } }); // mensagens, busca e caixa de entrada (server/routes/messages.js)
 // ---------- Procurar jogadores (server/lfg.js) ----------
 // quem vê os anúncios de alguém: quem divide algum servidor com a pessoa ou é amigo dela, menos bloqueios (nos dois sentidos)
 function lfgAudience(uid) {
@@ -759,6 +761,7 @@ mountRadar(app, { auth, wrap, wrapA, bad, get, all, run, newId, userPub, clean, 
 mountOpenCritic(app, { auth, wrapA, db }); // nota da crítica no popup do jogo (server/opencritic.js; só com OPENCRITIC_KEY)
 const discover = mountDiscover(app, { auth, dataDir: DATA_DIR }); // aba Descobrir: notícias, promoções e lançamentos (server/discover.js)
 mountPolls(app, { ...core, pollObj }); // enquetes (server/routes/polls.js)
+const follows = mountFollows(app, core); // seguir canal de anúncios (server/follows.js)
 const clips = mountClips(app, { ...core, get activity() { return activity; } }); // galeria de clipes (server/routes/clips.js)
 const { dropClipsOfMessage, clipKeys, migrateOldClips, clipsWeekFor } = clips;
 mountMessageActions(app, core); // fixar, spoiler, reações e lido (server/routes/messages.js)

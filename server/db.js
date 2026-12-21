@@ -153,6 +153,7 @@ addCol('invites', 'skip_apply', 'INTEGER DEFAULT 0'); // convite de quem tem Exp
 addCol('guilds', 'join_requests', 'INTEGER DEFAULT 1'); // amigos de membros podem pedir para entrar (I14, server/routes/invites.js); 0 = não aparece nem aceita pedidos // membros sem cargo podem convidar (server/routes/invites.js); 0 = só com "Criar convite"
 addCol('messages', 'type', 'INTEGER DEFAULT 0');
 addCol('messages', 'fwd', 'TEXT'); // encaminhada: de onde veio (JSON: canal, servidor, mensagem, data, rótulo)
+addCol('messages', 'xpost', 'TEXT'); // cópia de um canal de anúncios seguido: de onde veio (JSON; server/follows.js)
 // combo de reação: o maior nível que a mesma reação alcançou na mensagem (1: 5+ cliques em 1 min, 2: 10+); fica depois de esfriar
 db.exec('CREATE TABLE IF NOT EXISTS reaction_combos(message_id TEXT NOT NULL, emoji TEXT NOT NULL, level INTEGER NOT NULL, PRIMARY KEY(message_id, emoji)) WITHOUT ROWID');
 addCol('messages', 'tone', 'TEXT'); // tom: 'shout' (📢 gritar) ou 'soft' (🤫 baixinho); vazio: normal (public/tone.js)

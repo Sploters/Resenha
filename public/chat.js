@@ -419,6 +419,9 @@ export function msgEl(m, prev) {
   if (!grouped) el.append(h('div.head', impName ? h('span.author.imp-author', impName) : styleName(h('span.author', { style: col ? { color: col } : null, onclick: (e) => profile(e.currentTarget, m.author_id, gid), oncontextmenu: (e) => { e.stopPropagation(); userMenu(e, m.author_id, gid); } }, nameOf(m.author_id, gid)), a.name_style), !impName && roleDot(gid, m.author_id),
     m.imported && h('span.imp-tag', { title: `Importada do Discord por ${user(m.imported.by)?.display_name || 'alguém'}${m.imported.re ? ' · respondia a ' + m.imported.re : ''}` }, icon('inbox', 11), 'Discord'), h('span.ts', stamp(m.created_at)), m.pinned && h('span.pin', icon('pin', 12)), m.e2ee === true && h('span.e2-ic', { title: 'Protegida de ponta a ponta' }, icon('lock', 12))));
   if (m.forwarded) el.append(h('div.fwd-tag', icon('arrowr', 14), 'Encaminhada'));
+  if (m.crosspost) { const x = m.crosspost, src = channelById(x.channel_id); // veio de um canal de anúncios seguido (public/follows.js)
+    el.append(h(src ? 'button.fwd-tag.xpost-tag' : 'div.fwd-tag.xpost-tag', src ? { type: 'button', title: 'Ir para o post original', onclick: () => { go(src.guild_id, src.id); setTimeout(() => jumpTo(x.message_id), 600); } } : { title: 'Veio de um canal de anúncios seguido' },
+      icon('announcefill', 14), `${x.guild_name} · #${x.channel_name}`)); }
   const spoilFrom = el.childNodes.length; // daqui para baixo (texto, cartões, anexos) é o que o spoiler cobre
   if (S.editing === m.id) {
     const save = () => saveEdit(m, customEmojiCodes(resolveMentions(ta, ta.value), ta._emo, gid));

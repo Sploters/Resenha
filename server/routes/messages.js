@@ -270,6 +270,7 @@ export function mountMessages(app, d) {
     d.pushAlerts?.onDm(row, ch, isE2ee(content)); // DM e grupo: aviso de mensagem nova (o marcado já recebeu o da menção)
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
+    if (ch.type === 5) d.follows?.deliver(row, ch); // canal de anúncios: a cópia vai para quem segue (server/follows.js)
     uxFirst(req.uid, 'message');
     if (!req.scheduled) dispatch([req.uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: true, tab: req.get('x-lc-tab') || null }); // respondeu num aparelho: lido em todos
     res.json(ch.guild_id && reputation.slowWait(ch.guild_id, req.uid) ? { ...msg, slow_wait: reputation.slowWait(ch.guild_id, req.uid) } : msg);
@@ -279,6 +280,7 @@ export function mountMessages(app, d) {
     const ch = channelFor(req, res); if (!ch) return;
     const m = get('SELECT * FROM messages WHERE id=? AND channel_id=?', req.params.mid, ch.id);
     if (!m || m.author_id !== req.uid) return bad(res, 'Sem permissão', 403);
+    if (m.xpost) return bad(res, 'Esta mensagem veio de um canal de anúncios seguido: edite a original', 403);
     const mc = messageContent(req.body.content, ch); if (mc.error) return bad(res, mc.error);
     const content = mc.content;
     if (!content.trim()) return bad(res, 'Mensagem vazia');
