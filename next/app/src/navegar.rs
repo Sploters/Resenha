@@ -32,7 +32,7 @@ pub enum Aba {
 pub struct Nav {
     pub vista: Vista,
     canal: HashMap<String, String>, // último canal aberto em cada servidor
-    aba: Aba,
+    pub aba: Aba,
     pub chat: crate::mensagens::Caixa,
     pub acoes: Vec<crate::chat::Acao>, // pedidos do chat, feitos pela conexão depois de desenhar
 }
@@ -60,10 +60,24 @@ pub fn texto_status(s: Status) -> &'static str {
     }
 }
 
-/// Letras do ícone de um servidor sem imagem: a primeira de cada palavra, até duas.
+/// Letras do ícone de um servidor sem imagem: a primeira letra ou número de cada palavra, até duas ("<Clã> do Zé" vira
+/// "CD"). Nome sem letra nenhuma: o primeiro sinal dele.
 pub fn iniciais(nome: &str) -> String {
-    let s: String = nome.split_whitespace().filter_map(|p| p.chars().next()).take(2).collect();
-    if s.is_empty() { "?".into() } else { s.to_uppercase() }
+    let s: String = nome.split_whitespace().filter_map(|p| p.chars().find(|c| c.is_alphanumeric())).take(2).collect();
+    match (s.is_empty(), nome.trim().chars().next()) {
+        (false, _) => s.to_uppercase(),
+        (true, Some(c)) => c.to_string(),
+        (true, None) => "?".into(),
+    }
+}
+
+/// O que aparece no lugar dos canais quando a lista está vazia (o texto do site para servidor privado, public/side.js).
+fn sem_canais(d: &Dados, g: &Grupo) -> &'static str {
+    match (g.escondido, d.ve(g)) {
+        (false, _) => "Este servidor ainda não tem canais.",
+        (true, true) => "Carregando os canais…",
+        (true, false) => "🔒 Servidor privado: os canais aparecem quando a moderação te der um cargo.",
+    }
 }
 
 fn simbolo(tipo: u8) -> &'static str {
@@ -134,7 +148,7 @@ pub fn amigos_da_aba(d: &Dados, aba: Aba) -> Vec<(&Pessoa, Relacao)> {
             Aba::Bloqueados => *r == Relacao::Bloqueado,
         })
         .collect();
-    v.sort_by_key(|(p, _)| p.nome.to_lowercase());
+    v.sort_by_key(|(p, r)| (*r != Relacao::PediuParaMim, p.nome.to_lowercase())); // nos pendentes, os recebidos primeiro
     v
 }
 
@@ -399,7 +413,7 @@ fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
         }
     }
     if !algum {
-        ui.label(RichText::new("Este servidor ainda não tem canais.").color(MUTED));
+        ui.label(RichText::new(sem_canais(d, g)).color(MUTED));
     }
 }
 
@@ -452,7 +466,7 @@ fn topo(ui: &mut egui::Ui, id: &str, conteudo: impl FnOnce(&mut egui::Ui)) {
 fn em_breve(ui: &mut egui::Ui, titulo: &str, texto: &str) {
     ui.add_space(48.0);
     ui.vertical_centered(|ui| {
-        ui.set_max_width(440.0);
+        ui.set_max_width(ui.available_width().min(440.0)); // na janela mínima o meio é mais estreito: quebra a linha, não corta
         ui.label(RichText::new(titulo).font(FontId::new(20.0, bold())));
         ui.label(RichText::new(texto).color(MUTED));
         ui.hyperlink_to("Abrir o resenha.io", "https://resenha.io");
@@ -462,12 +476,7 @@ fn em_breve(ui: &mut egui::Ui, titulo: &str, texto: &str) {
 fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>, nav: &mut Nav) {
     let Some(c) = c else {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG_PRI)).show(ui, |ui| {
-            let t = match (g.escondido, d.ve(g)) {
-                (false, _) => "Este servidor ainda não tem canais.",
-                (true, true) => "Carregando os canais…",
-                (true, false) => "Este servidor é privado. Quando você receber um cargo com acesso, os canais aparecem aqui.",
-            };
-            em_breve(ui, &g.nome, t)
+            em_breve(ui, &g.nome, sem_canais(d, g))
         });
         return;
     };
@@ -560,10 +569,28 @@ fn amigos(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
             ui.label(RichText::new(t).color(MUTED));
             return;
         }
-        ui.label(RichText::new(format!("{} — {}", match nav.aba { Aba::Online => "Online", Aba::Todos => "Todos os amigos", Aba::Pendentes => "Pendentes", Aba::Bloqueados => "Bloqueados" }, lista.len())).font(FontId::new(12.0, bold())).color(MUTED));
+        // pendentes como no site (public/inbox.js): "Recebidos — N" (o mesmo número da aba) e "Enviados — N"
+        let titulo = |t: String, ui: &mut egui::Ui| ui.label(RichText::new(t).font(FontId::new(12.0, bold())).color(MUTED));
+        let recebidos = lista.iter().filter(|(_, r)| *r == Relacao::PediuParaMim).count();
+        let mut enviados = (nav.aba == Aba::Pendentes).then(|| lista.len() - recebidos);
+        match nav.aba {
+            Aba::Pendentes => {
+                titulo(format!("Recebidos — {recebidos}"), ui);
+                if recebidos == 0 {
+                    ui.label(RichText::new("Nenhum pedido recebido esperando resposta.").color(MUTED));
+                }
+            }
+            a => {
+                titulo(format!("{} — {}", match a { Aba::Online => "Online", Aba::Todos => "Todos os amigos", _ => "Bloqueados" }, lista.len()), ui);
+            }
+        }
         egui::ScrollArea::vertical().id_salt("amigos-lista").show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             for (p, rel) in lista {
+                if rel == Relacao::EuPedi && let Some(n) = enviados.take() {
+                    ui.add_space(12.0);
+                    titulo(format!("Enviados — {n}"), ui);
+                }
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
                 resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &p.nome));
                 if resp.hovered() {
@@ -634,7 +661,8 @@ pub mod tests {
                     { "id": "25", "type": 0, "name": "perdido", "position": 7, "parent_id": "999" }],
                   "members": [{ "user_id": "1" }, { "user_id": "2", "nickname": "Betinho" }, { "user_id": "3" }, { "user_id": "4" }, { "user_id": "5" }],
                   "voice_states": [{ "channel_id": "21", "user_id": "5", "screen": 1 }, { "channel_id": "21", "user_id": "4", "mute": 1 }] },
-                { "id": "11", "name": "rpg", "owner_id": "3", "channels": [], "members": [{ "user_id": "1" }, { "user_id": "3" }] }],
+                { "id": "11", "name": "rpg", "owner_id": "3", "channels": [], "members": [{ "user_id": "1" }, { "user_id": "3" }] },
+                { "id": "12", "name": "<Clã> Secreto", "owner_id": "3", "everyone_view": 0, "channels_hidden": true, "channels": [], "members": [{ "user_id": "1" }, { "user_id": "3" }] }],
             "dms": [
                 { "id": "30", "recipients": [u("1", "Ana", "online"), u("3", "Caio", "dnd")] },
                 { "id": "31", "recipients": [u("1", "Ana", "online"), u("2", "Beto", "offline"), u("5", "Edu", "online")] },
@@ -642,7 +670,7 @@ pub mod tests {
             "relationships": [
                 { "user": u("3", "Caio", "dnd"), "type": 1 }, { "user": u("4", "Dani", "idle"), "type": 1 },
                 { "user": u("2", "Beto", "offline"), "type": 1 }, { "user": u("6", "Fabi", "offline"), "type": 3 },
-                { "user": u("7", "Gui", "offline"), "type": 2 }],
+                { "user": u("7", "Gui", "offline"), "type": 2 }, { "user": u("8", "Hugo", "online"), "type": 4 }],
             "unread": { "23": { "count": 2, "last_id": "900" }, "24": { "count": 1, "last_id": "905", "mentions": 1 }, "32": { "count": 3, "last_id": "990" } },
             "dm_voice": [],
         });
@@ -685,6 +713,7 @@ pub mod tests {
     #[test]
     fn letras_do_servidor() {
         assert_eq!((iniciais("Turma do Café").as_str(), iniciais("rpg").as_str(), iniciais("  ").as_str()), ("TD", "R", "?"));
+        assert_eq!((iniciais("<Clã> do Zé").as_str(), iniciais("[BR] 2 Turma").as_str(), iniciais("🎮").as_str()), ("CD", "B2", "🎮"), "sinais na frente não viram letra");
     }
 
     #[test]
@@ -699,6 +728,16 @@ pub mod tests {
         nav.canal.insert("10".into(), "23".into());
         assert_eq!(nav.canal(g).unwrap().nome, "memes", "volta no último aberto");
         assert!(nav.canal(d.grupo("11").unwrap()).is_none());
+    }
+
+    /// Servidor privado sem cargo (achado do QA na N1c): o texto do site, com cadeado, na coluna e no meio.
+    #[test]
+    fn servidor_privado_sem_cargo() {
+        let mut d = exemplo();
+        assert_eq!(sem_canais(&d, d.grupo("11").unwrap()), "Este servidor ainda não tem canais.");
+        assert_eq!(sem_canais(&d, d.grupo("12").unwrap()), "🔒 Servidor privado: os canais aparecem quando a moderação te der um cargo.");
+        d.aplicar("GUILD_UPDATE", &json!({ "id": "12", "everyone_view": 1 }));
+        assert_eq!(sem_canais(&d, d.grupo("12").unwrap()), "Carregando os canais…", "ganhou acesso: pede a lista (tela) e avisa que está vindo");
     }
 
     #[test]
@@ -734,7 +773,7 @@ pub mod tests {
         let nomes = |a| amigos_da_aba(&d, a).into_iter().map(|(p, _)| p.nome.as_str()).collect::<Vec<_>>();
         assert_eq!(nomes(Aba::Online), ["Caio", "Dani"]);
         assert_eq!(nomes(Aba::Todos), ["Beto", "Caio", "Dani"]);
-        assert_eq!(nomes(Aba::Pendentes), ["Fabi"]);
+        assert_eq!(nomes(Aba::Pendentes), ["Fabi", "Hugo"], "recebidos primeiro, depois os enviados");
         assert_eq!(nomes(Aba::Bloqueados), ["Gui"]);
     }
 
