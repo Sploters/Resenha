@@ -581,6 +581,12 @@ pub fn quando(ms: i64, agora: i64) -> String {
     }
 }
 
+/// Minuto do dia (0 a 1439) na hora do PC.
+pub fn minuto_do_dia(ms: i64) -> u32 {
+    let (_, h, m) = local(ms);
+    h * 60 + m
+}
+
 pub fn hora(ms: i64) -> String {
     let (_, h, m) = local(ms);
     format!("{h:02}:{m:02}")

@@ -127,6 +127,7 @@ pub fn uninstall(quiet: bool) {
     // a conta sai do cofre do Windows (numa pasta de teste, a do app de verdade neste PC fica como está)
     if std::env::var_os("RESENHA_NEXT_INSTALL").is_none() {
         crate::conta::esquecer();
+        crate::avisos::esquecer(); // nome e ícone das notificações do Windows
     }
     let wipe = !quiet && crate::win::confirm("Apagar também os dados do Resenha Next neste PC (registro e ajustes)?");
     if wipe {

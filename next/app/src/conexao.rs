@@ -20,7 +20,7 @@ use tungstenite::{Error as Ws, Message, WebSocket};
 use crate::api::{self, Erro};
 use crate::chat::{Acao, Enviando, POR_VEZ};
 use crate::dados::Dados;
-use crate::{historico, ident, voz};
+use crate::{avisos, historico, ident, voz};
 
 const ABRIR: Duration = Duration::from_secs(8); // por endereço: a rede que some sem avisar não segura a próxima tentativa
 const BATIDA: Duration = Duration::from_secs(25); // tanto tempo calado: pergunta se o servidor ainda está aí
@@ -60,6 +60,10 @@ pub struct Conexao {
     avisar: Box<dyn Fn() + Send + Sync>,
     ger: u64, // do histórico no PC: depois de "Sair", esta conexão não grava mais
     voz: voz::Voz,
+    me: std::sync::Weak<Conexao>,
+    foco: AtomicBool,  // a janela está na frente
+    atencao: AtomicBool, // chegou aviso: a barra de tarefas pisca
+    abrir: Mutex<Option<(Option<String>, String)>>, // clicou numa notificação: servidor e canal
 }
 
 fn preso<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -132,7 +136,8 @@ impl Conexao {
     /// `do_pc`: começa com a conta guardada no PC (abriu com a sessão do cofre), que aparece na hora, também sem internet.
     fn nova(token: String, avisar: Box<dyn Fn() + Send + Sync>, do_pc: bool) -> Result<Arc<Self>, String> {
         let dados = do_pc.then(|| historico::conta_guardada(historico::geracao())).flatten().map(|v| Dados::guardada(&v)).unwrap_or_default();
-        Ok(Arc::new(Conexao {
+        let acorda = Poller::new().map_err(|e| e.to_string())?;
+        Ok(Arc::new_cyclic(|me| Conexao {
             dados: Mutex::new(dados),
             ligacao: Mutex::new(Ligacao::Conectando),
             saida: Mutex::new(VecDeque::new()),
@@ -140,7 +145,7 @@ impl Conexao {
             digitou: Mutex::new(None),
             token,
             aba: format!("next{:08x}", (sorte() * u32::MAX as f64) as u32),
-            acorda: Poller::new().map_err(|e| e.to_string())?,
+            acorda,
             parar: AtomicBool::new(false),
             ja: AtomicBool::new(false),
             #[cfg(test)]
@@ -148,6 +153,10 @@ impl Conexao {
             avisar,
             ger: historico::geracao(),
             voz: voz::Voz::default(),
+            me: me.clone(),
+            foco: AtomicBool::new(false),
+            atencao: AtomicBool::new(false),
+            abrir: Mutex::new(None),
         }))
     }
 
@@ -319,6 +328,59 @@ impl Conexao {
     }
 
     /// O que a tela mostra da chamada.
+    /// A janela está na frente (a tela diz a cada quadro): o que chega no canal aberto nela não avisa.
+    pub fn em_foco(&self, sim: bool) {
+        self.foco.store(sim, Ordering::Relaxed);
+    }
+
+    /// Chegou aviso desde a última vez (a barra de tarefas pisca).
+    pub fn atencao(&self) -> bool {
+        self.atencao.swap(false, Ordering::SeqCst)
+    }
+
+    /// Clicou numa notificação: (servidor, canal) para abrir.
+    pub fn pedido_de_abrir(&self) -> Option<(Option<String>, String)> {
+        preso(&self.abrir).take()
+    }
+
+    /// "Não perturbe" (pela bandeja): muda o status da conta, como no site.
+    pub fn mudar_status(self: &Arc<Self>, s: &'static str) {
+        self.pedir("PATCH", "/api/me".into(), Some(json!({ "status": s })), move |c, r| {
+            if r.is_ok() {
+                let mut d = preso(&c.dados);
+                let eu = d.eu.clone();
+                if let Some(p) = d.pessoas.get_mut(&eu) {
+                    p.status = if s == "dnd" { crate::dados::Status::Ocupado } else { crate::dados::Status::Online };
+                }
+            }
+        });
+    }
+
+    /// Menção ou mensagem direta: som, notificação (clicar abre a conversa) e a barra de tarefas piscando.
+    fn avisar_pc(&self, a: avisos::Aviso) {
+        if let Some(t) = a.som {
+            avisos::tocar(t);
+        }
+        if !a.notificar {
+            return;
+        }
+        self.atencao.store(true, Ordering::SeqCst);
+        (self.avisar)();
+        let me = self.me.clone();
+        let corpo = move || {
+            let alvo = (a.servidor.clone(), a.canal.clone());
+            avisos::notificar(&a, move || {
+                if let Some(x) = me.upgrade() {
+                    *preso(&x.abrir) = Some(alvo.clone());
+                    (x.avisar)();
+                }
+            });
+        };
+        if let Err(e) = thread::Builder::new().name("aviso".into()).spawn(corpo) {
+            crate::log::line(&format!("avisos: {e}"));
+        }
+    }
+
     pub fn painel_voz(&self) -> voz::Painel {
         self.voz.painel()
     }
@@ -555,7 +617,11 @@ impl Conexao {
         if t == "SERVER_RESTART" {
             return self.mudar(Ligacao::Reiniciando);
         }
-        let mudou = preso(&self.dados).aplicar(t, &d);
+        let (mudou, aviso) = {
+            let mut dd = preso(&self.dados);
+            let aviso = if t == "MESSAGE_CREATE" { avisos::decidir(&dd, &d, &avisos::Contexto::agora(self.foco.load(Ordering::Relaxed))) } else { None };
+            (dd.aplicar(t, &d), aviso)
+        };
         self.guardar();
         if t == "READY" {
             historico::guardar_conta(self.ger, d["user"]["id"].as_str().unwrap_or(""), &d); // para abrir sem internet
@@ -565,6 +631,17 @@ impl Conexao {
             let (servidor, canal) = preso(&self.vendo).clone();
             self.mandar("VIEW", json!({ "guild_id": servidor, "channel_id": canal }));
             self.mandar("ACTIVE", json!({ "active": false, "kind": "desktop" }));
+            // os ajustes da conta (como cada canal avisa, sons): nos testes, só contra um servidor local
+            if let Some(x) = self.me.upgrade().filter(|_| !cfg!(test) || std::env::var_os("RESENHA_NEXT_SERVER").is_some()) {
+                x.pedir("GET", "/api/me/settings".into(), None, |c, r| {
+                    if let Ok(mut v) = r {
+                        preso(&c.dados).ajustes = v["settings"].take();
+                    }
+                });
+            }
+        }
+        if let Some(a) = aviso {
+            self.avisar_pc(a);
         }
         if t == "READY" || t.starts_with("VOICE_") || t.starts_with("SFU_") {
             self.voz.recado(t, &d); // depois do READY marcar a conexão como ligada: a voz já pode mandar recados
