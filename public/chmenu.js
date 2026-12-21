@@ -15,6 +15,7 @@ import { playInviteModal } from './callinvite.js';
 import { openInNewTab, tabsOn } from './plugins.js';
 import { roomWatchItem } from './voicewatch.js';
 import { SLOW_STEPS, slowLabel } from './slowmode.js';
+import { toggle } from './ui.js';
 const importerMod = lazy('importer', () => import('./importer.js')); // carregado só quando usado (lazy.js)
 // "até 18:30" / "até amanhã 08:00" / "até você reativar" (canal ou servidor silenciado)
 export const muteHint = (v) => v === true ? 'Até você reativar' : typeof v === 'number' ? 'Silenciado até ' + (new Date(v).toDateString() === new Date().toDateString() ? '' : 'amanhã ') + new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : null;
@@ -208,9 +209,15 @@ export function channelSettings(g, c) {
     .map(v => h('option', { value: String(v), selected: v === (c.slowmode || 0) }, v ? slowLabel(v) : 'Desligado')));
   const folder = cat ? folderFields(g, c) : null; // cor, ícone e canais dentro
   folder?.bindName(name);
+  // texto <-> anúncios (antes no menu do canal): só a moderação escreve, e outros servidores podem seguir (public/follows.js)
+  let ann = c.type === 5;
+  const annRow = [0, 5].includes(c.type) && h('div.lk-opt.ann-opt', h('span', h('b', 'Canal de anúncios'), h('small', 'Só quem gerencia mensagens escreve; todos leem e reagem. Outros servidores podem seguir e receber os posts.')), toggle(ann, (v) => { ann = v; }));
+  const followsEl = [0, 5].includes(c.type) && h('div.f.follows-box');
+  if (followsEl) import('./follows.js').then(m => m.followsBox(followsEl, c));
   const body = h('div', h('label.f', cat ? 'Nome da categoria' : 'Nome do canal', name),
     room?.el, folder?.el,
     (cat || [0, 2, 5, 15, 16, 17].includes(c.type)) && h('label.f', cat ? 'Descrição' : 'Tópico', topic),
+    annRow && h('div.f', annRow), followsEl,
     slowSel && h('label.f', 'Modo lento', slowSel, h('small.mut', { style: { display: 'block', marginTop: '4px' } }, 'Tempo que cada pessoa espera entre uma mensagem e a próxima neste canal. Quem modera não tem limite.')),
     parentSel && h('label.f', 'Categoria', parentSel),
     manageRoles && h('div.f', h('div.chp-title', 'Permissões'), cat && h('small.mut', { style: { display: 'block', marginBottom: '8px' } }, 'Valem para todos os canais sincronizados desta categoria.'), permBox));
@@ -220,6 +227,7 @@ export function channelSettings(g, c) {
      { label: 'Salvar', fn: async () => {
        const patch = { name: name.value, topic: topic.value, ...(room ? room.patch() : {}), ...(folder ? folder.patch() : {}) }; if (parentSel) patch.parent_id = parentSel.value || null;
        if (slowSel && +slowSel.value !== (c.slowmode || 0)) patch.slowmode = +slowSel.value;
+       if (annRow && (ann ? 5 : 0) !== c.type) patch.type = ann ? 5 : 0;
        if (!await tryApi('PATCH', `/channels/${c.id}`, patch)) return false;
        if (folder && !await folder.applyKids(c.id)) return false;
        if (manageRoles && wantSync && parentCat()) { if (!await tryApi('PUT', `/channels/${c.id}/perms`, { sync: true })) return false; }

@@ -971,3 +971,11 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 /* horário de silêncio (Configurações → Notificações) */
 .np-quiet .qt-range { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; color: var(--text-muted); }
 .np-quiet .qt-time { background: var(--bg-tert); color: var(--text); border: 1px solid var(--divider); border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: light dark; }
+/* seguir canal de anúncios (public/follows.js): botão no topo, cópia no chat e lista nos ajustes do canal */
+#topbar .follow-btn { padding: 3px 10px; min-height: 0; height: 26px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; flex: none; margin-right: 6px; }
+#topbar .follow-btn .icon { fill: currentColor; }
+.msg button.fwd-tag { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.msg button.fwd-tag:hover { color: var(--text); text-decoration: underline; }
+.follow-dlg p { margin: 0 0 12px; }
+.follow-row b { display: inline-flex; align-items: center; gap: 4px; }
+.follow-row b .icon { fill: var(--text-muted); }
