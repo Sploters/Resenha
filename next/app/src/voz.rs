@@ -817,7 +817,7 @@ impl Motor {
 /// Volume do quadro em dBov (0 = o máximo, -127 = silêncio), como vai na extensão de nível do RTP.
 fn nivel(q: &[f32]) -> i8 {
     let rms = (q.iter().map(|s| s * s).sum::<f32>() / q.len().max(1) as f32).sqrt();
-    (20.0 * rms.max(1e-7).log10()).clamp(-127.0, 0.0) as i8
+    (20.0 * rms.max(1e-7).log10()).round().clamp(-127.0, 0.0) as i8
 }
 
 #[cfg(test)]
