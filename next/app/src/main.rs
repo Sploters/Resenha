@@ -8,6 +8,7 @@
 //   --selftest <arquivo>                grava um resumo em JSON e sai (testes do CI)
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod ajustes_voz;
 mod api;
 mod chat;
 mod cofre;
@@ -22,7 +23,9 @@ mod install;
 mod log;
 mod mensagens;
 mod navegar;
+mod preferencias;
 mod som;
+mod tecla;
 #[cfg(test)]
 mod telas;
 mod ui;
