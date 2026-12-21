@@ -1,6 +1,7 @@
 // N1c: barra de servidores, canais, conversas diretas, amigos e presença, desenhados com os dados da conexão (dados.rs).
 // O chat (N1d) fica em mensagens.rs. Voz (etapa 3a, voz.rs): a sala aberta tem "Entrar na sala" e, durante a chamada, o
-// painel em cima de quem está na conta mostra a sala, com mudo, surdo e sair; quem fala ganha um anel verde.
+// painel em cima de quem está na conta mostra a sala, com mudo, surdo e sair; quem fala ganha um anel verde. Etapa 3b:
+// "Ajustes" no painel (ajustes_voz.rs) e o volume de cada pessoa no botão direito sobre o nome dela na sala.
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2, pos2};
@@ -39,6 +40,7 @@ pub struct Nav {
     pub chat: crate::mensagens::Caixa,
     pub acoes: Vec<crate::chat::Acao>, // pedidos do chat, feitos pela conexão depois de desenhar
     pub voz: Painel,                  // a chamada, como a conexão viu antes de desenhar
+    pub ajustes: crate::ajustes_voz::Ajustes,
 }
 
 /// Canal com chat nesta parte da prévia: texto e avisos (fórum e documento chegam depois).
@@ -316,6 +318,7 @@ pub fn tela(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) -> bool {
             }
         }
     }
+    crate::ajustes_voz::janela(ui.ctx(), &mut nav.ajustes, &mut nav.acoes);
     false
 }
 
@@ -347,7 +350,8 @@ fn coluna(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
     egui::Panel::left("coluna").exact_size(240.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(BG_SEC)).show(ui, |ui| {
         egui::Panel::bottom("eu").exact_size(52.0).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(10, 8))).show(ui, |ui| eu(ui, d));
         if let Some(sala) = nav.voz.sala.clone() {
-            let alto = if nav.voz.aviso.is_some() { 104.0 } else { 86.0 };
+            let tecla = matches!(crate::preferencias::ler().falar, crate::preferencias::Falar::Tecla(_));
+            let alto = 86.0 + if nav.voz.aviso.is_some() { 18.0 } else { 0.0 } + if tecla { 16.0 } else { 0.0 };
             egui::Panel::bottom("voz").exact_size(alto).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(10, 8))).show(ui, |ui| {
                 painel_voz(ui, d, nav, &sala)
             });
@@ -422,7 +426,10 @@ fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
             }
             if c.tipo == 2 {
                 for (nome, v, id) in na_sala(d, Some(g), &c.id) {
-                    quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
+                    let r = quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
+                    if id != d.eu {
+                        menu_volume(&r, id, &nome, nav);
+                    }
                 }
             }
         }
@@ -433,8 +440,8 @@ fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
 }
 
 /// Pessoa dentro de uma sala de voz, embaixo do canal. Falando: anel verde em volta.
-fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz, falando: bool) {
-    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
+fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz, falando: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::click());
     let centro = pos2(r.left() + 44.0, r.center().y);
     avatar(ui, centro, 10.0, nome, None, BG_SEC);
     if falando {
@@ -457,6 +464,24 @@ fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz, falando: bool) {
         ui.painter().rect_filled(caixa, 4.0, POP_PINK);
         ui.painter().galley(caixa.center() - g.size() / 2.0, g, Color32::WHITE);
     }
+    resp
+}
+
+/// Botão direito sobre alguém da sala: o volume dessa pessoa só para quem ajusta (0 a 200%), guardado no PC.
+fn menu_volume(r: &egui::Response, id: &str, nome: &str, nav: &mut Nav) {
+    r.context_menu(|ui| {
+        ui.label(RichText::new(format!("Volume de {nome}")).font(FontId::new(13.0, bold())));
+        let mut pct = crate::preferencias::ler().volumes.get(id).copied().unwrap_or(100);
+        let s = ui.add(egui::Slider::new(&mut pct, 0..=crate::preferencias::VOLUME_MAX).suffix("%"));
+        if s.changed() {
+            crate::preferencias::mudar(|p| p.por_volume(id, pct));
+            nav.acoes.push(Acao::Voz(Pedido::Ajustes));
+        }
+        if pct != 100 && ui.button("Voltar para 100%").clicked() {
+            crate::preferencias::mudar(|p| p.por_volume(id, 100));
+            nav.acoes.push(Acao::Voz(Pedido::Ajustes));
+        }
+    });
 }
 
 /// Quem está nesta conta, embaixo da coluna, com a presença.
@@ -482,8 +507,18 @@ fn painel_voz(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav, sala: &str) {
         _ => ("Entrando na sala…", POP_Y),
     };
     ui.spacing_mut().item_spacing.y = 2.0;
-    ui.label(RichText::new(t).font(FontId::new(13.0, bold())).color(cor));
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(t).font(FontId::new(13.0, bold())).color(cor));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button("Ajustes").on_hover_text("Microfone, fone, aperte para falar e ruído").clicked() {
+                nav.ajustes.abrir();
+            }
+        });
+    });
     ui.label(texto_cortado(ui, &onde_fica(d, sala), FontId::proportional(12.0), MUTED, ui.available_width()));
+    if let crate::preferencias::Falar::Tecla(vk) = crate::preferencias::ler().falar {
+        ui.label(texto_cortado(ui, &format!("Aperte {} para falar", crate::tecla::nome(vk)), FontId::proportional(12.0), MUTED, ui.available_width()));
+    }
     if let Some(a) = &nav.voz.aviso {
         ui.label(texto_cortado(ui, a, FontId::proportional(12.0), POP_PINK, ui.available_width()));
     }
@@ -577,7 +612,10 @@ fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>, nav: &mut N
         ui.vertical_centered(|ui| {
             ui.set_max_width(320.0);
             for (nome, v, id) in gente {
-                quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
+                let r = quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
+                if id != d.eu {
+                    menu_volume(&r, id, &nome, nav);
+                }
             }
         });
     });

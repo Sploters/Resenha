@@ -5,6 +5,8 @@
 // servidor, pedido da tela ou a cada 20 ms (um quadro de áudio). O som do PC fica em som.rs.
 // Caiu a mídia (ICE parado ou SFU_RESET): refaz só ela (SFU_REJOIN). Caiu o gateway: ao voltar, VOICE_RESUME; se o
 // servidor já tirou a pessoa da sala, entra de novo sozinho.
+// Etapa 3b: as preferências da voz (preferencias.rs) valem na hora, também no meio da chamada: aparelhos, aperte para
+// falar (tecla.rs), supressão de ruído (RNNoise) e o volume de cada pessoa.
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
@@ -23,6 +25,7 @@ use str0m::net::{Protocol, Receive};
 use str0m::rtp::{Extension, Ssrc};
 use str0m::{Candidate, Event, IceConnectionState, IceCreds, Input, Output, Rtc, RtcConfig};
 
+use crate::preferencias::{self, Falar, Prefs};
 use crate::som::{self, Mistura, preso};
 
 const EXTS: [(&str, Extension); 4] = [
@@ -41,6 +44,8 @@ const SEM_MIDIA: Duration = Duration::from_secs(8);
 const TENTATIVAS: u32 = 3;
 const CHAVE_ENVIO: usize = 1;
 const CHAVE_RECEPCAO: usize = 2;
+/// Aperte para falar: depois de soltar a tecla, o microfone fica aberto mais isso (não corta o fim da palavra).
+const SOLTOU: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pedido {
@@ -48,6 +53,8 @@ pub enum Pedido {
     Sair,
     Mudo(bool),
     Surdo(bool),
+    /// as preferências da voz mudaram (preferencias.rs): aparelhos, como falar, ruído, volumes
+    Ajustes,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -75,20 +82,40 @@ pub struct Painel {
 pub struct Som {
     pub mic: Arc<Mutex<VecDeque<f32>>>,
     pub mistura: Arc<Mutex<Mistura>>,
-    aparelhos: Option<som::Aparelhos>,
+    aparelhos: Option<(som::Aparelhos, Option<String>, Option<String>)>, // e os ids com que abriram
 }
 
 impl Som {
-    /// Microfone e alto-falante padrão do Windows.
+    /// O microfone e o alto-falante escolhidos (ou os padrão do Windows).
     pub fn do_pc() -> Som {
-        let s = Som::sem_aparelho();
-        let a = som::abrir(s.mic.clone(), s.mistura.clone());
-        Som { aparelhos: Some(a), ..s }
+        let mut s = Som::sem_aparelho();
+        let p = preferencias::ler();
+        s.abrir(p.microfone, p.saida);
+        s
     }
 
     /// Sem aparelho nenhum: quem usa põe e tira o som à mão (testes).
     pub fn sem_aparelho() -> Som {
         Som { mic: Arc::default(), mistura: Arc::default(), aparelhos: None }
+    }
+
+    fn abrir(&mut self, entrada: Option<String>, saida: Option<String>) {
+        self.aparelhos = None; // fecha os de antes primeiro: o Windows pode não deixar abrir o mesmo duas vezes
+        let a = som::abrir(self.mic.clone(), self.mistura.clone(), entrada.clone(), saida.clone());
+        self.aparelhos = Some((a, entrada, saida));
+    }
+
+    /// Outro aparelho escolhido no meio da chamada: reabre (sem aparelho, nos testes, não faz nada).
+    fn trocar(&mut self, entrada: &Option<String>, saida: &Option<String>) {
+        if let Some((_, e, s)) = &self.aparelhos
+            && (e != entrada || s != saida)
+        {
+            self.abrir(entrada.clone(), saida.clone());
+        }
+    }
+
+    fn sem_microfone(&self) -> bool {
+        self.aparelhos.as_ref().is_some_and(|a| a.0.sem_microfone)
     }
 }
 
@@ -342,7 +369,12 @@ struct Motor {
     proximo: Instant,
     mudo: bool,
     surdo: bool,
+    prefs: Prefs,
+    ruido: Option<Box<nnnoiseless::DenoiseState<'static>>>,
+    soltou: Option<Instant>, // aperte para falar: quando a tecla foi solta
 }
+
+const SEM_MICROFONE: &str = "Nenhum microfone funcionando: a sala não ouve você.";
 
 #[allow(clippy::too_many_arguments)]
 fn rodar(canal: String, eu: String, mandar: Mandar, geral: Geral, rx: Receiver<Msg>, acorda: Arc<Poller>, som: Box<dyn FnOnce() -> Som + Send>, mudo: bool, surdo: bool) {
@@ -358,8 +390,8 @@ fn rodar(canal: String, eu: String, mandar: Mandar, geral: Geral, rx: Receiver<M
         }
     };
     let som = som();
-    if som.aparelhos.as_ref().is_some_and(|a| a.sem_microfone) {
-        geral.mudar(|p| p.aviso = Some("Nenhum microfone funcionando: a sala não ouve você.".into()));
+    if som.sem_microfone() {
+        geral.mudar(|p| p.aviso = Some(SEM_MICROFONE.into()));
     }
     let mut m = Motor {
         canal,
@@ -390,7 +422,11 @@ fn rodar(canal: String, eu: String, mandar: Mandar, geral: Geral, rx: Receiver<M
         proximo: Instant::now(),
         mudo,
         surdo,
+        prefs: Prefs::default(),
+        ruido: None,
+        soltou: None,
     };
+    m.ajustes();
     let fim = match m.chamada() {
         Ok(()) => Fim::Saiu,
         Err(f) => f,
@@ -710,6 +746,7 @@ impl Motor {
                     preso(&self.som.mistura).limpar();
                 }
             }
+            Pedido::Ajustes => return self.ajustes(),
             Pedido::Entrar(_) => return,
         }
         let (mudo, surdo) = (self.mudo, self.surdo);
@@ -718,6 +755,33 @@ impl Motor {
             x.surdo = surdo;
         });
         self.estado();
+    }
+
+    /// Lê as preferências da voz e aplica: volumes, ruído, como falar e, se mudou, os aparelhos.
+    fn ajustes(&mut self) {
+        let p = preferencias::ler();
+        preso(&self.som.mistura).ganhos(p.volumes.keys().map(|k| (k.clone(), p.ganho(k))).collect());
+        if p.ruido != self.ruido.is_some() {
+            self.ruido = p.ruido.then(nnnoiseless::DenoiseState::new);
+        }
+        let antes = self.som.sem_microfone();
+        self.som.trocar(&p.microfone, &p.saida);
+        let agora = self.som.sem_microfone();
+        if antes != agora {
+            self.geral.mudar(|x| x.aviso = agora.then(|| SEM_MICROFONE.to_string()));
+        }
+        self.prefs = p;
+    }
+
+    /// Aperte para falar: a tecla está apertada (ou foi solta há pouco)? Pela voz: sempre.
+    fn pode_falar(&mut self, agora: Instant) -> bool {
+        let Falar::Tecla(vk) = self.prefs.falar else { return true };
+        if crate::tecla::apertada(vk) {
+            self.soltou = None;
+            return true;
+        }
+        let quando = *self.soltou.get_or_insert(agora);
+        agora.duration_since(quando) < SOLTOU
     }
 
     fn servidor(&mut self, t: &str, d: Value) {
@@ -798,13 +862,27 @@ impl Motor {
                 mic.drain(..n); // ficou para trás: segue do mais novo
             }
         }
-        if self.mudo || self.surdo {
+        if self.mudo || self.surdo || !self.pode_falar(agora) {
             return Ok(());
+        }
+        if !self.envio.as_ref().is_some_and(|p| p.ligado) {
+            return Ok(());
+        }
+        // supressão de ruído: o RNNoise trabalha em pedaços de 10 ms, na escala de 16 bits
+        if let Some(r) = self.ruido.as_mut() {
+            let mut e = [0f32; nnnoiseless::FRAME_SIZE];
+            let mut s = [0f32; nnnoiseless::FRAME_SIZE];
+            for pedaco in q.chunks_mut(nnnoiseless::FRAME_SIZE) {
+                for (x, y) in e.iter_mut().zip(pedaco.iter()) {
+                    *x = y * 32767.0;
+                }
+                r.process_frame(&mut s, &e);
+                for (y, x) in pedaco.iter_mut().zip(s.iter()) {
+                    *y = (x / 32767.0).clamp(-1.0, 1.0);
+                }
+            }
         }
         let Some(p) = self.envio.as_mut() else { return Ok(()) };
-        if !p.ligado {
-            return Ok(());
-        }
         let n = self.enc.encode_float(&q, &mut self.pacote).map_err(falhou)?;
         let nivel = nivel(&q);
         if let Some(w) = p.rtc.writer(self.mid) {

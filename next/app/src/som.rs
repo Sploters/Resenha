@@ -1,7 +1,7 @@
 // Etapa 3a: o som da chamada no PC. Microfone e alto-falante padrão do Windows (cpal, WASAPI); por dentro, tudo em 48 kHz
 // e mono, e a troca de taxa e de canais do aparelho fica aqui. Quem fala entra na mistura com uma fila própria, que
 // espera um pouco antes de tocar (a rede não entrega certinho) e joga fora o mais velho se atrasar demais.
-// Escolher o aparelho e o volume de cada pessoa ficam para a etapa 3b.
+// Etapa 3b: o aparelho escolhido (o padrão do Windows se ele sumiu) e o volume de cada pessoa.
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,13 +30,19 @@ struct Fonte {
     tocando: bool,
 }
 
-/// O que toca no alto-falante: a voz de cada pessoa da sala, somada.
+/// O que toca no alto-falante: a voz de cada pessoa da sala, somada, cada uma no volume escolhido.
 #[derive(Default)]
 pub struct Mistura {
     fontes: HashMap<String, Fonte>,
+    ganhos: HashMap<String, f32>,
 }
 
 impl Mistura {
+    /// Volume de cada pessoa (1 = normal); quem não está na lista fica no normal.
+    pub fn ganhos(&mut self, g: HashMap<String, f32>) {
+        self.ganhos = g;
+    }
+
     /// Chegou voz de `quem` (48 kHz, mono).
     pub fn por(&mut self, quem: &str, pcm: &[f32]) {
         let f = self.fontes.entry(quem.to_string()).or_default();
@@ -58,7 +64,7 @@ impl Mistura {
     /// Os próximos `sai.len()` pontos: a soma de quem já tem o bastante guardado.
     pub fn tirar(&mut self, sai: &mut [f32]) {
         sai.fill(0.0);
-        for f in self.fontes.values_mut() {
+        for (quem, f) in self.fontes.iter_mut() {
             if !f.tocando {
                 if f.fila.len() < COMECO {
                     continue;
@@ -66,8 +72,9 @@ impl Mistura {
                 f.tocando = true;
             }
             let n = f.fila.len().min(sai.len());
+            let g = self.ganhos.get(quem).copied().unwrap_or(1.0);
             for (s, x) in sai.iter_mut().zip(f.fila.drain(..n)) {
-                *s += x;
+                *s += x * g;
             }
             if f.fila.is_empty() {
                 f.tocando = false; // acabou o que veio: espera juntar de novo
@@ -124,14 +131,32 @@ fn texto(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-/// Abre o microfone e o alto-falante padrão. O que falha (PC sem microfone, aparelho ocupado) só fica de fora.
-pub fn abrir(mic: Arc<Mutex<VecDeque<f32>>>, mistura: Arc<Mutex<Mistura>>) -> Aparelhos {
+/// Aparelho pelo id guardado; sumiu (fone desligado) ou nenhum escolhido: o padrão do Windows.
+fn achar(host: &cpal::Host, id: Option<&str>, entrada: bool) -> Option<cpal::Device> {
+    let escolhido = id.and_then(|s| s.parse::<cpal::DeviceId>().ok()).and_then(|i| host.device_by_id(&i));
+    escolhido.or_else(|| if entrada { host.default_input_device() } else { host.default_output_device() })
+}
+
+/// Microfones e alto-falantes deste PC: (id, nome).
+pub fn listar() -> (Vec<(String, String)>, Vec<(String, String)>) {
+    let host = cpal::default_host();
+    let lista = |r: Result<Box<dyn Iterator<Item = cpal::Device>>, cpal::Error>| -> Vec<(String, String)> {
+        r.map(|l| l.filter_map(|d| Some((d.id().ok()?.to_string(), d.description().ok()?.name().to_string()))).collect()).unwrap_or_default()
+    };
+    let ent = lista(host.input_devices().map(|l| Box::new(l) as Box<dyn Iterator<Item = cpal::Device>>));
+    let sai = lista(host.output_devices().map(|l| Box::new(l) as Box<dyn Iterator<Item = cpal::Device>>));
+    (ent, sai)
+}
+
+/// Abre o microfone e o alto-falante (os escolhidos ou os padrão). O que falha (PC sem microfone, aparelho ocupado) só fica
+/// de fora.
+pub fn abrir(mic: Arc<Mutex<VecDeque<f32>>>, mistura: Arc<Mutex<Mistura>>, entrada: Option<String>, saida: Option<String>) -> Aparelhos {
     let (fechar, esperar) = mpsc::channel::<()>();
     let (pronto, abriu) = mpsc::channel();
     let corpo = move || {
         let host = cpal::default_host();
-        let entrada = host.default_input_device().ok_or_else(|| "nenhum microfone".to_string()).and_then(|d| abrir_mic(&d, mic));
-        let saida = host.default_output_device().ok_or_else(|| "nenhum alto-falante".to_string()).and_then(|d| abrir_saida(&d, mistura));
+        let entrada = achar(&host, entrada.as_deref(), true).ok_or_else(|| "nenhum microfone".to_string()).and_then(|d| abrir_mic(&d, mic));
+        let saida = achar(&host, saida.as_deref(), false).ok_or_else(|| "nenhum alto-falante".to_string()).and_then(|d| abrir_saida(&d, mistura));
         for (o_que, r) in [("microfone", entrada.as_ref().err()), ("alto-falante", saida.as_ref().err())] {
             if let Some(e) = r {
                 crate::log::line(&format!("voz: {o_que}: {e}"));
@@ -255,6 +280,13 @@ mod tests {
         assert_eq!(m.fontes["e"].fila.len(), COMECO, "atrasou demais: fica só com o mais novo");
         m.tirar_fonte("e");
         assert!(!m.fontes.contains_key("e"));
+        let mut m = Mistura::default();
+        m.ganhos(HashMap::from([("a".to_string(), 0.5), ("b".to_string(), 0.0)]));
+        m.por("a", &vec![0.4; 3 * 960]);
+        m.por("b", &vec![0.4; 3 * 960]);
+        m.por("c", &vec![0.1; 3 * 960]);
+        m.tirar(&mut sai);
+        assert!(sai.iter().all(|s| (*s - 0.3).abs() < 1e-6), "a pela metade, b mudo, c normal: {}", sai[0]);
     }
 
     #[test]
