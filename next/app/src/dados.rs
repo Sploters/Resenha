@@ -129,6 +129,8 @@ pub struct Dados {
     pub chat: crate::chat::Chat,
     /// canal com o chat na tela (a janela à vista): mensagem nova nele não conta como não lida
     pub aberto: Option<String>,
+    /// os da conta (/api/me/settings): como cada canal avisa, sons, modo foco (avisos.rs)
+    pub ajustes: Value,
     /// chegou o READY: o histórico do PC fica só com os canais que a pessoa ainda vê
     podar: bool,
     /// a conta veio do PC (abriu sem internet): o READY de verdade ainda não chegou
@@ -390,7 +392,8 @@ impl Dados {
     fn pronto(&mut self, d: &Value) {
         // depois de reconectar, o chat vem de novo do servidor (pode ter perdido mensagens no meio)
         let aberto = self.aberto.take();
-        *self = Dados { eu: txt(&d["user"]["id"]), aberto, podar: true, ..Dados::default() };
+        let ajustes = std::mem::take(&mut self.ajustes);
+        *self = Dados { eu: txt(&d["user"]["id"]), aberto, ajustes, podar: true, ..Dados::default() };
         self.juntar_pessoa(&d["user"]);
         for u in lista(&d["users"]) {
             self.juntar_pessoa(u);
@@ -411,17 +414,17 @@ impl Dados {
         }
     }
 
-    /// Mensagem nova em qualquer canal: conta como não lida, menos no canal que está na tela (o chat marca como lida).
+    /// Mensagem nova em qualquer canal: conta como não lida, menos no canal que está na tela (o chat marca como lida) e
+    /// nos silenciados (avisos.rs, as regras do site).
     fn mensagem(&mut self, d: &Value) -> bool {
         let (Some(canal), Some(id)) = (opc(&d["channel_id"]), opc(&d["id"])) else { return false };
-        let autor = d["author"]["id"].as_str().or(d["author_id"].as_str()).unwrap_or("");
-        if autor == self.eu || self.relacoes.get(autor) == Some(&Relacao::Bloqueado) || self.aberto.as_deref() == Some(canal.as_str()) {
+        if self.aberto.as_deref() == Some(canal.as_str()) {
             return false;
         }
-        let me_chama = !self.eu.is_empty() && d["content"].as_str().is_some_and(|t| t.contains(&format!("<@{}>", self.eu)));
+        let Some(c) = crate::avisos::classe(self, d, crate::chat::agora_ms()).filter(|c| c.conta) else { return false };
         let u = self.nao_lidas.entry(canal).or_default();
         u.quantas += 1;
-        u.mencoes += u32::from(me_chama);
+        u.mencoes += u32::from(c.mencao);
         u.ultima = id;
         true
     }
@@ -595,6 +598,10 @@ impl Dados {
             "MESSAGE_CREATE" => {
                 let no_chat = self.chat.chegou(d);
                 return self.mensagem(d) || no_chat;
+            }
+            "SETTINGS_UPDATE" => {
+                self.ajustes = d["settings"].clone(); // mudou noutro aparelho
+                return false;
             }
             "MESSAGE_UPDATE" => return self.chat.mudou(d),
             "MESSAGE_DELETE" => return self.chat.apagou(d),

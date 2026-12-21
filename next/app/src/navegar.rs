@@ -193,6 +193,17 @@ impl Nav {
         }
     }
 
+    /// Abre um canal de servidor ou uma conversa direta (clique numa notificação).
+    pub fn abrir(&mut self, servidor: Option<&str>, canal: &str) {
+        match servidor {
+            Some(g) => {
+                self.canal.insert(g.to_string(), canal.to_string());
+                self.vista = Vista::Servidor(g.to_string());
+            }
+            None => self.vista = Vista::Conversa(canal.to_string()),
+        }
+    }
+
     /// Servidor ou conversa que sumiu (saiu, foi apagado): volta para os amigos.
     fn conferir(&mut self, d: &Dados) {
         let sumiu = match &self.vista {

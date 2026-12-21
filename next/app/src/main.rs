@@ -10,6 +10,7 @@
 
 mod ajustes_voz;
 mod api;
+mod avisos;
 mod chat;
 mod cofre;
 mod conexao;

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use eframe::egui_wgpu::{self, wgpu};
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke, StrokeKind, Vec2};
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::conexao::Ligacao;
@@ -26,7 +26,7 @@ pub const BG_PRI: Color32 = Color32::from_rgb(0x1b, 0x1c, 0x21);
 pub const BG_INPUT: Color32 = Color32::from_rgb(0x24, 0x26, 0x2c);
 pub const TEXT: Color32 = Color32::from_rgb(0xf4, 0xf5, 0xf8);
 pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x9e, 0xa8);
-const ICON_PNG: &[u8] = include_bytes!("../icone.png");
+pub(crate) const ICON_PNG: &[u8] = include_bytes!("../icone.png");
 const NOTICES: &str = include_str!("../avisos.txt");
 
 #[derive(Clone)]
@@ -44,6 +44,7 @@ struct Shared {
     show: AtomicBool,
     quit: AtomicBool,
     check: AtomicBool,
+    dnd: AtomicBool, // clicou em "Não perturbe" na bandeja
 }
 
 pub fn run() -> Result<(), String> {
@@ -76,7 +77,10 @@ struct App {
     sh: Arc<Shared>,
     conta: Arc<Conta>,
     form: entrar::Form,
-    _tray: Option<TrayIcon>,
+    tray: Option<(TrayIcon, CheckMenuItem)>,
+    barra: crate::avisos::Barra,
+    selo: Option<u32>,     // o número mostrado no ícone da bandeja
+    ocupado: Option<bool>, // "Não perturbe" marcado na bandeja
     allow_close: bool,
     hidden_once: bool,
     notices: bool,
@@ -132,23 +136,28 @@ pub fn theme(ctx: &egui::Context) {
     ctx.global_style_mut(|s| s.spacing.item_spacing = Vec2::new(8.0, 10.0));
 }
 
-fn tray_icon_rgba() -> Option<tray_icon::Icon> {
+/// O ícone da bandeja, com o número de não lidas (etapa 4) quando há.
+fn tray_icon_rgba(n: u32) -> Option<tray_icon::Icon> {
     let img = image::load_from_memory_with_format(ICON_PNG, image::ImageFormat::Png).ok()?;
-    let small = img.resize_exact(32, 32, image::imageops::FilterType::Lanczos3).to_rgba8();
-    tray_icon::Icon::from_rgba(small.into_raw(), 32, 32).ok()
+    let mut small = img.resize_exact(32, 32, image::imageops::FilterType::Lanczos3).to_rgba8().into_raw();
+    if n > 0 {
+        crate::avisos::selo(&mut small, 32, n, 9.0);
+    }
+    tray_icon::Icon::from_rgba(small, 32, 32).ok()
 }
 
-fn tray(sh: &Arc<Shared>, ctx: &egui::Context) -> Option<TrayIcon> {
+fn tray(sh: &Arc<Shared>, ctx: &egui::Context) -> Option<(TrayIcon, CheckMenuItem)> {
     let menu = Menu::new();
     let open = MenuItem::new("Abrir o Resenha Next", true, None);
+    let dnd = CheckMenuItem::new("Não perturbe", true, false, None);
     let check = MenuItem::new("Procurar atualização", true, None);
     let quit = MenuItem::new("Sair", true, None);
-    menu.append_items(&[&open, &check, &PredefinedMenuItem::separator(), &quit]).ok()?;
-    let (open_id, check_id, quit_id) = (open.id().clone(), check.id().clone(), quit.id().clone());
+    menu.append_items(&[&open, &dnd, &check, &PredefinedMenuItem::separator(), &quit]).ok()?;
+    let (open_id, dnd_id, check_id, quit_id) = (open.id().clone(), dnd.id().clone(), check.id().clone(), quit.id().clone());
     let t = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip(ident::NAME)
-        .with_icon(tray_icon_rgba()?)
+        .with_icon(tray_icon_rgba(0)?)
         .build()
         .ok()?;
     {
@@ -165,6 +174,8 @@ fn tray(sh: &Arc<Shared>, ctx: &egui::Context) -> Option<TrayIcon> {
         MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
             if e.id == open_id {
                 sh.show.store(true, Ordering::SeqCst);
+            } else if e.id == dnd_id {
+                sh.dnd.store(true, Ordering::SeqCst);
             } else if e.id == check_id {
                 sh.show.store(true, Ordering::SeqCst);
                 sh.check.store(true, Ordering::SeqCst);
@@ -174,7 +185,7 @@ fn tray(sh: &Arc<Shared>, ctx: &egui::Context) -> Option<TrayIcon> {
             ctx.request_repaint();
         })));
     }
-    Some(t)
+    Some((t, dnd))
 }
 
 // procura atualização 5 s depois de abrir, a cada 6 h e quando a pessoa pede; baixa e confere sozinha
@@ -230,7 +241,7 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         fonts(&cc.egui_ctx);
         theme(&cc.egui_ctx);
-        let sh = Arc::new(Shared { upd: Mutex::new(Upd::Idle), show: AtomicBool::new(false), quit: AtomicBool::new(false), check: AtomicBool::new(false) });
+        let sh = Arc::new(Shared { upd: Mutex::new(Upd::Idle), show: AtomicBool::new(false), quit: AtomicBool::new(false), check: AtomicBool::new(false), dnd: AtomicBool::new(false) });
         let t = tray(&sh, &cc.egui_ctx);
         {
             let (a, b) = (sh.clone(), sh.clone());
@@ -258,7 +269,15 @@ impl App {
             )
         };
         conta.abrir();
-        App { sh, conta, form: entrar::Form::default(), _tray: t, allow_close: false, hidden_once: false, notices: false, nav: navegar::Nav::default(), escondida: false, teto: 0.0 }
+        // a janela do app, para o número no botão da barra de tarefas
+        let janela = {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            cc.window_handle().ok().and_then(|h| match h.as_raw() {
+                RawWindowHandle::Win32(w) => Some(w.hwnd.get()),
+                _ => None,
+            })
+        };
+        App { sh, conta, form: entrar::Form::default(), tray: t, barra: crate::avisos::Barra::nova(janela), selo: None, ocupado: None, allow_close: false, hidden_once: false, notices: false, nav: navegar::Nav::default(), escondida: false, teto: 0.0 }
     }
 
     fn restart_to_update(&mut self, ctx: &egui::Context, setup: &PathBuf) {
@@ -358,14 +377,68 @@ impl eframe::App for App {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.logica(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.tela(ui, frame);
+    }
+}
+
+impl App {
+    /// Etapa 4: o número nos ícones, "Não perturbe" da bandeja, a barra de tarefas piscando e o clique na notificação.
+    fn avisos(&mut self, ctx: &egui::Context) {
+        let Some(c) = self.conta.conexao() else { return self.numero(0) };
+        c.em_foco(ctx.input(|i| i.focused) && !self.escondida);
+        let (n, ocupado) = c.ver(|d| (crate::avisos::total(d), d.pessoas.get(&d.eu).is_some_and(|p| p.status == Status::Ocupado)));
+        self.numero(n);
+        if self.ocupado != Some(ocupado) {
+            self.ocupado = Some(ocupado);
+            if let Some((_, item)) = &self.tray {
+                item.set_checked(ocupado);
+            }
+        }
+        if self.sh.dnd.swap(false, Ordering::SeqCst) {
+            c.mudar_status(if ocupado { "online" } else { "dnd" });
+            self.ocupado = None; // a marca volta ao status de verdade quando ele mudar
+        }
+        if c.atencao() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+        if let Some((g, canal)) = c.pedido_de_abrir() {
+            self.nav.abrir(g.as_deref(), &canal);
+            self.sh.show.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn numero(&mut self, n: u32) {
+        if self.selo != Some(n) {
+            self.selo = Some(n);
+            if let Some((t, _)) = &self.tray {
+                let _ = t.set_icon(tray_icon_rgba(n));
+                let _ = t.set_tooltip(Some(match n {
+                    0 => ident::NAME.to_string(),
+                    1 => format!("{}: 1 mensagem não lida", ident::NAME),
+                    _ => format!("{}: {n} mensagens não lidas", ident::NAME),
+                }));
+            }
+        }
+        if self.barra.mostrado != Some(n) && !self.escondida {
+            self.barra.numero(n);
+        }
+    }
+
+    fn logica(&mut self, ctx: &egui::Context) {
         // janela muito alta ou larga (ou a escala da tela mudou): o Windows não deixa passar do que a placa desenha
         let teto = teto_da_janela(ctx.input(|i| i.max_texture_side), ctx.pixels_per_point());
         if teto != self.teto {
             self.teto = teto;
             ctx.send_viewport_cmd(egui::ViewportCommand::MaxInnerSize(egui::Vec2::splat(teto)));
         }
+        self.avisos(ctx);
         if self.sh.show.swap(false, Ordering::SeqCst) {
             self.escondida = false;
+            self.barra.mostrado = None; // o botão da barra de tarefas volta sem o número: põe de novo
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -389,7 +462,7 @@ impl eframe::App for App {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn tela(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let e = self.conta.ver();
         if let Tela::Dentro(nome) = &e.tela {
             self.form.limpar(ui.ctx());
