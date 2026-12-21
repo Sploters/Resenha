@@ -16,6 +16,9 @@ use crate::conexao::Conexao;
 const SESSAO: &str = "sessao";
 const APARELHOS: &str = "aparelhos"; // { usuário: código }, no máximo MAX_APARELHOS
 const MAX_APARELHOS: usize = 10;
+/// sessões que saíram sem internet: o app encerra no servidor quando a internet voltar (com ele aberto ou ao abrir de novo)
+const PENDENTES: &str = "sair-pendente";
+const MAX_PENDENTES: usize = 10;
 const TERMINOU: &str = "Sua sessão terminou. Entre de novo.";
 const PASSO: Duration = Duration::from_millis(1500);
 /// quanto tempo insistir para cancelar um pedido sem internet (o servidor esquece os pedidos sozinho em 10 min)
@@ -118,10 +121,90 @@ fn chave_do_usuario(u: &str) -> String {
     u.trim().to_lowercase()
 }
 
-/// Desinstalar: nada da conta fica no PC.
+fn pendentes() -> Vec<String> {
+    cofre::ler(PENDENTES).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+}
+
+/// Muda a lista de sessões a encerrar (uma mudança por vez: a faxina e o "Sair" mexem nela ao mesmo tempo).
+fn mexer_pendentes(f: impl FnOnce(&mut Vec<String>)) {
+    static TRAVA: Mutex<()> = Mutex::new(());
+    let _t = TRAVA.lock().unwrap_or_else(|e| e.into_inner());
+    let mut v = pendentes();
+    f(&mut v);
+    if v.is_empty() {
+        cofre::apagar(PENDENTES);
+    } else if let Err(m) = cofre::guardar(PENDENTES, "Resenha", &json!(v).to_string()) {
+        crate::log::line(&format!("guardando a saída para depois: {m}"));
+    }
+}
+
+/// Encerra a sessão no servidor. Devolve false se não deu agora (sem internet, servidor fora do ar): fica para depois.
+fn encerrar(token: &str) -> bool {
+    match api::sair(token) {
+        Ok(()) | Err(Erro::Servidor(401 | 403, _)) => true, // encerrada, ou já não valia
+        Err(Erro::Rede(_)) | Err(Erro::Servidor(429 | 500..=599, _)) => false,
+        Err(e) => {
+            crate::log::line(&format!("encerrando a sessão no servidor: {e:?}"));
+            true // outra recusa: tentar de novo não muda nada
+        }
+    }
+}
+
+static FAXINA: AtomicBool = AtomicBool::new(false);
+static ACORDAR: AtomicBool = AtomicBool::new(false);
+
+/// Encerra no servidor as sessões que saíram sem internet, de fundo, enquanto o app estiver aberto: tenta de novo de
+/// 5 s até 60 s, ou na hora quando outra saída chega. Uma faxina só por vez.
+fn encerrar_pendentes() {
+    if pendentes().is_empty() {
+        return;
+    }
+    if FAXINA.swap(true, Ordering::SeqCst) {
+        return ACORDAR.store(true, Ordering::SeqCst);
+    }
+    thread::spawn(|| {
+        let mut espera = 5;
+        loop {
+            ACORDAR.store(false, Ordering::SeqCst);
+            for t in pendentes() {
+                if encerrar(&t) {
+                    mexer_pendentes(|v| v.retain(|x| x != &t));
+                }
+            }
+            if pendentes().is_empty() {
+                FAXINA.store(false, Ordering::SeqCst);
+                if pendentes().is_empty() || FAXINA.swap(true, Ordering::SeqCst) {
+                    return; // chegou outra no meio: quem chegou começa outra faxina
+                }
+                continue;
+            }
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(espera) && !ACORDAR.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(250));
+            }
+            espera = (espera * 2).min(60);
+        }
+    });
+}
+
+/// Desinstalar: encerra a sessão no servidor (e as que saíram sem internet) e nada da conta fica no PC. Sem internet,
+/// espera no máximo 8 s; a chave some do PC mesmo assim e a sessão vence sozinha no servidor (30 dias sem uso).
 pub fn esquecer() {
+    let mut ts = pendentes();
+    ts.extend(ler_sessao().map(|x| x.0));
+    if !ts.is_empty() {
+        let (fim, acabou) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            for t in ts {
+                encerrar(&t);
+            }
+            let _ = fim.send(());
+        });
+        let _ = acabou.recv_timeout(Duration::from_secs(8));
+    }
     cofre::apagar(SESSAO);
     cofre::apagar(APARELHOS);
+    cofre::apagar(PENDENTES);
 }
 
 impl Conta {
@@ -285,6 +368,7 @@ impl Conta {
     pub fn abrir(self: &Arc<Self>) {
         let s = self.clone();
         thread::spawn(move || {
+            encerrar_pendentes(); // saiu sem internet da última vez
             let Some((token, nome)) = ler_sessao() else { return s.mostrar_entrada(None) };
             let v = s.st().vez;
             let mut espera = 5;
@@ -481,17 +565,30 @@ impl Conta {
         self.nova_vez(|_| {});
     }
 
-    /// Sai da conta: apaga do cofre e o histórico do PC na hora e encerra a sessão no servidor.
+    /// Sai da conta: apaga do cofre e o histórico do PC na hora e encerra a sessão no servidor. Sem internet, o pedido
+    /// fica guardado (antes de apagar a sessão: fechar o app logo depois não perde ele) e sai quando a internet voltar.
     pub fn sair(self: &Arc<Self>) {
         let token = self.sessao.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(|| ler_sessao().map(|x| x.0));
+        if let Some(t) = &token {
+            mexer_pendentes(|v| {
+                v.retain(|x| x != t);
+                v.push(t.clone());
+                if v.len() > MAX_PENDENTES {
+                    v.remove(0);
+                }
+            });
+        }
         cofre::apagar(SESSAO);
         crate::historico::apagar_tudo();
         self.mostrar_entrada(None);
         if let Some(t) = token {
             thread::spawn(move || {
-                if let Err(e) = api::sair(&t) {
-                    crate::log::line(&format!("encerrando a sessão no servidor: {e:?}"));
+                if encerrar(&t) {
+                    mexer_pendentes(|v| v.retain(|x| x != &t));
+                } else {
+                    crate::log::line("sem internet para encerrar a sessão no servidor: fica para quando ela voltar");
                 }
+                encerrar_pendentes();
             });
         }
     }
@@ -582,6 +679,54 @@ mod tests {
             thread::sleep(Duration::from_millis(100));
         }
         assert!(matches!(api::conferir(&t1), Err(Erro::Servidor(401, _))), "sair encerra a sessão no servidor");
+
+        // sair sem internet (#275): some do PC na hora e o pedido fica guardado; ao abrir de novo, já com internet, sai
+        let base = crate::ident::server();
+        let rede = |u: &str| unsafe { std::env::set_var("RESENHA_NEXT_SERVER", u) }; // os testes rodam um por vez
+        let espera = |o_que: &str, f: &dyn Fn() -> bool| {
+            let t = Instant::now();
+            while !f() {
+                assert!(t.elapsed() < Duration::from_secs(20), "esperando {o_que}");
+                thread::sleep(Duration::from_millis(100));
+            }
+        };
+        let c = nova();
+        c.abrir();
+        ate(&c, "a tela de entrar", &|e| e.tela == Tela::Entrar);
+        c.entrar(&usuario, senha.clone());
+        ate(&c, "entrar de novo", &dentro);
+        let t4 = c.token().unwrap();
+        rede("http://127.0.0.1:9"); // porta fechada: sem internet
+        c.sair();
+        assert!(ler_sessao().is_none() && c.token().is_none(), "sem internet, sair apaga do PC na hora");
+        assert_eq!(pendentes(), vec![t4.clone()], "o pedido de sair fica guardado no cofre");
+        thread::sleep(Duration::from_secs(3)); // a 1ª tentativa falha: continua guardado (só sai da lista quando o servidor encerra)
+        assert_eq!(pendentes(), vec![t4.clone()]);
+        rede(&base);
+        c.fechar();
+        let c = nova(); // abriu de novo, com internet
+        c.abrir();
+        ate(&c, "a tela de entrar", &|e| e.tela == Tela::Entrar);
+        espera("a saída guardada chegar ao servidor", &|| matches!(api::conferir(&t4), Err(Erro::Servidor(401, _))) && pendentes().is_empty());
+
+        // desinstalar encerra no servidor a sessão do cofre e as que saíram sem internet; sem internet, não trava
+        let t5 = api::entrar(&usuario, &senha, None).unwrap();
+        let t6 = api::entrar(&usuario, &senha, None).unwrap();
+        cofre::guardar(SESSAO, "x", &json!({ "token": t5, "nome": "x" }).to_string()).unwrap();
+        mexer_pendentes(|v| v.push(t6.clone()));
+        esquecer();
+        assert!(ler_sessao().is_none() && pendentes().is_empty() && aparelhos().is_empty(), "desinstalar não deixa nada da conta no PC");
+        for t in [&t5, &t6] {
+            assert!(matches!(api::conferir(t), Err(Erro::Servidor(401, _))), "desinstalar encerra a sessão no servidor");
+        }
+        let t7 = api::entrar(&usuario, &senha, None).unwrap();
+        cofre::guardar(SESSAO, "x", &json!({ "token": t7, "nome": "x" }).to_string()).unwrap();
+        rede("http://127.0.0.1:9");
+        let t = Instant::now();
+        esquecer();
+        rede(&base);
+        assert!(t.elapsed() < Duration::from_secs(10) && ler_sessao().is_none(), "sem internet, desinstalar apaga do PC e não trava");
+        api::sair(&t7).unwrap();
 
         // sessão encerrada em outro aparelho: pede para entrar de novo e limpa o cofre
         cofre::guardar(SESSAO, "x", &json!({ "token": t1, "nome": "x" }).to_string()).unwrap();
