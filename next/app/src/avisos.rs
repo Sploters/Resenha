@@ -491,7 +491,8 @@ mod tests {
     use std::collections::HashMap;
 
     fn dados() -> Dados {
-        let mut d = Dados { eu: "1".into(), ..Dados::default() };
+        let mut d = Dados::default();
+        d.eu = "1".into();
         for (id, nome) in [("1", "Ana"), ("2", "Beto"), ("3", "Caio")] {
             d.pessoas.insert(id.into(), Pessoa { id: id.into(), nome: nome.into(), status: Status::Online, ..Pessoa::default() });
         }
