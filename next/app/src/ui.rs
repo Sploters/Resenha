@@ -463,6 +463,7 @@ impl App {
             });
         }
         // servidores, canais, conversas, amigos e chat (navegar.rs); os dados ficam presos só enquanto desenha
+        self.nav.voz = conexao.as_ref().map(|c| c.painel_voz()).unwrap_or_default();
         let nav = &mut self.nav;
         let (sobre, aberto) = match &conexao {
             Some(c) => c.ver(|d| (navegar::tela(ui, d, nav), nav.canal_aberto(d))),
@@ -506,7 +507,8 @@ impl App {
                 ui.label(RichText::new(vivo.as_ref().map_or("Conectando…", |v| v.1.as_str())).color(MUTED));
                 ui.label(
                     "Este é o app novo de PC do Resenha, feito em Rust, sem navegador por dentro. Os servidores, os canais, \
-                     os amigos e o chat já funcionam; a voz chega nas próximas versões, pela atualização automática.",
+                     os amigos, o chat e a voz nas salas já funcionam; a transmissão de tela e os clipes chegam nas próximas versões, \
+                     pela atualização automática.",
                 );
                 if cinza(ui, "Sair da conta", 160.0, true).clicked() {
                     self.conta.sair();

@@ -1,11 +1,14 @@
 // N1c: barra de servidores, canais, conversas diretas, amigos e presença, desenhados com os dados da conexão (dados.rs).
-// O chat (N1d) fica em mensagens.rs; a voz (N1f) ainda não está aqui: abrir uma sala mostra quem está nela.
+// O chat (N1d) fica em mensagens.rs. Voz (etapa 3a, voz.rs): a sala aberta tem "Entrar na sala" e, durante a chamada, o
+// painel em cima de quem está na conta mostra a sala, com mudo, surdo e sair; quem fala ganha um anel verde.
 use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke, StrokeKind, Vec2, pos2};
 
 use crate::dados::{Canal, Conversa, Dados, Grupo, Pessoa, Relacao, Status, Voz};
+use crate::chat::Acao;
 use crate::ui::{BG_INPUT, BG_PRI, BG_SEC, BG_TERT, MUTED, POP_BLUE, POP_PINK, POP_Y, TEXT, bold};
+use crate::voz::{Fase, Painel, Pedido};
 
 const HOVER: Color32 = Color32::from_rgb(0x2c, 0x2f, 0x36);
 const LINHA: f32 = 34.0;
@@ -35,6 +38,7 @@ pub struct Nav {
     pub aba: Aba,
     pub chat: crate::mensagens::Caixa,
     pub acoes: Vec<crate::chat::Acao>, // pedidos do chat, feitos pela conexão depois de desenhar
+    pub voz: Painel,                  // a chamada, como a conexão viu antes de desenhar
 }
 
 /// Canal com chat nesta parte da prévia: texto e avisos (fórum e documento chegam depois).
@@ -152,11 +156,16 @@ pub fn amigos_da_aba(d: &Dados, aba: Aba) -> Vec<(&Pessoa, Relacao)> {
     v
 }
 
-/// Quem está numa sala de voz, por nome.
-pub fn na_sala<'a>(d: &'a Dados, g: Option<&Grupo>, canal: &str) -> Vec<(String, &'a Voz)> {
-    let mut v: Vec<(String, &Voz)> = d.voz.iter().filter(|(_, s)| s.canal == canal).map(|(id, s)| (nome_de(d, g, id), s)).collect();
-    v.sort_by_key(|(n, _)| n.to_lowercase());
+/// Quem está numa sala de voz, por nome (com o id, para o "falando").
+pub fn na_sala<'a>(d: &'a Dados, g: Option<&Grupo>, canal: &str) -> Vec<(String, &'a Voz, &'a str)> {
+    let mut v: Vec<(String, &Voz, &str)> = d.voz.iter().filter(|(_, s)| s.canal == canal).map(|(id, s)| (nome_de(d, g, id), s, id.as_str())).collect();
+    v.sort_by_key(|(n, _, _)| n.to_lowercase());
     v
+}
+
+/// "Sala / Servidor" de uma sala de voz.
+pub fn onde_fica(d: &Dados, sala: &str) -> String {
+    d.servidores.iter().find_map(|g| g.canais.iter().find(|c| c.id == sala).map(|c| format!("{} / {}", c.nome, g.nome))).unwrap_or_else(|| "Sala de voz".into())
 }
 
 impl Nav {
@@ -337,6 +346,12 @@ fn barra(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
 fn coluna(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav) {
     egui::Panel::left("coluna").exact_size(240.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(BG_SEC)).show(ui, |ui| {
         egui::Panel::bottom("eu").exact_size(52.0).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(10, 8))).show(ui, |ui| eu(ui, d));
+        if let Some(sala) = nav.voz.sala.clone() {
+            let alto = if nav.voz.aviso.is_some() { 104.0 } else { 86.0 };
+            egui::Panel::bottom("voz").exact_size(alto).show_separator_line(false).frame(egui::Frame::new().fill(BG_TERT).inner_margin(egui::Margin::symmetric(10, 8))).show(ui, |ui| {
+                painel_voz(ui, d, nav, &sala)
+            });
+        }
         let grupo = nav.servidor().and_then(|id| d.grupo(id));
         let cabeca = grupo.map_or("Início", |g| g.nome.as_str());
         egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
@@ -406,8 +421,8 @@ fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
                 nav.canal.insert(g.id.clone(), c.id.clone());
             }
             if c.tipo == 2 {
-                for (nome, v) in na_sala(d, Some(g), &c.id) {
-                    quem_esta(ui, &nome, v);
+                for (nome, v, id) in na_sala(d, Some(g), &c.id) {
+                    quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
                 }
             }
         }
@@ -417,10 +432,14 @@ fn canais(ui: &mut egui::Ui, d: &Dados, g: &Grupo, nav: &mut Nav) {
     }
 }
 
-/// Pessoa dentro de uma sala de voz, embaixo do canal.
-fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz) {
+/// Pessoa dentro de uma sala de voz, embaixo do canal. Falando: anel verde em volta.
+fn quem_esta(ui: &mut egui::Ui, nome: &str, v: &Voz, falando: bool) {
     let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 28.0), Sense::hover());
-    avatar(ui, pos2(r.left() + 44.0, r.center().y), 10.0, nome, None, BG_SEC);
+    let centro = pos2(r.left() + 44.0, r.center().y);
+    avatar(ui, centro, 10.0, nome, None, BG_SEC);
+    if falando {
+        ui.painter().circle_stroke(centro, 12.0, Stroke::new(2.0, cor_status(Status::Online)));
+    }
     let mut x = r.left() + 62.0;
     let fim = r.right() - 8.0 - if v.tela { 64.0 } else { 0.0 } - if v.mudo || v.surdo { 22.0 } else { 0.0 };
     let g = texto_cortado(ui, nome, FontId::proportional(14.0), MUTED, fim - x);
@@ -453,6 +472,42 @@ fn eu(ui: &mut egui::Ui, d: &Dados) {
     let recado = p.map(|p| p.recado.as_str()).filter(|t| !t.is_empty()).unwrap_or(texto_status(st));
     let g = texto_cortado(ui, recado, FontId::proportional(12.0), MUTED, r.right() - x);
     ui.painter().galley(pos2(x, r.top() + 20.0), g, MUTED);
+}
+
+/// A chamada em andamento, em cima de quem está na conta: a sala e os botões de mudo, surdo e sair.
+fn painel_voz(ui: &mut egui::Ui, d: &Dados, nav: &mut Nav, sala: &str) {
+    let (t, cor) = match nav.voz.fase {
+        Fase::Conectada => ("Voz conectada", cor_status(Status::Online)),
+        Fase::Reconectando => ("Reconectando a voz…", POP_Y),
+        _ => ("Entrando na sala…", POP_Y),
+    };
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.label(RichText::new(t).font(FontId::new(13.0, bold())).color(cor));
+    ui.label(texto_cortado(ui, &onde_fica(d, sala), FontId::proportional(12.0), MUTED, ui.available_width()));
+    if let Some(a) = &nav.voz.aviso {
+        ui.label(texto_cortado(ui, a, FontId::proportional(12.0), POP_PINK, ui.available_width()));
+    }
+    ui.add_space(4.0);
+    let (mudo, surdo) = (nav.voz.mudo, nav.voz.surdo);
+    ui.horizontal(|ui| {
+        if botao_voz(ui, "Mudo", mudo || surdo, "Desligar o microfone").clicked() {
+            if surdo {
+                nav.acoes.push(Acao::Voz(Pedido::Surdo(false))); // como no site: tirar o mudo de quem está surdo volta a ouvir
+            }
+            nav.acoes.push(Acao::Voz(Pedido::Mudo(!(mudo || surdo))));
+        }
+        if botao_voz(ui, "Surdo", surdo, "Parar de ouvir a sala (e desligar o microfone)").clicked() {
+            nav.acoes.push(Acao::Voz(Pedido::Surdo(!surdo)));
+        }
+        if botao_voz(ui, "Sair", false, "Sair da sala").clicked() {
+            nav.acoes.push(Acao::Voz(Pedido::Sair));
+        }
+    });
+}
+
+fn botao_voz(ui: &mut egui::Ui, texto: &str, ligado: bool, dica: &str) -> egui::Response {
+    let cor = if ligado { Color32::WHITE } else { TEXT };
+    ui.add(egui::Button::new(RichText::new(texto).color(cor)).fill(if ligado { POP_PINK } else { BG_INPUT }).min_size(Vec2::new(64.0, 26.0))).on_hover_text(dica)
 }
 
 /// Topo do meio (nome do canal, da conversa ou "Amigos").
@@ -492,16 +547,37 @@ fn canal(ui: &mut egui::Ui, d: &Dados, g: &Grupo, c: Option<&Canal>, nav: &mut N
             return em_breve(ui, "Fóruns e documentos chegam numa próxima parte da prévia", "Por enquanto, para ler e escrever aqui, use o app atual ou o resenha.io.");
         }
         let gente = na_sala(d, Some(g), &c.id);
-        em_breve(
-            ui,
-            if gente.is_empty() { "Ninguém na sala agora" } else { "Na sala agora" },
-            "Entrar na chamada por este app chega numa próxima parte da prévia. Por enquanto, use o app atual ou o resenha.io.",
-        );
+        let aqui = nav.voz.sala.as_deref() == Some(c.id.as_str());
+        ui.add_space(48.0);
+        ui.vertical_centered(|ui| {
+            ui.set_max_width(ui.available_width().min(440.0));
+            ui.label(RichText::new(if gente.is_empty() { "Ninguém na sala agora" } else { "Na sala agora" }).font(FontId::new(20.0, bold())));
+            ui.add_space(8.0);
+            if aqui {
+                let t = match nav.voz.fase {
+                    Fase::Conectada => "Você está nesta sala.",
+                    Fase::Reconectando => "Reconectando a voz…",
+                    _ => "Entrando na sala…",
+                };
+                ui.label(RichText::new(t).color(MUTED));
+                if ui.add(egui::Button::new(RichText::new("Sair da sala").font(FontId::new(15.0, bold()))).fill(BG_INPUT).min_size(Vec2::new(200.0, 40.0))).clicked() {
+                    nav.acoes.push(Acao::Voz(Pedido::Sair));
+                }
+            } else {
+                if let Some(a) = nav.voz.aviso.as_ref().filter(|_| nav.voz.sala.is_none()) {
+                    ui.label(RichText::new(a).color(POP_PINK));
+                }
+                let entrar = egui::Button::new(RichText::new("Entrar na sala").font(FontId::new(15.0, bold())).color(BG_TERT)).fill(POP_Y).min_size(Vec2::new(200.0, 40.0));
+                if ui.add(entrar).clicked() {
+                    nav.acoes.push(Acao::Voz(Pedido::Entrar(c.id.clone())));
+                }
+            }
+        });
         ui.add_space(16.0);
         ui.vertical_centered(|ui| {
             ui.set_max_width(320.0);
-            for (nome, v) in gente {
-                quem_esta(ui, &nome, v);
+            for (nome, v, id) in gente {
+                quem_esta(ui, &nome, v, nav.voz.falando.contains(id));
             }
         });
     });
@@ -762,7 +838,7 @@ pub mod tests {
         assert_eq!(nomes(off), ["Betinho"], "apelido no servidor");
         d.aplicar("PRESENCE", &json!({ "id": "5", "status": "offline" }));
         assert_eq!(nomes(membros(&d, &g).1), ["Betinho", "Edu"]);
-        assert_eq!(na_sala(&d, Some(&g), "21").iter().map(|(n, v)| (n.as_str(), v.tela, v.mudo)).collect::<Vec<_>>(), [("Dani", false, true), ("Edu", true, false)]);
+        assert_eq!(na_sala(&d, Some(&g), "21").iter().map(|(n, v, id)| (n.as_str(), v.tela, v.mudo, *id)).collect::<Vec<_>>(), [("Dani", false, true, "4"), ("Edu", true, false, "5")]);
     }
 
     #[test]
@@ -775,6 +851,54 @@ pub mod tests {
         assert_eq!(nomes(Aba::Todos), ["Beto", "Caio", "Dani"]);
         assert_eq!(nomes(Aba::Pendentes), ["Fabi", "Hugo"], "recebidos primeiro, depois os enviados");
         assert_eq!(nomes(Aba::Bloqueados), ["Gui"]);
+    }
+
+    #[test]
+    fn sala_de_voz_entrar_e_painel() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        struct T {
+            d: Dados,
+            nav: Nav,
+            fontes: bool,
+        }
+        let voz = |t: &T| t.nav.acoes.iter().filter(|a| matches!(a, Acao::Voz(_))).cloned().collect::<Vec<_>>();
+        let mut nav = Nav { vista: Vista::Servidor("10".into()), ..Nav::default() };
+        nav.canal.insert("10".into(), "21".into());
+        let mut h = Harness::builder().with_size(Vec2::new(1000.0, 640.0)).build_ui_state(
+            |ui, t: &mut T| {
+                if !t.fontes {
+                    crate::ui::fonts(ui.ctx()); // a família "bold" só vale a partir do quadro seguinte
+                    t.fontes = true;
+                    return;
+                }
+                tela(ui, &t.d, &mut t.nav);
+            },
+            T { d: exemplo(), nav, fontes: false },
+        );
+        h.run_steps(3);
+        assert!(h.query_by_label("Voz conectada").is_none(), "fora de chamada: sem o painel");
+        h.get_by_label("Entrar na sala").click();
+        h.run_steps(2);
+        assert_eq!(voz(h.state()), [Acao::Voz(Pedido::Entrar("21".into()))]);
+
+        let t = h.state_mut();
+        t.nav.acoes.clear();
+        t.nav.voz = Painel { sala: Some("21".into()), fase: Fase::Conectada, falando: ["5".to_string()].into(), ..Painel::default() };
+        h.run_steps(3);
+        assert!(h.query_by_label("Voz conectada").is_some() && h.query_by_label("Sala da turma / Turma do Café").is_some());
+        assert!(h.query_by_label("Você está nesta sala.").is_some() && h.query_by_label("Entrar na sala").is_none());
+        h.get_by_label("Mudo").click();
+        h.run_steps(2);
+        h.get_by_label("Sair").click();
+        h.run_steps(2);
+        assert_eq!(voz(h.state()), [Acao::Voz(Pedido::Mudo(true)), Acao::Voz(Pedido::Sair)]);
+
+        // a chamada acabou sem a pessoa pedir: o motivo aparece na sala
+        let t = h.state_mut();
+        t.nav.voz = Painel { aviso: Some("Você saiu da sala.".into()), ..Painel::default() };
+        h.run_steps(3);
+        assert!(h.query_by_label("Você saiu da sala.").is_some() && h.query_by_label("Voz conectada").is_none());
     }
 
     #[test]

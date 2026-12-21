@@ -85,6 +85,7 @@ pub enum Acao {
     Digitar(String),
     Lido(String),
     Devolvido(String),
+    Voz(crate::voz::Pedido), // entrar e sair da sala, mudo e surdo (voz.rs)
 }
 
 #[derive(Clone, Debug, Default)]
