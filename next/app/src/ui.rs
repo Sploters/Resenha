@@ -304,9 +304,11 @@ pub fn deixar_pedido(a: &crate::chat::Acao, em_foco: bool) -> bool {
     em_foco || !matches!(a, crate::chat::Acao::Lido(_))
 }
 
-/// Faixa no topo enquanto a conexão está caída (a mesma do site). Devolve se a pessoa pediu para tentar agora.
-pub fn faixa(ui: &mut egui::Ui, l: Ligacao) -> bool {
+/// Faixa no topo enquanto a conexão está caída (a mesma do site). `do_pc`: abriu sem internet, com o que ficou guardado
+/// neste PC. Devolve se a pessoa pediu para tentar agora.
+pub fn faixa(ui: &mut egui::Ui, l: Ligacao, do_pc: bool) -> bool {
     let t = match l {
+        Ligacao::Caida if do_pc => "Sem conexão. Mostrando o que ficou guardado neste PC.",
         Ligacao::Caida => "Conexão perdida. Reconectando…",
         Ligacao::Reiniciando => "Servidor atualizando. Volta em alguns segundos…",
         Ligacao::Conectando | Ligacao::Ligada => return false,
@@ -438,7 +440,7 @@ impl App {
         let conexao = self.conta.conexao();
         let ligacao = conexao.as_ref().map_or(Ligacao::Caida, |c| c.ligacao());
         if matches!(ligacao, Ligacao::Caida | Ligacao::Reiniciando) {
-            let tentar = egui::Panel::top("conexao").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| faixa(ui, ligacao)).inner;
+            let tentar = egui::Panel::top("conexao").show_separator_line(false).frame(egui::Frame::new()).show(ui, |ui| faixa(ui, ligacao, conexao.as_ref().is_some_and(|c| c.ver(|d| d.do_pc)))).inner;
             if let (true, Some(c)) = (tentar, &conexao) {
                 c.tentar_agora();
             }

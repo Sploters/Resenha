@@ -1,6 +1,8 @@
 // N1e: histórico das conversas no PC (item 5). As últimas mensagens de cada canal ficam num SQLite (historico.db, na pasta
 // de dados do app), para o canal abrir na hora com elas enquanto o servidor manda as de agora. As do servidor substituem as
 // do PC: o que foi apagado ou editado com o app fechado some ou muda assim que elas chegam.
+// Guarda também a conta como veio no último READY (servidores, canais, conversas e amigos): sem internet, o app abre com
+// ela e com as mensagens guardadas, e o READY de verdade troca tudo quando a conexão volta (#297).
 // Uma conta por vez: entrar com outra conta ou sair da conta apaga tudo. Limites: CANAL mensagens por canal (as mais novas)
 // e TETO bytes no arquivo (sai primeiro o canal usado há mais tempo). Sem o arquivo (disco cheio, sem permissão), o chat
 // funciona igual, só sem abrir na hora.
@@ -99,7 +101,7 @@ fn abrir(caminho: &Path, dono: &str) -> rusqlite::Result<Connection> {
     ))?;
     let era: Option<String> = con.query_row("SELECT v FROM meta WHERE k = 'dono'", [], |r| r.get(0)).optional()?;
     if era.as_deref() != Some(dono) {
-        con.execute_batch("DELETE FROM msg; DELETE FROM canal;")?;
+        con.execute_batch("DELETE FROM msg; DELETE FROM canal; DELETE FROM meta WHERE k = 'conta';")?;
         con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('dono', ?1)", params![dono])?;
         con.execute_batch("PRAGMA incremental_vacuum;")?;
     }
@@ -131,6 +133,44 @@ fn banco<'a>(e: &'a mut Estado, eu: &str) -> Option<&'a Connection> {
         }
     }
     e.banco.as_ref().map(|b| &b.con)
+}
+
+/// O banco de quem for o arquivo (o dono gravado nele), sem saber a conta antes: para abrir o app sem internet.
+fn banco_do_arquivo(e: &mut Estado) -> Option<&Connection> {
+    let caminho = arquivo()?;
+    let dono = match &e.banco {
+        Some(b) if b.caminho == caminho => b.dono.clone(),
+        _ if !caminho.exists() => return None,
+        _ => Connection::open(&caminho).ok()?.query_row("SELECT v FROM meta WHERE k = 'dono'", [], |r| r.get::<_, String>(0)).ok()?,
+    };
+    banco(e, &dono)
+}
+
+/// Guarda a conta como veio no READY (troca a anterior).
+pub fn guardar_conta(ger: u64, eu: &str, ready: &Value) {
+    let mut e = preso();
+    if ger != geracao() {
+        return;
+    }
+    let Some(con) = banco(&mut e, eu) else { return };
+    if let Err(erro) = con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('conta', ?1)", params![ready.to_string()]) {
+        crate::log::line(&format!("histórico: guardando a conta: {erro}"));
+    }
+}
+
+/// A conta guardada no PC (o último READY), para abrir sem internet.
+pub fn conta_guardada(ger: u64) -> Option<Value> {
+    let mut e = preso();
+    if ger != geracao() {
+        return None;
+    }
+    let s: String = banco_do_arquivo(&mut e)?.query_row("SELECT v FROM meta WHERE k = 'conta'", [], |r| r.get(0)).ok()?;
+    serde_json::from_str(&s).ok()
+}
+
+/// Tem conta guardada no PC? (sem ler ela toda)
+pub fn tem_conta() -> bool {
+    banco_do_arquivo(&mut preso()).is_some_and(|con| con.query_row("SELECT 1 FROM meta WHERE k = 'conta'", [], |_| Ok(())).is_ok())
 }
 
 fn apagar_arquivos(caminho: &Path) {
@@ -318,6 +358,28 @@ pub mod tests {
         assert!(!p.exists(), "a conexão antiga não grava mais depois de sair");
         assert!(ler(geracao(), "1", "20").is_empty());
         assert!(ler(geracao(), "../x", "20").is_empty(), "id estranho não vira arquivo");
+    }
+
+    /// Abrir sem internet (#297): a conta do último READY fica no PC, de quem for o arquivo; outra conta e sair apagam.
+    #[test]
+    fn conta_para_abrir_sem_internet() {
+        let _g = arquivo_de_teste("conta");
+        let ger = geracao();
+        assert!(!tem_conta() && conta_guardada(ger).is_none());
+        let ready = json!({ "user": { "id": "1", "username": "ana" }, "guilds": [{ "id": "10", "name": "Turma" }] });
+        guardar_conta(ger, "1", &ready);
+        guardar(ger, || ("1".into(), Lote { canais: vec![("20".into(), vec![m("5", "oi")])], ..Lote::default() }));
+        preso().banco = None; // o app fechou: ao abrir, ainda não sabe de quem é o arquivo
+        assert!(tem_conta());
+        assert_eq!(conta_guardada(ger), Some(ready.clone()));
+        assert_eq!(ids(&ler(ger, "1", "20")), ["5"], "e as mensagens continuam lá");
+        assert!(ler(ger, "2", "20").is_empty());
+        assert!(!tem_conta(), "outra conta apaga a conta guardada da Ana");
+        guardar_conta(ger, "2", &ready);
+        apagar_tudo();
+        assert!(!tem_conta() && conta_guardada(geracao()).is_none(), "sair apaga");
+        guardar_conta(ger, "2", &ready);
+        assert!(!tem_conta(), "a conexão antiga não grava mais depois de sair");
     }
 
     #[test]

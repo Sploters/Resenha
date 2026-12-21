@@ -239,14 +239,15 @@ impl Conta {
         self.conexao.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    fn ligar(self: &Arc<Self>, token: &str) {
+    /// `do_pc`: começa com a conta guardada no PC (abriu com a sessão do cofre).
+    fn ligar(self: &Arc<Self>, token: &str, do_pc: bool) {
         let (a, fraca, t) = (self.avisar.clone(), Arc::downgrade(self), token.to_string());
         let encerrada = move || {
             if let Some(s) = fraca.upgrade() {
                 s.sessao_encerrada(&t);
             }
         };
-        let c = Conexao::ligar(token.to_string(), move || a(), encerrada).map_err(|e| crate::log::line(&format!("conexão: {e}"))).ok();
+        let c = Conexao::ligar(token.to_string(), do_pc, move || a(), encerrada).map_err(|e| crate::log::line(&format!("conexão: {e}"))).ok();
         self.trocar_conexao(c);
     }
 
@@ -388,6 +389,12 @@ impl Conta {
                     }
                     Err(e) => {
                         crate::log::line(&format!("conferindo a sessão: {e:?}"));
+                        if crate::historico::tem_conta() {
+                            // sem internet, com a conta guardada no PC: abre com ela e a conexão tenta de novo sozinha (#297);
+                            // se a sessão tiver terminado, a conexão avisa ao voltar e tudo é apagado
+                            s.concluir(v, token, nome, false);
+                            return;
+                        }
                         if !s.se_vale(v, |x| x.tela = Tela::SemConexao(e.texto())) {
                             return;
                         }
@@ -428,7 +435,7 @@ impl Conta {
             e.tela = Tela::Dentro(nome.clone());
             self.soltar(); // a chave já foi entregue: o pedido acabou
             *self.sessao.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
-            self.ligar(&token); // com o estado preso: sair no meio não deixa uma conexão para trás
+            self.ligar(&token, !guardar); // com o estado preso: sair no meio não deixa uma conexão para trás
             if guardar && let Err(m) = cofre::guardar(SESSAO, nome.as_deref().unwrap_or("Resenha"), &json!({ "token": token, "nome": nome }).to_string()) {
                 crate::log::line(&format!("guardando a sessão: {m}"));
                 e.erro = Some("Você entrou, mas o Windows não deixou guardar a sessão. Da próxima vez será preciso entrar de novo.".into());
