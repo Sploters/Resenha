@@ -92,12 +92,13 @@ fn ocupado(e: &Ws) -> bool {
 }
 
 /// Abre o WebSocket. O bilhete vai no endereço, como no site: vale uma vez, por 30 s, e nunca vai para o registro do app.
-fn abrir(bilhete: &str, aba: &str) -> Result<Linha, String> {
+/// `retomar`: caiu no meio de uma chamada; o servidor segura a sala para o VOICE_RESUME (sem isso, tira a pessoa na hora).
+fn abrir(bilhete: &str, aba: &str, retomar: bool) -> Result<Linha, String> {
     let base = ident::server();
     if !api::seguro(&base) {
         return Err("servidor sem HTTPS".into());
     }
-    let url = format!("{}/gateway?ticket={bilhete}&tab={aba}", base.trim_end_matches('/').replacen("http", "ws", 1));
+    let url = format!("{}/gateway?ticket={bilhete}&tab={aba}{}", base.trim_end_matches('/').replacen("http", "ws", 1), if retomar { "&resume=1" } else { "" });
     let mut pedido = url.into_client_request().map_err(|_| "endereço inválido")?;
     pedido.headers_mut().insert("user-agent", api::user_agent().parse().map_err(|_| "cabeçalho inválido")?);
     let (host, porta) = {
@@ -426,7 +427,7 @@ impl Conexao {
         let mut n = 0;
         while !self.parou() {
             let fim = match api::bilhete(token) {
-                Ok(b) => match abrir(&b, &self.aba) {
+                Ok(b) => match abrir(&b, &self.aba, self.voz.painel().sala.is_some()) {
                     Ok(c) => self.conversar(c, &mut n),
                     Err(e) => Fim::Caiu(e),
                 },
