@@ -681,8 +681,7 @@ mod tests {
         assert!(matches!(api::conferir(&t1), Err(Erro::Servidor(401, _))), "sair encerra a sessão no servidor");
 
         // sair sem internet (#275): some do PC na hora e o pedido fica guardado; ao abrir de novo, já com internet, sai
-        let base = crate::ident::server();
-        let rede = |u: &str| unsafe { std::env::set_var("RESENHA_NEXT_SERVER", u) }; // os testes rodam um por vez
+        let internet = |sim: bool| api::SEM_REDE.store(!sim, Ordering::SeqCst);
         let espera = |o_que: &str, f: &dyn Fn() -> bool| {
             let t = Instant::now();
             while !f() {
@@ -696,13 +695,13 @@ mod tests {
         c.entrar(&usuario, senha.clone());
         ate(&c, "entrar de novo", &dentro);
         let t4 = c.token().unwrap();
-        rede("http://127.0.0.1:9"); // porta fechada: sem internet
+        internet(false);
         c.sair();
         assert!(ler_sessao().is_none() && c.token().is_none(), "sem internet, sair apaga do PC na hora");
         assert_eq!(pendentes(), vec![t4.clone()], "o pedido de sair fica guardado no cofre");
         thread::sleep(Duration::from_secs(3)); // a 1ª tentativa falha: continua guardado (só sai da lista quando o servidor encerra)
         assert_eq!(pendentes(), vec![t4.clone()]);
-        rede(&base);
+        internet(true);
         c.fechar();
         let c = nova(); // abriu de novo, com internet
         c.abrir();
@@ -721,10 +720,10 @@ mod tests {
         }
         let t7 = api::entrar(&usuario, &senha, None).unwrap();
         cofre::guardar(SESSAO, "x", &json!({ "token": t7, "nome": "x" }).to_string()).unwrap();
-        rede("http://127.0.0.1:9");
+        internet(false);
         let t = Instant::now();
         esquecer();
-        rede(&base);
+        internet(true);
         assert!(t.elapsed() < Duration::from_secs(10) && ler_sessao().is_none(), "sem internet, desinstalar apaga do PC e não trava");
         api::sair(&t7).unwrap();
 

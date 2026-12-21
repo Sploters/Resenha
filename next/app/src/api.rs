@@ -53,8 +53,16 @@ fn agente() -> ureq::Agent {
     )
 }
 
+/// Testes: finge que está sem internet (o endereço do servidor não muda: o cofre do Windows guarda por servidor).
+#[cfg(test)]
+pub static SEM_REDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Pedido em JSON. `extra`: um cabeçalho a mais (segredo da consulta do QR Code ou do Discord/Google).
 pub fn pedir(metodo: &str, caminho: &str, token: Option<&str>, extra: Option<(&str, &str)>, corpo: Option<&Value>) -> Res<Value> {
+    #[cfg(test)]
+    if SEM_REDE.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(Erro::Rede("sem internet (teste)".into()));
+    }
     let base = ident::server();
     if !seguro(&base) {
         return Err(Erro::Rede("servidor sem HTTPS".into()));
