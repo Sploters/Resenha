@@ -102,7 +102,7 @@ import { mountInvites } from './routes/invites.js';
 import { mountEmojis } from './routes/emojis.js';
 import { mountMessages, mountMessageActions } from './routes/messages.js';
 import { mountPolls } from './routes/polls.js';
-import { mountFollows } from './follows.js';
+import { mountFollows, GONE as XPOST_GONE } from './follows.js';
 import { mountClips } from './routes/clips.js';
 import { createSlowMode } from './slowmode.js';
 import { createAutoMod } from './automod.js';
@@ -433,6 +433,8 @@ function withPosterSize(atts) {
   return atts;
 }
 function messageObj(m) {
+  // cópia de um canal seguido cuja original sumiu por outro caminho (canal excluído, conta apagada…): mostra o aviso
+  if (m.xsrc && m.content !== XPOST_GONE && !get('SELECT 1 x FROM messages WHERE id=?', m.xsrc)) m = { ...m, content: XPOST_GONE, attachments: '[]' };
   const rx = {};
   for (const r of all('SELECT emoji,user_id FROM reactions WHERE message_id=?', m.id)) (rx[r.emoji] ||= []).push(r.user_id);
   const combo = {}; for (const c of all('SELECT emoji,level FROM reaction_combos WHERE message_id=?', m.id)) combo[c.emoji] = c.level; // combo de reação (server/routes/messages.js)
@@ -441,7 +443,8 @@ function messageObj(m) {
     content: m.content, type: m.type || 0, created_at: m.created_at, edited_at: m.edited_at, pinned: !!m.pinned,
     ...(m.spoiler_by ? { spoiler: true, spoiler_by_mod: m.spoiler_by !== m.author_id } : {}),
     ...(m.fwd ? { forwarded: JSON.parse(m.fwd) } : {}),
-    ...(m.xpost ? { crosspost: JSON.parse(m.xpost) } : {}), // veio de um canal de anúncios seguido (server/follows.js)
+    ...(m.xpost ? { crosspost: { ...JSON.parse(m.xpost), ...(m.content === XPOST_GONE ? { gone: true } : {}) } } : {}), // veio de um canal de anúncios seguido (server/follows.js)
+    ...(m.pub ? { published: true } : {}), // post do canal de anúncios já publicado
     ...(m.tone ? { tone: m.tone } : {}), // 📢 gritar / 🤫 baixinho (public/tone.js)
     ...(m.imp ? { imported: { ...JSON.parse(m.imp), batch: m.imp_batch } } : {}), // importada do Discord (server/importer.js)
     attachments: withPosterSize(JSON.parse(m.attachments || '[]')),
@@ -789,7 +792,7 @@ const forum = mountForum(app, { rulesBlock, slow, auth, wrap, bad, all, get, run
 mountDocChannel(app, { auth, wrap, bad, db, get, run, dispatch, guildMemberIds: viewerIds, canAccessChannel, chCan: chp.chCan, CH, userPub, audit }); // canal de documento
 mountMediaFavs(app, { auth, wrap, bad, db, all, get, run, clean, isFileUrl, dispatch, unlinkIfUnused }); // mídia favorita com categorias
 mountImporter(app, { auth, wrap, bad, db, all, get, run, newId, dispatch, channelAudience, canAccessChannel, can, P, userPub, clean, audit }); // histórico do Discord
-mountMyMessages(app, { auth, wrap, bad, all, get, run, db, dispatch, channelAudience, unlinkIfUnused, dropClipsOfMessage, clean });
+mountMyMessages(app, { auth, wrap, bad, all, get, run, db, dispatch, channelAudience, unlinkIfUnused, dropClipsOfMessage, clean, follows });
 mountStorage(app, { auth, wrap, bad, all, get, run, can, P, dispatch, channelAudience, messageObj, unlinkIfUnused, db, uploadDir: UPLOAD_DIR,
   isAdmin: (uid) => reportAdmin()?.id === uid, removeDerived: (f) => thumbs.remove(f) });
 

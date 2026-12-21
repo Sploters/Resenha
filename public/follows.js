@@ -1,13 +1,21 @@
 // Seguir canal de anúncios (#143; server/follows.js): o botão "Seguir" no topo do canal de anúncios escolhe um canal de
 // texto de outro servidor seu, e os posts chegam lá como cópia (sem @everyone/@here). Nos ajustes do canal que recebe,
-// a lista do que ele segue, com "Deixar de seguir".
+// a lista do que ele segue, com "Deixar de seguir". Só o post publicado ("Publicar" na mensagem, #144) vai a quem segue.
 import { h, icon } from './util.js';
-import { S, tryApi, can, PERM, toast, modal } from './state.js';
+import { S, tryApi, can, PERM, toast, modal, channelById, chCan, CH } from './state.js';
 import { chName } from './chnames.js';
 
 // servidores onde a pessoa pode receber os posts: os outros em que ela gerencia canais, com algum canal de texto
 const places = (ch) => [...S.guilds.values()].filter(g => g.id !== ch.guild_id && can(g.id, PERM.MANAGE_CHANNELS) && g.channels?.some(c => c.type === 0 || c.type === 5));
 export const canFollow = (ch) => ch?.type === 5 && places(ch).length > 0;
+
+// "Publicar": quem escreveu (e ainda pode escrever) ou a moderação, uma vez por post
+export const canPublish = (m) => { const c = channelById(m.channel_id);
+  return c?.type === 5 && !m.published && !m.crosspost && !m.poll && !m.event && (m.type || 0) === 0 && ((m.author_id === S.me.id && chCan(c, CH.SEND)) || can(c.guild_id, PERM.MANAGE_MESSAGES)); };
+export async function publishPost(m) {
+  const r = await tryApi('POST', `/channels/${m.channel_id}/messages/${m.id}/publish`); if (!r) return;
+  toast(r.sent ? `Publicado: foi para ${r.sent === 1 ? '1 servidor que segue' : r.sent + ' servidores que seguem'} este canal` : 'Publicado. Ainda nenhum servidor segue este canal.');
+}
 
 export function followModal(ch) {
   const gs = places(ch); if (!gs.length) return toast('Para seguir, você precisa gerenciar canais em outro servidor', true);

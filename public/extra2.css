@@ -979,3 +979,4 @@ html:not(.anim) .clipflash { animation: cfFade 2s step-end forwards; }
 .follow-dlg p { margin: 0 0 12px; }
 .follow-row b { display: inline-flex; align-items: center; gap: 4px; }
 .follow-row b .icon { fill: var(--text-muted); }
+.msg .pub-tag { font-size: 11px; font-weight: 600; color: var(--text-muted); border: 1px solid var(--divider); border-radius: 4px; padding: 0 5px; margin-left: 6px; line-height: 16px; }
