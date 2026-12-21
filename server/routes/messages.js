@@ -270,7 +270,6 @@ export function mountMessages(app, d) {
     d.pushAlerts?.onDm(row, ch, isE2ee(content)); // DM e grupo: aviso de mensagem nova (o marcado já recebeu o da menção)
     const msg = { ...messageObj(row), guild_id: ch.guild_id, mentions: mn.ids, ...(ch.type === 11 ? { forum_id: ch.parent_id } : {}) }; // comentário de post: o app conta sem tratar como canal
     dispatch(channelAudience(ch), 'MESSAGE_CREATE', msg);
-    if (ch.type === 5) d.follows?.deliver(row, ch); // canal de anúncios: a cópia vai para quem segue (server/follows.js)
     uxFirst(req.uid, 'message');
     if (!req.scheduled) dispatch([req.uid], 'READ_STATE', { channel_id: ch.id, last_id: id, latest: true, tab: req.get('x-lc-tab') || null }); // respondeu num aparelho: lido em todos
     res.json(ch.guild_id && reputation.slowWait(ch.guild_id, req.uid) ? { ...msg, slow_wait: reputation.slowWait(ch.guild_id, req.uid) } : msg);
@@ -292,6 +291,7 @@ export function mountMessages(app, d) {
     // editar para pôr @everyone conta como uma nova @everyone; editar uma que já notificava mantém
     saveMentions(m, ch, resolveMentions(content, ch, req.uid, !/@everyone|@here/.test(m.content || '')));
     dispatch(channelAudience(ch), 'MESSAGE_UPDATE', { ...messageObj(get('SELECT * FROM messages WHERE id=?', m.id)), guild_id: ch.guild_id });
+    if (m.pub) d.follows?.sourceEdited(m, content); // publicada: as cópias acompanham (server/follows.js)
     res.json({});
   }));
   app.delete('/api/channels/:id/messages/:mid', auth, wrap((req, res) => {
@@ -305,6 +305,7 @@ export function mountMessages(app, d) {
     for (const cid of sharedIds) d.clips.pushClipStats(cid);
     if (m.author_id !== req.uid) audit(ch.guild_id, req.uid, 'message_delete', m.author_id, `#${ch.name}: ${(m.content || '').slice(0, 200)}`);
     dispatch(channelAudience(ch), 'MESSAGE_DELETE', { id: m.id, channel_id: ch.id, guild_id: ch.guild_id });
+    if (m.pub) d.follows?.sourceGone(m.id); // publicada: as cópias ficam com "[mensagem original apagada]"
     res.json({});
   }));
   // remove um anexo da mensagem (a mensagem some se ficar sem texto e sem anexos)

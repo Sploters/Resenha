@@ -22,6 +22,7 @@ import { unlockModal } from './e2ee.js';
 import { voice, $, deferRender, mergeUser, detached, arriving } from './gateway.js';
 import { ack, releaseUnreadHold } from './unread.js';
 import { go } from './nav.js';
+import { canPublish, publishPost } from './follows.js';
 import { renderSide, shortWhen } from './side.js';
 import { profile, userMenu } from './usermenu.js';
 import { renderHomeIfHome, postTop, renderMain } from './mainview.js';
@@ -417,7 +418,7 @@ export function msgEl(m, prev) {
   if (m.reply) el.append(h('div.reply-ref', { onclick: () => jumpTo(m.reply.id) },
     m.reply.deleted ? h('i', 'A mensagem original foi excluída') : [avatar(user(m.reply.author.id), 16, { status: false }), h('span.rn', '@' + nameOf(m.reply.author.id, gid)), emojify(h('span.rt' + toneCls(m.reply.tone), plainTs(inviteText(themeText(mentionText(m.reply.content, gid, true)))) || 'Clique para ver o anexo'))]));
   if (!grouped) el.append(h('div.head', impName ? h('span.author.imp-author', impName) : styleName(h('span.author', { style: col ? { color: col } : null, onclick: (e) => profile(e.currentTarget, m.author_id, gid), oncontextmenu: (e) => { e.stopPropagation(); userMenu(e, m.author_id, gid); } }, nameOf(m.author_id, gid)), a.name_style), !impName && roleDot(gid, m.author_id),
-    m.imported && h('span.imp-tag', { title: `Importada do Discord por ${user(m.imported.by)?.display_name || 'alguém'}${m.imported.re ? ' · respondia a ' + m.imported.re : ''}` }, icon('inbox', 11), 'Discord'), h('span.ts', stamp(m.created_at)), m.pinned && h('span.pin', icon('pin', 12)), m.e2ee === true && h('span.e2-ic', { title: 'Protegida de ponta a ponta' }, icon('lock', 12))));
+    m.imported && h('span.imp-tag', { title: `Importada do Discord por ${user(m.imported.by)?.display_name || 'alguém'}${m.imported.re ? ' · respondia a ' + m.imported.re : ''}` }, icon('inbox', 11), 'Discord'), h('span.ts', stamp(m.created_at)), m.published && h('span.pub-tag', { title: 'Publicado para os servidores que seguem este canal' }, 'Publicado'), m.pinned && h('span.pin', icon('pin', 12)), m.e2ee === true && h('span.e2-ic', { title: 'Protegida de ponta a ponta' }, icon('lock', 12))));
   if (m.forwarded) el.append(h('div.fwd-tag', icon('arrowr', 14), 'Encaminhada'));
   if (m.crosspost) { const x = m.crosspost, src = channelById(x.channel_id); // veio de um canal de anúncios seguido (public/follows.js)
     el.append(h(src ? 'button.fwd-tag.xpost-tag' : 'div.fwd-tag.xpost-tag', src ? { type: 'button', title: 'Ir para o post original', onclick: () => { go(src.guild_id, src.id); setTimeout(() => jumpTo(x.message_id), 600); } } : { title: 'Veio de um canal de anúncios seguido' },
@@ -477,7 +478,8 @@ export function msgEl(m, prev) {
     quick,
     h('button', { title: 'Reagir', onclick: (e) => emojiPicker(e.currentTarget, (em) => react(m, em, true)) }, icon('react', 18)),
     h('button', { title: 'Responder', onclick: () => setReply(m) }, icon('reply', 18)),
-    mine && !m.poll && !m.event && typeof m.e2ee !== 'string' && h('button', { title: 'Editar', onclick: () => { S.editing = m.id; renderMessages(true); } }, icon('editfill', 18)),
+    canPublish(m) && h('button.tpub', { title: 'Publicar: manda aos servidores que seguem este canal', 'aria-label': 'Publicar', onclick: () => publishPost(m) }, icon('announcefill', 18)),
+    mine && !m.poll && !m.event && !m.crosspost && typeof m.e2ee !== 'string' && h('button', { title: 'Editar', onclick: () => { S.editing = m.id; renderMessages(true); } }, icon('editfill', 18)),
     (mine || (gid && can(gid, PERM.MANAGE_MESSAGES))) && h('button.tdel', { title: 'Excluir (Shift: sem confirmar)', onclick: (e) => deleteMenu(e, m) }, icon('trashfill', 18)),
     h('button', { title: 'Mais', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); msgMenu({ preventDefault() { }, clientX: r.left, clientY: r.bottom }, m); } }, icon('more', 18))));
   return el;

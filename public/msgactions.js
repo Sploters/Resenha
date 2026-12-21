@@ -1,5 +1,6 @@
 // Ações em mensagens: encaminhar, menu da mensagem, spoiler, editar, responder e pular até uma mensagem.
 import { h, icon, iconsReady, loadIcons, avatar, sameDay, imgUrl, cleanLinks, scrollInBox } from './util.js';
+import { canPublish, publishPost } from './follows.js';
 import { S, api, tryApi, user, channelById, mentionText, can, PERM, toast, modal, confirmBox, menu, emojiPicker, savePrefs, CH, chCan, isChatCh, closeFloating, emojify } from './state.js';
 import { chName } from './chnames.js';
 import { flaggedMap, reportMessage } from './mod.js';
@@ -81,9 +82,10 @@ function openMsgMenu(e, m) {
     h('button.mq-r.mq-more', { type: 'button', title: 'Outra reação', onclick: () => { closeFloating(); emojiPicker(document.querySelector(`[data-mid="${m.id}"]`) || document.body, (em) => react(m, em, true)); } }, icon('react', 18))) };
   const groups = [
     [quickRow],
-    [mine && !m.poll && !m.event && { label: 'Editar Mensagem', icon: 'msgeditar', fn: () => { S.editing = m.id; renderMessages(true); } },
+    [mine && !m.poll && !m.event && !m.crosspost && { label: 'Editar Mensagem', icon: 'msgeditar', fn: () => { S.editing = m.id; renderMessages(true); } },
       { label: 'Responder', icon: 'msgresponder', fn: () => setReply(m) },
-      canForward(m) && { label: 'Encaminhar', icon: 'msgencaminhar', fn: () => forwardModal(m) }],
+      canForward(m) && { label: 'Encaminhar', icon: 'msgencaminhar', fn: () => forwardModal(m) },
+      canPublish(m) && { label: 'Publicar', hint: 'Manda aos servidores que seguem', icon: 'announcefill', fn: () => publishPost(m) }],
     [m.content && { label: 'Copiar Texto', icon: 'msgcopiar', fn: () => navigator.clipboard?.writeText(m.content) },
       (mod || !gid) && { label: m.pinned ? 'Desafixar Mensagem' : 'Fixar Mensagem', icon: 'fixardm', fn: () => tryApi(m.pinned ? 'DELETE' : 'PUT', `/channels/${m.channel_id}/pins/${m.id}`) },
       m.type !== 1 && { label: 'Marcar Como Não Lida', icon: 'msgnaolida', fn: () => markUnread(m).then((d) => showNewFrom(m.channel_id, d.first_id), (err) => toast(err.message, true)) }],

@@ -88,6 +88,7 @@ export function mountMyMessages(app, d) {
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     for (const [cid, ids] of byCh) { const ch = get('SELECT * FROM channels WHERE id=?', cid); if (ch) dispatch(channelAudience(ch), 'MESSAGE_DELETE_BULK', { channel_id: cid, guild_id: ch.guild_id, ids }); }
+    for (const m of rows) d.follows?.sourceGone(m.id); // post publicado: as cópias nos canais que seguem ficam com o aviso (server/follows.js)
     for (const u of new Set(urls)) unlinkIfUnused(u);
     const left = rows.length < BATCH ? 0 : (get(`SELECT COUNT(*) n ${FROM} WHERE ${sql}`, ...p)?.n || 0);
     res.json({ deleted: rows.length, left });
