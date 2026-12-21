@@ -403,7 +403,7 @@ impl App {
             self.ocupado = None; // a marca volta ao status de verdade quando ele mudar
         }
         if c.atencao() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::viewport::UserAttentionType::Informational));
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
         }
         if let Some((g, canal)) = c.pedido_de_abrir() {
             self.nav.abrir(g.as_deref(), &canal);
