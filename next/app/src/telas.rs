@@ -73,8 +73,9 @@ fn fotos() {
             navegar::tela(u, &d, &mut nav);
         });
     }
-    foto("faixa-conexao", Vec2::new(960.0, 120.0), |u| {
-        ui::faixa(u, Ligacao::Caida);
-        ui::faixa(u, Ligacao::Reiniciando);
+    foto("faixa-conexao", Vec2::new(960.0, 160.0), |u| {
+        ui::faixa(u, Ligacao::Caida, false);
+        ui::faixa(u, Ligacao::Caida, true);
+        ui::faixa(u, Ligacao::Reiniciando, false);
     });
 }

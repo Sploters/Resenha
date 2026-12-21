@@ -127,9 +127,11 @@ fn abrir(bilhete: &str, aba: &str) -> Result<Linha, String> {
 }
 
 impl Conexao {
-    fn nova(token: String, avisar: Box<dyn Fn() + Send + Sync>) -> Result<Arc<Self>, String> {
+    /// `do_pc`: começa com a conta guardada no PC (abriu com a sessão do cofre), que aparece na hora, também sem internet.
+    fn nova(token: String, avisar: Box<dyn Fn() + Send + Sync>, do_pc: bool) -> Result<Arc<Self>, String> {
+        let dados = do_pc.then(|| historico::conta_guardada(historico::geracao())).flatten().map(|v| Dados::guardada(&v)).unwrap_or_default();
         Ok(Arc::new(Conexao {
-            dados: Mutex::new(Dados::default()),
+            dados: Mutex::new(dados),
             ligacao: Mutex::new(Ligacao::Conectando),
             saida: Mutex::new(VecDeque::new()),
             vendo: Mutex::new((None, None)),
@@ -148,8 +150,8 @@ impl Conexao {
 
     /// Liga e mantém ligada até `desligar`. `encerrada`: o servidor não aceita mais a sessão (senha trocada, saiu em outro
     /// aparelho).
-    pub fn ligar(token: String, avisar: impl Fn() + Send + Sync + 'static, encerrada: impl FnOnce() + Send + 'static) -> Result<Arc<Self>, String> {
-        let c = Self::nova(token, Box::new(avisar))?;
+    pub fn ligar(token: String, do_pc: bool, avisar: impl Fn() + Send + Sync + 'static, encerrada: impl FnOnce() + Send + 'static) -> Result<Arc<Self>, String> {
+        let c = Self::nova(token, Box::new(avisar), do_pc)?;
         let x = c.clone();
         let corpo = move || {
             if x.manter(&x.token) {
@@ -528,6 +530,7 @@ impl Conexao {
         let mudou = preso(&self.dados).aplicar(t, &d);
         self.guardar();
         if t == "READY" {
+            historico::guardar_conta(self.ger, d["user"]["id"].as_str().unwrap_or(""), &d); // para abrir sem internet
             *n = 0;
             self.mudar(Ligacao::Ligada);
             self.mandar("CLIENT_INFO", json!({ "desktop": null, "kind": "desktop" }));
@@ -569,7 +572,7 @@ mod tests {
     #[test]
     fn conversa_e_queda() {
         let (c, mut s) = par();
-        let x = Conexao::nova(String::new(), Box::new(|| {})).unwrap();
+        let x = Conexao::nova(String::new(), Box::new(|| {}), false).unwrap();
         let y = x.clone();
         let t = thread::spawn(move || {
             let mut n = 7;
@@ -599,10 +602,28 @@ mod tests {
         assert!(preso(&x.saida).is_empty(), "sem conexão, não acumula");
     }
 
+    /// Abrir sem internet (#297): a conta guardada no PC aparece na hora; o READY de verdade troca tudo.
+    #[test]
+    fn abre_com_a_conta_do_pc() {
+        let _g = historico::tests::arquivo_de_teste("conexao-pc");
+        let ready = json!({ "user": { "id": "1", "username": "ana" }, "guilds": [{ "id": "10", "name": "Turma", "owner_id": "1", "channels": [{ "id": "20", "type": 0, "name": "geral", "position": 0 }] }] });
+        let x = Conexao::nova(String::new(), Box::new(|| {}), true).unwrap();
+        assert!(x.ver(|d| !d.do_pc && d.servidores.is_empty()), "nada guardado ainda");
+        x.receber(&json!({ "t": "READY", "d": ready }).to_string(), &mut 0);
+        assert_eq!(historico::conta_guardada(historico::geracao()), Some(ready), "o READY fica guardado");
+        let y = Conexao::nova(String::new(), Box::new(|| {}), true).unwrap();
+        assert!(y.ver(|d| d.do_pc && d.eu == "1" && d.servidores[0].canais.len() == 1), "abriu de novo: a conta do PC na hora");
+        let z = Conexao::nova(String::new(), Box::new(|| {}), false).unwrap();
+        assert!(z.ver(|d| d.servidores.is_empty()), "quem acabou de entrar espera o READY");
+        y.receber(&json!({ "t": "READY", "d": { "user": { "id": "1", "username": "ana" }, "guilds": [] } }).to_string(), &mut 0);
+        assert!(y.ver(|d| !d.do_pc && d.servidores.is_empty()), "o READY de verdade troca tudo");
+        historico::apagar_tudo();
+    }
+
     #[test]
     fn desligar_fecha_na_hora() {
         let (c, mut s) = par();
-        let x = Conexao::nova(String::new(), Box::new(|| {})).unwrap();
+        let x = Conexao::nova(String::new(), Box::new(|| {}), false).unwrap();
         let y = x.clone();
         let t = thread::spawn(move || y.conversar(c, &mut 0));
         thread::sleep(Duration::from_millis(100));
